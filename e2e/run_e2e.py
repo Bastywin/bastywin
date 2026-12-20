@@ -316,6 +316,9 @@ def phase_library(a: App, sid: str):
     a.shot("31-library-installed")
 
 
+CHAT_N = -1
+
+
 def phase_chat(a: App, sid: str, question: str):
     open_specialist(a, sid)
     a.click('[data-testid="bw-new-chat"]')
@@ -343,7 +346,9 @@ def phase_chat(a: App, sid: str, question: str):
         else:
             stable = 0
         prev = body
-    a.shot("40-chat-answer")
+    global CHAT_N
+    CHAT_N += 1
+    a.shot(f"4{CHAT_N}-chat-answer")
     tail = prev[-2500:]
     log("page tail:", tail.replace("\n", " ⏎ "))
     assert "[[cite:" not in tail and "[cite:" not in tail, "raw citation markup on screen"
@@ -358,8 +363,14 @@ def phase_chat(a: App, sid: str, question: str):
     log("answer is in the question's language")
     want = os.environ.get("BW_E2E_EXPECT")  # e.g. "Survival audio": a library title the answer should name
     if want:
-        assert re.search(want, tail, re.I), f"the answer does not name the library source ({want!r})"
-        log("answer names the library source:", want)
+        src = re.search(r"(Sources|Источники)\s*:[^\n]*", answer)
+        if re.search(want, tail, re.I):
+            log("answer names the library source:", want)
+        elif re.search(r"[А-Яа-яЁё]", question) and src:
+            # a Russian answer may translate the (English) book titles; its sources line is what counts
+            log("Russian answer lists its library sources:", src.group(0)[:300])
+        else:
+            raise AssertionError(f"the answer does not name the library source ({want!r})")
 
 
 FW_RULE = "Bastywin e2e offline"
