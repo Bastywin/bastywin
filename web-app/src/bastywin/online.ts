@@ -43,6 +43,12 @@ export function probeUrl(): string | undefined {
 
 let inFlight: Promise<boolean> | null = null
 
+function setOnline(ok: boolean): void {
+  useOnline.setState({ online: ok, checkedAt: Date.now() })
+  // Visible to the end-to-end test (and handy in devtools): <html data-bw-online="true|false">.
+  if (typeof document !== 'undefined') document.documentElement.dataset.bwOnline = String(ok)
+}
+
 async function probe(): Promise<boolean> {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return false
   const url = probeUrl()
@@ -67,7 +73,7 @@ export async function checkOnline(force = false): Promise<boolean> {
   if (!inFlight) {
     inFlight = probe()
       .then((ok) => {
-        useOnline.setState({ online: ok, checkedAt: Date.now() })
+        setOnline(ok)
         return ok
       })
       .finally(() => {
@@ -96,7 +102,7 @@ export function startOnlineWatch(): void {
   watching = true
   void checkOnline(true)
   window.addEventListener('online', () => void checkOnline(true))
-  window.addEventListener('offline', () => useOnline.setState({ online: false, checkedAt: Date.now() }))
+  window.addEventListener('offline', () => setOnline(false))
   setInterval(() => void checkOnline(), WATCH_MS)
   useWebSearchConfig.subscribe((s, prev) => {
     if (s.searchProvider !== prev.searchProvider || s.endpoints !== prev.endpoints) void checkOnline(true)

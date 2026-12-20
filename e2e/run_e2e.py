@@ -353,6 +353,44 @@ def phase_chat(a: App, sid: str, question: str):
         log("answer names the library source:", want)
 
 
+FW_RULE = "Bastywin e2e offline"
+
+
+def webview_paths() -> list[str]:
+    """The exe files that reach the internet for the app: the app itself (web search runs in Rust) and the
+    WebView2 processes it started (the page's own requests, including the reachability check)."""
+    ps = ("Get-Process msedgewebview2,Bastywin,Jan-Desktop -ErrorAction SilentlyContinue | "
+          "ForEach-Object { $_.Path } | Sort-Object -Unique")
+    out = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True).stdout
+    return [line.strip() for line in out.splitlines() if line.strip()] + [APP]
+
+
+def phase_net(a: App, state: str):
+    """net=off blocks the app's internet with a Windows firewall rule (loopback, i.e. the local model, still
+    works); net=on removes it. Either way, waits until the app itself reports the new state."""
+    if not WINDOWS:
+        raise RuntimeError("net=off|on is implemented for Windows only")
+    subprocess.run(["netsh", "advfirewall", "firewall", "delete", "rule", f"name={FW_RULE}"],
+                   capture_output=True)
+    if state == "off":
+        for path in sorted(set(webview_paths())):
+            r = subprocess.run(["netsh", "advfirewall", "firewall", "add", "rule", f"name={FW_RULE}", "dir=out",
+                                "action=block", f"program={path}", "enable=yes"], capture_output=True, text=True)
+            log("blocked internet for", path, "ok" if r.returncode == 0 else r.stdout + r.stderr)
+    want = "false" if state == "off" else "true"
+    end = time.time() + 240
+    while time.time() < end:
+        try:
+            got = a.js("return document.documentElement.dataset.bwOnline || ''")
+        except RuntimeError:
+            got = None
+        if got == want:
+            log("the app reports online =", want)
+            return
+        time.sleep(5)
+    raise AssertionError(f"the app never reported online={want} (last: {got!r})")
+
+
 def phase_proposal(a: App, sid: str, url: str):
     open_specialist(a, sid)
     a.click('[data-testid="bw-tab-proposals"]')
@@ -491,6 +529,8 @@ def main():
                 bastyon_start(a)
             elif name == "bastyon-wait":
                 bastyon_wait(a)
+            elif name == "net":
+                phase_net(a, arg or "off")
             elif name == "shot":
                 a.go(arg or "/")
                 a.shot(f"shot{n:02d}-" + re.sub(r"\W+", "_", arg or "home"))
@@ -504,6 +544,9 @@ def main():
             except Exception:
                 pass
     finally:
+        if WINDOWS and any(p.startswith("net=") for p in phases):
+            subprocess.run(["netsh", "advfirewall", "firewall", "delete", "rule", f"name={FW_RULE}"],
+                           capture_output=True)
         if a:
             a.quit()
         if drv:

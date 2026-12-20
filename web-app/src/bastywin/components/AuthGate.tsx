@@ -7,6 +7,7 @@ import { api, ApiError } from '../api'
 import { SYNC_INTERVAL_MS } from '../config'
 import { errorText as translateError, useBwLang } from '../lang'
 import { useBastywin } from '../store'
+import { startOnlineWatch } from '../online'
 import { syncNow } from '../sync'
 import { BastywinMark } from './BastywinMark'
 import { BastyonSignIn } from './BastyonSignIn'
@@ -20,6 +21,11 @@ import { WindowControls } from '@/components/WindowControls'
 export function AuthGate({ children }: { children: ReactNode }) {
   const token = useBastywin((s) => s.token)
   const lang = useBwLang()
+
+  // Web search is offered only while the internet works; keep that state current from the start.
+  useEffect(() => {
+    startOnlineWatch()
+  }, [])
 
   useEffect(() => {
     void syncNow(lang)
