@@ -1,4 +1,4 @@
-import React, { ReactNode, useEffect, useCallback } from "react"
+import React, { ReactNode, useEffect, useCallback, useState } from "react"
 import i18next, { loadTranslations } from "./setup"
 import { useGeneralSetting } from "@/hooks/useGeneralSetting"
 import { TranslationContext } from "./context"
@@ -17,10 +17,13 @@ export const TranslationProvider: React.FC<{ children: ReactNode }> = ({ childre
 		}
 	}, [])
 
-	// Update language when currentLanguage changes
+	// Update language when currentLanguage changes. The setting changes (and the tree re-renders) before
+	// i18next has switched, so render once more after the switch: otherwise components that do not
+	// happen to re-render later keep showing the old language.
+	const [, setSwitched] = useState(0)
 	useEffect(() => {
 		if (currentLanguage) {
-			i18next.changeLanguage(currentLanguage)
+			void Promise.resolve(i18next.changeLanguage(currentLanguage)).then(() => setSwitched((n) => n + 1))
 		}
 	}, [currentLanguage])
 
