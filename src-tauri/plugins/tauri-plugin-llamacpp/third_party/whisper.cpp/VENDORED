@@ -1,0 +1,1 @@
+whisper.cpp c331e9ca30b539cb5104150cabd654b6d6cd011c (src/whisper.cpp, whisper-arch.h, whisper-logging.h, aneforge/ (stub off Apple), include/whisper.h only; built against llama.cpp's ggml)

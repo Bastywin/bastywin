@@ -28,6 +28,7 @@ pub mod slots;
 pub mod watcher;
 pub mod worker;
 pub mod sys;
+pub mod whisper;
 
 /// The llama.cpp this crate is pinned to, from `build.rs`.
 pub const PINNED_TAG: &str = env!("JAN_LLAMA_CPP_TAG");

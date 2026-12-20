@@ -342,6 +342,7 @@ mod engine {
 
         search_dirs.push(compile_shim(&src, &generated_include));
         compile_diag(&src);
+        compile_whisper(&src);
         emit_link_flags(&search_dirs);
 
         // ggml resolves backend modules against the *executable's* directory
@@ -1142,6 +1143,40 @@ mod engine {
         // names) that this driver does not; the file is not ours to prune.
         cc.flag_if_supported("-Wno-unused-function");
         cc.compile("jan_llama_diag");
+    }
+
+    /// Bastywin dictation: whisper.cpp (third_party/whisper.cpp, four files at a
+    /// pinned commit, see its VENDORED) plus `shim/jan_whisper_shim.cpp`,
+    /// compiled against llama.cpp's ggml headers and linked to the same shared
+    /// ggml, so speech runs on the engine's devices with no second ggml. Like
+    /// the diag wrapper it takes part in no link cycle and `cc` emits its own
+    /// link directive.
+    fn compile_whisper(src: &Path) {
+        let wsp = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("third_party/whisper.cpp");
+        for f in ["shim/jan_whisper_shim.cpp", "shim/jan_whisper_shim.h"] {
+            println!("cargo:rerun-if-changed={f}");
+        }
+        println!("cargo:rerun-if-changed={}", wsp.display());
+        let mut cc = cc::Build::new();
+        // Optimized even in dev builds: the mel spectrogram and beam search run
+        // in this file, and at -O0 a phrase takes many times longer.
+        cc.opt_level(3);
+        cc.cpp(true)
+            .std("c++17")
+            .file("shim/jan_whisper_shim.cpp")
+            .file(wsp.join("src/whisper.cpp"))
+            .file(wsp.join("src/aneforge/whisper-aneforge.cpp"))
+            .include("shim")
+            .include(wsp.join("include"))
+            .include(wsp.join("src"))
+            .include(src.join("ggml/include"))
+            .define("WHISPER_VERSION", "\"1.8-bastywin\"");
+        if cc.get_compiler().is_like_msvc() {
+            cc.flag("/utf-8").flag("/bigobj");
+        }
+        cc.flag_if_supported("-Wno-unused-function");
+        cc.flag_if_supported("-Wno-unused-parameter");
+        cc.compile("jan_whisper");
     }
 
     fn emit_link_flags(dirs: &[PathBuf]) {

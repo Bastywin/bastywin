@@ -40,6 +40,8 @@ pub struct EngineServer {
     /// 501 anyway. A store with a zero budget is still `Some`: the feature is
     /// off, but the directory has to stay prunable and erasable.
     slots: Option<SlotState>,
+    /// Bastywin dictation (whisper.cpp on the same ggml), see `whisper.rs`.
+    dictation: Arc<super::whisper::Dictation>,
 }
 
 /// The saved-state directory plus who is sitting in which slot.
@@ -124,6 +126,7 @@ impl EngineServer {
                 api_key,
                 registry,
                 slots: None,
+                dictation: Arc::new(super::whisper::Dictation::new()),
             },
             listener,
         ))
@@ -434,6 +437,16 @@ impl EngineServer {
             return self.erase_slot_state(&String::from_utf8_lossy(&body)).await;
         }
 
+        // Bastywin dictation. The body is the recording (16 kHz mono f32 LE); the
+        // query names the speech model, the optional VAD model and the language.
+        if method == Method::POST && path == "/v1/audio/transcriptions" {
+            let body = match req.into_body().collect().await {
+                Ok(b) => b.to_bytes(),
+                Err(_) => return json_error(StatusCode::BAD_REQUEST, "could not read the body"),
+            };
+            return self.transcribe(query.as_deref().unwrap_or(""), &body).await;
+        }
+
         let Some(route) = Route::from_http_path(&path) else {
             return json_error(StatusCode::NOT_FOUND, &format!("no such route: {path}"));
         };
@@ -567,6 +580,41 @@ impl EngineServer {
             .header(hyper::header::CACHE_CONTROL, "no-cache")
             .body(StreamBody::new(tokio_stream_wrapper(out)).boxed())
             .unwrap_or_else(|_| json_error(StatusCode::INTERNAL_SERVER_ERROR, "bad response"))
+    }
+
+    /// Speech to text on this computer. Runs on a blocking thread (whisper.cpp
+    /// computes synchronously) and schedules the idle unload.
+    async fn transcribe(&self, query: &str, body: &[u8]) -> HttpResponse<Body> {
+        use super::whisper::{pcm_from_bytes, IDLE_UNLOAD};
+        let Some(model) = query_param(query, "model") else {
+            return json_error(StatusCode::BAD_REQUEST, "model is required");
+        };
+        let vad = query_param(query, "vad");
+        let language = query_param(query, "language").unwrap_or_else(|| "auto".into());
+        let pcm = match pcm_from_bytes(body) {
+            Ok(p) => p,
+            Err(e) => return json_error(StatusCode::BAD_REQUEST, &e),
+        };
+        let dictation = self.dictation.clone();
+        let result = tokio::task::spawn_blocking(move || {
+            dictation.transcribe(
+                std::path::Path::new(&model),
+                vad.as_deref().map(std::path::Path::new),
+                &pcm,
+                &language,
+            )
+        })
+        .await;
+        let later = self.dictation.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(IDLE_UNLOAD + Duration::from_secs(1)).await;
+            later.unload_if_idle(IDLE_UNLOAD);
+        });
+        match result {
+            Ok(Ok(t)) => json_ok(&serde_json::to_value(&t).unwrap_or_default()),
+            Ok(Err(e)) => json_error(StatusCode::UNPROCESSABLE_ENTITY, &e),
+            Err(_) => json_error(StatusCode::INTERNAL_SERVER_ERROR, "transcription crashed"),
+        }
     }
 
     /// Loads a model and leaves it resident. Synchronous, unlike the router's
