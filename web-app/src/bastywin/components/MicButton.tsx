@@ -105,6 +105,7 @@ export function MicButton({ onText, disabled }: { onText: (text: string) => void
             aria-label={t('bastywin:voice.title')}
             data-testid="bw-mic"
             data-state={status}
+            data-error={status === 'error' ? error : undefined}
             onClick={() => void press()}
           >
             {status === 'recording' ? (

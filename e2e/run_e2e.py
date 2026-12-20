@@ -421,6 +421,32 @@ def mic_state(a: App) -> str:
         return ""
 
 
+def mic_diagnosis(a: App) -> str:
+    """Why the microphone failed: the app's own error, the audio devices the window sees, and a bare
+    getUserMedia({audio: true}) from the page."""
+    try:
+        err = a.js("var m=document.querySelector('[data-testid=\"bw-mic\"]');return m ? (m.dataset.error||'') : ''")
+        a.js("window.__bwProbe='pending';"
+             "var md=navigator.mediaDevices;"
+             "if(!md){window.__bwProbe='no navigator.mediaDevices (secure context: '+window.isSecureContext+')';}"
+             "else{md.enumerateDevices().then(function(d){"
+             "  var dev=d.map(function(x){return x.kind+':'+(x.label||'?')}).join(', ');"
+             "  return md.getUserMedia({audio:true}).then(function(s){"
+             "    var t=s.getAudioTracks()[0];window.__bwProbe='getUserMedia ok: '+(t&&t.label)+' | devices: '+dev;"
+             "    s.getTracks().forEach(function(x){x.stop()});"
+             "  },function(e){window.__bwProbe='getUserMedia '+e.name+': '+e.message+' | devices: '+dev;});"
+             "},function(e){window.__bwProbe='enumerateDevices '+e.name+': '+e.message;});}")
+        probe = "pending"
+        for _ in range(20):
+            probe = a.js("return window.__bwProbe") or ""
+            if probe != "pending":
+                break
+            time.sleep(1)
+        return f"app error: {err!r}; probe: {probe}; origin {a.js('return location.origin')}"
+    except RuntimeError as e:
+        return f"diagnosis failed: {e}"
+
+
 def phase_voice(a: App, sid: str, wav: str, want: str):
     """Voice typing end to end: first press offers the speech model, it downloads from our server, the
     (fake) microphone plays the WAV, the local engine turns it into text in the chat box, then it is asked."""
@@ -440,8 +466,7 @@ def phase_voice(a: App, sid: str, wav: str, want: str):
     while time.time() < end and mic_state(a) != "recording":
         if mic_state(a) == "error":
             a.shot("zz-voice-error")
-            raise AssertionError("voice typing failed before recording: " +
-                                 str(a.js("return document.body.innerText.slice(-400)")))
+            raise AssertionError("voice typing failed before recording: " + mic_diagnosis(a))
         time.sleep(3)
     assert mic_state(a) == "recording", f"never started recording (state {mic_state(a)!r})"
     log(f"recording (after {time.time() - t0:.0f} s); the fake microphone plays {wav} ({seconds:.1f} s)")
@@ -452,7 +477,7 @@ def phase_voice(a: App, sid: str, wav: str, want: str):
         st = mic_state(a)
         if st == "error":
             a.shot("zz-voice-error")
-            raise AssertionError("transcription failed")
+            raise AssertionError("transcription failed: " + mic_diagnosis(a))
         if st == "idle" and box_text(a).strip():
             break
         time.sleep(2)

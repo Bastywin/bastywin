@@ -123,18 +123,13 @@ let rec: Recording | null = null
 export async function startRecording(): Promise<void> {
   if (rec) return
   set({ status: 'recording', seconds: 0, level: 0, error: undefined })
+  let stream: MediaStream | undefined
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error('This window has no microphone access')
+    stream = await navigator.mediaDevices.getUserMedia({
       audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
     })
-    // Ask for 16 kHz directly; engines that cannot give it are resampled below.
-    let ctx: AudioContext
-    try {
-      ctx = new AudioContext({ sampleRate: SAMPLE_RATE })
-    } catch {
-      ctx = new AudioContext()
-    }
-    const source = ctx.createMediaStreamSource(stream)
+    const { ctx, source } = openAudio(stream)
     // ScriptProcessor rather than an AudioWorklet: it needs no module URL (CSP) and works in every webview.
     const node = ctx.createScriptProcessor(4096, 1, 1)
     const chunks: Float32Array[] = []
@@ -147,6 +142,7 @@ export async function startRecording(): Promise<void> {
     }
     source.connect(node)
     node.connect(ctx.destination)
+    if (ctx.state === 'suspended') await ctx.resume().catch(() => undefined)
     const started = Date.now()
     const timer = setInterval(() => {
       const seconds = (Date.now() - started) / 1000
@@ -155,8 +151,29 @@ export async function startRecording(): Promise<void> {
     }, 250)
     rec = { stream, ctx, node, source, chunks, rate: ctx.sampleRate, timer, started }
   } catch (e) {
+    // Never leave the microphone on after a failure.
+    stream?.getTracks().forEach((t) => t.stop())
     set({ status: 'error', error: micError(e) })
     throw e
+  }
+}
+
+/**
+ * A 16 kHz audio graph when the webview can resample the microphone to it, otherwise the device's own rate
+ * (resampled in JS when recording stops). Some engines refuse to connect a stream to a context at another rate.
+ */
+function openAudio(stream: MediaStream): { ctx: AudioContext; source: MediaStreamAudioSourceNode } {
+  try {
+    const ctx = new AudioContext({ sampleRate: SAMPLE_RATE })
+    try {
+      return { ctx, source: ctx.createMediaStreamSource(stream) }
+    } catch (e) {
+      void ctx.close().catch(() => undefined)
+      throw e
+    }
+  } catch {
+    const ctx = new AudioContext()
+    return { ctx, source: ctx.createMediaStreamSource(stream) }
   }
 }
 
