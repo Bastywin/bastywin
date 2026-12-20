@@ -191,5 +191,22 @@
     "webTrail": "Sent to {{provider}}:",
     "title": "Privacy",
     "noTracking": "No analytics, no crash reports, no tracking"
+  },
+  "voice": {
+    "title": "Voice typing (Russian and English)",
+    "desc": "Speak instead of typing. Works offline: your voice is turned into text on this computer and is never sent anywhere. Optional, one-time download: {{mb}} MB. Skip it if you already use your own dictation (for example Win+H on Windows or Dictation on a Mac).",
+    "download": "Download voice typing ({{mb}} MB)",
+    "downloading": "Downloading the speech model… {{pct}}%",
+    "installed": "Installed ✓",
+    "remove": "Remove",
+    "showMic": "Show the microphone in the chat box",
+    "useOwn": "I use my own dictation, hide this button",
+    "notNow": "Not now",
+    "hint": "Voice typing: click and speak (Russian or English). Click again to put the words into the box. Your voice stays on this computer.",
+    "recordingHint": "Listening… Click to stop and insert the text. Esc cancels.",
+    "transcribing": "Turning speech into text on this computer…",
+    "micDenied": "The microphone is blocked. Allow Bastywin to use it in your system settings.",
+    "micMissing": "No microphone found.",
+    "failed": "Voice typing failed. Click to try again."
   }
 }

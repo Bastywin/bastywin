@@ -16,6 +16,7 @@ import { useBastywin } from '@/bastywin/store'
 import { errorText, pick, useBwLang } from '@/bastywin/lang'
 import { LLAMACPP } from '@/bastywin/chat'
 import { formatGB, recommend, type ModelAdvice } from '@/bastywin/recommend'
+import { VoiceTypingCard } from '@/bastywin/components/VoiceTypingCard'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const Route = createFileRoute(route.bastywin.models as any)({
@@ -70,6 +71,8 @@ function ModelsPage() {
       )}
 
       {!catalog && <div className="rounded-lg bg-secondary/50 p-6 text-muted-foreground">{t('bastywin:models.noCatalog')}</div>}
+
+      <VoiceTypingCard />
 
       {rec && (rec.best || rec.bigger) && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-8">

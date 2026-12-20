@@ -3136,6 +3136,50 @@ export default class llamacpp_extension extends AIEngine implements EmbeddingEng
   return budget
  }
 
+ /**
+  * Bastywin dictation: speech to text inside the engine worker (whisper.cpp on the same ggml, loopback
+  * only). `pcm` is 16 kHz mono float audio; nothing is written to disk and nothing leaves the computer.
+  */
+ async transcribe(
+  pcm: Float32Array,
+  opts: { model: string; vad?: string; language?: string }
+ ): Promise<{ text: string; language: string; ms: number; audio_seconds: number }> {
+  let engine = await this.getEngineInfo()
+  if (!engine) {
+   await this.startEngine()
+   engine = await this.getEngineInfo()
+  }
+  if (!engine) throw new Error('The local engine is not running')
+  const q = new URLSearchParams({ model: opts.model, language: opts.language ?? 'auto' })
+  if (opts.vad) q.set('vad', opts.vad)
+  const body = new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength).slice()
+  const res = await this.loopbackFetch(
+   `http://127.0.0.1:${engine.port}/v1/audio/transcriptions?${q.toString()}`,
+   {
+    method: 'POST',
+    headers: {
+     'Authorization': `Bearer ${engine.apiKey}`,
+     'Content-Type': 'application/octet-stream',
+    },
+    body,
+   }
+  )
+  const json = (await res.json().catch(() => ({}))) as {
+   text?: string
+   language?: string
+   ms?: number
+   audio_seconds?: number
+   error?: { message?: string }
+  }
+  if (!res.ok) throw new Error(json.error?.message || `transcription failed (${res.status})`)
+  return {
+   text: json.text ?? '',
+   language: json.language ?? '',
+   ms: json.ms ?? 0,
+   audio_seconds: json.audio_seconds ?? 0,
+  }
+ }
+
  async embed(text: string[]): Promise<EmbeddingResponse> {
   // Held for every batch: the session's port and key are resolved once, so a
   // restart between batches would fail the rest of them. Taken before the

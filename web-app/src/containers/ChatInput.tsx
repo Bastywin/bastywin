@@ -46,6 +46,8 @@ import { useToolAvailable, createToolKey } from '@/hooks/useToolAvailable'
 import { isPredefinedRemoteProvider } from '@/lib/providerCaps'
 import { useTranslation } from '@/i18n/react-i18next-compat'
 import { startOnlineWatch, useOnline } from '@/bastywin/online'
+import { MicButton } from '@/bastywin/components/MicButton'
+import { appendDictation } from '@/bastywin/dictation'
 import { useGeneralSetting } from '@/hooks/useGeneralSetting'
 import { useModelProvider } from '@/hooks/useModelProvider'
 import { useReconcileVideoCapability } from '@/hooks/useReconcileVideoCapability'
@@ -2826,6 +2828,10 @@ const ChatInput = memo(function ChatInput({
                 </div>
 
                 <div className="flex min-w-0 shrink items-center justify-end gap-2 @max-[520px]/composer:flex-1 @max-[360px]/composer:gap-1">
+                  <MicButton
+                    disabled={isStreaming}
+                    onText={(text) => setPrompt(appendDictation(usePrompt.getState().prompt, text))}
+                  />
                   <ComposerModelPicker
                     model={model}
                     useLastUsedModel={initialMessage}

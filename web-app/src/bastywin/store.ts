@@ -21,6 +21,9 @@ type BastywinState = {
   modelFor: Record<string, string>
   /** installed-version reports that failed while offline, retried on the next sync */
   pendingReports: Record<string, number>
+  /** Voice typing: 'ask' = mic shown, model offered on first press; 'on' = chosen; 'hidden' = the user
+   *  dictates with something else (Win+H, Mac Dictation, ...): no mic, nothing downloaded. */
+  voiceTyping: 'ask' | 'on' | 'hidden'
 
   setSession: (token: string, user: User) => void
   setUser: (user: User) => void
@@ -31,6 +34,7 @@ type BastywinState = {
   setInstalled: (id: string, p: InstalledPack | undefined) => void
   setModelFor: (id: string, modelId: string) => void
   setPendingReport: (id: string, version: number | undefined) => void
+  setVoiceTyping: (v: 'ask' | 'on' | 'hidden') => void
 }
 
 export const useBastywin = create<BastywinState>()(
@@ -45,6 +49,7 @@ export const useBastywin = create<BastywinState>()(
       installed: {},
       modelFor: {},
       pendingReports: {},
+      voiceTyping: 'ask',
 
       setSession: (token, user) => set({ token, user }),
       setUser: (user) => set({ user }),
@@ -60,6 +65,7 @@ export const useBastywin = create<BastywinState>()(
           else delete installed[id]
           return { installed }
         }),
+      setVoiceTyping: (voiceTyping) => set({ voiceTyping }),
       setModelFor: (id, modelId) => set((s) => ({ modelFor: { ...s.modelFor, [id]: modelId } })),
       setPendingReport: (id, version) =>
         set((s) => {
