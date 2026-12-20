@@ -15,6 +15,10 @@ on:
       version:
         description: 'Version, e.g. 0.1.0'
         required: true
+      test_build:
+        description: 'Test build only: installers as run artifacts, NOT published (no GitHub release, no mirror, no auto-update)'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -189,6 +193,7 @@ jobs:
 
   release:
     needs: build
+    if: ${{ !inputs.test_build }}
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/download-artifact@v4
