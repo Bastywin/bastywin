@@ -53,6 +53,11 @@ jobs:
           "BW_E2E_APP=$($exe.FullName)" | Out-File -Append $env:GITHUB_ENV
           Write-Host "installed: $($exe.FullName)"
           Get-ChildItem $exe.DirectoryName | Select-Object Name, Length
+          Start-Sleep 5
+          $running = Get-Process -Name Bastywin -ErrorAction SilentlyContinue
+          Write-Host "running after install: $($running.Count)"
+          # a copy started by the installer would make the test's copy hand over to it and exit (single instance)
+          $running | Stop-Process -Force -ErrorAction SilentlyContinue
           $vk = Test-Path "$env:WINDIR\System32\vulkan-1.dll"
           Write-Host "vulkan-1.dll in System32: $vk (no GPU driver on this machine)"
 
@@ -65,7 +70,11 @@ jobs:
           New-Item -ItemType Directory -Force edgedriver | Out-Null
           Invoke-WebRequest "https://msedgedriver.microsoft.com/$wv/edgedriver_win64.zip" -OutFile edgedriver.zip
           Expand-Archive edgedriver.zip -DestinationPath edgedriver -Force
-          "BW_NATIVE_DRIVER=$((Resolve-Path edgedriver\msedgedriver.exe).Path)" | Out-File -Append $env:GITHUB_ENV
+          $drv = (Resolve-Path edgedriver\msedgedriver.exe).Path
+          New-Item -ItemType Directory -Force $env:BW_E2E_OUT | Out-Null
+          # wrapper: same driver, with a verbose log in the artifact
+          "@echo off`r`n`"$drv`" --verbose `"--log-path=$env:BW_E2E_OUT\msedgedriver.log`" %*" | Out-File -Encoding ascii edgedriver\verbose.cmd
+          "BW_NATIVE_DRIVER=$((Resolve-Path edgedriver\verbose.cmd).Path)" | Out-File -Append $env:GITHUB_ENV
 
       - name: Drive the app
         shell: pwsh
