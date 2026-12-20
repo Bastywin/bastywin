@@ -9,11 +9,13 @@ import { errorText as translateError, useBwLang } from '../lang'
 import { useBastywin } from '../store'
 import { syncNow } from '../sync'
 import { BastywinMark } from './BastywinMark'
+import { BastyonSignIn } from './BastyonSignIn'
 import { WindowControls } from '@/components/WindowControls'
 
 /**
- * Registration is required (owner's decision): e-mail + 6-digit code, no name. Signing in needs the
- * internet once; afterwards the session is kept locally and the app works offline indefinitely.
+ * Registration is required (owner's decision): e-mail + 6-digit code, no name, or Bastyon (the person approves
+ * a one-time code in the Bastywin mini-app inside Bastyon; their key never leaves Bastyon). Signing in needs
+ * the internet once; afterwards the session is kept locally and the app works offline indefinitely.
  */
 export function AuthGate({ children }: { children: ReactNode }) {
   const token = useBastywin((s) => s.token)
@@ -39,7 +41,7 @@ function SignIn() {
   const lang = useBwLang()
   const setLang = useGeneralSetting((s) => s.setCurrentLanguage)
   const setSession = useBastywin((s) => s.setSession)
-  const [step, setStep] = useState<'email' | 'code'>('email')
+  const [step, setStep] = useState<'email' | 'code' | 'bastyon'>('email')
   const [email, setEmail] = useState('')
   const [code, setCode] = useState('')
   const [consent, setConsent] = useState(false)
@@ -137,8 +139,28 @@ function SignIn() {
             <Button type="submit" className="w-full" disabled={busy || !consent || !email.includes('@')} data-testid="bastywin-send">
               {t('bastywin:auth.sendCode')}
             </Button>
+            <div className="flex items-center gap-3 text-xs text-muted-foreground">
+              <span className="h-px flex-1 bg-border" />
+              {t('bastywin:auth.or')}
+              <span className="h-px flex-1 bg-border" />
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full"
+              disabled={!consent}
+              onClick={() => {
+                setError(undefined)
+                setStep('bastyon')
+              }}
+              data-testid="bastywin-bastyon"
+            >
+              {t('bastywin:auth.withBastyon')}
+            </Button>
             <p className="text-xs text-muted-foreground">{t('bastywin:auth.offline')}</p>
           </form>
+        ) : step === 'bastyon' ? (
+          <BastyonSignIn lang={lang} onBack={() => setStep('email')} />
         ) : (
           <form
             className="space-y-4"

@@ -1,7 +1,28 @@
 export type Lang = 'en' | 'ru'
 export type L10n = { en: string; ru: string }
 
-export type User = { email: string; lang: Lang; notify_updates: boolean; is_admin: boolean }
+export type User = {
+  /** null for accounts that sign in with Bastyon */
+  email: string | null
+  /** public Bastyon address and profile name, when the account signs in with Bastyon */
+  bastyon: { address: string; name: string } | null
+  lang: Lang
+  notify_updates: boolean
+  is_admin: boolean
+}
+
+export type BastyonStart = {
+  poll_token: string
+  code: string
+  expires_in: number
+  link: string
+  qr_svg: string
+}
+
+export type BastyonPoll =
+  | { status: 'pending'; expires_in: number }
+  | { status: 'ok'; token: string; user: User }
+  | { status: 'denied' | 'expired' | 'banned' }
 
 export type PackRef = {
   version: number

@@ -1,6 +1,6 @@
 import { BW_SERVER } from './config'
 import { useBastywin } from './store'
-import type { Banner, Catalog, Proposal, Specialist, User } from './types'
+import type { Banner, BastyonPoll, BastyonStart, Catalog, Proposal, Specialist, User } from './types'
 
 export class ApiError extends Error {
   constructor(
@@ -63,10 +63,15 @@ export const api = {
       method: 'POST',
       body: { email, code },
     }),
+  bastyonStart: (device: string, lang: string, consent: boolean) =>
+    call<BastyonStart>('/api/v1/auth/bastyon/start', { method: 'POST', body: { device, lang, consent } }),
+  bastyonPoll: (pollToken: string) =>
+    call<BastyonPoll>('/api/v1/auth/bastyon/poll', { method: 'POST', body: { poll_token: pollToken } }),
   me: () => call<User>('/api/v1/me', { auth: true }),
   updateMe: (patch: Partial<Pick<User, 'lang' | 'notify_updates'>>) =>
     call<User>('/api/v1/me', { method: 'PATCH', body: patch, auth: true }),
   logout: () => call('/api/v1/me/logout', { method: 'POST', auth: true }),
+  logoutAll: () => call<{ ok: true; sessions: number }>('/api/v1/me/logout-all', { method: 'POST', auth: true }),
   deleteAccount: () => call('/api/v1/me', { method: 'DELETE', auth: true }),
 
   specialists: () => call<{ specialists: Specialist[] }>('/api/v1/specialists'),

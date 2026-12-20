@@ -33,6 +33,7 @@ function AccountPage() {
   const setLanguage = useGeneralSetting((s) => s.setCurrentLanguage)
   const [busy, setBusy] = useState(false)
   const [confirmOpen, setConfirmOpen] = useState(false)
+  const [confirmAllOpen, setConfirmAllOpen] = useState(false)
 
   const fail = (e: unknown) =>
     toast.error(t('bastywin:common.error', { error: errorText(e, t) }))
@@ -63,6 +64,20 @@ function AccountPage() {
     signOutLocal()
   }
 
+  const signOutAll = async () => {
+    setConfirmAllOpen(false)
+    setBusy(true)
+    try {
+      const r = await api.logoutAll()
+      toast.success(t('bastywin:account.signedOutAll', { count: r.sessions }))
+      signOutLocal()
+    } catch (e) {
+      fail(e)
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const remove = async () => {
     setConfirmOpen(false)
     setBusy(true)
@@ -82,22 +97,35 @@ function AccountPage() {
       <h1 className="text-xl font-bold mb-6">{t('bastywin:account.title')}</h1>
 
       <section className="rounded-xl border p-5 flex flex-col gap-5">
-        <div className="text-sm" data-testid="bw-account-email">
-          {t('bastywin:account.email', { email: user?.email ?? '' })}
-        </div>
-
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <div className="font-medium">{t('bastywin:account.updates')}</div>
-            <div className="text-sm text-muted-foreground">{t('bastywin:account.updatesHint')}</div>
+        {user?.bastyon && !user.email ? (
+          <div className="text-sm" data-testid="bw-account-bastyon">
+            <div>{t('bastywin:account.bastyon', { name: user.bastyon.name || user.bastyon.address })}</div>
+            <div className="mt-1 break-all font-mono text-xs text-muted-foreground">
+              {t('bastywin:account.bastyonAddress', { address: user.bastyon.address })}
+            </div>
           </div>
-          <Switch
-            checked={user?.notify_updates ?? true}
-            disabled={busy}
-            onCheckedChange={(v) => void toggleUpdates(Boolean(v))}
-            data-testid="bw-account-updates"
-          />
-        </div>
+        ) : (
+          <div className="text-sm" data-testid="bw-account-email">
+            {t('bastywin:account.email', { email: user?.email ?? '' })}
+          </div>
+        )}
+
+        {user?.email ? (
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <div className="font-medium">{t('bastywin:account.updates')}</div>
+              <div className="text-sm text-muted-foreground">{t('bastywin:account.updatesHint')}</div>
+            </div>
+            <Switch
+              checked={user?.notify_updates ?? true}
+              disabled={busy}
+              onCheckedChange={(v) => void toggleUpdates(Boolean(v))}
+              data-testid="bw-account-updates"
+            />
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">{t('bastywin:account.updatesBastyon')}</p>
+        )}
 
         <div className="flex items-center justify-between gap-4">
           <div className="font-medium">{t('bastywin:account.language')}</div>
@@ -117,11 +145,31 @@ function AccountPage() {
           <Button variant="outline" onClick={() => void signOut()} data-testid="bw-sign-out">
             {t('bastywin:account.signOut')}
           </Button>
+          <Button variant="outline" disabled={busy} onClick={() => setConfirmAllOpen(true)} data-testid="bw-sign-out-all">
+            {t('bastywin:account.signOutAll')}
+          </Button>
           <Button variant="destructive" disabled={busy} onClick={() => setConfirmOpen(true)}>
             {t('bastywin:account.delete')}
           </Button>
         </div>
       </section>
+
+      <Dialog open={confirmAllOpen} onOpenChange={setConfirmAllOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t('bastywin:account.signOutAll')}</DialogTitle>
+            <DialogDescription>{t('bastywin:account.signOutAllConfirm')}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="mt-2">
+            <Button variant="ghost" onClick={() => setConfirmAllOpen(false)}>
+              {t('bastywin:spec.cancel')}
+            </Button>
+            <Button onClick={() => void signOutAll()} data-testid="bw-sign-out-all-confirm">
+              {t('bastywin:account.signOutAll')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
         <DialogContent>
