@@ -5,12 +5,17 @@ Linux: runs inside the bastywin-build container:
   /src      the app repo (binary at src-tauri/target/debug/Bastywin)
   /out      screenshots + log
   /secrets  noreply.pw (IMAP password of the test mailbox, to read the sign-in code)
-Windows (GitHub runner, .github/workflows/bastywin-windows-test.yml): the installed app, tauri-driver with
-msedgedriver, and env BW_E2E_APP, BW_E2E_OUT, BW_NATIVE_DRIVER, BW_NOREPLY_PW.
+Windows (GitHub runner, .github/workflows/bastywin-windows-test.yml): BW_E2E_EMBEDDED=1 -- the app is a build
+with `--features e2e`, whose embedded WebDriver server (tauri-plugin-wdio-webdriver, port 4445) we talk to
+directly; tauri-driver + msedgedriver cannot attach to this app's WebView2. Env: BW_E2E_APP, BW_E2E_OUT.
+BW_E2E_KEEP_APP=1 leaves the app running when the script ends, BW_E2E_ATTACH=1 uses that running app.
 
 Phases (any subset, in order): signin browse models library chat proposal account signout bastyon
 bastyon: signs in with Bastyon. It writes the code to /out/bastyon-code.txt and waits; on the host,
-e2e/bastyon_standin.py --code <code> plays Bastyon and approves it (see run_bastyon_e2e.sh).
+e2e/bastyon_standin.py --code <code> plays Bastyon and approves it (see run_bastyon_e2e.sh). Then it checks
+the account page and signs out everywhere.
+bastyon-start / bastyon-wait: the same sign-in in two runs (Windows runner: the code goes out as an artifact,
+DGX-1 approves it, the second run waits for the app to be signed in and stays signed in).
 The app's data dir lives under $HOME, so state (sign-in, downloads) carries between runs.
 """
 import base64
@@ -29,7 +34,8 @@ APP = os.environ.get("BW_E2E_APP", "/src/src-tauri/target/debug/Bastywin")
 OUT = os.environ.get("BW_E2E_OUT", "/out")
 TEST_EMAIL = os.environ.get("BW_TEST_EMAIL", "noreply@bastyon.mobi")
 IMAP_HOST = os.environ.get("BW_IMAP_HOST", "bastyon.mobi")
-WD = "http://127.0.0.1:4444"
+EMBEDDED = os.environ.get("BW_E2E_EMBEDDED") == "1"
+WD = "http://127.0.0.1:4445" if EMBEDDED else "http://127.0.0.1:4444"
 os.makedirs(OUT, exist_ok=True)
 LOG = open(f"{OUT}/e2e.log", "a", encoding="utf-8")
 
@@ -54,7 +60,10 @@ def wd(method, path, body=None, timeout=60):
 
 class App:
     def __init__(self):
-        caps = {"capabilities": {"alwaysMatch": {"browserName": "wry", "tauri:options": {"application": APP}}}}
+        if EMBEDDED:  # the plugin drives the app it lives in; pick the main window, not a helper window
+            caps = {"capabilities": {"alwaysMatch": {"wdio:tauriServiceOptions": {"windowLabel": "main"}}}}
+        else:
+            caps = {"capabilities": {"alwaysMatch": {"browserName": "wry", "tauri:options": {"application": APP}}}}
         self.sid = wd("POST", "/session", caps, timeout=120)["sessionId"]
         self.p = f"/session/{self.sid}"
 
@@ -178,8 +187,8 @@ def phase_signout(a: App):
     log("signed out")
 
 
-def phase_bastyon(a: App):
-    a.find('[data-testid="bastywin-signin"]', 30)
+def bastyon_start(a: App) -> str:
+    a.find('[data-testid="bastywin-signin"]', 60)
     assert a.js("return document.querySelector('[data-testid=\"bastywin-bastyon\"]').disabled"), \
         "the Bastyon button must wait for the privacy consent"
     a.click('[data-testid="bastywin-consent"]')
@@ -197,10 +206,14 @@ def phase_bastyon(a: App):
     with open(f"{OUT}/bastyon-code.txt", "w") as f:
         f.write(code)
     log("bastyon code on screen:", code, "- waiting for approval in Bastyon")
-    end = time.time() + 240
+    return code
+
+
+def bastyon_wait(a: App, timeout=280):
+    end = time.time() + timeout
     while a.exists('[data-testid="bastywin-signin"]') and time.time() < end:
         time.sleep(1)
-    assert not a.exists('[data-testid="bastywin-signin"]'), "still on the sign-in screen"
+    assert not a.exists('[data-testid="bastywin-signin"]'), "still on the sign-in screen (code not approved in time?)"
     time.sleep(3)
     a.shot("81-bastyon-signed-in")
     a.click('[data-testid="bw-nav-account"]')
@@ -208,6 +221,12 @@ def phase_bastyon(a: App):
     assert "Bastywin e2e" in acct and re.search(r"P[1-9A-HJ-NP-Za-km-z]{33}", acct), acct
     assert not a.exists('[data-testid="bw-account-updates"]'), "no update-mail switch without an e-mail"
     a.shot("82-bastyon-account")
+    log("signed in with Bastyon as the e2e test account")
+
+
+def phase_bastyon(a: App):
+    bastyon_start(a)
+    bastyon_wait(a, 240)
     a.click('[data-testid="bw-sign-out-all"]')
     a.click('[data-testid="bw-sign-out-all-confirm"]')
     a.find('[data-testid="bastywin-signin"]', 30)
@@ -320,6 +339,10 @@ def phase_chat(a: App, sid: str, question: str):
     a.shot("40-chat-answer")
     tail = prev[-2500:]
     log("page tail:", tail.replace("\n", " ⏎ "))
+    want = os.environ.get("BW_E2E_EXPECT")  # e.g. "Survival audio": a library title the answer should name
+    if want:
+        assert re.search(want, tail, re.I), f"the answer does not name the library source ({want!r})"
+        log("answer names the library source:", want)
 
 
 def phase_proposal(a: App, sid: str, url: str):
@@ -396,17 +419,36 @@ def main():
     cap_threads()
     os.makedirs(OUT, exist_ok=True)
     env = dict(os.environ)
-    xvfb = None
-    if WINDOWS:
-        native = os.environ["BW_NATIVE_DRIVER"]  # msedgedriver.exe matching the WebView2 runtime
+    xvfb = drv = app = None
+    if EMBEDDED:
+        if os.environ.get("BW_E2E_ATTACH") != "1":
+            env["TAURI_WEBDRIVER_PORT"] = WD.rsplit(":", 1)[1]
+            flags = (subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP) if WINDOWS else 0
+            app = subprocess.Popen([APP], env=env, creationflags=flags, stdout=subprocess.DEVNULL,
+                                   stderr=subprocess.DEVNULL, start_new_session=not WINDOWS)
+            log("started", APP, "pid", app.pid)
+        end = time.time() + 180
+        while True:  # the plugin's server comes up with the app
+            try:
+                if wd("GET", "/status", timeout=5):
+                    break
+            except Exception:
+                pass
+            if time.time() > end:
+                raise SystemExit("the app's embedded WebDriver never answered on " + WD)
+            time.sleep(2)
+        log("embedded WebDriver ready")
     else:
-        env["DISPLAY"] = ":99"
-        xvfb = subprocess.Popen(["Xvfb", ":99", "-screen", "0", "1440x900x24", "-nolisten", "tcp"])
-        time.sleep(1.5)
-        native = "/usr/bin/WebKitWebDriver"
-    drv = subprocess.Popen(["tauri-driver", "--port", "4444", "--native-driver", native],
-                           env=env, stdout=open(f"{OUT}/tauri-driver.log", "a"), stderr=subprocess.STDOUT)
-    time.sleep(2)
+        if WINDOWS:
+            native = os.environ["BW_NATIVE_DRIVER"]  # msedgedriver.exe matching the WebView2 runtime
+        else:
+            env["DISPLAY"] = ":99"
+            xvfb = subprocess.Popen(["Xvfb", ":99", "-screen", "0", "1440x900x24", "-nolisten", "tcp"])
+            time.sleep(1.5)
+            native = "/usr/bin/WebKitWebDriver"
+        drv = subprocess.Popen(["tauri-driver", "--port", "4444", "--native-driver", native],
+                               env=env, stdout=open(f"{OUT}/tauri-driver.log", "a"), stderr=subprocess.STDOUT)
+        time.sleep(2)
     a = None
     ok = True
     try:
@@ -437,6 +479,10 @@ def main():
                 phase_signout(a)
             elif name == "bastyon":
                 phase_bastyon(a)
+            elif name == "bastyon-start":
+                bastyon_start(a)
+            elif name == "bastyon-wait":
+                bastyon_wait(a)
             elif name == "shot":
                 a.go(arg or "/")
                 a.shot(f"shot{n:02d}-" + re.sub(r"\W+", "_", arg or "home"))
@@ -452,9 +498,12 @@ def main():
     finally:
         if a:
             a.quit()
-        drv.terminate()
+        if drv:
+            drv.terminate()
         if xvfb:
             xvfb.terminate()
+        if app and os.environ.get("BW_E2E_KEEP_APP") != "1":
+            app.kill()
     sys.exit(0 if ok else 1)
 
 

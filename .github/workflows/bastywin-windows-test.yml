@@ -1,40 +1,105 @@
 name: Bastywin Windows test
 
-# Installs a released Windows build on a clean Windows machine and drives the real app with e2e/run_e2e.py
-# (tauri-driver + Edge WebDriver): sign in, pick the recommended model for this PC, download a specialist's
-# library, ask it a question. Screenshots and the log come back as an artifact.
+# Drives the real Bastywin app on a clean Windows machine, the way a person would use it:
+# install the released installer, sign in, pick the recommended model for this PC and download it,
+# download a specialist's library, ask it a question. Screenshots and logs come back as an artifact.
+#
+# How the app is driven: tauri-driver + msedgedriver cannot attach to this app's WebView2, so job "build"
+# compiles the app with `--features e2e` (embedded WebDriver, tauri-plugin-wdio-webdriver, never in a
+# release) and job "e2e" puts that exe in place of the installed one; the engine, DLLs and everything
+# else come from the real installer.
+#
+# Sign-in without secrets on GitHub: the app asks for a "Sign in with Bastyon" code, the code goes out as
+# the artifact "bastyon-code", and on DGX-1 bastywin-build/e2e/bastyon_relay.sh <run id> approves it with
+# the e2e test key (which never leaves DGX-1). The app then signs in as the test account "Bastywin e2e".
+# Start the relay right after starting this workflow; the code expires 5 minutes after it is shown.
 on:
   workflow_dispatch:
     inputs:
-      release_run:
-        description: 'Run id of the "Bastywin release" workflow whose Windows installer to test (empty = latest release)'
+      phases:
+        description: 'Phases after sign-in, separated by ";"'
+        required: true
+        default: 'models=best;library=survival;chat=survival:How can I make river water safe to drink?'
+      expect:
+        description: 'Regex the chat answer must contain (a library source title), empty = no check'
+        required: false
+        default: 'Survival audio'
+      build_run:
+        description: 'Run id of an earlier run of this workflow whose e2e exe to reuse (empty = build now)'
         required: false
         default: ''
-      phases:
-        description: 'e2e phases, separated by ";" (e.g. signin;models=best;library=survival;chat=survival:How do I purify water?)'
-        required: true
-        default: 'signin;browse;models=best'
+      release_run:
+        description: 'Run id of a "Bastywin release" run whose installer to test (empty = latest release)'
+        required: false
+        default: ''
 
 permissions:
   contents: read
   actions: read
 
 jobs:
+  build:
+    if: inputs.build_run == ''
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6.0.2
+
+      - uses: actions/setup-node@v4.4.0
+        with:
+          node-version: 20
+
+      - name: Yarn
+        shell: bash
+        run: |
+          corepack enable
+          corepack prepare yarn@4.5.3 --activate
+          yarn config set -H enableImmutableInstalls false
+          yarn install
+
+      # The app exe only (no engine, no installer): the e2e job takes those from the real installer.
+      # Release profile so the app behaves as shipped, minus the slow size optimisations.
+      - name: Build the app with --features e2e
+        shell: bash
+        env:
+          NODE_OPTIONS: '--max-old-space-size=4196'
+          CARGO_PROFILE_RELEASE_LTO: 'false'
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+          CARGO_PROFILE_RELEASE_OPT_LEVEL: '1'
+        run: |
+          yarn build:icon
+          node ./scripts/stub-tauri-resources.mjs
+          yarn build:e2e:deps
+          yarn cross-env IS_TAURI=true yarn build:web
+          cargo build --release --locked --manifest-path src-tauri/Cargo.toml --features e2e --bin Jan-Desktop
+          ls -la src-tauri/target/release/Jan-Desktop.exe
+
+      - uses: actions/upload-artifact@v4.6.2
+        with:
+          name: bastywin-windows-e2e-exe
+          path: src-tauri/target/release/Jan-Desktop.exe
+          if-no-files-found: error
+          retention-days: 14
+
   e2e:
+    needs: build
+    if: always() && (needs.build.result == 'success' || needs.build.result == 'skipped')
     runs-on: windows-latest
     timeout-minutes: 150
     env:
       GH_TOKEN: ${{ github.token }}
       BW_E2E_OUT: ${{ github.workspace }}\e2e-out
+      BW_E2E_EMBEDDED: '1'
+      PYTHONIOENCODING: utf-8
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6.0.2
         with:
           sparse-checkout: e2e
 
       - name: Get the installer
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force inst | Out-Null
+          New-Item -ItemType Directory -Force inst, $env:BW_E2E_OUT | Out-Null
           if ('${{ inputs.release_run }}') {
             gh run download '${{ inputs.release_run }}' -R $env:GITHUB_REPOSITORY -n bastywin-windows-x64 -D inst
           } else {
@@ -52,64 +117,66 @@ jobs:
           if (-not $exe) { throw 'Bastywin.exe not found after install' }
           "BW_E2E_APP=$($exe.FullName)" | Out-File -Append $env:GITHUB_ENV
           Write-Host "installed: $($exe.FullName)"
-          Get-ChildItem $exe.DirectoryName | Select-Object Name, Length
+          Get-ChildItem $exe.DirectoryName | Select-Object Name, Length | Format-Table | Out-String | Write-Host
           Start-Sleep 5
-          $running = Get-Process -Name Bastywin -ErrorAction SilentlyContinue
-          Write-Host "running after install: $($running.Count)"
           # a copy started by the installer would make the test's copy hand over to it and exit (single instance)
-          $running | Stop-Process -Force -ErrorAction SilentlyContinue
-          $vk = Test-Path "$env:WINDIR\System32\vulkan-1.dll"
-          Write-Host "vulkan-1.dll in System32: $vk (no GPU driver on this machine)"
+          Get-Process -Name Bastywin, msedgewebview2 -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 
-      - name: WebDriver (tauri-driver + Edge driver matching WebView2)
+      - name: Get the e2e exe (this run)
+        if: inputs.build_run == ''
+        uses: actions/download-artifact@v4
+        with:
+          name: bastywin-windows-e2e-exe
+          path: e2e-exe
+
+      - name: Get the e2e exe (earlier run)
+        if: inputs.build_run != ''
+        shell: pwsh
+        run: gh run download '${{ inputs.build_run }}' -R $env:GITHUB_REPOSITORY -n bastywin-windows-e2e-exe -D e2e-exe
+
+      - name: Put the e2e exe in place of the installed one
         shell: pwsh
         run: |
-          cargo install tauri-driver --locked
-          $wv = (Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}' -ErrorAction SilentlyContinue).pv
-          Write-Host "WebView2 runtime: $wv"
-          New-Item -ItemType Directory -Force edgedriver | Out-Null
-          Invoke-WebRequest "https://msedgedriver.microsoft.com/$wv/edgedriver_win64.zip" -OutFile edgedriver.zip
-          Expand-Archive edgedriver.zip -DestinationPath edgedriver -Force
-          $drv = (Resolve-Path edgedriver\msedgedriver.exe).Path
-          New-Item -ItemType Directory -Force $env:BW_E2E_OUT | Out-Null
-          # wrapper: same driver, with a verbose log in the artifact
-          "@echo off`r`n`"$drv`" --verbose `"--log-path=$env:BW_E2E_OUT\msedgedriver.log`" %*" | Out-File -Encoding ascii edgedriver\verbose.cmd
-          "BW_NATIVE_DRIVER=$((Resolve-Path edgedriver\verbose.cmd).Path)" | Out-File -Append $env:GITHUB_ENV
+          Copy-Item $env:BW_E2E_APP "$env:BW_E2E_APP.release"
+          Copy-Item e2e-exe\Jan-Desktop.exe $env:BW_E2E_APP -Force
+          Get-Item $env:BW_E2E_APP | Select-Object FullName, Length | Format-Table | Out-String | Write-Host
 
-      - name: Does the app start? (diagnostics)
+      # Start the app (it keeps running into the next steps) and leave the Bastyon code on screen.
+      - name: Sign in with Bastyon - ask for a code
         shell: pwsh
-        continue-on-error: true
+        env:
+          BW_E2E_PHASES: bastyon-start
+          BW_E2E_KEEP_APP: '1'
+        run: python e2e/run_e2e.py
+
+      - name: Hand the code to the DGX-1 relay
+        uses: actions/upload-artifact@v4.6.2
+        with:
+          name: bastyon-code
+          path: e2e-out/bastyon-code.txt
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Signed in? Then model, library, chat
+        shell: pwsh
+        env:
+          BW_E2E_ATTACH: '1'
+          BW_E2E_PHASES: bastyon-wait;${{ inputs.phases }}
+          BW_E2E_EXPECT: ${{ inputs.expect }}
+        run: python e2e/run_e2e.py
+
+      - name: Collect app logs
+        if: always()
+        shell: pwsh
         run: |
-          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9222'
-          $p = Start-Process $env:BW_E2E_APP -PassThru
-          Start-Sleep 30
-          Write-Host "alive after 30 s: $(-not $p.HasExited)  exit code: $($p.ExitCode)"
-          Get-Process | Where-Object { $_.ProcessName -match 'Bastywin|msedgewebview2|llama' } | Select-Object ProcessName, Id, WS | Format-Table | Out-String | Write-Host
-          try { Write-Host (Invoke-WebRequest -UseBasicParsing http://127.0.0.1:9222/json/version -TimeoutSec 5).Content } catch { Write-Host "devtools port: no answer ($_)" }
-          Get-ChildItem "$env:LOCALAPPDATA", "$env:APPDATA" -Recurse -Filter DevToolsActivePort -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "DevToolsActivePort: $($_.FullName)" }
-          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
-          [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
-          New-Item -ItemType Directory -Force $env:BW_E2E_OUT | Out-Null
-          $bmp.Save("$env:BW_E2E_OUT\desktop-manual-start.png")
-          if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
           Get-Process -Name Bastywin -ErrorAction SilentlyContinue | Stop-Process -Force
           Start-Sleep 3
           New-Item -ItemType Directory -Force "$env:BW_E2E_OUT\app-logs" | Out-Null
           Get-ChildItem "$env:LOCALAPPDATA", "$env:APPDATA" -Directory -Filter '*astywin*' -ErrorAction SilentlyContinue | ForEach-Object {
-            Write-Host "app dir: $($_.FullName)"
-            Get-ChildItem $_.FullName -Recurse -Include *.log -ErrorAction SilentlyContinue | Copy-Item -Destination "$env:BW_E2E_OUT\app-logs" -ErrorAction SilentlyContinue
+            Get-ChildItem $_.FullName -Recurse -Include *.log -ErrorAction SilentlyContinue |
+              Copy-Item -Destination "$env:BW_E2E_OUT\app-logs" -ErrorAction SilentlyContinue
           }
-
-      - name: Drive the app
-        shell: pwsh
-        env:
-          BW_NOREPLY_PW: ${{ secrets.BW_NOREPLY_PW }}
-          BW_E2E_PHASES: ${{ inputs.phases }}
-          PYTHONIOENCODING: utf-8
-        run: |
-          python e2e/run_e2e.py
+          Remove-Item "$env:BW_E2E_OUT\bastyon-code.txt" -ErrorAction SilentlyContinue
 
       - name: Screenshots and log
         if: always()
