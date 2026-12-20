@@ -1,0 +1,462 @@
+#!/usr/bin/env python3
+"""End-to-end test of the real Bastywin desktop app (debug build) under Xvfb, through tauri-driver.
+
+Linux: runs inside the bastywin-build container:
+  /src      the app repo (binary at src-tauri/target/debug/Bastywin)
+  /out      screenshots + log
+  /secrets  noreply.pw (IMAP password of the test mailbox, to read the sign-in code)
+Windows (GitHub runner, .github/workflows/bastywin-windows-test.yml): the installed app, tauri-driver with
+msedgedriver, and env BW_E2E_APP, BW_E2E_OUT, BW_NATIVE_DRIVER, BW_NOREPLY_PW.
+
+Phases (any subset, in order): signin browse models library chat proposal account signout bastyon
+bastyon: signs in with Bastyon. It writes the code to /out/bastyon-code.txt and waits; on the host,
+e2e/bastyon_standin.py --code <code> plays Bastyon and approves it (see run_bastyon_e2e.sh).
+The app's data dir lives under $HOME, so state (sign-in, downloads) carries between runs.
+"""
+import base64
+import email
+import imaplib
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import urllib.request
+
+WINDOWS = sys.platform == "win32"
+APP = os.environ.get("BW_E2E_APP", "/src/src-tauri/target/debug/Bastywin")
+OUT = os.environ.get("BW_E2E_OUT", "/out")
+TEST_EMAIL = os.environ.get("BW_TEST_EMAIL", "noreply@bastyon.mobi")
+IMAP_HOST = os.environ.get("BW_IMAP_HOST", "bastyon.mobi")
+WD = "http://127.0.0.1:4444"
+os.makedirs(OUT, exist_ok=True)
+LOG = open(f"{OUT}/e2e.log", "a", encoding="utf-8")
+
+
+def log(*a):
+    line = time.strftime("%H:%M:%S ") + " ".join(str(x) for x in a)
+    print(line, flush=True)
+    LOG.write(line + "\n")
+    LOG.flush()
+
+
+# ------------------------------------------------------------------ tiny WebDriver client
+def wd(method, path, body=None, timeout=60):
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(WD + path, data=data, method=method, headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.load(r).get("value")
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"{method} {path}: {e.code} {e.read()[:400]!r}") from None
+
+
+class App:
+    def __init__(self):
+        caps = {"capabilities": {"alwaysMatch": {"browserName": "wry", "tauri:options": {"application": APP}}}}
+        self.sid = wd("POST", "/session", caps, timeout=120)["sessionId"]
+        self.p = f"/session/{self.sid}"
+
+    def quit(self):
+        try:
+            wd("DELETE", self.p)
+        except Exception:
+            pass
+
+    def js(self, script, *args):
+        return wd("POST", f"{self.p}/execute/sync", {"script": script, "args": list(args)})
+
+    def find(self, css, timeout=30, visible=True):
+        end = time.time() + timeout
+        while time.time() < end:
+            try:
+                els = wd("POST", f"{self.p}/elements", {"using": "css selector", "value": css})
+                for e in els or []:
+                    eid = list(e.values())[0]
+                    if not visible or wd("GET", f"{self.p}/element/{eid}/displayed"):
+                        return eid
+            except RuntimeError:
+                pass
+            time.sleep(0.5)
+        raise TimeoutError(f"element not found: {css}")
+
+    def exists(self, css):
+        els = wd("POST", f"{self.p}/elements", {"using": "css selector", "value": css})
+        return bool(els)
+
+    def click(self, css, timeout=30):
+        eid = self.find(css, timeout)
+        wd("POST", f"{self.p}/element/{eid}/click", {})
+
+    def type(self, css, text, timeout=30):
+        eid = self.find(css, timeout)
+        wd("POST", f"{self.p}/element/{eid}/clear", {})
+        wd("POST", f"{self.p}/element/{eid}/value", {"text": text})
+
+    def text(self, css="body"):
+        return wd("GET", f"{self.p}/element/{self.find(css)}/text")
+
+    def wait_text(self, needle, timeout=60, css="body"):
+        end = time.time() + timeout
+        while time.time() < end:
+            try:
+                if re.search(needle, self.text(css), re.I):
+                    return
+            except Exception:
+                pass
+            time.sleep(1)
+        raise TimeoutError(f"text not found: {needle}")
+
+    def go(self, path):
+        self.js("window.history.pushState({}, '', arguments[0]); window.dispatchEvent(new PopStateEvent('popstate'))", path)
+        time.sleep(1.5)
+
+    def shot(self, name):
+        png = base64.b64decode(wd("GET", f"{self.p}/screenshot"))
+        with open(os.path.join(OUT, f"{name}.png"), "wb") as f:
+            f.write(png)
+        log("screenshot", name)
+
+
+# ------------------------------------------------------------------ mail
+def latest_code(since: float, timeout=180) -> str:
+    pw = os.environ.get("BW_NOREPLY_PW") or open("/secrets/noreply.pw").read().strip()
+    end = time.time() + timeout
+    while time.time() < end:
+        try:
+            m = imaplib.IMAP4_SSL(IMAP_HOST, 993, timeout=30)
+            m.login(TEST_EMAIL, pw)
+            m.select("INBOX")
+            _, ids = m.search(None, '(SUBJECT "Bastywin")')
+            for i in reversed(ids[0].split()[-10:]):
+                _, data = m.fetch(i, "(RFC822)")
+                msg = email.message_from_bytes(data[0][1])
+                when = email.utils.parsedate_to_datetime(msg["Date"]).timestamp()
+                subj = str(email.header.make_header(email.header.decode_header(msg["Subject"])))
+                code = re.search(r"(\d{6})", subj)
+                if code and when >= since - 120:
+                    m.logout()
+                    return code.group(1)
+            m.logout()
+        except Exception as e:
+            log("imap:", e)
+        time.sleep(5)
+    raise TimeoutError("no code e-mail arrived")
+
+
+# ------------------------------------------------------------------ phases
+def phase_signin(a: App):
+    if not a.exists('[data-testid="bastywin-signin"]'):
+        log("already signed in")
+        return
+    a.shot("01-signin")
+    a.type('[data-testid="bastywin-email"]', TEST_EMAIL)
+    a.click('[data-testid="bastywin-consent"]')
+    t0 = time.time()
+    a.click('[data-testid="bastywin-send"]')
+    a.find('[data-testid="bastywin-code"]', 60)
+    a.shot("02-code-sent")
+    code = latest_code(t0)
+    log("got code from mailbox")
+    a.type('[data-testid="bastywin-code"]', code)
+    a.click('[data-testid="bastywin-verify"]')
+    end = time.time() + 60
+    while a.exists('[data-testid="bastywin-signin"]') and time.time() < end:
+        time.sleep(1)
+    assert not a.exists('[data-testid="bastywin-signin"]'), "still on the sign-in screen"
+    time.sleep(3)
+    a.shot("03-after-signin")
+
+
+def phase_signout(a: App):
+    if a.exists('[data-testid="bastywin-signin"]'):
+        return
+    a.click('[data-testid="bw-nav-account"]')
+    a.click('[data-testid="bw-sign-out"]')
+    a.find('[data-testid="bastywin-signin"]', 30)
+    log("signed out")
+
+
+def phase_bastyon(a: App):
+    a.find('[data-testid="bastywin-signin"]', 30)
+    assert a.js("return document.querySelector('[data-testid=\"bastywin-bastyon\"]').disabled"), \
+        "the Bastyon button must wait for the privacy consent"
+    a.click('[data-testid="bastywin-consent"]')
+    a.click('[data-testid="bastywin-bastyon"]')
+    code = a.text('[data-testid="bw-bastyon-code"]').strip()
+    assert re.fullmatch(r"[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}", code), code
+    qr = 0
+    for _ in range(10):  # the image decodes a moment after the code appears
+        qr = a.js("const i = document.querySelector('[data-testid=\"bw-bastyon-qr\"]'); return i && i.naturalWidth")
+        if qr:
+            break
+        time.sleep(0.5)
+    assert qr and qr > 50, f"QR code not drawn ({qr})"
+    a.shot("80-bastyon-code")
+    with open(f"{OUT}/bastyon-code.txt", "w") as f:
+        f.write(code)
+    log("bastyon code on screen:", code, "- waiting for approval in Bastyon")
+    end = time.time() + 240
+    while a.exists('[data-testid="bastywin-signin"]') and time.time() < end:
+        time.sleep(1)
+    assert not a.exists('[data-testid="bastywin-signin"]'), "still on the sign-in screen"
+    time.sleep(3)
+    a.shot("81-bastyon-signed-in")
+    a.click('[data-testid="bw-nav-account"]')
+    acct = a.text('[data-testid="bw-account-bastyon"]')
+    assert "Bastywin e2e" in acct and re.search(r"P[1-9A-HJ-NP-Za-km-z]{33}", acct), acct
+    assert not a.exists('[data-testid="bw-account-updates"]'), "no update-mail switch without an e-mail"
+    a.shot("82-bastyon-account")
+    a.click('[data-testid="bw-sign-out-all"]')
+    a.click('[data-testid="bw-sign-out-all-confirm"]')
+    a.find('[data-testid="bastywin-signin"]', 30)
+    a.shot("83-signed-out-everywhere")
+    log("bastyon sign-in, account page and sign-out-everywhere OK")
+
+
+def phase_browse(a: App):
+    a.click('[data-testid="bw-nav-specialists"]')
+    a.find('[data-testid="bw-specialists"]')
+    time.sleep(2)
+    a.shot("10-specialists")
+    a.click('[data-testid="bw-nav-account"]')
+    a.find('[data-testid="bw-account"]')
+    assert TEST_EMAIL in a.text('[data-testid="bw-account-email"]')
+    a.shot("11-account")
+    if a.exists('[data-testid="bastywin-banner"]'):
+        log("banner strip is visible")
+
+
+def phase_models(a: App, download: str | None):
+    a.click('[data-testid="bw-nav-models"]')
+    a.find('[data-testid="bw-machine"]', 60)
+    time.sleep(2)
+    a.shot("20-models")
+    log("machine:", a.text('[data-testid="bw-machine"]').replace("\n", " | "))
+    if download == "best":  # whatever the app recommends for this machine, as a person would pick
+        best = None
+        for _ in range(60):
+            best = a.js("""const t = [...document.querySelectorAll('[data-testid^="bw-model-"]')].map(e => e.dataset.testid)
+                           .filter(x => x !== 'bw-models' && !x.startsWith('bw-model-download-'));
+                           return t.length ? t[0].slice('bw-model-'.length) : null""")
+            if best:
+                break
+            time.sleep(2)
+        if not best:
+            raise RuntimeError("no recommended model shown")
+        log("recommended model:", best)
+        download = best
+    if download:
+        sel = f'[data-testid="bw-model-{download}"]'
+        if "Downloaded" in a.text(sel) or "Скачано" in a.text(sel):
+            log("model already downloaded:", download)
+        else:
+            a.click(f'[data-testid="bw-model-download-{download}"]')
+            log("downloading model", download)
+            end = time.time() + 3600
+            last = 0
+            while time.time() < end:
+                t = a.text(sel)
+                if "Downloaded" in t or "Скачано" in t:
+                    break
+                m = re.search(r"(\d+)%", t)
+                if m and int(m.group(1)) >= last + 10:
+                    last = int(m.group(1))
+                    log("model", download, f"{last}%")
+                time.sleep(10)
+            else:
+                raise TimeoutError("model download did not finish")
+            log("model downloaded:", download)
+        a.shot("21-model-downloaded")
+
+
+def open_specialist(a: App, sid: str):
+    a.click('[data-testid="bw-nav-specialists"]')
+    a.click(f'[data-testid="bw-specialist-{sid}"]', 60)
+    a.find('[data-testid="bw-specialist-page"]')
+    time.sleep(1)
+
+
+def phase_library(a: App, sid: str):
+    open_specialist(a, sid)
+    a.shot("30-specialist")
+    if a.exists('[data-testid="bw-download-library"]'):
+        a.click('[data-testid="bw-download-library"]')
+        log("downloading library", sid)
+        end = time.time() + 1800
+        while time.time() < end:
+            if not a.exists('[data-testid="bw-download-library"]') and re.search(r"Library v\d|Библиотека v\d", a.text('[data-testid="bw-library"]')):
+                break
+            time.sleep(5)
+        else:
+            raise TimeoutError("library download did not finish")
+    log("library:", a.text('[data-testid="bw-library"]').replace("\n", " | "))
+    a.shot("31-library-installed")
+
+
+def phase_chat(a: App, sid: str, question: str):
+    open_specialist(a, sid)
+    a.click('[data-testid="bw-new-chat"]')
+    box = '[data-testid="chat-input"]'
+    a.find(box, 60)
+    a.type(box, question)
+    time.sleep(0.5)
+    a.click('[data-testid="send-message-button"]', 30)
+    log("asked:", question)
+    # wait until generation has finished (no stop button) and the page text settles
+    prev, stable, end = "", 0, time.time() + 1200
+    while time.time() < end:
+        time.sleep(5)
+        body = a.text()
+        busy = a.exists('[data-testid="stop-message-button"]')
+        if not busy and body == prev and len(body) > len(question) + 40:
+            stable += 1
+            if stable >= 2:
+                break
+        else:
+            stable = 0
+        prev = body
+    a.shot("40-chat-answer")
+    tail = prev[-2500:]
+    log("page tail:", tail.replace("\n", " ⏎ "))
+
+
+def phase_proposal(a: App, sid: str, url: str):
+    open_specialist(a, sid)
+    a.click('[data-testid="bw-tab-proposals"]')
+    a.find('[data-testid="bw-proposals"]')
+    a.type('[data-testid="bw-prop-url"]', url)
+    a.click('[data-testid="bw-prop-submit"]')
+    a.wait_text(r"waiting for check|being checked|open for votes|ждёт проверки|проверяется|открыто для голосования", 60)
+    a.shot("50-proposal")
+    # the worker on DGX-1 downloads the link and scans it with ClamAV; the list refreshes by itself meanwhile
+    a.wait_text(r"open for votes|rejected by the check|открыто для голосования|отклонено проверкой", 300)
+    a.shot("51-proposal-checked")
+    own = a.js("""
+      const b = [...document.querySelectorAll('[data-testid^="bw-vote-up-"]')][0];
+      return b ? {disabled: b.disabled, title: b.title} : null;
+    """)
+    log("own proposal vote button:", own)
+    if not own or not own["disabled"]:
+        raise RuntimeError("own proposal should not be votable")
+
+
+def phase_account(a: App):
+    a.click('[data-testid="bw-nav-account"]')
+    a.find('[data-testid="bw-account"]')
+    a.click('[data-testid="bw-account-updates"]')
+    time.sleep(2)
+    a.shot("60-account-toggle")
+    a.click('button.bg-destructive, button[data-variant="destructive"]')
+    a.click('[data-testid="bw-account-delete-confirm"]')
+    a.find('[data-testid="bastywin-signin"]', 30)
+    a.shot("61-account-deleted")
+    log("account deleted, back on sign-in")
+
+
+def phase_lang(a: App, lang: str):
+    a.click('[data-testid="bw-nav-account"]')
+    a.find('[data-testid="bw-account"]')
+    label = "Русский" if lang == "ru" else "English"
+    a.js("""
+      const want = arguments[0];
+      const b = [...document.querySelectorAll('[data-testid="bw-account"] button')].find(x => x.textContent.trim() === want);
+      if (b) b.click();
+    """, label)
+    time.sleep(2)
+    a.shot(f"70-account-{lang}")
+    a.click('[data-testid="bw-nav-specialists"]')
+    time.sleep(1.5)
+    a.shot(f"71-specialists-{lang}")
+    a.click('[data-testid="bw-nav-models"]')
+    a.find('[data-testid="bw-machine"]', 60)
+    time.sleep(1.5)
+    a.shot(f"72-models-{lang}")
+
+
+def cap_threads():
+    """BW_E2E_THREADS=n caps the engine's threads, so a test on a busy build machine does not thrash
+    (and does not slow the machine's other work). Only touches an existing settings file."""
+    n = os.environ.get("BW_E2E_THREADS")
+    path = os.path.expanduser("~/.local/share/Bastywin/data/llamacpp/settings.json")
+    if not n or not os.path.exists(path):
+        return
+    items = json.load(open(path))
+    for it in items:
+        if it.get("key") in ("threads", "threads_batch"):
+            it["controllerProps"]["value"] = int(n)
+    json.dump(items, open(path, "w"), indent=2)
+    log("engine threads capped at", n)
+
+
+def main():
+    env_phases = [p.strip() for p in os.environ.get("BW_E2E_PHASES", "").split(";") if p.strip()]
+    phases = sys.argv[1:] or env_phases or ["signin", "browse", "models"]
+    cap_threads()
+    os.makedirs(OUT, exist_ok=True)
+    env = dict(os.environ)
+    xvfb = None
+    if WINDOWS:
+        native = os.environ["BW_NATIVE_DRIVER"]  # msedgedriver.exe matching the WebView2 runtime
+    else:
+        env["DISPLAY"] = ":99"
+        xvfb = subprocess.Popen(["Xvfb", ":99", "-screen", "0", "1440x900x24", "-nolisten", "tcp"])
+        time.sleep(1.5)
+        native = "/usr/bin/WebKitWebDriver"
+    drv = subprocess.Popen(["tauri-driver", "--port", "4444", "--native-driver", native],
+                           env=env, stdout=open(f"{OUT}/tauri-driver.log", "a"), stderr=subprocess.STDOUT)
+    time.sleep(2)
+    a = None
+    ok = True
+    try:
+        a = App()
+        time.sleep(6)
+        for n, ph in enumerate(phases):
+            name, _, arg = ph.partition("=")
+            log("== phase", ph)
+            if name == "signin":
+                phase_signin(a)
+            elif name == "browse":
+                phase_browse(a)
+            elif name == "models":
+                phase_models(a, arg or None)
+            elif name == "library":
+                phase_library(a, arg)
+            elif name == "chat":
+                sid, _, q = arg.partition(":")
+                phase_chat(a, sid, q)
+            elif name == "proposal":
+                sid, _, url = arg.partition(":")
+                phase_proposal(a, sid, url)
+            elif name == "lang":
+                phase_lang(a, arg or "ru")
+            elif name == "account":
+                phase_account(a)
+            elif name == "signout":
+                phase_signout(a)
+            elif name == "bastyon":
+                phase_bastyon(a)
+            elif name == "shot":
+                a.go(arg or "/")
+                a.shot(f"shot{n:02d}-" + re.sub(r"\W+", "_", arg or "home"))
+        log("PASS", " ".join(phases))
+    except Exception as e:
+        ok = False
+        log("FAIL:", type(e).__name__, e)
+        if a:
+            try:
+                a.shot("zz-failure")
+            except Exception:
+                pass
+    finally:
+        if a:
+            a.quit()
+        drv.terminate()
+        if xvfb:
+            xvfb.terminate()
+    sys.exit(0 if ok else 1)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,85 @@
+name: Bastywin Windows test
+
+# Installs a released Windows build on a clean Windows machine and drives the real app with e2e/run_e2e.py
+# (tauri-driver + Edge WebDriver): sign in, pick the recommended model for this PC, download a specialist's
+# library, ask it a question. Screenshots and the log come back as an artifact.
+on:
+  workflow_dispatch:
+    inputs:
+      release_run:
+        description: 'Run id of the "Bastywin release" workflow whose Windows installer to test (empty = latest release)'
+        required: false
+        default: ''
+      phases:
+        description: 'e2e phases, separated by ";" (e.g. signin;models=best;library=survival;chat=survival:How do I purify water?)'
+        required: true
+        default: 'signin;browse;models=best'
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  e2e:
+    runs-on: windows-latest
+    timeout-minutes: 150
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BW_E2E_OUT: ${{ github.workspace }}\e2e-out
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: e2e
+
+      - name: Get the installer
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force inst | Out-Null
+          if ('${{ inputs.release_run }}') {
+            gh run download '${{ inputs.release_run }}' -R $env:GITHUB_REPOSITORY -n bastywin-windows-x64 -D inst
+          } else {
+            gh release download -R $env:GITHUB_REPOSITORY -p '*-setup.exe' -D inst
+          }
+          Get-ChildItem -Recurse inst | Select-Object FullName, Length
+
+      - name: Install it the way a person would (silent NSIS)
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem -Recurse inst -Filter '*-setup.exe' | Select-Object -First 1).FullName
+          Start-Process -Wait -FilePath $setup -ArgumentList '/S'
+          $exe = Get-ChildItem -Path "$env:LOCALAPPDATA", "$env:ProgramFiles" -Recurse -Filter 'Bastywin.exe' -ErrorAction SilentlyContinue |
+                 Select-Object -First 1
+          if (-not $exe) { throw 'Bastywin.exe not found after install' }
+          "BW_E2E_APP=$($exe.FullName)" | Out-File -Append $env:GITHUB_ENV
+          Write-Host "installed: $($exe.FullName)"
+          Get-ChildItem $exe.DirectoryName | Select-Object Name, Length
+          $vk = Test-Path "$env:WINDIR\System32\vulkan-1.dll"
+          Write-Host "vulkan-1.dll in System32: $vk (no GPU driver on this machine)"
+
+      - name: WebDriver (tauri-driver + Edge driver matching WebView2)
+        shell: pwsh
+        run: |
+          cargo install tauri-driver --locked
+          $wv = (Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}' -ErrorAction SilentlyContinue).pv
+          Write-Host "WebView2 runtime: $wv"
+          New-Item -ItemType Directory -Force edgedriver | Out-Null
+          Invoke-WebRequest "https://msedgedriver.microsoft.com/$wv/edgedriver_win64.zip" -OutFile edgedriver.zip
+          Expand-Archive edgedriver.zip -DestinationPath edgedriver -Force
+          "BW_NATIVE_DRIVER=$((Resolve-Path edgedriver\msedgedriver.exe).Path)" | Out-File -Append $env:GITHUB_ENV
+
+      - name: Drive the app
+        shell: pwsh
+        env:
+          BW_NOREPLY_PW: ${{ secrets.BW_NOREPLY_PW }}
+          BW_E2E_PHASES: ${{ inputs.phases }}
+          PYTHONIOENCODING: utf-8
+        run: |
+          python e2e/run_e2e.py
+
+      - name: Screenshots and log
+        if: always()
+        uses: actions/upload-artifact@v4.6.2
+        with:
+          name: windows-e2e
+          path: e2e-out
+          if-no-files-found: warn
