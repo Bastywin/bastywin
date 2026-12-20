@@ -35,6 +35,7 @@ import {
   WEB_SEARCH_INPUT_SCHEMA,
   WEB_FETCH_DESCRIPTION,
   WEB_FETCH_INPUT_SCHEMA,
+  rememberUserUrls,
 } from '@/lib/webSearchTool'
 import {
   CHAT_AGENT_TOOL_NAMES,
@@ -1598,6 +1599,8 @@ export class CustomChatTransport implements ChatTransport<UIMessage> {
     // messages. Required by the Claude API (tool_use / tool_result pairing) and
     // it keeps the prompt prefix byte-identical across turns so llama.cpp reuses
     // the KV cache. See `splitAssistantToolWaves`.
+    // Bastywin: web_fetch may open links the user wrote (and search results), nothing else.
+    rememberUserUrls(this.lastUserMessage ?? '')
     // Bastywin: chats started from a specialist get the best passages of its offline library.
     const messagesToConvert = withReference(
       splitAssistantToolWaves(options.messages),

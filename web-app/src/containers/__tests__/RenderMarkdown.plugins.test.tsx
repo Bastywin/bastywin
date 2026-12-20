@@ -16,10 +16,10 @@ vi.mock('streamdown', async (importOriginal) => ({
 import { RenderMarkdown } from '../RenderMarkdown'
 
 describe('RenderMarkdown plugins', () => {
-  it('runs mermaid only for content no extension authored', () => {
+  it('never runs mermaid (its image shape loads any URL): diagrams stay code (Bastywin privacy)', () => {
     render(<RenderMarkdown content="a" />)
     render(<RenderMarkdown content="b" noRemoteImages />)
-    expect(seen.plugins[0]).toHaveProperty('mermaid')
+    expect(seen.plugins[0]).not.toHaveProperty('mermaid')
     expect(seen.plugins[1]).not.toHaveProperty('mermaid')
     expect(seen.plugins[1]).toHaveProperty('code')
   })

@@ -65,8 +65,12 @@ async function probe(): Promise<boolean> {
   }
 }
 
-/** Checks reachability (reusing a recent answer) and stores it. */
+/**
+ * Checks reachability (reusing a recent answer) and stores it. Only while web search is on: with it off the
+ * app contacts no search service at all, not even to ask whether it is there.
+ */
 export async function checkOnline(force = false): Promise<boolean> {
+  if (!useWebSearchConfig.getState().webSearchEnabled) return false
   const { online, checkedAt } = useOnline.getState()
   const age = Date.now() - checkedAt
   if (!force && online !== null && age < (online ? FRESH_ONLINE_MS : FRESH_OFFLINE_MS)) return online
@@ -96,7 +100,10 @@ export async function refreshWebSearchActive(): Promise<boolean> {
 
 let watching = false
 
-/** Keeps the state current for the UI: on start, on the browser's online/offline events, and every minute. */
+/**
+ * Keeps the state current for the UI while web search is on: on start, on the browser's online/offline events,
+ * and every minute. With web search off it does nothing (checkOnline returns at once).
+ */
 export function startOnlineWatch(): void {
   if (watching || typeof window === 'undefined') return
   watching = true
@@ -105,6 +112,15 @@ export function startOnlineWatch(): void {
   window.addEventListener('offline', () => setOnline(false))
   setInterval(() => void checkOnline(), WATCH_MS)
   useWebSearchConfig.subscribe((s, prev) => {
-    if (s.searchProvider !== prev.searchProvider || s.endpoints !== prev.endpoints) void checkOnline(true)
+    if (!s.webSearchEnabled && prev.webSearchEnabled) {
+      useOnline.setState({ online: null, checkedAt: 0 })
+      if (typeof document !== 'undefined') delete document.documentElement.dataset.bwOnline
+    } else if (
+      s.webSearchEnabled !== prev.webSearchEnabled ||
+      s.searchProvider !== prev.searchProvider ||
+      s.endpoints !== prev.endpoints
+    ) {
+      void checkOnline(true)
+    }
   })
 }

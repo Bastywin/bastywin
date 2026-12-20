@@ -651,7 +651,7 @@ describe('RenderMarkdown', () => {
       const webCitation = container.querySelector(
         'a[href="https://example.com/source"]'
       )
-      expect(webCitation?.querySelector('img')).toBeTruthy()
+      expect(webCitation?.querySelector('img')).toBeNull()
       expect(webCitation?.hasAttribute('target')).toBe(false)
       vi.mocked(openExternalUrl).mockClear()
       expect(fireEvent.click(webCitation!)).toBe(false)
@@ -674,7 +674,8 @@ describe('RenderMarkdown', () => {
         'a[href="https://en.wikipedia.org/wiki/Paris"]'
       )
       expect(link).toBeTruthy()
-      expect(link?.querySelector('img')).toBeTruthy()
+      // Bastywin: no favicon is fetched (privacy); the chip shows a local icon.
+      expect(link?.querySelector('img')).toBeNull()
       // The raw marker text must not leak into the rendered output.
       expect(container.textContent).not.toContain('[[cite:')
     })
@@ -690,7 +691,8 @@ describe('RenderMarkdown', () => {
         'a[href="https://example.com/article/foo-bar"]'
       )
       expect(link).toBeTruthy()
-      expect(link?.querySelector('img')).toBeTruthy()
+      // Bastywin: no favicon is fetched (privacy); the chip shows a local icon.
+      expect(link?.querySelector('img')).toBeNull()
       expect(container.textContent).not.toContain('[[cite:')
     })
 
@@ -805,11 +807,12 @@ describe('RenderMarkdown', () => {
       )
     })
 
-    it('loads remote images when the content is not extension-authored', () => {
+    it('never loads remote images, whoever wrote the content (Bastywin privacy)', () => {
       const { container } = render(
-        <RenderMarkdown content={'![pixel](https://example.com/p.png)'} />
+        <RenderMarkdown content={'![pixel](https://example.com/p.png?q=chat)'} />
       )
-      expect(container.querySelector('img')).toBeTruthy()
+      expect(container.querySelector('img')).toBeNull()
+      expect(container.textContent).toContain('pixel')
     })
   })
 })

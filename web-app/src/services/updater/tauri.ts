@@ -9,58 +9,16 @@
 
 import { check, Update } from '@tauri-apps/plugin-updater'
 import { invoke } from '@tauri-apps/api/core'
-import { load } from '@tauri-apps/plugin-store'
 import type { UpdateInfo, UpdateProgressEvent } from './types'
 import { DefaultUpdaterService } from './default'
 
-// Store key for nonce seed
-const STORE_NAME = 'updater.json'
-const NONCE_SEED_KEY = 'nonce_seed'
-
-// Cache nonce seed in memory to avoid repeated store reads
 let cachedNonceSeed: string | null = null
-// Promise to prevent race conditions when multiple calls happen simultaneously
-let nonceSeedPromise: Promise<string> | null = null
 
-// Get or generate nonce seed for request signing (persisted in app data folder)
+// Bastywin privacy: a random seed for this run only, never saved, so the update server cannot recognize a
+// device across runs. (Jan persisted one in updater.json.)
 async function getNonceSeed(): Promise<string> {
-  // Return cached value if available
-  if (cachedNonceSeed) {
-    return cachedNonceSeed
-  }
-
-  // Return existing promise if already loading
-  if (nonceSeedPromise) {
-    return nonceSeedPromise
-  }
-
-  // Create new promise and cache it
-  nonceSeedPromise = (async () => {
-    try {
-      const store = await load(STORE_NAME, { autoSave: true, defaults: {} })
-      let nonceSeed = await store.get<string>(NONCE_SEED_KEY)
-      
-      if (!nonceSeed) {
-        nonceSeed = crypto.randomUUID()
-        await store.set(NONCE_SEED_KEY, nonceSeed)
-        await store.save()
-      }
-      
-      cachedNonceSeed = nonceSeed
-      return nonceSeed
-    } catch (error) {
-      // Fallback to random seed if store fails
-      console.warn('Failed to access store for nonce seed, using temporary seed:', error)
-      const tempSeed = crypto.randomUUID()
-      cachedNonceSeed = tempSeed
-      return tempSeed
-    } finally {
-      // Clear promise after completion
-      nonceSeedPromise = null
-    }
-  })()
-
-  return nonceSeedPromise
+  if (!cachedNonceSeed) cachedNonceSeed = crypto.randomUUID()
+  return cachedNonceSeed
 }
 
 // Get current app version

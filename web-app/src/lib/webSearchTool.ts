@@ -57,6 +57,45 @@ function faviconFor(url: string): string | undefined {
   }
 }
 
+/**
+ * Bastywin privacy: web_fetch opens only pages a web_search in this session returned, or links the user
+ * wrote themselves. Without this a model (or a prompt-injected page) could put chat text into any URL and
+ * have it fetched.
+ */
+const fetchable = new Set<string>()
+const URL_IN_TEXT = /https?:\/\/[^\s<>"'`)\]]+/gi
+
+function normalizeUrl(raw: string): string | undefined {
+  try {
+    const u = new URL(raw.trim())
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') return undefined
+    u.hash = ''
+    return u.href.replace(/\/$/, '')
+  } catch {
+    return undefined
+  }
+}
+
+function allowUrl(raw: string): void {
+  const n = normalizeUrl(raw)
+  if (n) fetchable.add(n)
+}
+
+/** Links in the user's own message may be opened with web_fetch. */
+export function rememberUserUrls(text: string): void {
+  for (const m of text.match(URL_IN_TEXT) ?? []) allowUrl(m.replace(/[.,;:!?]+$/, ''))
+}
+
+export function isFetchAllowed(url: string): boolean {
+  const n = normalizeUrl(url)
+  return n !== undefined && fetchable.has(n)
+}
+
+/** For tests. */
+export function forgetFetchableUrls(): void {
+  fetchable.clear()
+}
+
 type WebToolInput = { query?: unknown; count?: unknown; url?: unknown }
 type WebToolResult = { content?: unknown; error?: string }
 
@@ -106,6 +145,7 @@ export async function executeWebTool(
       const query = typeof input?.query === 'string' ? input.query : ''
       const count = typeof input?.count === 'number' ? input.count : undefined
       const results = await webSearch(query, count, apiKey, searchProvider, endpoint)
+      for (const r of results) allowUrl(r.url)
       return {
         content: {
           kind: 'web',
@@ -122,6 +162,12 @@ export async function executeWebTool(
     }
     if (toolName === 'web_fetch') {
       const url = typeof input?.url === 'string' ? input.url : ''
+      if (!isFetchAllowed(url)) {
+        return {
+          error:
+            'web_fetch can only open a page that web_search returned in this chat, or a link the user wrote. Search first, then open one of the results.',
+        }
+      }
       const page = await webFetch(url, apiKey, searchProvider, endpoint)
       const cap = webOutputCap(options.maxOutputChars)
       let title = page.title

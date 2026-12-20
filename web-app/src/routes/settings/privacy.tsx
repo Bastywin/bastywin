@@ -5,17 +5,22 @@ import HeaderPage from '@/containers/HeaderPage'
 import { Switch } from '@/components/ui/switch'
 import { Card, CardItem } from '@/containers/Card'
 import { useTranslation } from '@/i18n/react-i18next-compat'
-import { useAnalytic } from '@/hooks/useAnalytic'
-import posthog from 'posthog-js'
+import { getProviderMeta, useWebSearchConfig } from '@/hooks/useWebSearchConfig'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const Route = createFileRoute(route.settings.privacy as any)({
   component: Privacy,
 })
 
+/**
+ * Bastywin: a plain statement instead of Jan's analytics switch. Bastywin has no analytics, crash reports or
+ * tracking at all (Jan's switch did nothing here; showing it suggested otherwise). Web search, the one thing
+ * that sends anything, can be switched here too.
+ */
 function Privacy() {
   const { t } = useTranslation()
-  const { setProductAnalytic, productAnalytic } = useAnalytic()
+  const webSearchEnabled = useWebSearchConfig((s) => s.webSearchEnabled)
+  const setWebSearchEnabled = useWebSearchConfig((s) => s.setWebSearchEnabled)
 
   return (
     <div className="flex flex-col h-svh w-full">
@@ -30,58 +35,35 @@ function Privacy() {
           <div className="flex flex-col justify-between gap-4 gap-y-3 w-full">
             <Card
               header={
-                <div className="flex items-center justify-between mb-4">
-                  <h1 className="font-medium text-foreground text-base">
-                    {t('settings:privacy.analytics')}
-                  </h1>
-                  <div className="flex items-center gap-2">
-                    <Switch
-                      checked={productAnalytic}
-                      onCheckedChange={(state) => {
-                        if (state) {
-                          posthog.opt_in_capturing()
-                        } else {
-                          posthog.opt_out_capturing()
-                        }
-                        setProductAnalytic(state)
-                      }}
-                    />
-                  </div>
-                </div>
+                <h1 className="font-medium text-foreground text-base mb-4">
+                  {t('bastywin:privacy.title')}
+                </h1>
               }
             >
               <CardItem
-                title={t('settings:privacy.helpUsImprove')}
-                description={<p>{t('settings:privacy.helpUsImproveDesc')}</p>}
+                title={t('bastywin:privacy.noTracking')}
+                description={<p>{t('bastywin:auth.privacyText')}</p>}
                 align="start"
               />
               <CardItem
+                title={t('common:web_search')}
                 description={
-                  <div className="text-foreground">
-                    <p>{t('settings:privacy.privacyPolicy')}</p>
-                    <p className="my-1">
-                      {t('settings:privacy.analyticsDesc')}
-                    </p>
-                    <p>{t('settings:privacy.privacyPromises')}</p>
-                    <ul className="list-disc pl-4 space-y-1 mt-4">
-                      <li className="font-medium">
-                        {t('settings:privacy.promise1')}
-                      </li>
-                      <li className="font-medium">
-                        {t('settings:privacy.promise2')}
-                      </li>
-                      <li className="font-medium">
-                        {t('settings:privacy.promise3')}
-                      </li>
-                      <li className="font-medium">
-                        {t('settings:privacy.promise4')}
-                      </li>
-                      <li className="font-medium">
-                        {t('settings:privacy.promise5')}
-                      </li>
-                    </ul>
-                  </div>
+                  <p>
+                    {webSearchEnabled
+                      ? t('bastywin:privacy.webOnHint', {
+                          provider: getProviderMeta(useWebSearchConfig.getState().searchProvider).label,
+                        })
+                      : t('bastywin:privacy.webOffHint')}
+                  </p>
                 }
+                actions={
+                  <Switch
+                    data-testid="bw-privacy-web-search"
+                    checked={webSearchEnabled}
+                    onCheckedChange={(v) => setWebSearchEnabled(v === true)}
+                  />
+                }
+                align="start"
               />
             </Card>
           </div>

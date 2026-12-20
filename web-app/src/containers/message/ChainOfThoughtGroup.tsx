@@ -1,6 +1,6 @@
 import { cloneElement, memo, useCallback, useState } from 'react'
 import { twMerge } from 'tailwind-merge'
-import { IconArrowDown, IconCircleCheck } from '@tabler/icons-react'
+import { IconArrowDown, IconCircleCheck, IconWorld } from '@tabler/icons-react'
 import {
   ChainOfThought,
   ChainOfThoughtContent,
@@ -22,6 +22,7 @@ import { useCoTDuration } from '@/hooks/useCoTDuration'
 import { segmentReasoningSteps } from '@/lib/reasoning'
 import { ToolCallCard } from './ToolCallCard'
 import { CONTENT_TYPE, isToolPart, type PartEntry } from './types'
+import { getProviderMeta, useWebSearchConfig } from '@/hooks/useWebSearchConfig'
 
 export type ChainOfThoughtGroupProps = {
   /** Reasoning and tool parts belonging to this trace, in message order. */
@@ -281,7 +282,20 @@ export const ChainOfThoughtGroup = memo(
         )
       })
 
-    return (
+    // Bastywin privacy: what left the computer is always visible, even after the
+    // trace collapses: the exact search words, and the pages opened.
+    const webTrail = entries.flatMap((e): { kind: 'search' | 'page'; text: string }[] => {
+      const type = (e.part as { type?: string }).type
+      const input = (e.part as { input?: { query?: unknown; url?: unknown } }).input
+      if (type === 'tool-web_search' && typeof input?.query === 'string' && input.query.trim())
+        return [{ kind: 'search', text: input.query.trim() }]
+      if (type === 'tool-web_fetch' && typeof input?.url === 'string' && input.url.trim())
+        return [{ kind: 'page', text: input.url.trim() }]
+      return []
+    })
+    const provider = getProviderMeta(useWebSearchConfig.getState().searchProvider).label
+
+    const trace = (
       <ChainOfThought
         className="text-muted-foreground"
         isStreaming={groupIsStreaming}
@@ -314,6 +328,28 @@ export const ChainOfThoughtGroup = memo(
               : renderCondensed()}
         </ChainOfThoughtContent>
       </ChainOfThought>
+    )
+    if (!webTrail.length) return trace
+    return (
+      <>
+        {trace}
+        <div
+          data-testid="bw-web-trail"
+          className="mb-2 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"
+        >
+          <IconWorld size={14} className="shrink-0" />
+          <span>{t('bastywin:privacy.webTrail', { provider })}</span>
+          {webTrail.map((w, i) => (
+            <span
+              key={i}
+              className="max-w-full truncate rounded border border-border/60 px-1.5 py-0.5 font-mono text-[11px]"
+              title={w.text}
+            >
+              {w.kind === 'search' ? `“${w.text}”` : w.text}
+            </span>
+          ))}
+        </div>
+      </>
     )
   }
 )

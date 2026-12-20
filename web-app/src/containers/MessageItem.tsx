@@ -56,6 +56,18 @@ import { WebSourcesRow } from '@/components/WebSourcesRow'
 import { injectCitationMarkers } from '@/lib/grounding'
 import { ContributedOverflowMenu } from '@/containers/extensions/ContributedMenuItems'
 
+
+/** http(s) to a real host. The app's own local-file origins do not count. */
+function isInternetUrl(url: string): boolean {
+  try {
+    const u = new URL(url)
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return false
+    return !['asset.localhost', 'ipc.localhost', 'localhost', '127.0.0.1'].includes(u.hostname)
+  } catch {
+    return false
+  }
+}
+
 export type MessageItemProps = {
   message: UIMessage
   isFirstMessage: boolean
@@ -443,7 +455,7 @@ export const MessageItem = memo(
                 isStreaming={isStreaming && isLastPart}
                 messageId={message.id}
                 isAnimating={isAnimating}
-                noRemoteImages={extensionAuthored}
+                noRemoteImages
               />
             </>
           )}
@@ -464,6 +476,9 @@ export const MessageItem = memo(
         !/^(data|blob):/i.test(part.url)
       )
         return null
+      // Bastywin privacy: no message loads media from the internet. Local files
+      // (asset:, and http://asset.localhost on Windows), data: and blob: still show.
+      if (part.url && isInternetUrl(part.url)) return null
 
       if (isAudio && part.url) {
         const justify =
@@ -662,10 +677,12 @@ export const MessageItem = memo(
       )
     }
 
-    // Off for a message an extension authored: every widget below that would
-    // fetch an image by URL (citation favicons, the web tool bar) reads it.
+    // Bastywin: off for every message. A remote image is a request the user did
+    // not ask for, and its URL can carry chat text (a prompt-injected page or
+    // document can make a model write one). Every widget below that would fetch
+    // an image by URL (citation favicons, the web tool bar) reads it.
     return withRemoteImages(
-      !extensionAuthored,
+      false,
       <div
         data-testid="message-item"
         data-message-role={message.role}

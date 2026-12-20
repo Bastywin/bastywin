@@ -29,12 +29,12 @@ vi.mock('@/containers/Card', () => ({
   ),
 }))
 
-vi.mock('@/hooks/useAnalytic', () => ({
-  useAnalytic: () => ({
-    productAnalytic: false,
-    setProductAnalytic: vi.fn(),
-  }),
-}))
+const ws = vi.hoisted(() => ({ state: { webSearchEnabled: true, searchProvider: 'exa', setWebSearchEnabled: vi.fn() } }))
+vi.mock('@/hooks/useWebSearchConfig', () => {
+  const useWebSearchConfig = (sel: (s: typeof ws.state) => unknown) => sel(ws.state)
+  useWebSearchConfig.getState = () => ws.state
+  return { useWebSearchConfig, getProviderMeta: () => ({ label: 'Exa' }) }
+})
 
 vi.mock('@/i18n/react-i18next-compat', () => ({
   useTranslation: () => ({
@@ -53,13 +53,6 @@ vi.mock('@/components/ui/switch', () => ({
   ),
 }))
 
-vi.mock('posthog-js', () => ({
-  default: {
-    opt_in_capturing: vi.fn(),
-    opt_out_capturing: vi.fn(),
-  },
-}))
-
 vi.mock('@/constants/routes', () => ({
   route: {
     settings: {
@@ -75,113 +68,27 @@ vi.mock('@tanstack/react-router', () => ({
   }),
 }))
 
-describe('Privacy Settings Route', () => {
+describe('Privacy Settings Route (Bastywin: no analytics; web search switch)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    ws.state.webSearchEnabled = true
   })
 
-  it('should render the privacy settings page', () => {
+  it('renders the page with the plain privacy statement and no analytics switch', () => {
     const Component = PrivacyRoute.component as React.ComponentType
     render(<Component />)
-
     expect(screen.getByTestId('header-page')).toBeInTheDocument()
-    expect(screen.getByTestId('settings-menu')).toBeInTheDocument()
-    expect(screen.getByText('common:settings')).toBeInTheDocument()
+    expect(screen.getByText('bastywin:privacy.title')).toBeInTheDocument()
+    expect(screen.getByText('bastywin:privacy.noTracking')).toBeInTheDocument()
+    expect(screen.queryByText('settings:privacy.analytics')).toBeNull()
   })
 
-  it('should render analytics card with header', () => {
+  it('shows the web search switch in its current state and turns it off', () => {
     const Component = PrivacyRoute.component as React.ComponentType
     render(<Component />)
-
-    expect(screen.getByTestId('card')).toBeInTheDocument()
-    expect(screen.getByTestId('card-header')).toBeInTheDocument()
-    expect(screen.getByText('settings:privacy.analytics')).toBeInTheDocument()
-  })
-
-  it('should render analytics switch', () => {
-    const Component = PrivacyRoute.component as React.ComponentType
-    render(<Component />)
-
-    const analyticsSwitch = screen.getByTestId('switch')
-    expect(analyticsSwitch).toBeInTheDocument()
-    expect(analyticsSwitch).not.toBeChecked()
-  })
-
-  it('should handle analytics toggle when enabling', () => {
-    const Component = PrivacyRoute.component as React.ComponentType
-    render(<Component />)
-
-    const analyticsSwitch = screen.getByTestId('switch')
-    expect(analyticsSwitch).toBeInTheDocument()
-    
-    // Test that switch is interactive
-    fireEvent.click(analyticsSwitch)
-    expect(analyticsSwitch).toBeInTheDocument()
-  })
-
-  it('should handle analytics toggle when disabling', () => {
-    const Component = PrivacyRoute.component as React.ComponentType
-    render(<Component />)
-
-    const analyticsSwitch = screen.getByTestId('switch')
-    expect(analyticsSwitch).toBeInTheDocument()
-    
-    // Test that switch is interactive
-    fireEvent.click(analyticsSwitch)
-    expect(analyticsSwitch).toBeInTheDocument()
-  })
-
-  it('should have proper layout structure', () => {
-    const Component = PrivacyRoute.component as React.ComponentType
-    render(<Component />)
-
-    const headerPage = screen.getByTestId('header-page')
-    expect(headerPage).toBeInTheDocument()
-    
-    const settingsMenu = screen.getByTestId('settings-menu')
-    expect(settingsMenu).toBeInTheDocument()
-  })
-
-  it('should render switch in correct checked state based on productAnalytic', () => {
-    const Component = PrivacyRoute.component as React.ComponentType
-    render(<Component />)
-
-    const analyticsSwitch = screen.getByTestId('switch')
-    expect(analyticsSwitch).toBeInTheDocument()
-    // Test that switch has some state
-    expect(analyticsSwitch).toHaveAttribute('type', 'checkbox')
-  })
-
-  it('should render switch in unchecked state when productAnalytic is false', () => {
-    const Component = PrivacyRoute.component as React.ComponentType
-    render(<Component />)
-
-    const analyticsSwitch = screen.getByTestId('switch')
-    expect(analyticsSwitch).toBeInTheDocument()
-    expect(analyticsSwitch).toHaveAttribute('type', 'checkbox')
-  })
-
-  it('should call translation function with correct keys', () => {
-    const Component = PrivacyRoute.component as React.ComponentType
-    render(<Component />)
-
-    // Test that translations are rendered
-    expect(screen.getByText('common:settings')).toBeInTheDocument()
-    expect(screen.getByText('settings:privacy.analytics')).toBeInTheDocument()
-  })
-
-  it('should handle switch state change properly', () => {
-    const Component = PrivacyRoute.component as React.ComponentType
-    render(<Component />)
-
-    const analyticsSwitch = screen.getByTestId('switch')
-    
-    // Test that switch can be toggled
-    fireEvent.click(analyticsSwitch)
-    expect(analyticsSwitch).toBeInTheDocument()
-    
-    // Test that switch can be toggled again
-    fireEvent.click(analyticsSwitch)
-    expect(analyticsSwitch).toBeInTheDocument()
+    const sw = screen.getByTestId('switch') as HTMLInputElement
+    expect(sw.checked).toBe(true)
+    fireEvent.click(sw)
+    expect(ws.state.setWebSearchEnabled).toHaveBeenCalledWith(false)
   })
 })

@@ -18,7 +18,7 @@
     "otherEmail": "Use another e-mail",
     "resend": "Send the code again",
     "offline": "Signing in needs an internet connection once. After that Bastywin works fully offline.",
-    "privacyText": "Bastywin runs every model and every knowledge pack on this computer. Your chats never leave it. The server only knows your e-mail address (or, if you sign in with Bastyon, your public Bastyon address and name), which specialists you installed (to send update notices), and the links and votes you choose to share in Proposals.",
+    "privacyText": "Bastywin runs every model and every knowledge pack on this computer. Your conversations are never sent anywhere. The one exception is web search, and only while it is on: then the model sends short search words (shown in the chat) to the search service and can open the pages it found. You can turn web search off with one click under the message box. The server only knows your e-mail address (or, if you sign in with Bastyon, your public Bastyon address and name), which specialists you installed (to send update notices), and the links and votes you choose to share in Proposals.",
     "or": "or",
     "withBastyon": "Sign in with Bastyon",
     "bastyonTitle": "Sign in with Bastyon",
@@ -181,5 +181,15 @@
     "bad_signature": "Bastyon's signature did not check out. Get a new code and try again.",
     "no_profile": "This Bastyon account has no profile yet. Finish registration in Bastyon first.",
     "bastyon_unreachable": "Bastyon is not answering right now. Try again in a minute."
+  },
+  "privacy": {
+    "webOn": "Web search on",
+    "webOff": "Web search off",
+    "webPaused": "Web search paused (offline)",
+    "webOnHint": "When the model needs the web, it sends short search words to {{provider}}. You see them in the chat. Your conversation itself stays on this computer. Click to turn web search off.",
+    "webOffHint": "Web search is off: nothing about your chat is sent anywhere. Answers come from the library and the model. Click to turn it on.",
+    "webTrail": "Sent to {{provider}}:",
+    "title": "Privacy",
+    "noTracking": "No analytics, no crash reports, no tracking"
   }
 }

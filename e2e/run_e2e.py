@@ -319,11 +319,20 @@ def phase_library(a: App, sid: str):
 CHAT_N = -1
 
 
-def phase_chat(a: App, sid: str, question: str):
+def phase_chat(a: App, sid: str, question: str, library: bool = True):
     open_specialist(a, sid)
     a.click('[data-testid="bw-new-chat"]')
     box = '[data-testid="chat-input"]'
     a.find(box, 60)
+    # privacy: the web search label must say what is true (on / off / paused offline)
+    online = a.js("return document.documentElement.dataset.bwOnline || ''")
+    label = a.js("var b=document.querySelector('[data-testid=\"bw-web-search-toggle\"]');"
+                 "return b ? (b.dataset.state + ' | ' + b.innerText) : ''")
+    log("web search label:", label or "(not shown: model has no tools)", "| app online =", online)
+    if label:
+        state = label.split(" | ")[0]
+        want_state = {"true": "on", "false": "offline"}.get(online)
+        assert want_state is None or state == want_state, f"web search label says {state!r}, app online={online!r}"
     a.type(box, question)
     time.sleep(0.5)
     a.click('[data-testid="send-message-button"]', 30)
@@ -349,6 +358,13 @@ def phase_chat(a: App, sid: str, question: str):
     global CHAT_N
     CHAT_N += 1
     a.shot(f"4{CHAT_N}-chat-answer")
+    # privacy: no chat message may load an image from the internet
+    remote = a.js("return Array.from(document.querySelectorAll('[data-testid=\"message-item\"] img'))"
+                  ".map(function(i){return i.getAttribute('src')||''})"
+                  ".filter(function(s){return /^https?:/i.test(s) && !/^https?:\\/\\/(asset\\.localhost|localhost|127\\.0\\.0\\.1)/i.test(s)})") or []
+    assert not remote, f"a chat message loads images from the internet: {remote}"
+    trail = a.js("var t=document.querySelector('[data-testid=\"bw-web-trail\"]');return t ? t.innerText : ''")
+    log("web trail:", trail.replace("\n", " ") if trail else "(no web search in this answer)")
     tail = prev[-2500:]
     log("page tail:", tail.replace("\n", " ⏎ "))
     assert "[[cite:" not in tail and "[cite:" not in tail, "raw citation markup on screen"
@@ -362,7 +378,7 @@ def phase_chat(a: App, sid: str, question: str):
         assert en >= 10, f"an English question did not get an English answer ({en} common English words)"
     log("answer is in the question's language")
     want = os.environ.get("BW_E2E_EXPECT")  # e.g. "Survival audio": a library title the answer should name
-    if want:
+    if want and library:
         src = re.search(r"(Sources|Источники)\s*:[^\n]*", answer)
         if re.search(want, tail, re.I):
             log("answer names the library source:", want)
@@ -531,9 +547,9 @@ def main():
                 phase_models(a, arg or None)
             elif name == "library":
                 phase_library(a, arg)
-            elif name == "chat":
+            elif name in ("chat", "chatweb"):  # chatweb: a question for the web, no library source required
                 sid, _, q = arg.partition(":")
-                phase_chat(a, sid, q)
+                phase_chat(a, sid, q, library=(name == "chat"))
             elif name == "proposal":
                 sid, _, url = arg.partition(":")
                 phase_proposal(a, sid, url)

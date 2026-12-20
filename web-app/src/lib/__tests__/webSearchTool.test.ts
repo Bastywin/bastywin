@@ -20,7 +20,7 @@ vi.mock('@/hooks/useMCPServers', () => ({
   useMCPServers: { getState: () => h.mcp },
 }))
 
-import { executeWebTool, webOutputCap, webToolRoute } from '../webSearchTool'
+import { executeWebTool, rememberUserUrls, webOutputCap, webToolRoute } from '../webSearchTool'
 import { parseWebFetchOutput } from '../toolPresentation'
 
 const page = (content: string, truncated = false) => ({
@@ -41,6 +41,8 @@ const fetchText = async (maxOutputChars?: number) => {
 beforeEach(() => {
   h.webFetch.mockReset()
   h.mcp.settings = { maxToolOutputChars: 40000 }
+  // Bastywin: web_fetch opens only search results or links the user wrote.
+  rememberUserUrls('https://github.com/trending')
 })
 
 describe('web_fetch output is held to the same budget as an MCP result', () => {

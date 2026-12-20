@@ -7,7 +7,8 @@ import { createContext, createElement, useContext, type ReactNode } from 'react'
  * URL (citation favicons, the web tool's address bar) reads it. A context,
  * not a prop: those widgets sit several components deep in the tool trace.
  */
-export const RemoteImagesContext = createContext(true)
+// Bastywin: no remote images unless a caller explicitly allows them (privacy: no unrequested requests).
+export const RemoteImagesContext = createContext(false)
 
 export const useRemoteImagesAllowed = (): boolean =>
   useContext(RemoteImagesContext)

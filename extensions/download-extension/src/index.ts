@@ -23,7 +23,18 @@ function createDownloads(ctx: InternalExtensionContext): DownloadService {
   // Read per download rather than cached at activation: the token can change
   // in Settings at any time and the keyring is the only copy. An unreadable
   // keyring must not block public downloads, so it degrades to no token.
-  const headers = async (): Promise<Record<string, string>> => {
+  // Bastywin: the token goes to Hugging Face only. A batch with any other host (our server, a catalog URL)
+  // gets no token at all: public files need none, and a credential must never reach a third party.
+  const isHuggingFace = (url: string): boolean => {
+    try {
+      const host = new URL(url).hostname.toLowerCase()
+      return ['huggingface.co', 'hf.co'].some((d) => host === d || host.endsWith(`.${d}`))
+    } catch {
+      return false
+    }
+  }
+  const headers = async (items: DownloadItem[]): Promise<Record<string, string>> => {
+    if (!items.length || !items.every((i) => isHuggingFace(i.url))) return {}
     const token = await secrets
       .get(HUGGINGFACE_TOKEN_SECRET_KEY)
       .catch((error: unknown) => {
@@ -43,7 +54,7 @@ function createDownloads(ctx: InternalExtensionContext): DownloadService {
       (progress) => onProgress?.(progress.transferred, progress.total)
     )
     try {
-      await downloads.downloadFiles(items, taskId, await headers())
+      await downloads.downloadFiles(items, taskId, await headers(items))
     } catch (error) {
       ctx.log.error('Error downloading task', taskId, error)
       throw error

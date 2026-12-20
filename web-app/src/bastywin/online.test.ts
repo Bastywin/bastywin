@@ -44,6 +44,12 @@ describe('web search only with internet', () => {
     expect(webSearchActive()).toBe(false)
   })
 
+  it('never contacts the search service while web search is off', async () => {
+    useWebSearchConfig.setState({ webSearchEnabled: false })
+    expect(await checkOnline(true)).toBe(false)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
   it('reuses a recent answer instead of probing on every message', async () => {
     fetchMock.mockResolvedValue(new Response(null))
     await checkOnline()

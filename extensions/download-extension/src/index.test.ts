@@ -82,7 +82,7 @@ describe('download extension', () => {
       const { service, downloads } = await activated({
         [HUGGINGFACE_TOKEN_SECRET_KEY]: 'hf_tok',
       })
-      const items = [{ url: 'http://x/a.gguf', save_path: '/models/a.gguf' }]
+      const items = [{ url: 'https://huggingface.co/x/resolve/main/a.gguf', save_path: '/models/a.gguf' }]
       await service.downloadFiles(items, 'task-1')
       expect(downloads.onDownloadProgress).toHaveBeenCalledWith(
         'task-1',
@@ -91,6 +91,18 @@ describe('download extension', () => {
       expect(downloads.downloadFiles).toHaveBeenCalledWith(items, 'task-1', {
         Authorization: 'Bearer hf_tok',
       })
+    })
+
+    it('never sends the token to a host other than Hugging Face', async () => {
+      const { service, downloads } = await activated({
+        [HUGGINGFACE_TOKEN_SECRET_KEY]: 'hf_tok',
+      })
+      const items = [
+        { url: 'https://huggingface.co/x/resolve/main/a.gguf', save_path: '/models/a.gguf' },
+        { url: 'https://ai.bastyon.mobi/dl/b.gguf', save_path: '/models/b.gguf' },
+      ]
+      await service.downloadFiles(items, 'task-1b')
+      expect(downloads.downloadFiles).toHaveBeenCalledWith(items, 'task-1b', {})
     })
 
     it('sends no Authorization header when the keyring has no token', async () => {
@@ -113,8 +125,9 @@ describe('download extension', () => {
       fake.ctx.internal.secrets.get = vi.fn().mockRejectedValue(err)
       await activate(fake.ctx)
       const service = fake.services.get(ServiceKeys.Downloads) as DownloadService
-      await service.downloadFiles([], 'task-3b')
-      expect(fake.downloads.downloadFiles).toHaveBeenCalledWith([], 'task-3b', {})
+      const hf = [{ url: 'https://huggingface.co/x/resolve/main/a.gguf', save_path: '/m/a.gguf' }]
+      await service.downloadFiles(hf, 'task-3b')
+      expect(fake.downloads.downloadFiles).toHaveBeenCalledWith(hf, 'task-3b', {})
       expect(fake.log.warn).toHaveBeenCalledWith(
         'Could not read the Hugging Face token:',
         err
@@ -125,8 +138,9 @@ describe('download extension', () => {
       const secrets: Record<string, string> = {}
       const { service, downloads } = await activated(secrets)
       secrets[HUGGINGFACE_TOKEN_SECRET_KEY] = 'hf_new'
-      await service.downloadFiles([], 'task-4')
-      expect(downloads.downloadFiles).toHaveBeenCalledWith([], 'task-4', {
+      const hf = [{ url: 'https://huggingface.co/x/resolve/main/a.gguf', save_path: '/m/a.gguf' }]
+      await service.downloadFiles(hf, 'task-4')
+      expect(downloads.downloadFiles).toHaveBeenCalledWith(hf, 'task-4', {
         Authorization: 'Bearer hf_new',
       })
     })

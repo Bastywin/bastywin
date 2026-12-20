@@ -102,7 +102,7 @@ import { activePathTokens } from '@/lib/message-branching'
 import JanBrowserExtensionDialog from '@/containers/dialogs/JanBrowserExtensionDialog'
 import { useJanBrowserExtension } from '@/hooks/useJanBrowserExtension'
 import { useAgentMode } from '@/hooks/useAgentMode'
-import { useWebSearchConfig } from '@/hooks/useWebSearchConfig'
+import { getProviderMeta, useWebSearchConfig } from '@/hooks/useWebSearchConfig'
 import {
   expandPromptReferences,
   searchFiles,
@@ -267,6 +267,7 @@ const ChatInput = memo(function ChatInput({
   const showToolControls = ownsToolSet && !effectiveAgentMode
   const webSearchEnabled = useWebSearchConfig((s) => s.webSearchEnabled)
   const setWebSearchEnabled = useWebSearchConfig((s) => s.setWebSearchEnabled)
+  const searchProvider = useWebSearchConfig((s) => s.searchProvider)
   // Bastywin: web search works only with internet; offline the globe is muted and says why.
   const webOffline = useOnline((s) => s.online === false)
   useEffect(() => {
@@ -2736,18 +2737,20 @@ const ChatInput = memo(function ChatInput({
                         )}
 
                       {!effectiveAgentMode &&
-                        selectedModel?.capabilities?.includes('tools') &&
-                        webSearchEnabled && (
+                        selectedModel?.capabilities?.includes('tools') && (
+                          // Bastywin privacy: web search is labeled in words, on or off, and one click
+                          // switches it. Off means nothing about the chat is sent anywhere.
                           <Tooltip>
                             <TooltipTrigger asChild>
                               <Button
                                 variant="ghost"
-                                size="icon-xs"
+                                size="xs"
                                 className={cn(
+                                  'h-7 gap-1 px-2 text-xs font-normal text-muted-foreground',
                                   webSearchEnabled && !webOffline && 'text-primary'
                                 )}
                                 data-testid="bw-web-search-toggle"
-                                data-offline={webOffline ? 'true' : undefined}
+                                data-state={webSearchEnabled ? (webOffline ? 'offline' : 'on') : 'off'}
                                 aria-label={t('common:web_search')}
                                 aria-pressed={webSearchEnabled}
                                 disabled={isStreaming}
@@ -2755,23 +2758,25 @@ const ChatInput = memo(function ChatInput({
                                   setWebSearchEnabled(!webSearchEnabled)
                                 }
                               >
-                                <IconWorldSearch
-                                  size={18}
-                                  className={cn(
-                                    'text-muted-foreground',
-                                    webSearchEnabled && !webOffline && 'text-primary'
-                                  )}
-                                />
+                                <IconWorldSearch size={16} />
+                                <span>
+                                  {!webSearchEnabled
+                                    ? t('bastywin:privacy.webOff')
+                                    : webOffline
+                                      ? t('bastywin:privacy.webPaused')
+                                      : t('bastywin:privacy.webOn')}
+                                </span>
                               </Button>
                             </TooltipTrigger>
-                            <TooltipContent>
+                            <TooltipContent className="max-w-72">
                               <p>
-                                {webOffline
-                                  ? t('bastywin:spec.webOffline')
-                                  : webSearchEnabled
-                                    ? t('common:web_search') +
-                                      t('common:activeSuffix')
-                                    : t('common:web_search')}
+                                {!webSearchEnabled
+                                  ? t('bastywin:privacy.webOffHint')
+                                  : webOffline
+                                    ? t('bastywin:spec.webOffline')
+                                    : t('bastywin:privacy.webOnHint', {
+                                        provider: getProviderMeta(searchProvider).label,
+                                      })}
                               </p>
                             </TooltipContent>
                           </Tooltip>

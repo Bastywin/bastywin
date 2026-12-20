@@ -4,7 +4,7 @@ Private AI specialists that work without the internet. Windows, macOS and Linux.
 
 - **Specialists**: survival, farming, phone and computer repair, car repair and more. Each one is a language model
   plus a curated offline library that the model searches before it answers.
-- **Fully offline** after the first downloads. Chats never leave your computer.
+- **Fully offline** after the first downloads. Conversations are never sent anywhere. Web search (on by default when there is internet, one click to turn off) sends only short search words, shown in the chat.
 - **Picks the right model** for your computer (graphics card, memory) and shows a bigger-but-slower option.
 - **Community proposals**: registered users suggest useful materials, links are virus-checked, others vote, and the
   best material is reviewed and added in the next library update.

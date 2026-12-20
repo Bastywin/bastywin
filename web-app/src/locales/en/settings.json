@@ -202,7 +202,7 @@
     "title": "Web Search",
     "description": "Let models search and read the web using Bastywin's built-in tools.",
     "enable": "Enable Web Search",
-    "enableDesc": "Advertise the web_search and web_fetch tools to models that support tool use. Works out of the box with no API key.",
+    "enableDesc": "Lets the model search the web when there is internet. Only short search words (shown in the chat) go to the search service; the model may then open pages that search returned or links you wrote. Your conversation is never sent. Off: nothing leaves this computer.",
     "provider": "Search Provider",
     "providerDesc": "Choose the backend that answers web_search and web_fetch.",
     "apiKey": "{{provider}} API Key",
