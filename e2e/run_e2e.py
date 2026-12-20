@@ -56,6 +56,8 @@ def wd(method, path, body=None, timeout=60):
             return json.load(r).get("value")
     except urllib.error.HTTPError as e:
         raise RuntimeError(f"{method} {path}: {e.code} {e.read()[:400]!r}") from None
+    except (urllib.error.URLError, OSError) as e:  # timeouts too: callers that poll simply try again
+        raise RuntimeError(f"{method} {path}: {e}") from None
 
 
 class App:
@@ -323,12 +325,17 @@ def phase_chat(a: App, sid: str, question: str):
     time.sleep(0.5)
     a.click('[data-testid="send-message-button"]', 30)
     log("asked:", question)
-    # wait until generation has finished (no stop button) and the page text settles
+    # wait until generation has finished (no stop button) and the page text settles. On a small CPU-only
+    # machine the engine takes every core, so the WebDriver may answer slowly or not at all for a while:
+    # a failed look is just retried until the overall deadline.
     prev, stable, end = "", 0, time.time() + 1200
     while time.time() < end:
         time.sleep(5)
-        body = a.text()
-        busy = a.exists('[data-testid="stop-message-button"]')
+        try:
+            body = a.js("return document.body.innerText") or ""
+            busy = a.exists('[data-testid="stop-message-button"]')
+        except RuntimeError:
+            continue
         if not busy and body == prev and len(body) > len(question) + 40:
             stable += 1
             if stable >= 2:

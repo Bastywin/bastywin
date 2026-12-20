@@ -2,6 +2,7 @@ import { downloads, getJanDataFolderPath, joinPath } from '@janhq/core'
 import { importPack, packInfo, deleteCollection } from '@janhq/tauri-plugin-vector-db-api'
 import { api } from './api'
 import { useBastywin } from './store'
+import { PACK_TASK_PREFIX } from './packIds'
 import type { Specialist } from './types'
 
 export function collectionFor(specialistId: string, version: number): string {
@@ -22,11 +23,12 @@ export async function installPack(
   if (!pack) throw new Error('This specialist has no knowledge pack yet')
   const collection = collectionFor(spec.id, pack.version)
   const relPath = `bastywin/packs/${collection}.bwpack`
-  const taskId = `bastywin-pack-${spec.id}`
+  const taskId = `${PACK_TASK_PREFIX}${spec.id}`
   const unsubscribe = onProgress ? await downloads.onDownloadProgress(taskId, onProgress) : () => {}
   try {
     await downloads.downloadFiles(
-      [{ url: pack.url, save_path: relPath, sha256: pack.sha256, size: pack.size }],
+      // model_id = the task id, so the download manager's events name this task (see isPackDownload)
+      [{ url: pack.url, save_path: relPath, sha256: pack.sha256, size: pack.size, model_id: taskId }],
       taskId,
       {}
     )
@@ -53,7 +55,7 @@ export async function installPack(
 }
 
 export async function cancelPackDownload(specialistId: string): Promise<void> {
-  await downloads.cancelDownload(`bastywin-pack-${specialistId}`)
+  await downloads.cancelDownload(`${PACK_TASK_PREFIX}${specialistId}`)
 }
 
 export async function removePack(specialistId: string): Promise<void> {

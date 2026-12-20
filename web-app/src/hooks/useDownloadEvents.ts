@@ -6,6 +6,7 @@ import { route } from '@/constants/routes'
 import { useDownloadStore } from '@/hooks/useDownloadStore'
 import { useTranslation } from '@/i18n/react-i18next-compat'
 import { classifyDownloadError } from '@/lib/downloadError'
+import { isPackDownload } from '@/bastywin/packIds'
 
 /**
  * Bridges download events into the download store.
@@ -42,6 +43,7 @@ export function useDownloadEvents() {
     (state: DownloadState) => {
       removeDownload(state.modelId)
       removeLocalDownloadingModel(state.modelId)
+      if (isPackDownload(state.modelId)) return // the specialist page shows its own error
 
       const err = (state as unknown as { error?: string })?.error || ''
 
@@ -101,6 +103,7 @@ export function useDownloadEvents() {
 
   const onModelValidationStarted = useCallback(
     (event: { modelId: string }) => {
+      if (isPackDownload(event.modelId)) return
       toast.info(t('common:toast.modelValidationStarted.title'), {
         id: `model-validation-started-${event.modelId}`,
         description: t('common:toast.modelValidationStarted.description', {
@@ -144,6 +147,7 @@ export function useDownloadEvents() {
       toast.dismiss(`model-validation-started-${state.modelId}`)
       removeDownload(state.modelId)
       removeLocalDownloadingModel(state.modelId)
+      if (isPackDownload(state.modelId)) return
       toast.success(t('common:toast.downloadComplete.title'), {
         id: 'download-complete',
         description: t('common:toast.downloadComplete.description', {
@@ -159,6 +163,7 @@ export function useDownloadEvents() {
       toast.dismiss(`model-validation-started-${state.modelId}`)
       removeDownload(state.modelId)
       removeLocalDownloadingModel(state.modelId)
+      if (isPackDownload(state.modelId)) return
       toast.success(t('common:toast.downloadAndVerificationComplete.title'), {
         id: 'download-complete',
         description: t(
