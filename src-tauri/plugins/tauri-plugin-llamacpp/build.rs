@@ -1152,6 +1152,12 @@ mod engine {
                 println!("cargo:rustc-link-arg=-l{a}");
             }
             println!("cargo:rustc-link-arg=-Wl,--end-group");
+            // GCC on aarch64 Linux compiles atomics as calls to outline helpers
+            // (__aarch64_ldset4_relax, ...) that live only in the static libgcc;
+            // rustc links with -nodefaultlibs + libgcc_s, which lacks them.
+            if env::var("CARGO_CFG_TARGET_ARCH").as_deref() == Ok("aarch64") && target_os == "linux" {
+                println!("cargo:rustc-link-arg=-lgcc");
+            }
         } else {
             // ld64 and link.exe re-scan archives until no undefined symbol is
             // left, so they resolve the cycle themselves and reject the group

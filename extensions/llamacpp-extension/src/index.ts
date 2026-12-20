@@ -181,9 +181,17 @@ const MODEL_PROVIDER_STORE_KEY = 'model-provider'
 const EMBEDDER_BOOTSTRAP_KEY = 'llamacpp-embedder-bootstrapped'
 /** Set once the user has agreed to the first-run download. */
 const SETUP_CONSENT_KEY = 'llamacpp-first-run-setup-started'
-const FALLBACK_EMBEDDING_MODEL_ID = 'sentence-transformer-mini'
-const FALLBACK_EMBEDDING_MODEL_URL =
- 'https://huggingface.co/second-state/All-MiniLM-L6-v2-Embedding-GGUF/resolve/main/all-MiniLM-L6-v2-ggml-model-f16.gguf?download=true'
+// Bastywin: knowledge packs are embedded with bge-m3 (CLS pooling) on our server, so the app must
+// search with exactly the same model. It is downloaded from our own server, never from Hugging Face.
+const FALLBACK_EMBEDDING_MODEL_ID = 'bastywin-bge-m3'
+const FALLBACK_EMBEDDING_MODEL_URL = 'https://ai.bastyon.mobi/dl/bge-m3-q8_0.gguf'
+const FALLBACK_EMBEDDING_MODEL_SHA256 =
+ 'aa473d51f451a22f0fcf39ba3330c14bed38a385712b1113440f69df4047a173'
+const FALLBACK_EMBEDDING_MODEL_SIZE = 634553760
+/** bge-m3 is trained for CLS pooling; mean pooling gives noticeably worse matches. */
+function embeddingPooling(modelId: string, modelPath?: string): 'cls' | 'mean' {
+ return modelId === FALLBACK_EMBEDDING_MODEL_ID || /bge-m3/i.test(modelPath ?? '') ? 'cls' : 'mean'
+}
 const LLAMACPP_MODEL_SETTINGS_BACKFILL_KEY =
  'llamacpp_model_yaml_backfill_v2'
 
@@ -603,6 +611,8 @@ export default class llamacpp_extension extends AIEngine implements EmbeddingEng
     this.embedderBootstrapping = true
     await this.import(FALLBACK_EMBEDDING_MODEL_ID, {
      modelPath: FALLBACK_EMBEDDING_MODEL_URL,
+     modelSha256: FALLBACK_EMBEDDING_MODEL_SHA256,
+     modelSize: FALLBACK_EMBEDDING_MODEL_SIZE,
     })
     // A stopped or cancelled download resolves without throwing, so the
     // install has to be confirmed before the one-shot flag is recorded --
@@ -1493,7 +1503,7 @@ export default class llamacpp_extension extends AIEngine implements EmbeddingEng
      ubatch_size?: number
      batch_size?: number
     }
-    if (!c.pooling) c.pooling = 'mean'
+    if (!c.pooling) c.pooling = embeddingPooling(modelId, cfg.model_path)
     if (!c.ubatch_size) c.ubatch_size = 2048
     if (!c.batch_size) c.batch_size = 2048
    }
@@ -2170,8 +2180,9 @@ export default class llamacpp_extension extends AIEngine implements EmbeddingEng
     }
     : {}),
    ...(isEmbedding
-    ? { pooling: 'mean', ubatch_size: 2048, batch_size: 2048 }
-    : {}),
+    ? { pooling: embeddingPooling(modelId, opts.modelPath), ubatch_size: 2048, batch_size: 2048 }
+    : // Bastywin policy: 32K context by default (the model advice reserves memory for exactly this)
+     { ctx_size: 32768 }),
   } as ModelConfig
   await fs.mkdir(await joinPath([janDataFolderPath, modelDir]))
   await fs.writeYaml(configPath, modelConfig)
@@ -3037,15 +3048,17 @@ export default class llamacpp_extension extends AIEngine implements EmbeddingEng
    )
   }
 
-  const targetModelId = preferredMatch
-   ? (preferred as string)
-   : FALLBACK_EMBEDDING_MODEL_ID
+  // Bastywin: packs only make sense with the model they were built with.
+  void preferredMatch
+  const targetModelId = FALLBACK_EMBEDDING_MODEL_ID
 
   let sInfo = await this.findSessionByModel(targetModelId)
   if (!sInfo) {
    if (targetModelId === FALLBACK_EMBEDDING_MODEL_ID && !hasMini) {
     await this.import(FALLBACK_EMBEDDING_MODEL_ID, {
      modelPath: FALLBACK_EMBEDDING_MODEL_URL,
+     modelSha256: FALLBACK_EMBEDDING_MODEL_SHA256,
+     modelSize: FALLBACK_EMBEDDING_MODEL_SIZE,
     })
    }
    sInfo = await this.load(targetModelId, undefined, true)

@@ -10,24 +10,10 @@ import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { ChevronsUpDown } from 'lucide-react'
 
+// Bastywin ships English and Russian; other Jan locales are only partly translated for its screens.
 const LANGUAGES = [
   { value: 'en', label: 'English' },
-  { value: 'es', label: 'Español' },
-  { value: 'fr', label: 'Français' },
-  { value: 'it', label: 'Italiano' },
-  { value: 'hi', label: 'हिंदी' },
-  { value: 'id', label: 'Bahasa' },
-  { value: 'pl', label: 'Polski' },
-  { value: 'vn', label: 'Tiếng Việt' },
-  { value: 'zh-CN', label: '简体中文' },
-  { value: 'zh-TW', label: '繁體中文' },
-  { value: 'de-DE', label: 'Deutsch' },
-  { value: 'cs', label: 'Čeština' },
-  { value: 'pt-BR', label: 'Português (Brasil)' },
-  { value: 'ko', label: '한국어' },
-  { value: 'ja', label: '日本語' },
   { value: 'ru', label: 'Русский' },
-  { value: 'ca', label: 'Català' },
 ]
 
 export default function LanguageSwitcher() {

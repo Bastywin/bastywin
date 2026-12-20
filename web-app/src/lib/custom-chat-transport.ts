@@ -80,6 +80,7 @@ import { PING_OPEN } from '@/lib/coworkPing'
 import { paramsSettings } from '@/lib/predefinedParams'
 import { CHAT_SLOT_ID } from '@/constants/models'
 import { createStepMetadata } from '@/lib/stepMetadata'
+import { specialistContext, withReference } from '@/bastywin/retrieval'
 
 export type TokenUsageCallback = (
   usage: LanguageModelUsage,
@@ -1595,7 +1596,11 @@ export class CustomChatTransport implements ChatTransport<UIMessage> {
     // messages. Required by the Claude API (tool_use / tool_result pairing) and
     // it keeps the prompt prefix byte-identical across turns so llama.cpp reuses
     // the KV cache. See `splitAssistantToolWaves`.
-    const messagesToConvert = splitAssistantToolWaves(options.messages)
+    // Bastywin: chats started from a specialist get the best passages of its offline library.
+    const messagesToConvert = withReference(
+      splitAssistantToolWaves(options.messages),
+      await specialistContext(threadId, this.lastUserMessage).catch(() => undefined)
+    )
 
     const inferenceParams = this.getActiveInferenceParams()
 

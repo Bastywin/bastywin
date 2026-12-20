@@ -28,7 +28,8 @@ import {
   SettingsIcon,
   type SettingsIconHandle,
 } from '@/components/animated-icon/settings'
-import { BlocksIcon, type BlocksIconHandle } from '../animated-icon/blocks'
+import { type BlocksIconHandle } from '../animated-icon/blocks'
+import { IconBrain, IconSparkles, IconUser } from '@tabler/icons-react'
 import {
   BotIcon,
   type BotIconHandle,
@@ -128,9 +129,22 @@ const getNavMainItems = (
     ),
   },
   {
-    title: 'common:hub',
-    url: route.hub.index,
-    animatedIcon: BlocksIcon,
+    title: 'bastywin:nav.specialists',
+    url: route.bastywin.specialists,
+    icon: IconSparkles,
+    testId: 'bw-nav-specialists',
+  },
+  {
+    title: 'bastywin:nav.models',
+    url: route.bastywin.models,
+    icon: IconBrain,
+    testId: 'bw-nav-models',
+  },
+  {
+    title: 'bastywin:nav.account',
+    url: route.bastywin.account,
+    icon: IconUser,
+    testId: 'bw-nav-account',
   },
   {
     title: 'common:settings',

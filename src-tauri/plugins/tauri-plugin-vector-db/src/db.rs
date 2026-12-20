@@ -59,7 +59,7 @@ pub struct MinimalChunkInput {
 /// would put the plugin -- and only the plugin -- back on the real profile.
 pub fn base_dir_in(data_root: &Path) -> PathBuf {
     let mut base = data_root.to_path_buf();
-    base.push("Jan");
+    base.push("Bastywin");
     base.push("data");
     base.push("db");
     base
@@ -1163,4 +1163,75 @@ mod memory_tests {
         memory_clear(&conn, None).unwrap();
         assert!(memory_search(&conn, "p2", "content", 5).unwrap().is_empty());
     }
+}
+
+
+// ============================================================================
+// Bastywin knowledge packs
+// ============================================================================
+
+/// What a Bastywin knowledge pack says about itself (its `pack_meta` table).
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct PackInfo {
+    pub specialist: String,
+    pub version: i64,
+    pub embedding_model: String,
+    pub embedding_pooling: String,
+    pub dimension: i64,
+    pub chunks: i64,
+}
+
+fn read_pack_info(conn: &Connection) -> Result<PackInfo, VectorDBError> {
+    let get = |k: &str| -> Result<String, VectorDBError> {
+        conn.query_row("SELECT value FROM pack_meta WHERE key = ?1", params![k], |r| r.get::<_, String>(0))
+            .map_err(|_| VectorDBError::InvalidInput(format!("not a Bastywin pack (missing {k})")))
+    };
+    if get("format")? != "bastywin-pack-1" {
+        return Err(VectorDBError::InvalidInput("unsupported pack format".into()));
+    }
+    let num = |k: &str| -> Result<i64, VectorDBError> {
+        get(k)?.parse::<i64>().map_err(|_| VectorDBError::InvalidInput(format!("bad {k} in pack")))
+    };
+    let counted: i64 = conn.query_row("SELECT COUNT(*) FROM chunks", [], |r| r.get(0))?;
+    Ok(PackInfo {
+        specialist: get("specialist")?,
+        version: num("version")?,
+        embedding_model: get("embedding_model")?,
+        embedding_pooling: get("embedding_pooling").unwrap_or_else(|_| "mean".into()),
+        dimension: num("dimension")?,
+        chunks: counted,
+    })
+}
+
+/// Checks a downloaded pack and moves it into `base` as collection `collection` (must start with `pack_`).
+/// The source file is removed afterwards. Copy-then-rename, so a half-copied pack is never visible.
+pub fn import_pack(base: &Path, collection: &str, source: &Path) -> Result<PackInfo, VectorDBError> {
+    if !collection.starts_with("pack_") {
+        return Err(VectorDBError::InvalidInput("pack collections start with pack_".into()));
+    }
+    let info = {
+        let conn = Connection::open_with_flags(source, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        let integrity: String = conn.query_row("PRAGMA quick_check", [], |r| r.get(0))?;
+        if integrity != "ok" {
+            return Err(VectorDBError::InvalidInput(format!("pack file is damaged: {integrity}")));
+        }
+        read_pack_info(&conn)?
+    };
+    std::fs::create_dir_all(base)?;
+    let dest = collection_path(base, collection)?;
+    let tmp = dest.with_extension("db.importing");
+    std::fs::copy(source, &tmp)?;
+    std::fs::rename(&tmp, &dest)?;
+    let _ = std::fs::remove_file(source);
+    Ok(info)
+}
+
+/// The installed pack behind `collection`, or None when there is no such file.
+pub fn pack_info(base: &Path, collection: &str) -> Result<Option<PackInfo>, VectorDBError> {
+    let path = collection_path(base, collection)?;
+    if !path.exists() {
+        return Ok(None);
+    }
+    let conn = Connection::open_with_flags(&path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    Ok(Some(read_pack_info(&conn)?))
 }

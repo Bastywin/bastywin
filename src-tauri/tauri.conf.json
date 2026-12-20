@@ -1,9 +1,9 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Jan",
-  "mainBinaryName": "Jan-Desktop",
-  "version": "0.8.8",
-  "identifier": "jan.ai.app",
+  "productName": "Bastywin",
+  "mainBinaryName": "Bastywin",
+  "version": "0.1.0",
+  "identifier": "mobi.bastyon.bastywin",
   "build": {
     "frontendDist": "../web-app/dist",
     "devUrl": "http://localhost:1420",
@@ -31,10 +31,12 @@
         "media-src": "'self' asset: http://asset.localhost blob: data: https:",
         "frame-src": "'self' preview: http://preview.localhost",
         "style-src": "'unsafe-inline' 'self' https://fonts.googleapis.com",
-        "script-src": "'self' 'wasm-unsafe-eval' https://eu-assets.i.posthog.com https://posthog.com",
+        "script-src": "'self' 'wasm-unsafe-eval'",
         "worker-src": "'self' blob:"
       },
-      "dangerousDisableAssetCspModification": ["style-src"],
+      "dangerousDisableAssetCspModification": [
+        "style-src"
+      ],
       "assetProtocol": {
         "enable": true,
         "scope": {
@@ -53,10 +55,9 @@
       "resolve": true
     },
     "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDJFNDEzMEVCMUEzNUFENDQKUldSRXJUVWE2ekJCTGc1Mm1BVXgrWmtES3huUlBFR0lCdG5qbWFvMzgyNDhGN3VTTko5Q1NtTW0K",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDcwMTVFQTQyRUQ5MDVGN0QKUldSOVg1RHRRdW9WY0pXRkhyYnp6WUxDVStWNXNVNUN2WjYxSXJRUWhlUGRaNklldVlJUUo5b2sK",
       "endpoints": [
-        "https://apps.jan.ai/update-check",
-        "https://github.com/janhq/jan/releases/latest/download/latest.json"
+        "https://ai.bastyon.mobi/dl/update/latest.json"
       ],
       "windows": {
         "installMode": "passive"
@@ -64,7 +65,7 @@
     }
   },
   "bundle": {
-    "publisher": "Menlo Research Pte. Ltd.",
+    "publisher": "Bastyon",
     "active": true,
     "createUpdaterArtifacts": false,
     "icon": [
@@ -74,6 +75,10 @@
       "icons-macos/icon.icns",
       "icons-windows/icon.ico"
     ],
-    "resources": ["resources/LICENSE"]
+    "resources": [
+      "resources/LICENSE"
+    ],
+    "copyright": "Bastywin. Based on Jan (Apache-2.0) by Menlo Research.",
+    "shortDescription": "Private offline AI specialists"
   }
 }

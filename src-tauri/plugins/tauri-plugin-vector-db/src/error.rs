@@ -21,3 +21,9 @@ impl From<serde_json::Error> for VectorDBError {
     }
 }
 
+
+impl From<std::io::Error> for VectorDBError {
+    fn from(err: std::io::Error) -> Self {
+        VectorDBError::DatabaseError(format!("file error: {err}"))
+    }
+}

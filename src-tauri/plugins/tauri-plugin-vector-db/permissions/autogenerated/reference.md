@@ -18,6 +18,8 @@ Default permissions for the vector-db plugin
 - `allow-memory-index`
 - `allow-memory-search`
 - `allow-memory-clear`
+- `allow-import-pack`
+- `allow-pack-info`
 
 ## Permission Table
 
@@ -239,6 +241,32 @@ Denies the get_status command without any pre-configured scope.
 <tr>
 <td>
 
+`vector-db:allow-import-pack`
+
+</td>
+<td>
+
+Enables the import_pack command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`vector-db:deny-import-pack`
+
+</td>
+<td>
+
+Denies the import_pack command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `vector-db:allow-insert-chunks`
 
 </td>
@@ -362,6 +390,32 @@ Enables the memory_search command without any pre-configured scope.
 <td>
 
 Denies the memory_search command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`vector-db:allow-pack-info`
+
+</td>
+<td>
+
+Enables the pack_info command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`vector-db:deny-pack-info`
+
+</td>
+<td>
+
+Denies the pack_info command without any pre-configured scope.
 
 </td>
 </tr>

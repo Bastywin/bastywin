@@ -13,5 +13,7 @@
   "useModel": "Использовать эту модель",
   "downloadModel": "Загрузить модель",
   "tools": "Инструменты",
-  "searchPlaceholder": "Поиск моделей на Hugging Face…"
+  "searchPlaceholder": "Поиск моделей на Hugging Face…",
+  "downloadFailed": "Не удалось начать загрузку",
+  "resumeUnavailable": "Не удалось возобновить загрузку. Пожалуйста, начните её заново."
 }

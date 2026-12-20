@@ -221,3 +221,23 @@ pub async fn memory_clear<R: tauri::Runtime>(
     let conn = memory_conn(&state)?;
     db::memory_clear(&conn, project_id.as_deref())
 }
+
+
+#[tauri::command]
+pub async fn import_pack<R: tauri::Runtime>(
+    _app: tauri::AppHandle<R>,
+    state: State<'_, VectorDBState>,
+    collection: String,
+    source_path: String,
+) -> Result<db::PackInfo, VectorDBError> {
+    db::import_pack(&state.base_dir, &collection, std::path::Path::new(&source_path))
+}
+
+#[tauri::command]
+pub async fn pack_info<R: tauri::Runtime>(
+    _app: tauri::AppHandle<R>,
+    state: State<'_, VectorDBState>,
+    collection: String,
+) -> Result<Option<db::PackInfo>, VectorDBError> {
+    db::pack_info(&state.base_dir, &collection)
+}

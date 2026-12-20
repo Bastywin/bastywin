@@ -23,7 +23,7 @@ type GeneralSettingState = {
 export const useGeneralSetting = create<GeneralSettingState>()(
   persist(
     (set) => ({
-      currentLanguage: 'en',
+      currentLanguage: (typeof navigator !== 'undefined' && navigator.language?.toLowerCase().startsWith('ru') ? 'ru' : 'en') as Language,
       spellCheckChatInput: true,
       autoUpdateCheck: true,
       closeToTray: false,

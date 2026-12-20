@@ -28,6 +28,8 @@ pub fn init<R: tauri::Runtime>(base_dir: std::path::PathBuf) -> tauri::plugin::T
             commands::memory_index,
             commands::memory_search,
             commands::memory_clear,
+            commands::import_pack,
+            commands::pack_info,
         ])
         .setup(move |app, _api| {
             app.manage(state::VectorDBState::new(base_dir));

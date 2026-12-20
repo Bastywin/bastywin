@@ -14,6 +14,8 @@ fn main() {
         "memory_index",
         "memory_search",
         "memory_clear",
+        "import_pack",
+        "pack_info",
     ])
     .build();
 }

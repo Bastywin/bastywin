@@ -149,3 +149,24 @@ export async function memorySearch(
 export async function memoryClear(projectId?: string): Promise<void> {
   return await invoke('plugin:vector-db|memory_clear', { projectId })
 }
+
+
+/** What a Bastywin knowledge pack says about itself. */
+export type PackInfo = {
+  specialist: string
+  version: number
+  embedding_model: string
+  embedding_pooling: string
+  dimension: number
+  chunks: number
+}
+
+/** Validates a downloaded pack file and moves it into place as `collection` (must start with `pack_`). */
+export async function importPack(collection: string, sourcePath: string): Promise<PackInfo> {
+  return await invoke('plugin:vector-db|import_pack', { collection, sourcePath })
+}
+
+/** The installed pack behind `collection`, or null. */
+export async function packInfo(collection: string): Promise<PackInfo | null> {
+  return await invoke('plugin:vector-db|pack_info', { collection })
+}

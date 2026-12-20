@@ -51,7 +51,7 @@ export const WEB_FETCH_INPUT_SCHEMA = {
 function faviconFor(url: string): string | undefined {
   try {
     const host = new URL(url).hostname
-    return `https://www.google.com/s2/favicons?domain=${host}&sz=64`
+    return `https://${host}/favicon.ico`
   } catch {
     return undefined
   }

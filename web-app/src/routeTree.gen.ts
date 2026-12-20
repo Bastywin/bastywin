@@ -10,12 +10,16 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as SystemMonitorRouteImport } from './routes/system-monitor'
+import { Route as ModelsRouteImport } from './routes/models'
 import { Route as LogsRouteImport } from './routes/logs'
 import { Route as ArtifactsRouteImport } from './routes/artifacts'
+import { Route as AccountRouteImport } from './routes/account'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as SpecialistsIndexRouteImport } from './routes/specialists/index'
 import { Route as HubIndexRouteImport } from './routes/hub/index'
 import { Route as CoworkIndexRouteImport } from './routes/cowork/index'
 import { Route as ThreadsThreadIdRouteImport } from './routes/threads/$threadId'
+import { Route as SpecialistsSpecialistIdRouteImport } from './routes/specialists/$specialistId'
 import { Route as SettingsWebSearchRouteImport } from './routes/settings/web-search'
 import { Route as SettingsShortcutsRouteImport } from './routes/settings/shortcuts'
 import { Route as SettingsPrivacyRouteImport } from './routes/settings/privacy'
@@ -43,6 +47,11 @@ const SystemMonitorRoute = SystemMonitorRouteImport.update({
   path: '/system-monitor',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ModelsRoute = ModelsRouteImport.update({
+  id: '/models',
+  path: '/models',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LogsRoute = LogsRouteImport.update({
   id: '/logs',
   path: '/logs',
@@ -53,9 +62,19 @@ const ArtifactsRoute = ArtifactsRouteImport.update({
   path: '/artifacts',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AccountRoute = AccountRouteImport.update({
+  id: '/account',
+  path: '/account',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SpecialistsIndexRoute = SpecialistsIndexRouteImport.update({
+  id: '/specialists/',
+  path: '/specialists/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const HubIndexRoute = HubIndexRouteImport.update({
@@ -71,6 +90,11 @@ const CoworkIndexRoute = CoworkIndexRouteImport.update({
 const ThreadsThreadIdRoute = ThreadsThreadIdRouteImport.update({
   id: '/threads/$threadId',
   path: '/threads/$threadId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SpecialistsSpecialistIdRoute = SpecialistsSpecialistIdRouteImport.update({
+  id: '/specialists/$specialistId',
+  path: '/specialists/$specialistId',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SettingsWebSearchRoute = SettingsWebSearchRouteImport.update({
@@ -183,8 +207,10 @@ const SettingsExtensionsExtensionIdRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/account': typeof AccountRoute
   '/artifacts': typeof ArtifactsRoute
   '/logs': typeof LogsRoute
+  '/models': typeof ModelsRoute
   '/system-monitor': typeof SystemMonitorRoute
   '/cowork/$sessionId': typeof CoworkSessionIdRoute
   '/hub/$modelId': typeof HubModelIdRoute
@@ -203,9 +229,11 @@ export interface FileRoutesByFullPath {
   '/settings/privacy': typeof SettingsPrivacyRoute
   '/settings/shortcuts': typeof SettingsShortcutsRoute
   '/settings/web-search': typeof SettingsWebSearchRoute
+  '/specialists/$specialistId': typeof SpecialistsSpecialistIdRoute
   '/threads/$threadId': typeof ThreadsThreadIdRoute
   '/cowork/': typeof CoworkIndexRoute
   '/hub/': typeof HubIndexRoute
+  '/specialists/': typeof SpecialistsIndexRoute
   '/settings/extensions/$extensionId': typeof SettingsExtensionsExtensionIdRoute
   '/settings/providers/$providerName': typeof SettingsProvidersProviderNameRoute
   '/settings/extensions/': typeof SettingsExtensionsIndexRoute
@@ -213,8 +241,10 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/account': typeof AccountRoute
   '/artifacts': typeof ArtifactsRoute
   '/logs': typeof LogsRoute
+  '/models': typeof ModelsRoute
   '/system-monitor': typeof SystemMonitorRoute
   '/cowork/$sessionId': typeof CoworkSessionIdRoute
   '/hub/$modelId': typeof HubModelIdRoute
@@ -233,9 +263,11 @@ export interface FileRoutesByTo {
   '/settings/privacy': typeof SettingsPrivacyRoute
   '/settings/shortcuts': typeof SettingsShortcutsRoute
   '/settings/web-search': typeof SettingsWebSearchRoute
+  '/specialists/$specialistId': typeof SpecialistsSpecialistIdRoute
   '/threads/$threadId': typeof ThreadsThreadIdRoute
   '/cowork': typeof CoworkIndexRoute
   '/hub': typeof HubIndexRoute
+  '/specialists': typeof SpecialistsIndexRoute
   '/settings/extensions/$extensionId': typeof SettingsExtensionsExtensionIdRoute
   '/settings/providers/$providerName': typeof SettingsProvidersProviderNameRoute
   '/settings/extensions': typeof SettingsExtensionsIndexRoute
@@ -244,8 +276,10 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/account': typeof AccountRoute
   '/artifacts': typeof ArtifactsRoute
   '/logs': typeof LogsRoute
+  '/models': typeof ModelsRoute
   '/system-monitor': typeof SystemMonitorRoute
   '/cowork/$sessionId': typeof CoworkSessionIdRoute
   '/hub/$modelId': typeof HubModelIdRoute
@@ -264,9 +298,11 @@ export interface FileRoutesById {
   '/settings/privacy': typeof SettingsPrivacyRoute
   '/settings/shortcuts': typeof SettingsShortcutsRoute
   '/settings/web-search': typeof SettingsWebSearchRoute
+  '/specialists/$specialistId': typeof SpecialistsSpecialistIdRoute
   '/threads/$threadId': typeof ThreadsThreadIdRoute
   '/cowork/': typeof CoworkIndexRoute
   '/hub/': typeof HubIndexRoute
+  '/specialists/': typeof SpecialistsIndexRoute
   '/settings/extensions/$extensionId': typeof SettingsExtensionsExtensionIdRoute
   '/settings/providers/$providerName': typeof SettingsProvidersProviderNameRoute
   '/settings/extensions/': typeof SettingsExtensionsIndexRoute
@@ -276,8 +312,10 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/account'
     | '/artifacts'
     | '/logs'
+    | '/models'
     | '/system-monitor'
     | '/cowork/$sessionId'
     | '/hub/$modelId'
@@ -296,9 +334,11 @@ export interface FileRouteTypes {
     | '/settings/privacy'
     | '/settings/shortcuts'
     | '/settings/web-search'
+    | '/specialists/$specialistId'
     | '/threads/$threadId'
     | '/cowork/'
     | '/hub/'
+    | '/specialists/'
     | '/settings/extensions/$extensionId'
     | '/settings/providers/$providerName'
     | '/settings/extensions/'
@@ -306,8 +346,10 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/account'
     | '/artifacts'
     | '/logs'
+    | '/models'
     | '/system-monitor'
     | '/cowork/$sessionId'
     | '/hub/$modelId'
@@ -326,9 +368,11 @@ export interface FileRouteTypes {
     | '/settings/privacy'
     | '/settings/shortcuts'
     | '/settings/web-search'
+    | '/specialists/$specialistId'
     | '/threads/$threadId'
     | '/cowork'
     | '/hub'
+    | '/specialists'
     | '/settings/extensions/$extensionId'
     | '/settings/providers/$providerName'
     | '/settings/extensions'
@@ -336,8 +380,10 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/account'
     | '/artifacts'
     | '/logs'
+    | '/models'
     | '/system-monitor'
     | '/cowork/$sessionId'
     | '/hub/$modelId'
@@ -356,9 +402,11 @@ export interface FileRouteTypes {
     | '/settings/privacy'
     | '/settings/shortcuts'
     | '/settings/web-search'
+    | '/specialists/$specialistId'
     | '/threads/$threadId'
     | '/cowork/'
     | '/hub/'
+    | '/specialists/'
     | '/settings/extensions/$extensionId'
     | '/settings/providers/$providerName'
     | '/settings/extensions/'
@@ -367,8 +415,10 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AccountRoute: typeof AccountRoute
   ArtifactsRoute: typeof ArtifactsRoute
   LogsRoute: typeof LogsRoute
+  ModelsRoute: typeof ModelsRoute
   SystemMonitorRoute: typeof SystemMonitorRoute
   CoworkSessionIdRoute: typeof CoworkSessionIdRoute
   HubModelIdRoute: typeof HubModelIdRoute
@@ -387,9 +437,11 @@ export interface RootRouteChildren {
   SettingsPrivacyRoute: typeof SettingsPrivacyRoute
   SettingsShortcutsRoute: typeof SettingsShortcutsRoute
   SettingsWebSearchRoute: typeof SettingsWebSearchRoute
+  SpecialistsSpecialistIdRoute: typeof SpecialistsSpecialistIdRoute
   ThreadsThreadIdRoute: typeof ThreadsThreadIdRoute
   CoworkIndexRoute: typeof CoworkIndexRoute
   HubIndexRoute: typeof HubIndexRoute
+  SpecialistsIndexRoute: typeof SpecialistsIndexRoute
   SettingsExtensionsExtensionIdRoute: typeof SettingsExtensionsExtensionIdRoute
   SettingsProvidersProviderNameRoute: typeof SettingsProvidersProviderNameRoute
   SettingsExtensionsIndexRoute: typeof SettingsExtensionsIndexRoute
@@ -403,6 +455,13 @@ declare module '@tanstack/react-router' {
       path: '/system-monitor'
       fullPath: '/system-monitor'
       preLoaderRoute: typeof SystemMonitorRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/models': {
+      id: '/models'
+      path: '/models'
+      fullPath: '/models'
+      preLoaderRoute: typeof ModelsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/logs': {
@@ -419,11 +478,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ArtifactsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/account': {
+      id: '/account'
+      path: '/account'
+      fullPath: '/account'
+      preLoaderRoute: typeof AccountRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/': {
       id: '/'
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/specialists/': {
+      id: '/specialists/'
+      path: '/specialists'
+      fullPath: '/specialists/'
+      preLoaderRoute: typeof SpecialistsIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/hub/': {
@@ -445,6 +518,13 @@ declare module '@tanstack/react-router' {
       path: '/threads/$threadId'
       fullPath: '/threads/$threadId'
       preLoaderRoute: typeof ThreadsThreadIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/specialists/$specialistId': {
+      id: '/specialists/$specialistId'
+      path: '/specialists/$specialistId'
+      fullPath: '/specialists/$specialistId'
+      preLoaderRoute: typeof SpecialistsSpecialistIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/settings/web-search': {
@@ -599,8 +679,10 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AccountRoute: AccountRoute,
   ArtifactsRoute: ArtifactsRoute,
   LogsRoute: LogsRoute,
+  ModelsRoute: ModelsRoute,
   SystemMonitorRoute: SystemMonitorRoute,
   CoworkSessionIdRoute: CoworkSessionIdRoute,
   HubModelIdRoute: HubModelIdRoute,
@@ -619,9 +701,11 @@ const rootRouteChildren: RootRouteChildren = {
   SettingsPrivacyRoute: SettingsPrivacyRoute,
   SettingsShortcutsRoute: SettingsShortcutsRoute,
   SettingsWebSearchRoute: SettingsWebSearchRoute,
+  SpecialistsSpecialistIdRoute: SpecialistsSpecialistIdRoute,
   ThreadsThreadIdRoute: ThreadsThreadIdRoute,
   CoworkIndexRoute: CoworkIndexRoute,
   HubIndexRoute: HubIndexRoute,
+  SpecialistsIndexRoute: SpecialistsIndexRoute,
   SettingsExtensionsExtensionIdRoute: SettingsExtensionsExtensionIdRoute,
   SettingsProvidersProviderNameRoute: SettingsProvidersProviderNameRoute,
   SettingsExtensionsIndexRoute: SettingsExtensionsIndexRoute,

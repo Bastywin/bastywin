@@ -48,7 +48,7 @@ export const WEB_SEARCH_PROVIDERS: WebSearchProviderMeta[] = [
 export const DEFAULT_SEARCH_PROVIDER = 'exa'
 
 export const providerFavicon = (meta: WebSearchProviderMeta): string =>
-  `https://www.google.com/s2/favicons?domain=${meta.homepage}&sz=64`
+  `${meta.homepage.startsWith('http') ? meta.homepage : `https://${meta.homepage}`}/favicon.ico`
 
 export const getProviderMeta = (id: string): WebSearchProviderMeta =>
   WEB_SEARCH_PROVIDERS.find((p) => p.id === id) ?? WEB_SEARCH_PROVIDERS[0]

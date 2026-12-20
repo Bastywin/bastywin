@@ -7,7 +7,7 @@ import { useTools } from '@/hooks/useTools'
 import { cn } from '@/lib/utils'
 
 import { useModelProvider } from '@/hooks/useModelProvider'
-import SetupScreen from '@/containers/SetupScreen'
+import { Welcome } from '@/bastywin/components/Welcome'
 import { route } from '@/constants/routes'
 import { hasUsableProvider } from '@/lib/providerReadiness'
 
@@ -64,7 +64,7 @@ function Index() {
   }, [setCurrentThreadId])
 
   if (!hasValidProviders) {
-    return <SetupScreen />
+    return <Welcome />
   }
 
   return (

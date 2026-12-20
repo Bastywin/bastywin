@@ -18,6 +18,7 @@ import {
 } from '@/components/ui/sidebar'
 import { cn } from '@/lib/utils'
 import { useTitlebarLayout } from '@/stores/titlebar-layout-store'
+import { BastywinMark } from '@/bastywin/components/BastywinMark'
 
 export function LeftSidebar() {
   const { open: isLeftPanelOpen } = useLeftPanel()
@@ -41,7 +42,12 @@ export function LeftSidebar() {
       <Sidebar variant="floating" collapsible="offcanvas">
         <SidebarHeader className="flex px-1">
           <div className={cn("flex items-center w-full justify-between", reserveLeft && "justify-end")}>
-            {!reserveLeft && <span className="ml-2 font-medium font-studio">Jan</span>}
+            {!reserveLeft && (
+              <span className="ml-2 flex items-center gap-1.5 font-medium font-studio">
+                <BastywinMark size={18} />
+                Bastywin
+              </span>
+            )}
             <div className="flex items-center">
               {/* On mobile the page header already hosts the download indicator. */}
               {isLeftPanelOpen && !isMobile && <DownloadManagement />}

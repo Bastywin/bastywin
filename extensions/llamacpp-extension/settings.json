@@ -349,7 +349,7 @@
     "description": "KV cache data type for Keys (default: f16). f8_e4m3 has GPU kernels on NVIDIA (CUDA) only; elsewhere it may run on the CPU and be much slower.",
     "controllerType": "dropdown",
     "controllerProps": {
-      "value": "f16",
+      "value": "q8_0",
       "options": [
         {
           "value": "f32",

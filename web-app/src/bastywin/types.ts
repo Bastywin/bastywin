@@ -1,0 +1,78 @@
+export type Lang = 'en' | 'ru'
+export type L10n = { en: string; ru: string }
+
+export type User = { email: string; lang: Lang; notify_updates: boolean; is_admin: boolean }
+
+export type PackRef = {
+  version: number
+  url: string
+  url_alt: string | null
+  size: number
+  sha256: string
+  chunks: number
+  embedding_model: string
+  built_at: number
+}
+
+export type Specialist = {
+  id: string
+  icon: string
+  name: L10n
+  description: L10n
+  system_prompt: L10n
+  pack: PackRef | null
+}
+
+export type Quant = { name: string; file: string; size: number; sha256: string; url: string }
+
+export type CatalogModel = {
+  id: string
+  name: string
+  rank: number
+  tier: string
+  moe: boolean
+  kv_gb_32k: number
+  context: number
+  abliterated: boolean
+  source: string
+  description: L10n
+  default_quant: string
+  quants: Quant[]
+}
+
+export type Catalog = {
+  format: number
+  updated: string
+  embedding: { id: string; name: string; file: string; url: string; pooling: string; size: number; sha256: string }
+  models: CatalogModel[]
+}
+
+export type Banner = {
+  id: number
+  lang: string
+  text: string
+  weight: number
+  image_url: string | null
+  link_url: string
+  target_url: string
+  ends_at: number | null
+  updated_at: number
+}
+
+export type Proposal = {
+  id: number
+  url: string
+  title: string
+  note: string
+  status: 'queued' | 'scanning' | 'blocked' | 'voting' | 'flagged' | 'approved' | 'merged' | 'rejected'
+  up: number
+  down: number
+  my_vote: number
+  mine: boolean
+  created_at: number
+  voting_since: number | null
+  detail: string | null
+  merged_version: number | null
+}
+
+export type InstalledPack = { version: number; collection: string; sha256: string; installedAt: number }

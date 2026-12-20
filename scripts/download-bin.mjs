@@ -241,7 +241,7 @@ async function main() {
     } else if (platform === 'linux') {
       copyFile(
         path.join(binDir, 'bun'),
-        path.join(binDir, 'bun-x86_64-unknown-linux-gnu'),
+        path.join(binDir, `bun-${uvPlatform}`),
         (err) => {
           if (err) {
             console.log('Error Found:', err)
@@ -320,7 +320,7 @@ async function main() {
     } else if (platform === 'linux') {
       copyFile(
         path.join(binDir, 'uv'),
-        path.join(binDir, 'uv-x86_64-unknown-linux-gnu'),
+        path.join(binDir, `uv-${uvPlatform}`),
         (err) => {
           if (err) {
             console.log('Error Found:', err)

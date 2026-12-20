@@ -91,3 +91,4 @@ src-tauri/plugins/tauri-plugin-llamacpp/vendor/
 
 # wdio writes per-session driver logs here (e2e/wdio.conf.ts outputDir).
 e2e/logs
+.bw-deps-built

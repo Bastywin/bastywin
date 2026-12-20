@@ -1,0 +1,70 @@
+import { embedTexts } from '@janhq/core'
+import { searchCollection } from '@janhq/tauri-plugin-vector-db-api'
+import { useThreads } from '@/hooks/useThreads'
+import { RAG_MIN_SCORE, RAG_TOP_K } from './config'
+import { specialistById, useBastywin } from './store'
+
+/** The specialist a chat belongs to, if it was started from a specialist. */
+export function specialistIdOfThread(threadId?: string): string | undefined {
+  if (!threadId) return undefined
+  const meta = useThreads.getState().threads[threadId]?.metadata as
+    | { bastywin?: { specialistId?: string } }
+    | undefined
+  return meta?.bastywin?.specialistId
+}
+
+/**
+ * Looks up the specialist's knowledge pack for the latest question and returns a system-prompt block with
+ * the best passages. Works with every model (no tool calling needed). Returns undefined when the chat is not
+ * a specialist chat, the pack is missing, or nothing relevant is found.
+ */
+export async function specialistContext(threadId: string | undefined, question: string): Promise<string | undefined> {
+  const sid = specialistIdOfThread(threadId)
+  if (!sid || !question.trim()) return undefined
+  const inst = useBastywin.getState().installed[sid]
+  if (!inst) return undefined
+  const spec = specialistById(sid)
+  let vectors: number[][]
+  try {
+    vectors = await embedTexts([question.slice(0, 2000)])
+  } catch (e) {
+    console.warn('[bastywin] embedding failed, answering without the knowledge pack', e)
+    return undefined
+  }
+  const hits = await searchCollection(inst.collection, vectors[0], RAG_TOP_K, RAG_MIN_SCORE, 'linear').catch((e) => {
+    console.warn('[bastywin] pack search failed', e)
+    return []
+  })
+  if (!hits.length) return undefined
+  const name = spec ? `${spec.name.en} / ${spec.name.ru}` : sid
+  const passages = hits.map((h, i) => `[${i + 1}] ${h.text.trim()}`).join('\n\n')
+  return [
+    `REFERENCE MATERIAL from the "${name}" knowledge pack (offline library). Each passage starts with its source title in square brackets.`,
+    'Use these passages when they are relevant and mention the source title you relied on. If they do not answer the question, say that the library does not cover it and answer carefully from general knowledge. Always answer in the language of the user\'s question.',
+    '',
+    passages,
+  ].join('\n')
+}
+
+/**
+ * Puts the reference block in front of the latest user message (request copy only, nothing is saved).
+ * Keeping it out of the system prompt leaves the earlier conversation byte-identical between turns, so
+ * llama.cpp reuses its cache instead of re-reading the whole chat on every question.
+ */
+export function withReference<M extends { role: string; parts: unknown[] }>(messages: M[], reference?: string): M[] {
+  if (!reference) return messages
+  let last = -1
+  for (let i = messages.length - 1; i >= 0; i--) {
+    if (messages[i].role === 'user') {
+      last = i
+      break
+    }
+  }
+  if (last < 0) return messages
+  const out = [...messages]
+  out[last] = {
+    ...messages[last],
+    parts: [{ type: 'text', text: `${reference}\n\n---\nQUESTION:\n` }, ...messages[last].parts],
+  }
+  return out
+}

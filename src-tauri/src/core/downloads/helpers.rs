@@ -23,7 +23,8 @@ const JAN_MIRROR_PREFIX_STABLE: &str = "https://apps.jan.ai/";
 const JAN_MIRROR_PREFIX_NIGHTLY: &str = "https://apps-nightly.jan.ai/";
 
 /// Domains that should use mirror download with fallback
-const MIRROR_DOMAINS: &[&str] = &["huggingface.co"];
+// Bastywin: downloads go straight to their source; nothing is routed through Jan's mirror.
+const MIRROR_DOMAINS: &[&str] = &[];
 
 /// Check if this is a nightly build based on package name
 fn is_nightly_build() -> bool {

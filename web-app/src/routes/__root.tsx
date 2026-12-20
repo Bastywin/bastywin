@@ -9,10 +9,6 @@ import { KeyboardShortcutsProvider } from '@/providers/KeyboardShortcuts'
 import { DataProvider } from '@/providers/DataProvider'
 import { route } from '@/constants/routes'
 import { ToasterProvider } from '@/providers/ToasterProvider'
-import { useAnalytic } from '@/hooks/useAnalytic'
-import { useIsOnboarding } from '@/hooks/useIsOnboarding'
-import { PromptAnalytic } from '@/containers/analytics/PromptAnalytic'
-import { AnalyticProvider } from '@/providers/AnalyticProvider'
 import { useLeftPanel } from '@/hooks/useLeftPanel'
 import OutOfContextPromiseModal from '@/containers/dialogs/OutOfContextDialog'
 import AttachmentIngestionDialog from '@/containers/dialogs/AttachmentIngestionDialog'
@@ -27,6 +23,8 @@ import ErrorDialog from '@/containers/dialogs/ErrorDialog'
 import LlamacppBusyOnExitDialog from '@/containers/dialogs/LlamacppBusyOnExitDialog'
 import LlamacppOomListener from '@/containers/dialogs/LlamacppOomListener'
 import MissingDependenciesDialog from '@/containers/dialogs/MissingDependenciesDialog'
+import { AuthGate } from '@/bastywin/components/AuthGate'
+import { BannerStrip } from '@/bastywin/components/BannerStrip'
 
 export const Route = createRootRoute({
   component: RootLayout,
@@ -34,10 +32,6 @@ export const Route = createRootRoute({
 })
 
 const AppLayout = () => {
-  const { productAnalyticPrompt } = useAnalytic()
-  // The setup screen is the only onboarding surface: everything below that would
-  // otherwise stack on top of it is deferred until it is done.
-  const isOnboarding = useIsOnboarding()
   const {
     open: isLeftPanelOpen,
     setLeftPanel,
@@ -53,7 +47,6 @@ const AppLayout = () => {
         defaultWidth={sidebarWidth}
         onWidthChange={setLeftPanelWidth}
       >
-        <AnalyticProvider />
         <KeyboardShortcutsProvider />
         {/* Fake absolute panel top to enable window drag */}
         {(IS_WINDOWS || IS_LINUX) && <WindowControls />}
@@ -69,12 +62,15 @@ const AppLayout = () => {
         <DialogAppUpdater />
         <LeftSidebar />
         <SidebarInset>
-          <div className="bg-neutral-50 dark:bg-background size-full">
-            <Outlet />
+          <div className="bg-neutral-50 dark:bg-background size-full flex flex-col">
+            {/* Bastywin is free; the top strip promotes Bastyon's other apps (managed in the admin panel) */}
+            <BannerStrip />
+            <div className="relative min-h-0 flex-1">
+              <Outlet />
+            </div>
           </div>
         </SidebarInset>
 
-        {productAnalyticPrompt && !isOnboarding && <PromptAnalytic />}
       </SidebarProvider>
     </div>
   )
@@ -120,7 +116,13 @@ function RootLayout() {
       <DataProvider />
       <GlobalEventHandler />
       <DownloadEventListener />
-      {IS_LOGS_ROUTE ? <LogsLayout /> : <AppLayout />}
+      {IS_LOGS_ROUTE ? (
+        <LogsLayout />
+      ) : (
+        <AuthGate>
+          <AppLayout />
+        </AuthGate>
+      )}
       {/* <TanStackRouterDevtools position="bottom-right" /> */}
       <AttachmentIngestionDialog />
       <ErrorDialog />

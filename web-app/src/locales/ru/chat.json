@@ -3,11 +3,36 @@
   "description": "Чем я могу вам помочь?",
   "temporaryChat": "Временный чат",
   "temporaryChatDescription": "Начните временный диалог, который не будет сохранён в истории чатов.",
-  "status": {
-    "empty": "Нет чатов"
-  },
   "sendMessage": "Отправить сообщение",
   "newConversation": "Новый диалог",
   "clearHistory": "Очистить историю",
-  "done": "Done"
+  "done": "Done",
+  "webSources": "{{count}} источник(и)",
+  "status": {
+    "empty": "Нет чатов"
+  },
+  "embeddings": {
+    "title": "Подготовка документов",
+    "description": "Индексация прикреплённых файлов для поиска и цитирования. Это может занять некоторое время для больших документов."
+  },
+  "actions": {
+    "regenerate": "Сгенерировать заново",
+    "askAgain": "Спросить снова",
+    "continue": "Продолжить генерацию",
+    "remember": "Запомнить это",
+    "rememberSaved": "Сохранено в память как «{{name}}»",
+    "rememberExists": "Уже в памяти как «{{name}}»",
+    "rememberFailed": "Не удалось сохранить в память"
+  },
+  "reasoning": {
+    "label": "Рассуждение...",
+    "thinking": "Обдумывание",
+    "working": "Работа...",
+    "showFullTimeline": "Показать полную хронологию",
+    "showCurrentStep": "Показать только текущий шаг",
+    "thoughtForAWhile": "Обдумывание несколько секунд",
+    "thoughtFor": "Обдумывание {{duration}}",
+    "workedForAWhile": "Работа несколько секунд",
+    "workedFor": "Работа {{duration}}"
+  }
 }

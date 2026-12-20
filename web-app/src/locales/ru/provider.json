@@ -2,5 +2,18 @@
   "addProvider": "Добавить поставщика",
   "addOpenAIProvider": "Добавить поставщика OpenAI",
   "enterNameForProvider": "Введите имя поставщика",
-  "nameLabel": "Название"
+  "nameLabel": "Название",
+  "apiTypeLabel": "Формат API",
+  "apiTypeOpenAI": "Совместимый с OpenAI",
+  "apiTypeAnthropic": "Совместимый с Anthropic",
+  "baseUrlLabel": "Базовый URL",
+  "baseUrlPlaceholder": "https://your-endpoint/v1",
+  "baseUrlPlaceholderAnthropic": "https://api.anthropic.com/v1",
+  "apiKeyLabel": "API-ключ",
+  "apiKeyPlaceholder": "Введите ваш API-ключ",
+  "invalidBaseUrl": "Базовый URL должен быть корректным http(s)-адресом",
+  "globalSettings": "Глобальные настройки",
+  "stripReasoning": "Удалять рассуждения из контекста",
+  "stripReasoningDesc": "Удалять содержимое размышлений/рассуждений из предыдущих реплик перед повторной отправкой истории для всех провайдеров. Улучшает переиспользование KV-кэша для локальных моделей, однако некоторым моделям (например, новым версиям Qwen) рекомендуется сохранять его для лучшего рассуждения в многоходовых диалогах.",
+  "providerAlreadyExists": "Провайдер с именем {{name}} уже существует."
 }

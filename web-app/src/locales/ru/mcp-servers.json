@@ -1,16 +1,6 @@
 {
   "editServer": "Редактировать сервер MCP",
   "addServer": "Добавить сервер MCP",
-  "browserExtension": {
-    "connecting": {
-      "checking": "Проверка состояния расширения..."
-    },
-    "notInstalled": {
-      "title": "Jan выполняет задачи в вашем браузере",
-      "description": "Установите расширение, чтобы предоставить Jan доступ к браузеру",
-      "getExtension": "Получить расширение"
-    }
-  },
   "serverName": "Имя сервера",
   "enterServerName": "Введите имя сервера",
   "command": "Команда",
@@ -24,24 +14,6 @@
   "status": "Статус",
   "connected": "Подключено",
   "disconnected": "Отключено",
-  "deleteServer": {
-    "title": "Удалить сервер MCP",
-    "description": "Вы уверены, что хотите удалить сервер MCP {{serverName}}? Это действие нельзя отменить.",
-    "delete": "Удалить",
-    "success": "Сервер MCP {{serverName}} успешно удалён"
-  },
-  "editJson": {
-    "title": "Редактировать JSON для сервера MCP: {{serverName}}",
-    "titleAll": "Редактировать JSON всех серверов MCP",
-    "placeholder": "Введите конфигурацию JSON",
-    "errorParse": "Не удалось обработать начальные данные",
-    "errorPaste": "Неверный формат JSON во вставленном фрагменте",
-    "errorFormat": "Неверный формат JSON",
-    "errorServerName": "Имя сервера обязательно и не может быть пустым",
-    "errorMissingServerNameKey": "JSON должен иметь структуру {\"serverName\": {config}} – отсутствует ключ имени сервера",
-    "errorInvalidType": "Неверный тип '{{type}}' для сервера '{{serverName}}'. Тип должен быть 'stdio', 'http' или 'sse'",
-    "save": "Сохранить"
-  },
   "checkParams": "Пожалуйста, проверьте параметры согласно руководству.",
   "title": "Серверы MCP",
   "experimental": "Экспериментальный",
@@ -59,13 +31,32 @@
   "env": "Окружение",
   "serverStatusActive": "Сервер {{serverKey}} успешно активирован",
   "serverStatusInactive": "Сервер {{serverKey}} успешно деактивирован",
+  "deleteServer": {
+    "title": "Удалить сервер MCP",
+    "description": "Вы уверены, что хотите удалить сервер MCP {{serverName}}? Это действие нельзя отменить.",
+    "delete": "Удалить",
+    "success": "Сервер MCP {{serverName}} успешно удалён"
+  },
+  "editJson": {
+    "title": "Редактировать JSON для сервера MCP: {{serverName}}",
+    "titleAll": "Редактировать JSON всех серверов MCP",
+    "placeholder": "Введите конфигурацию JSON",
+    "errorParse": "Не удалось обработать начальные данные",
+    "errorPaste": "Неверный формат JSON во вставленном фрагменте",
+    "errorFormat": "Неверный формат JSON",
+    "errorServerName": "Имя сервера обязательно и не может быть пустым",
+    "errorMissingServerNameKey": "JSON должен иметь структуру {\"serverName\": {config}} – отсутствует ключ имени сервера",
+    "errorInvalidType": "Неверный тип '{{type}}' для сервера '{{serverName}}'. Тип должен быть 'stdio', 'http' или 'sse'",
+    "save": "Сохранить",
+    "errorReservedServerName": "Имена серверов, начинающиеся с «ext:», зарезервированы для расширений."
+  },
   "runtimeSettings": {
     "title": "Настройки среды выполнения",
-    "description": "Настройте, как Jan управляет и перезапускает серверы MCP.",
+    "description": "Настройте, как Bastywin управляет и перезапускает серверы MCP.",
     "toolCallTimeout": "Время ожидания вызова инструмента (секунды)",
     "toolCallTimeoutDesc": "Максимальное время ожидания ответа от инструмента MCP.",
     "smartToolRouting": "Умная маршрутизация инструментов MCP",
-    "smartToolRoutingDesc": "Если включено, Jan выбирает подходящие серверы MCP перед загрузкой инструментов. Отключите, чтобы всегда загружать полный список инструментов MCP.",
+    "smartToolRoutingDesc": "Если включено, Bastywin выбирает подходящие серверы MCP перед загрузкой инструментов. Отключите, чтобы всегда загружать полный список инструментов MCP.",
     "useLightweightRouterModel": "Отдельная модель для маршрутизации",
     "useLightweightRouterModelDesc": "При включённой умной маршрутизации этап маршрутизации выполняется отдельной (часто меньшей) моделью, а не моделью чата. Отключите, чтобы всегда использовать активную модель чата для маршрутизации.",
     "routerModel": "Модель маршрутизации",
@@ -73,6 +64,44 @@
     "selectRouterModelPlaceholder": "Выберите модель маршрутизации…",
     "routerModelSearchPlaceholder": "Поиск моделей…",
     "routerModelEmptyList": "Нет доступных лёгких моделей. Добавьте меньшую модель или настройте ключи API в разделе «Модели».",
-    "routerModelEmptySearch": "Нет совпадений для «{{query}}»."
+    "routerModelEmptySearch": "Нет совпадений для «{{query}}».",
+    "maxToolOutputChars": "Макс. символов в выводе инструмента",
+    "maxToolOutputCharsDesc": "Максимальная длина результата инструмента, сохраняемого в чате. Всё, что превышает это значение, обрезается и помечается как усечённое, чтобы один большой результат не исчерпал контекст модели. Значение 0 сохраняет результаты целиком."
+  },
+  "auth": {
+    "label": "Аутентификация:",
+    "expiresIn": "истекает через {{duration}}",
+    "authenticate": "Войти",
+    "reauthenticate": "Пройти повторную аутентификацию",
+    "clear": "Удалить данные аутентификации",
+    "waiting": "Ожидание браузера...",
+    "openSignInPage": "Открыть страницу входа",
+    "needsAuth": "{{serverName}} требует аутентификации",
+    "needsAuthHint": "Войдите на этот сервер, чтобы подключиться.",
+    "authorized": "Выполнен вход на {{serverName}}",
+    "authorizeFailed": "Не удалось войти на {{serverName}}",
+    "cleared": "Сохранённые учётные данные для {{serverName}} удалены",
+    "nothingToClear": "Для {{serverName}} нет сохранённых учётных данных",
+    "clearFailed": "Не удалось удалить учётные данные для {{serverName}}",
+    "renew": "Обновить сессию",
+    "expiredAgo": "срок действия истёк {{duration}} назад",
+    "state": {
+      "notApplicable": "не требуется",
+      "staticHeader": "Заголовок авторизации",
+      "authenticated": "аутентифицировано",
+      "expired": "срок действия истёк",
+      "staleResource": "выдан для другого URL",
+      "unauthenticated": "не аутентифицировано"
+    }
+  },
+  "browserExtension": {
+    "connecting": {
+      "checking": "Проверка состояния расширения..."
+    },
+    "notInstalled": {
+      "title": "Bastywin выполняет задачи в вашем браузере",
+      "description": "Установите расширение, чтобы предоставить Bastywin доступ к браузеру",
+      "getExtension": "Получить расширение"
+    }
   }
 }
