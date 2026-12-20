@@ -111,8 +111,13 @@ function normalizeCiteUrl(raw: string): string {
 
 // Convert model-emitted [[cite:URL]] markers into anchors the Anchor override
 // renders as circular favicon chips.
+// Library passages are numbered, not URLs: a model that cites one as [[cite:Passage 4]] (or the mangled
+// "[[cite:Passage 2], [cite:Passage 4]]") gets a plain [4] instead of raw markup.
+const PASSAGE_CITE_MARKER = /\[?\[cite:\s*passage\s*(\d+)\s*\]\]?/gi
+
 function linkifyWebCitations(text: string): string {
-  if (!text.includes('[[cite:')) return text
+  if (!text.includes('[[cite:') && !text.includes('[cite:')) return text
+  text = text.replace(PASSAGE_CITE_MARKER, (_m, n: string) => `[${n}]`)
   return text.replace(
     WEB_CITE_MARKER,
     (_m, url: string) =>

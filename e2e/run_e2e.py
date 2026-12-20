@@ -346,6 +346,7 @@ def phase_chat(a: App, sid: str, question: str):
     a.shot("40-chat-answer")
     tail = prev[-2500:]
     log("page tail:", tail.replace("\n", " ⏎ "))
+    assert "[[cite:" not in tail and "[cite:" not in tail, "raw citation markup on screen"
     want = os.environ.get("BW_E2E_EXPECT")  # e.g. "Survival audio": a library title the answer should name
     if want:
         assert re.search(want, tail, re.I), f"the answer does not name the library source ({want!r})"

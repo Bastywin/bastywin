@@ -29,6 +29,16 @@ Object.assign(navigator, {
 })
 
 describe('RenderMarkdown', () => {
+  it('shows library passage citations as plain numbers, not raw [[cite:]] markup', () => {
+    const { container } = render(
+      <RenderMarkdown content={'Boil it [[cite:Passage 5]]. Clear is not safe [[cite:Passage 2], [cite:Passage 4]].'} />
+    )
+    const text = container.textContent ?? ''
+    expect(text).toContain('Boil it [5].')
+    expect(text).toContain('Clear is not safe [2], [4].')
+    expect(text).not.toContain('cite:')
+  })
+
   it('preserves line breaks in model responses (when isUser == undefined)', () => {
     const modelResponseWithNewLines = `This is line 1
     This is line 2
