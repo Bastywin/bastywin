@@ -28,6 +28,7 @@
     "title": "Specialists",
     "subtitle": "Each specialist is a model of your choice plus a curated offline library.",
     "empty": "No specialists yet. Connect to the internet once to load them.",
+    "emptyOnline": "The first specialists are being prepared. They will appear here as soon as one is ready.",
     "notInstalled": "Not downloaded",
     "installed": "Library v{{version}}",
     "updateAvailable": "Update to v{{version}}",

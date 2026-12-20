@@ -310,6 +310,26 @@ function ProposalsTab({ spec }: { spec: Specialist }) {
     void load()
   }, [load])
 
+  // while the server is out of reach, try again on reconnect and every 20 s, so the tab recovers by itself
+  useEffect(() => {
+    if (!offline) return
+    const retry = () => void load()
+    const timer = setInterval(retry, 20000)
+    window.addEventListener('online', retry)
+    return () => {
+      clearInterval(timer)
+      window.removeEventListener('online', retry)
+    }
+  }, [offline, load])
+
+  // a link waiting for its virus check changes status within a minute or two: keep the list current meanwhile
+  const checking = items?.some((p) => p.status === 'queued' || p.status === 'scanning') ?? false
+  useEffect(() => {
+    if (!checking) return
+    const timer = setInterval(() => void load(), 15000)
+    return () => clearInterval(timer)
+  }, [checking, load])
+
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
     setBusy(true)

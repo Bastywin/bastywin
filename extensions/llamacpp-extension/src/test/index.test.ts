@@ -1111,9 +1111,13 @@ describe('bootstrapDefaultEmbedder', () => {
     await extension['bootstrapDefaultEmbedder']()
 
     expect(list).toHaveBeenCalled()
+    // Bastywin: the search model is bge-m3 from our own server, checksum-verified
     expect(importSpy).toHaveBeenCalledWith(
-      'sentence-transformer-mini',
-      expect.objectContaining({ modelPath: expect.stringContaining('MiniLM') })
+      'bastywin-bge-m3',
+      expect.objectContaining({
+        modelPath: 'https://ai.bastyon.mobi/dl/bge-m3-q8_0.gguf',
+        modelSha256: expect.stringMatching(/^[0-9a-f]{64}$/),
+      })
     )
     expect(setBackendSetting).toHaveBeenCalledWith(
       'llamacpp-embedder-bootstrapped',

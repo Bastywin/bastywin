@@ -16,6 +16,7 @@ function SpecialistsPage() {
   const { t } = useTranslation()
   const lang = useBwLang()
   const specialists = useBastywin((s) => s.specialists)
+  const loadedOnce = useBastywin((s) => s.specialistsAt > 0)
   const installed = useBastywin((s) => s.installed)
   const jobs = usePackJobs((s) => s.jobs)
 
@@ -25,7 +26,9 @@ function SpecialistsPage() {
       <p className="text-muted-foreground mt-1 mb-6">{t('bastywin:spec.subtitle')}</p>
 
       {specialists.length === 0 && (
-        <div className="rounded-lg bg-secondary/50 p-6 text-muted-foreground">{t('bastywin:spec.empty')}</div>
+        <div className="rounded-lg bg-secondary/50 p-6 text-muted-foreground" data-testid="bw-specialists-empty">
+          {t(loadedOnce ? 'bastywin:spec.emptyOnline' : 'bastywin:spec.empty')}
+        </div>
       )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">

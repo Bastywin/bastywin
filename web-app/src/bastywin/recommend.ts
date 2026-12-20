@@ -98,5 +98,9 @@ export function recommend(models: CatalogModel[], hw: HardwareData): Recommendat
 
 export function formatGB(bytesOrGB: number, isBytes = true): string {
   const gb = isBytes ? bytesOrGB / 1e9 : bytesOrGB
+  if (gb < 1) {
+    const mb = gb * 1000
+    return mb >= 10 ? `${mb.toFixed(0)} MB` : `${Math.max(mb, 0.1).toFixed(1)} MB`
+  }
   return gb >= 10 ? `${gb.toFixed(0)} GB` : `${gb.toFixed(1)} GB`
 }
