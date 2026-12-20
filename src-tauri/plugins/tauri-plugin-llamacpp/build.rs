@@ -152,6 +152,12 @@ mod engine {
             "-DCMAKE_TOOLCHAIN_FILE={}",
             cmake_path(&src.join(toolchain))
         ));
+        // Clang 23 (what Visual Studio 18's STL now requires: 22+) makes
+        // -Wincompatible-pointer-types an error; ggml's x86 quants.c passes
+        // block pointers to _mm_prefetch, whose MSVC prototype takes const char*.
+        // Harmless there, so keep it a warning. The toolchain file sets no C
+        // flags of its own, so this overrides nothing.
+        cmd.arg("-DCMAKE_C_FLAGS=-Wno-error=incompatible-pointer-types");
         windows_cuda_host_compiler(cmd);
     }
 
