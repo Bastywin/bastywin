@@ -39,6 +39,16 @@ describe('RenderMarkdown', () => {
     expect(text).not.toContain('cite:')
   })
 
+  it('shows number-only passage citations like [[1], [2]] as plain numbers', () => {
+    const { container } = render(
+      <RenderMarkdown content={'Treat river water [[1], [2]]. Keep filters [[5]].'} />
+    )
+    const text = container.textContent ?? ''
+    expect(text).toContain('Treat river water [1, 2].')
+    expect(text).toContain('Keep filters [5].')
+    expect(text).not.toContain('[[')
+  })
+
   it('preserves line breaks in model responses (when isUser == undefined)', () => {
     const modelResponseWithNewLines = `This is line 1
     This is line 2

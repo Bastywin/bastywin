@@ -347,6 +347,15 @@ def phase_chat(a: App, sid: str, question: str):
     tail = prev[-2500:]
     log("page tail:", tail.replace("\n", " ⏎ "))
     assert "[[cite:" not in tail and "[cite:" not in tail, "raw citation markup on screen"
+    assert not re.search(r"\[\[\d", tail), "raw [[n]] citation on screen"
+    # the answer is in the question's language (an English question once got a Spanish answer)
+    answer = prev[prev.rfind(question) + len(question):] if question in prev else tail
+    if re.search(r"[А-Яа-яЁё]", question):
+        assert len(re.findall(r"[А-Яа-яЁё]", answer)) > 100, "a Russian question did not get a Russian answer"
+    else:
+        en = len(re.findall(r"\b(the|and|of|to|is|with|for|your|you|it|in)\b", answer, re.I))
+        assert en >= 10, f"an English question did not get an English answer ({en} common English words)"
+    log("answer is in the question's language")
     want = os.environ.get("BW_E2E_EXPECT")  # e.g. "Survival audio": a library title the answer should name
     if want:
         assert re.search(want, tail, re.I), f"the answer does not name the library source ({want!r})"

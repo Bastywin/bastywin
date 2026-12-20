@@ -2,6 +2,7 @@ import { embedTexts } from '@janhq/core'
 import { searchCollection } from '@janhq/tauri-plugin-vector-db-api'
 import { useThreads } from '@/hooks/useThreads'
 import { RAG_MIN_SCORE, RAG_TOP_K } from './config'
+import { answerLanguageLine } from './answerLang'
 import { webSearchActive } from './online'
 import { specialistById, useBastywin } from './store'
 
@@ -44,9 +45,11 @@ export async function specialistContext(threadId: string | undefined, question: 
     ...(webSearchActive()
       ? ['This library is your main source. Use web search only for what these passages do not cover or for current information (news, prices, laws, weather); never instead of the library.']
       : []),
-    'Use these passages when they are relevant. End the answer with one short line "Sources:" listing the titles of the passages you used, each once; do not cite after every sentence and do not use [[cite:...]] markers for these passages (those are only for web pages). If they do not answer the question, say that the library does not cover it and answer carefully from general knowledge. Always answer in the language of the user\'s question.',
+    'Use these passages when they are relevant. End the answer with one short line "Sources:" listing the titles of the passages you used, each once; do not cite after every sentence and do not use [[cite:...]] markers for these passages (those are only for web pages). If they do not answer the question, say that the library does not cover it and answer carefully from general knowledge.',
     '',
     passages,
+    '',
+    answerLanguageLine(question),
   ].join('\n')
 }
 
