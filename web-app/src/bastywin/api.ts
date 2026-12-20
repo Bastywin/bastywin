@@ -14,14 +14,15 @@ export class ApiError extends Error {
 
 async function call<T>(
   path: string,
-  init: { method?: string; body?: unknown; auth?: boolean; timeoutMs?: number } = {}
+  // auth: true = needs a session; 'optional' = sent when signed in (the server may then show more)
+  init: { method?: string; body?: unknown; auth?: boolean | 'optional'; timeoutMs?: number } = {}
 ): Promise<T> {
   const headers: Record<string, string> = {}
   if (init.body !== undefined) headers['Content-Type'] = 'application/json'
   if (init.auth) {
     const token = useBastywin.getState().token
-    if (!token) throw new ApiError(401, 'auth_required', 'Sign in first')
-    headers.Authorization = `Bearer ${token}`
+    if (!token && init.auth === true) throw new ApiError(401, 'auth_required', 'Sign in first')
+    if (token) headers.Authorization = `Bearer ${token}`
   }
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), init.timeoutMs ?? 20000)
@@ -74,7 +75,8 @@ export const api = {
   logoutAll: () => call<{ ok: true; sessions: number }>('/api/v1/me/logout-all', { method: 'POST', auth: true }),
   deleteAccount: () => call('/api/v1/me', { method: 'DELETE', auth: true }),
 
-  specialists: () => call<{ specialists: Specialist[] }>('/api/v1/specialists'),
+  // signed-in test accounts also get draft specialists (marked draft: true)
+  specialists: () => call<{ specialists: Specialist[] }>('/api/v1/specialists', { auth: 'optional' }),
   reportInstalled: (id: string, version: number) =>
     call(`/api/v1/specialists/${encodeURIComponent(id)}/installed`, {
       method: 'POST',

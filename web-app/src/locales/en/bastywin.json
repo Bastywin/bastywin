@@ -71,7 +71,8 @@
     "installFailed": "Download failed: {{error}}",
     "installed_ok": "{{name}} is ready to use offline.",
     "groupLocal": "On this computer",
-    "onlineNote": "Online model: your question and the matching library passages are sent to {{provider}}. Local models keep everything on this computer."
+    "onlineNote": "Online model: your question and the matching library passages are sent to {{provider}}. Local models keep everything on this computer.",
+    "draft": "Draft"
   },
   "prop": {
     "title": "Proposals for {{name}}",

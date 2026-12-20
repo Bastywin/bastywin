@@ -53,7 +53,14 @@ function SpecialistsPage() {
                 <SpecialistIcon name={s.icon} className="size-6" />
               </div>
               <div className="min-w-0">
-                <div className="font-semibold">{pick(s.name, lang)}</div>
+                <div className="font-semibold">
+                  {pick(s.name, lang)}
+                  {s.draft && (
+                    <span className="ml-2 align-middle text-[10px] font-medium uppercase tracking-wide rounded px-1.5 py-0.5 bg-amber-500/15 text-amber-700 dark:text-amber-400" data-testid={`bw-specialist-draft-${s.id}`}>
+                      {t('bastywin:spec.draft')}
+                    </span>
+                  )}
+                </div>
                 <div className="text-sm text-muted-foreground line-clamp-3 mt-1">{pick(s.description, lang)}</div>
                 <div
                   className={cn(

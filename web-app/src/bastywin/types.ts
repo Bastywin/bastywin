@@ -42,6 +42,8 @@ export type Specialist = {
   description: L10n
   system_prompt: L10n
   pack: PackRef | null
+  /** Not public yet: only test accounts get draft specialists. */
+  draft?: boolean
 }
 
 export type Quant = { name: string; file: string; size: number; sha256: string; url: string }
