@@ -87,6 +87,10 @@ jobs:
           x=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
           [ -n "$x" ] && sudo xcode-select -s "$x/Contents/Developer"
           xcodebuild -version
+          # The MLX server's Swift packages (mlx-swift) ship build plugins and macros; a non-interactive
+          # xcodebuild stops at "Validate plug-in" unless validation is skipped (nobody can click Trust on CI).
+          defaults write com.apple.dt.Xcode IDESkipPackagePluginFingerprintValidatation -bool YES
+          defaults write com.apple.dt.Xcode IDESkipMacroFingerprintValidation -bool YES
 
       - name: Stamp version and release settings
         shell: bash
@@ -110,6 +114,23 @@ jobs:
           corepack prepare yarn@4.5.3 --activate
           yarn config set -H enableImmutableInstalls false
 
+      # windows-latest carries Visual Studio 18 (MSVC 14.52), whose C++ library refuses any clang older than 22
+      # (STL1000), while the image's own LLVM is older. Upgrade it before the engine toolchain step finds it.
+      - name: Clang new enough for this Visual Studio
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          major() { "$1" --version 2>/dev/null | sed -n 's/.*clang version \([0-9][0-9]*\).*/\1/p' | head -1; }
+          echo "clang on PATH: $(command -v clang) version $(major clang)"
+          llvm="/c/Program Files/LLVM/bin/clang.exe"
+          if [ "$(major "$llvm" || echo 0)" -lt 22 ] 2>/dev/null || [ ! -x "$llvm" ]; then
+            choco upgrade llvm -y --no-progress
+          fi
+          v=$(major "$llvm")
+          echo "LLVM in Program Files: $v"
+          [ "${v:-0}" -ge 22 ] || { echo "::error::need clang 22 or newer for MSVC 14.52, got '${v}'"; exit 1; }
+          echo "C:\Program Files\LLVM\bin" >> "$GITHUB_PATH"
+
       - name: llama.cpp engine toolchain
         uses: ./.github/actions/setup-engine-toolchain
         with:
@@ -117,7 +138,17 @@ jobs:
 
       - name: Build
         shell: bash
-        run: make build
+        run: |
+          make build
+          # buildAppImage.sh repacks the AppImage after tauri signed it: sign the final file again,
+          # or the app's updater rejects the Linux update
+          if [ "$RUNNER_OS" = "Linux" ] && [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            app=$(ls src-tauri/target/release/bundle/appimage/*.AppImage | head -1)
+            rm -f "$app.sig"
+            yarn tauri signer sign --private-key "$TAURI_SIGNING_PRIVATE_KEY" \
+              --password "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD" "$app"
+            ls -la "$app.sig"
+          fi
         env:
           NODE_OPTIONS: '--max-old-space-size=4196'
           APP_PATH: '.'

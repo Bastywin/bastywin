@@ -11,10 +11,11 @@ mkdir -p ./.cache/build-tools
 wget https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage -O "${APPIMAGETOOL}" || { echo "Failed to download appimagetool."; exit 1; }
 chmod +x "${APPIMAGETOOL}"
 
-if [ "${RELEASE_CHANNEL}" != "stable" ]; then
-    APP_DIR=./src-tauri/target/release/bundle/appimage/Jan-${RELEASE_CHANNEL}.AppDir
-else
-    APP_DIR=./src-tauri/target/release/bundle/appimage/Jan.AppDir
+# the AppDir is named after the product (Bastywin.AppDir); find it rather than assume a name
+APP_DIR=$(ls -d ./src-tauri/target/release/bundle/appimage/*.AppDir 2>/dev/null | head -1)
+if [ -z "$APP_DIR" ]; then
+    echo "No .AppDir under src-tauri/target/release/bundle/appimage"
+    exit 1
 fi
 
 # bundle additional resources in the AppDir without pulling in their dependencies
