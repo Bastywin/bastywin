@@ -442,7 +442,8 @@ def mic_diagnosis(a: App) -> str:
             if probe != "pending":
                 break
             time.sleep(1)
-        return f"app error: {err!r}; probe: {probe}; origin {a.js('return location.origin')}"
+        flags = f"; WebView2: {webview_cmdlines()}" if WINDOWS else ""
+        return f"app error: {err!r}; probe: {probe}; origin {a.js('return location.origin')}{flags}"
     except RuntimeError as e:
         return f"diagnosis failed: {e}"
 
@@ -486,6 +487,17 @@ def phase_voice(a: App, sid: str, wav: str, want: str):
     a.shot("51-voice-text")
     assert re.search(want, text, re.I), f"the dictated text does not match {want!r}"
     send_and_check(a, text)
+
+
+WV2_ARGS_KEY = r"HKCU\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
+
+
+def webview_cmdlines() -> str:
+    """The flags the app's WebView2 browser process actually got (the main process: no --type=)."""
+    ps = ("Get-CimInstance Win32_Process -Filter \"name='msedgewebview2.exe'\" | "
+          "Where-Object { $_.CommandLine -notmatch '--type=' } | ForEach-Object { $_.CommandLine }")
+    out = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True).stdout
+    return " || ".join(line.strip()[:700] for line in out.splitlines() if line.strip()) or "(none found)"
 
 
 FW_RULE = "Bastywin e2e offline"
@@ -608,6 +620,10 @@ def main():
             if args:
                 env["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = args
                 log("fake microphone:", args)
+                if WINDOWS:  # the per-app WebView2 override in the registry, in case the app's own args win
+                    r = subprocess.run(["reg", "add", WV2_ARGS_KEY, "/v", os.path.basename(APP), "/t", "REG_SZ",
+                                        "/d", args, "/f"], capture_output=True, text=True)
+                    log("WebView2 args in the registry:", "ok" if r.returncode == 0 else r.stdout + r.stderr)
             flags = (subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP) if WINDOWS else 0
             app = subprocess.Popen([APP], env=env, creationflags=flags, stdout=subprocess.DEVNULL,
                                    stderr=subprocess.DEVNULL, start_new_session=not WINDOWS)
@@ -623,6 +639,8 @@ def main():
                 raise SystemExit("the app's embedded WebDriver never answered on " + WD)
             time.sleep(2)
         log("embedded WebDriver ready")
+        if WINDOWS and voice_browser_args(os.environ.get("BW_E2E_PLAN", "") + ";" + ";".join(phases)):
+            log("WebView2 browser command lines:", webview_cmdlines())
     else:
         if WINDOWS:
             native = os.environ["BW_NATIVE_DRIVER"]  # msedgedriver.exe matching the WebView2 runtime
