@@ -1,4 +1,6 @@
 import { useModelProvider } from '@/hooks/useModelProvider'
+import { providerHasRemoteApiKeys } from '@/lib/provider-api-keys'
+import { getProviderTitle } from '@/lib/utils'
 import { useThreads } from '@/hooks/useThreads'
 import { getServiceHub } from '@/hooks/useServiceHub'
 import { EMBED_MODEL_ID } from './config'
@@ -19,14 +21,42 @@ export function isInstalled(modelId: string): boolean {
   return Boolean(p?.models?.some((m) => m.id === modelId))
 }
 
-/** The model a specialist uses: its own choice, else the global Bastywin default, else the best installed. */
-export function modelForSpecialist(specId: string): string | undefined {
+/**
+ * A model a specialist can answer with: an installed local model, or a model of a provider the user added
+ * with their own API key (Settings > Model Providers). Local models stay the default; an online one is used
+ * only when chosen explicitly.
+ */
+export type ChatChoice = { key: string; id: string; provider: string; name: string; local: boolean; providerTitle: string }
+
+/** How a choice is stored in `modelFor`: a bare id for local models (as before), provider::id otherwise. */
+export const choiceKey = (provider: string, id: string) => (provider === LLAMACPP ? id : `${provider}::${id}`)
+
+export function availableChatModels(): ChatChoice[] {
+  const out: ChatChoice[] = installedChatModels().map((m) => ({
+    key: m.id, id: m.id, provider: LLAMACPP, name: m.name || m.id, local: true, providerTitle: '',
+  }))
+  for (const p of useModelProvider.getState().providers) {
+    if (!p.active || p.provider === LLAMACPP || p.provider === 'mlx' || !providerHasRemoteApiKeys(p)) continue
+    for (const m of p.models ?? []) {
+      if (m.embedding) continue
+      out.push({
+        key: choiceKey(p.provider, m.id), id: m.id, provider: p.provider,
+        name: m.displayName || m.name || m.id, local: false, providerTitle: getProviderTitle(p),
+      })
+    }
+  }
+  return out
+}
+
+/** The model a specialist uses: its own choice, else the global Bastywin default, else the best installed local one. */
+export function modelForSpecialist(specId: string): ChatChoice | undefined {
   const st = useBastywin.getState()
   const chosen = st.modelFor[specId] || st.modelFor['*']
-  const installed = installedChatModels()
-  if (chosen && installed.some((m) => m.id === chosen)) return chosen
+  const all = availableChatModels()
+  const hit = chosen ? all.find((c) => c.key === chosen) : undefined
+  if (hit) return hit
   const ranks = new Map((st.catalog?.models ?? []).map((m) => [m.id, m.rank]))
-  return [...installed].sort((a, b) => (ranks.get(b.id) ?? 0) - (ranks.get(a.id) ?? 0))[0]?.id
+  return all.filter((c) => c.local).sort((a, b) => (ranks.get(b.id) ?? 0) - (ranks.get(a.id) ?? 0))[0]
 }
 
 /** The search model must be installed before a pack can be queried. Downloads it from our server once. */
@@ -37,19 +67,18 @@ export async function ensureEmbedder(): Promise<void> {
   await getServiceHub().models().pullModel(EMBED_MODEL_ID, emb.url, emb.sha256, emb.size)
 }
 
-function instructions(spec: Specialist, lang: Lang): string {
+function instructions(spec: Specialist, lang: Lang, local: boolean): string {
   const base = pick(spec.system_prompt, lang)
-  const tail =
-    lang === 'ru'
-      ? 'Отвечай на языке вопроса. Ты работаешь полностью офлайн на компьютере пользователя.'
-      : 'Answer in the language of the question. You run fully offline on the user\'s computer.'
+  const ru = 'Отвечай на языке вопроса.' + (local ? ' Ты работаешь полностью офлайн на компьютере пользователя.' : '')
+  const en = 'Answer in the language of the question.' + (local ? " You run fully offline on the user's computer." : '')
+  const tail = lang === 'ru' ? ru : en
   return [base, tail].filter(Boolean).join('\n\n')
 }
 
 /** Creates a chat bound to the specialist (its instructions + model; the pack is added per message). */
 export async function startSpecialistChat(spec: Specialist, lang: Lang): Promise<string> {
-  const modelId = modelForSpecialist(spec.id)
-  if (!modelId) throw new Error('no_model')
+  const choice = modelForSpecialist(spec.id)
+  if (!choice) throw new Error('no_model')
   const name = pick(spec.name, lang)
   const assistant: Assistant = {
     id: `bastywin-${spec.id}`,
@@ -57,11 +86,11 @@ export async function startSpecialistChat(spec: Specialist, lang: Lang): Promise
     avatar: '',
     created_at: Math.floor(Date.now() / 1000),
     description: pick(spec.description, lang),
-    instructions: instructions(spec, lang),
+    instructions: instructions(spec, lang, choice.local),
     parameters: {},
   }
   const threads = useThreads.getState()
-  const thread = await threads.createThread({ id: modelId, provider: LLAMACPP }, name, assistant)
+  const thread = await threads.createThread({ id: choice.id, provider: choice.provider }, name, assistant)
   const metadata = { ...(thread.metadata ?? {}), bastywin: { specialistId: spec.id } }
   threads.updateThread(thread.id, { metadata })
   return thread.id

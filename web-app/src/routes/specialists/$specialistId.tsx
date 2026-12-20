@@ -25,7 +25,7 @@ import { useBastywin } from '@/bastywin/store'
 import { errorText, pick, useBwLang } from '@/bastywin/lang'
 import { downloadLibrary, percent, usePackJobs } from '@/bastywin/jobs'
 import { cancelPackDownload, removePack } from '@/bastywin/packs'
-import { installedChatModels, modelForSpecialist, startSpecialistChat } from '@/bastywin/chat'
+import { availableChatModels, modelForSpecialist, startSpecialistChat } from '@/bastywin/chat'
 import { formatGB } from '@/bastywin/recommend'
 import { api, ApiError } from '@/bastywin/api'
 import { SpecialistIcon } from '@/bastywin/components/SpecialistIcon'
@@ -116,7 +116,7 @@ function ChatTab({ spec }: { spec: Specialist }) {
   const setModelFor = useBastywin((s) => s.setModelFor)
   // re-render when models are added or removed
   const providers = useModelProvider((s) => s.providers)
-  const models = useMemo(() => installedChatModels(), [providers]) // eslint-disable-line react-hooks/exhaustive-deps
+  const models = useMemo(() => availableChatModels(), [providers]) // eslint-disable-line react-hooks/exhaustive-deps
   const allThreads = useThreads((s) => s.threads)
   const threads = useMemo(
     () =>
@@ -231,14 +231,28 @@ function ChatTab({ spec }: { spec: Specialist }) {
           >
             <option value="">
               {t('bastywin:spec.modelDefault')}
-              {effectiveModel && !chosen ? ` — ${effectiveModel}` : ''}
+              {effectiveModel && !chosen ? ` — ${effectiveModel.name}` : ''}
             </option>
-            {models.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name || m.id}
-              </option>
+            {models.some((m) => m.local) && (
+              <optgroup label={t('bastywin:spec.groupLocal')}>
+                {models.filter((m) => m.local).map((m) => (
+                  <option key={m.key} value={m.key}>{m.name}</option>
+                ))}
+              </optgroup>
+            )}
+            {[...new Set(models.filter((m) => !m.local).map((m) => m.providerTitle))].map((title) => (
+              <optgroup key={title} label={title}>
+                {models.filter((m) => !m.local && m.providerTitle === title).map((m) => (
+                  <option key={m.key} value={m.key}>{m.name}</option>
+                ))}
+              </optgroup>
             ))}
           </select>
+        )}
+        {effectiveModel && !effectiveModel.local && (
+          <p className="text-xs text-muted-foreground mt-2" data-testid="bw-model-online-note">
+            {t('bastywin:spec.onlineNote', { provider: effectiveModel.providerTitle })}
+          </p>
         )}
       </section>
 
