@@ -28,7 +28,6 @@ import { useAssistant } from '@/hooks/useAssistant'
 import { useThreads } from '@/hooks/useThreads'
 import { useAttachments } from '@/hooks/useAttachments'
 import { useMCPServers } from '@/hooks/useMCPServers'
-import { useWebSearchConfig } from '@/hooks/useWebSearchConfig'
 import { CHAT_FOLDER_TOOL_NAMES, chatFolderOf } from '@/lib/chatFolder'
 import { useChatShell } from '@/hooks/useChatShell'
 import {
@@ -81,6 +80,7 @@ import { paramsSettings } from '@/lib/predefinedParams'
 import { CHAT_SLOT_ID } from '@/constants/models'
 import { createStepMetadata } from '@/lib/stepMetadata'
 import { specialistContext, withReference } from '@/bastywin/retrieval'
+import { refreshWebSearchActive, webSearchActive } from '@/bastywin/online'
 
 export type TokenUsageCallback = (
   usage: LanguageModelUsage,
@@ -1261,8 +1261,10 @@ export class CustomChatTransport implements ChatTransport<UIMessage> {
       }
 
       // Native web tools, provided by the websearch plugin (not an MCP server).
-      // Advertised whenever the user has web search enabled.
-      if (useWebSearchConfig.getState().webSearchEnabled) {
+      // Advertised when the user has web search enabled AND the provider is
+      // reachable (Bastywin): offline the model gets no web tools and a
+      // specialist answers from its offline library instead.
+      if (await refreshWebSearchActive()) {
         toolsRecord['web_search'] = {
           description: WEB_SEARCH_DESCRIPTION,
           inputSchema: jsonSchema(WEB_SEARCH_INPUT_SCHEMA as Record<string, unknown>),
@@ -1956,7 +1958,7 @@ export class CustomChatTransport implements ChatTransport<UIMessage> {
    * users who keep it off.
    */
   buildWebSearchSystemInstruction(): string {
-    if (!useWebSearchConfig.getState().webSearchEnabled) return ''
+    if (!webSearchActive()) return ''
     return [
       '# Web Access',
       'You can search the web with web_search and read pages with web_fetch.',

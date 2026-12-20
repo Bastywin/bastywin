@@ -45,6 +45,7 @@ import { useAssistantSwitcher } from '@/hooks/useAssistantSwitcher'
 import { useToolAvailable, createToolKey } from '@/hooks/useToolAvailable'
 import { isPredefinedRemoteProvider } from '@/lib/providerCaps'
 import { useTranslation } from '@/i18n/react-i18next-compat'
+import { startOnlineWatch, useOnline } from '@/bastywin/online'
 import { useGeneralSetting } from '@/hooks/useGeneralSetting'
 import { useModelProvider } from '@/hooks/useModelProvider'
 import { useReconcileVideoCapability } from '@/hooks/useReconcileVideoCapability'
@@ -266,6 +267,11 @@ const ChatInput = memo(function ChatInput({
   const showToolControls = ownsToolSet && !effectiveAgentMode
   const webSearchEnabled = useWebSearchConfig((s) => s.webSearchEnabled)
   const setWebSearchEnabled = useWebSearchConfig((s) => s.setWebSearchEnabled)
+  // Bastywin: web search works only with internet; offline the globe is muted and says why.
+  const webOffline = useOnline((s) => s.online === false)
+  useEffect(() => {
+    startOnlineWatch()
+  }, [])
   const shellEnabled = useChatShell((s) => s.shellEnabled)
   const setShellEnabled = useChatShell((s) => s.setShellEnabled)
   // The shell is only ever offered where a sandbox can confine it, so the
@@ -2738,8 +2744,10 @@ const ChatInput = memo(function ChatInput({
                                 variant="ghost"
                                 size="icon-xs"
                                 className={cn(
-                                  webSearchEnabled && 'text-primary'
+                                  webSearchEnabled && !webOffline && 'text-primary'
                                 )}
+                                data-testid="bw-web-search-toggle"
+                                data-offline={webOffline ? 'true' : undefined}
                                 aria-label={t('common:web_search')}
                                 aria-pressed={webSearchEnabled}
                                 disabled={isStreaming}
@@ -2751,17 +2759,19 @@ const ChatInput = memo(function ChatInput({
                                   size={18}
                                   className={cn(
                                     'text-muted-foreground',
-                                    webSearchEnabled && 'text-primary'
+                                    webSearchEnabled && !webOffline && 'text-primary'
                                   )}
                                 />
                               </Button>
                             </TooltipTrigger>
                             <TooltipContent>
                               <p>
-                                {webSearchEnabled
-                                  ? t('common:web_search') +
-                                    t('common:activeSuffix')
-                                  : t('common:web_search')}
+                                {webOffline
+                                  ? t('bastywin:spec.webOffline')
+                                  : webSearchEnabled
+                                    ? t('common:web_search') +
+                                      t('common:activeSuffix')
+                                    : t('common:web_search')}
                               </p>
                             </TooltipContent>
                           </Tooltip>
