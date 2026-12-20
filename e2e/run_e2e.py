@@ -334,6 +334,11 @@ def phase_chat(a: App, sid: str, question: str, library: bool = True):
         want_state = {"true": "on", "false": "offline"}.get(online)
         assert want_state is None or state == want_state, f"web search label says {state!r}, app online={online!r}"
     a.type(box, question)
+    send_and_check(a, question, library)
+
+
+def send_and_check(a: App, question: str, library: bool = True):
+    """Sends what is in the chat box and checks the answer (language, sources, privacy)."""
     time.sleep(0.5)
     a.click('[data-testid="send-message-button"]', 30)
     log("asked:", question)
@@ -387,6 +392,75 @@ def phase_chat(a: App, sid: str, question: str, library: bool = True):
             log("Russian answer lists its library sources:", src.group(0)[:300])
         else:
             raise AssertionError(f"the answer does not name the library source ({want!r})")
+
+
+VOICE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "voice")
+
+
+def voice_browser_args(plan: str) -> str | None:
+    """WebView2 flags that feed a WAV file to the app as its microphone (the CI machine has none) and accept
+    the microphone prompt, for a plan with a voice=... phase. Read by WebView2 when the app starts."""
+    for ph in plan.split(";"):
+        name, _, arg = ph.strip().partition("=")
+        if name == "voice":
+            wav = os.path.join(VOICE_DIR, arg.split(":")[1])
+            return ("--use-fake-ui-for-media-stream --use-fake-device-for-media-stream "
+                    f"--use-file-for-fake-audio-capture={wav}%noloop")
+    return None
+
+
+def box_text(a: App) -> str:
+    return a.js("var b=document.querySelector('[data-testid=\"chat-input\"]');"
+                "return b ? (b.value !== undefined ? b.value : b.innerText) : ''") or ""
+
+
+def mic_state(a: App) -> str:
+    try:
+        return a.js("var m=document.querySelector('[data-testid=\"bw-mic\"]');return m ? m.dataset.state : ''") or ""
+    except RuntimeError:
+        return ""
+
+
+def phase_voice(a: App, sid: str, wav: str, want: str):
+    """Voice typing end to end: first press offers the speech model, it downloads from our server, the
+    (fake) microphone plays the WAV, the local engine turns it into text in the chat box, then it is asked."""
+    import wave
+    with wave.open(os.path.join(VOICE_DIR, wav)) as w:
+        seconds = w.getnframes() / w.getframerate()
+    open_specialist(a, sid)
+    a.click('[data-testid="bw-new-chat"]')
+    a.find('[data-testid="chat-input"]', 60)
+    a.click('[data-testid="bw-mic"]', 30)
+    time.sleep(3)
+    if a.exists('[data-testid="bw-voice-offer"]'):
+        a.shot("50-voice-offer")
+        a.click('[data-testid="bw-voice-offer-download"]')
+        log("voice typing offered; downloading the speech model from our server")
+    t0, end = time.time(), time.time() + 1500
+    while time.time() < end and mic_state(a) != "recording":
+        if mic_state(a) == "error":
+            a.shot("zz-voice-error")
+            raise AssertionError("voice typing failed before recording: " +
+                                 str(a.js("return document.body.innerText.slice(-400)")))
+        time.sleep(3)
+    assert mic_state(a) == "recording", f"never started recording (state {mic_state(a)!r})"
+    log(f"recording (after {time.time() - t0:.0f} s); the fake microphone plays {wav} ({seconds:.1f} s)")
+    time.sleep(seconds + 2.5)
+    a.click('[data-testid="bw-mic"]')
+    t1, end = time.time(), time.time() + 900
+    while time.time() < end:
+        st = mic_state(a)
+        if st == "error":
+            a.shot("zz-voice-error")
+            raise AssertionError("transcription failed")
+        if st == "idle" and box_text(a).strip():
+            break
+        time.sleep(2)
+    text = box_text(a).strip()
+    log(f"dictated in {time.time() - t1:.1f} s: {text!r}")
+    a.shot("51-voice-text")
+    assert re.search(want, text, re.I), f"the dictated text does not match {want!r}"
+    send_and_check(a, text)
 
 
 FW_RULE = "Bastywin e2e offline"
@@ -505,6 +579,10 @@ def main():
     if EMBEDDED:
         if os.environ.get("BW_E2E_ATTACH") != "1":
             env["TAURI_WEBDRIVER_PORT"] = WD.rsplit(":", 1)[1]
+            args = voice_browser_args(os.environ.get("BW_E2E_PLAN", "") + ";" + ";".join(phases))
+            if args:
+                env["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = args
+                log("fake microphone:", args)
             flags = (subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP) if WINDOWS else 0
             app = subprocess.Popen([APP], env=env, creationflags=flags, stdout=subprocess.DEVNULL,
                                    stderr=subprocess.DEVNULL, start_new_session=not WINDOWS)
@@ -565,6 +643,9 @@ def main():
                 bastyon_start(a)
             elif name == "bastyon-wait":
                 bastyon_wait(a)
+            elif name == "voice":  # voice=<specialist>:<wav in e2e/voice>:<regex the text must match>
+                sid, wav, want = arg.split(":", 2)
+                phase_voice(a, sid, wav, want)
             elif name == "net":
                 phase_net(a, arg or "off")
             elif name == "shot":

@@ -147,6 +147,8 @@ jobs:
         env:
           BW_E2E_PHASES: bastyon-start
           BW_E2E_KEEP_APP: '1'
+          # the whole plan, so the app starts with a fake microphone when a voice=... phase follows
+          BW_E2E_PLAN: ${{ inputs.phases }}
         run: python e2e/run_e2e.py
 
       - name: Hand the code to the DGX-1 relay
