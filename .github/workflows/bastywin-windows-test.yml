@@ -76,6 +76,32 @@ jobs:
           "@echo off`r`n`"$drv`" --verbose `"--log-path=$env:BW_E2E_OUT\msedgedriver.log`" %*" | Out-File -Encoding ascii edgedriver\verbose.cmd
           "BW_NATIVE_DRIVER=$((Resolve-Path edgedriver\verbose.cmd).Path)" | Out-File -Append $env:GITHUB_ENV
 
+      - name: Does the app start? (diagnostics)
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9222'
+          $p = Start-Process $env:BW_E2E_APP -PassThru
+          Start-Sleep 30
+          Write-Host "alive after 30 s: $(-not $p.HasExited)  exit code: $($p.ExitCode)"
+          Get-Process | Where-Object { $_.ProcessName -match 'Bastywin|msedgewebview2|llama' } | Select-Object ProcessName, Id, WS | Format-Table | Out-String | Write-Host
+          try { Write-Host (Invoke-WebRequest -UseBasicParsing http://127.0.0.1:9222/json/version -TimeoutSec 5).Content } catch { Write-Host "devtools port: no answer ($_)" }
+          Get-ChildItem "$env:LOCALAPPDATA", "$env:APPDATA" -Recurse -Filter DevToolsActivePort -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "DevToolsActivePort: $($_.FullName)" }
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          New-Item -ItemType Directory -Force $env:BW_E2E_OUT | Out-Null
+          $bmp.Save("$env:BW_E2E_OUT\desktop-manual-start.png")
+          if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
+          Get-Process -Name Bastywin -ErrorAction SilentlyContinue | Stop-Process -Force
+          Start-Sleep 3
+          New-Item -ItemType Directory -Force "$env:BW_E2E_OUT\app-logs" | Out-Null
+          Get-ChildItem "$env:LOCALAPPDATA", "$env:APPDATA" -Directory -Filter '*astywin*' -ErrorAction SilentlyContinue | ForEach-Object {
+            Write-Host "app dir: $($_.FullName)"
+            Get-ChildItem $_.FullName -Recurse -Include *.log -ErrorAction SilentlyContinue | Copy-Item -Destination "$env:BW_E2E_OUT\app-logs" -ErrorAction SilentlyContinue
+          }
+
       - name: Drive the app
         shell: pwsh
         env:
