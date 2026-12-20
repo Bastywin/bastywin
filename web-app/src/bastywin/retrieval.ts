@@ -40,7 +40,7 @@ export async function specialistContext(threadId: string | undefined, question: 
   const passages = hits.map((h, i) => `[${i + 1}] ${h.text.trim()}`).join('\n\n')
   return [
     `REFERENCE MATERIAL from the "${name}" knowledge pack (offline library). Each passage starts with its source title in square brackets.`,
-    'Use these passages when they are relevant. When you rely on one, name its source title in plain words, for example "(from: Treating water)"; do not use [[cite:...]] markers for these passages (those are only for web pages). If they do not answer the question, say that the library does not cover it and answer carefully from general knowledge. Always answer in the language of the user\'s question.',
+    'Use these passages when they are relevant. End the answer with one short line "Sources:" listing the titles of the passages you used, each once; do not cite after every sentence and do not use [[cite:...]] markers for these passages (those are only for web pages). If they do not answer the question, say that the library does not cover it and answer carefully from general knowledge. Always answer in the language of the user\'s question.',
     '',
     passages,
   ].join('\n')
