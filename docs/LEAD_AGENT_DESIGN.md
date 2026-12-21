@@ -119,3 +119,11 @@ A machine with a GPU is 5–20 times faster.
 - Lesson from the first live test (Gemma 4 E2B): searches containing the product words found **competitors**.
   The profile now states what we sell and the words that mark sellers. Searches leave the product words out, and
   every check knows the offer.
+- Live run 5 (uniform maker, Denver, 25 min, Gemma 4 E2B on DGX-1 CPU threads): 35 searches, 432 results,
+  24 pages, **11 real buyers** (restaurants and coffee shops) with 20 contacts, mostly real e-mails
+  (lou@lerougarou.com, events@altenorestaurant.com, manager@bluesparrowcoffee.com). No competitors.
+  - What worked: the model only picks a buyer *type* from a numbered list and the score is worked out in code;
+    "best of" list pages are recognised by their title, and their entries are looked up by name.
+  - Fixed after it: a restaurant labelled a "person" (the kind now follows the matched type; a LinkedIn
+    profile stays a person); sample addresses such as jane.doe@ and e@gmail.com are dropped.
+  - Bottleneck: the model worked 273 s of 1,500 s. The rest was Tor and search pacing, so a weak laptop keeps up.
