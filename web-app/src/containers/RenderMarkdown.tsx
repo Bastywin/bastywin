@@ -379,6 +379,7 @@ function RenderMarkdownComponent({
             href={external}
             // No target="_blank": see ExternalAnchor for why.
             rel="noopener noreferrer"
+            data-bw-answer-link={isUser ? undefined : ''}
             onClick={(e) => {
               e.preventDefault()
               // Bastywin: through Tor inside the app while private search is on

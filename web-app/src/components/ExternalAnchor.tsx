@@ -44,6 +44,7 @@ export const ExternalAnchor = forwardRef<
       {...rest}
       href={external}
       rel="noopener noreferrer"
+      data-bw-answer-link={answerLink ? '' : undefined}
       onClick={(e) => {
         onClick?.(e)
         if (e.defaultPrevented) return

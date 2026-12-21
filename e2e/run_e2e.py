@@ -368,13 +368,10 @@ def phase_chat(a: App, sid: str, question: str, library: bool = True):
 
 def check_reader(a: App):
     """A web link in the answer opens in the in-app reader (through Tor), not in the browser."""
-    href = a.js("var m=[...document.querySelectorAll('[data-testid^=\"message-\"], .group\\/message')];"
-                "var l=null; for (var i=m.length-1;i>=0&&!l;i--) l=[...m[i].querySelectorAll('a[href^=\"http\"]')].pop();"
-                "if(!l) l=[...document.querySelectorAll('main a[href^=\"http\"]')].pop();"
+    href = a.js("var l=[...document.querySelectorAll('a[data-bw-answer-link][href^=\"http\"]')].pop();"
                 "if(!l) return ''; l.click(); return l.href")
     if not href:
-        log("WARN no web link in the answer to open in the reader")
-        return
+        raise AssertionError("the web answer has no link to open (sources should be links)")
     a.find('[data-testid="bw-reader"]', 15)
     end = time.time() + 120
     while time.time() < end and not (a.exists('[data-testid="bw-reader-text"]') or a.exists('[data-testid="bw-reader-error"]')):
