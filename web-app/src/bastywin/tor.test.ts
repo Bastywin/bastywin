@@ -57,6 +57,13 @@ describe('private search through Tor', () => {
     expect(migrate({ webSearchEnabled: true, searchProvider: 'searxng' }, 0).searchProvider).toBe('searxng')
   })
 
+  it('is off by default, and the update turns it off once for people who had it on', () => {
+    const persist = (cfg.useWebSearchConfig as unknown as { persist: { getOptions: () => { migrate: (s: unknown, v: number) => { webSearchEnabled: boolean } } } }).persist
+    const migrate = persist.getOptions().migrate
+    expect(migrate({ webSearchEnabled: true, searchProvider: 'private' }, 1).webSearchEnabled).toBe(false)
+    expect(migrate({ webSearchEnabled: true, searchProvider: 'private' }, 2).webSearchEnabled).toBe(true)
+  })
+
   it('never asks a search service whether it is there: only the local engine, which starts Tor', async () => {
     setTor('absent')
     expect(await online.checkOnline(true)).toBe(false)

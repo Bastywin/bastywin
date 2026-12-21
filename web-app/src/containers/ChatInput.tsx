@@ -45,7 +45,7 @@ import { useAssistantSwitcher } from '@/hooks/useAssistantSwitcher'
 import { useToolAvailable, createToolKey } from '@/hooks/useToolAvailable'
 import { isPredefinedRemoteProvider } from '@/lib/providerCaps'
 import { useTranslation } from '@/i18n/react-i18next-compat'
-import { startOnlineWatch, useOnline } from '@/bastywin/online'
+import { checkOnline, startOnlineWatch, useOnline } from '@/bastywin/online'
 import { torProgress, useTor } from '@/bastywin/tor'
 import { MicButton } from '@/bastywin/components/MicButton'
 import { appendDictation } from '@/bastywin/dictation'
@@ -276,8 +276,16 @@ const ChatInput = memo(function ChatInput({
   // Private search (Tor): while it downloads or connects, the button says so instead of "offline".
   const privateSearch = isPrivateSearch(searchProvider)
   const torStatus = useTor((s) => s.status)
-  const torGettingReady = privateSearch ? torProgress(torStatus) : undefined
   const torFailed = privateSearch && torStatus?.state === 'failed'
+  // Not checked yet (just turned on, or the app just started): "connecting", never "on" before Tor is ready
+  // (12-21 test: the button said "on" for a moment while Tor had not even downloaded).
+  const webUnchecked = useOnline((s) => s.online === null)
+  const torGettingReady = privateSearch
+    ? (torProgress(torStatus) ??
+      (webSearchEnabled && webUnchecked && !torFailed
+        ? { key: 'bastywin:privacy.torConnecting', values: { percent: 0 } }
+        : undefined))
+    : undefined
   useEffect(() => {
     startOnlineWatch()
   }, [])
@@ -2770,9 +2778,12 @@ const ChatInput = memo(function ChatInput({
                                 aria-label={t('common:web_search')}
                                 aria-pressed={webSearchEnabled}
                                 disabled={isStreaming}
-                                onClick={() =>
-                                  setWebSearchEnabled(!webSearchEnabled)
-                                }
+                                onClick={() => {
+                                  const on = !webSearchEnabled
+                                  setWebSearchEnabled(on)
+                                  // Start Tor (or check the provider) now, not at the next minute's check.
+                                  if (on) void checkOnline(true)
+                                }}
                               >
                                 <IconWorldSearch size={16} />
                                 <span>

@@ -397,11 +397,17 @@ def toggle_label(a: App) -> str:
 
 
 def phase_websearch(a: App, sid: str):
-    """websearch=<specialist>: on a fresh install private search gets ready by itself: the web search button
-    shows Tor being downloaded from our server and connecting, then 'Private web search on'."""
+    """websearch=<specialist>: web search is off on a fresh install (owner 12-21: speed, libraries first); one
+    click turns it on, and the button shows Tor being downloaded from our server and connecting, then
+    'Private web search on'."""
     open_specialist(a, sid)
     a.click('[data-testid="bw-new-chat"]')
     a.find('[data-testid="chat-input"]', 60)
+    time.sleep(2)
+    first = toggle_label(a)
+    log("web search button before turning it on:", first or "(not shown)")
+    assert first.split(" | ")[0] == "off", f"web search must be off on a fresh install, button says {first!r}"
+    a.click('[data-testid="bw-web-search-toggle"]')
     t0, last, seen = time.time(), "", []
     while time.time() - t0 < 360:
         label = toggle_label(a)
@@ -414,10 +420,13 @@ def phase_websearch(a: App, sid: str):
                 if state == "connecting":
                     a.shot("50-private-search-connecting")
         if state == "on":
-            break
+            # must be true: Tor connected, checked from the app's own state (the button once said "on" too early)
+            if a.js("return document.documentElement.dataset.bwOnline || ''") == "true":
+                break
         time.sleep(1)
     else:
         raise AssertionError(f"private search never got ready (button: {last!r}, states seen: {seen})")
+    assert seen and seen[0] != "on", f"the button said 'on' before Tor was ready (states seen: {seen})" 
     a.shot("51-private-search-on")
     assert re.search(r"Private|Анонимн", last), f"the button does not say the search is private: {last!r}"
     log(f"private search ready {time.time() - t0:.0f}s after the chat opened; states seen: {seen}")
