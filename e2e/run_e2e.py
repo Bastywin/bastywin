@@ -163,6 +163,7 @@ def phase_signin(a: App):
         log("already signed in")
         return
     a.shot("01-signin")
+    a.click('[data-testid="bastywin-use-email"]')
     a.type('[data-testid="bastywin-email"]', TEST_EMAIL)
     a.click('[data-testid="bastywin-consent"]')
     t0 = time.time()
@@ -192,10 +193,14 @@ def phase_signout(a: App):
 
 def bastyon_start(a: App) -> str:
     a.find('[data-testid="bastywin-signin"]', 60)
-    assert a.js("return document.querySelector('[data-testid=\"bastywin-bastyon\"]').disabled"), \
-        "the Bastyon button must wait for the privacy consent"
-    a.click('[data-testid="bastywin-consent"]')
     a.click('[data-testid="bastywin-bastyon"]')
+    # owner's privacy rule: e-mail OR Bastyon, never both - the Bastyon path never asks for an e-mail
+    assert not a.exists('[data-testid="bastywin-email"]'), "the Bastyon sign-in must not show an e-mail field"
+    assert a.js("return document.querySelector('[data-testid=\"bastywin-bastyon-start\"]').disabled"), \
+        "the Bastyon code must wait for the Bastyon privacy consent"
+    a.click('[data-testid="bastywin-bastyon-consent"]')
+    a.click('[data-testid="bastywin-bastyon-start"]')
+    a.find('[data-testid="bw-bastyon-code"]', 60)
     code = a.text('[data-testid="bw-bastyon-code"]').strip()
     assert re.fullmatch(r"[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}", code), code
     qr = 0

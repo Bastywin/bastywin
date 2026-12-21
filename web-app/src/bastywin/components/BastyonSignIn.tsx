@@ -23,15 +23,18 @@ const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, 
  * Sign in with Bastyon. The server gives a one-time code; the person opens the Bastywin mini-app in Bastyon,
  * types the code and approves; Bastyon signs it with their key (which never leaves Bastyon) and we poll for
  * the session. The link and QR never carry the code, so nobody can approve this computer from a link alone.
+ * Its own consent comes first and names only the Bastyon address and name: no e-mail is asked for or kept.
  */
 export function BastyonSignIn({ lang, onBack }: { lang: Lang; onBack: () => void }) {
   const { t } = useTranslation()
   const setSession = useBastywin((s) => s.setSession)
   const [req, setReq] = useState<BastyonStart>()
-  const [state, setState] = useState<'starting' | 'waiting' | 'expired' | 'denied' | 'error'>('starting')
+  const [state, setState] = useState<'consent' | 'starting' | 'waiting' | 'expired' | 'denied' | 'error'>('consent')
   const [left, setLeft] = useState(0)
   const [error, setError] = useState<string>()
   const [copied, setCopied] = useState(false)
+  const [consent, setConsent] = useState(false)
+  const [showPrivacy, setShowPrivacy] = useState(false)
   const deadline = useRef(0)
   const tRef = useRef<Translate>(t)
   tRef.current = t
@@ -41,7 +44,7 @@ export function BastyonSignIn({ lang, onBack }: { lang: Lang; onBack: () => void
     setError(undefined)
     setReq(undefined)
     try {
-      const r = await api.bastyonStart(deviceName(tRef.current), lang, true)
+      const r = await api.bastyonStart(deviceName(tRef.current), lang, consent)
       deadline.current = Date.now() + r.expires_in * 1000
       setLeft(r.expires_in)
       setReq(r)
@@ -50,11 +53,7 @@ export function BastyonSignIn({ lang, onBack }: { lang: Lang; onBack: () => void
       setError(errorText(e, tRef.current))
       setState('error')
     }
-  }, [lang])
-
-  useEffect(() => {
-    void begin()
-  }, [begin])
+  }, [lang, consent])
 
   // countdown
   useEffect(() => {
@@ -118,6 +117,35 @@ export function BastyonSignIn({ lang, onBack }: { lang: Lang; onBack: () => void
   return (
     <div className="space-y-4" data-testid="bw-bastyon">
       <h2 className="font-medium">{t('bastywin:auth.bastyonTitle')}</h2>
+      {state === 'consent' && (
+        <>
+          <label className="flex items-start gap-2 text-xs">
+            <input
+              type="checkbox"
+              checked={consent}
+              onChange={(e) => setConsent(e.target.checked)}
+              className="mt-0.5"
+              data-testid="bastywin-bastyon-consent"
+            />
+            <span>
+              {t('bastywin:auth.consentBastyon')}{' '}
+              <button type="button" className="underline" onClick={() => setShowPrivacy((v) => !v)}>
+                {t('bastywin:auth.privacyLink')}
+              </button>
+            </span>
+          </label>
+          {showPrivacy && <p className="rounded-lg bg-secondary p-3 text-xs">{t('bastywin:auth.privacyBastyon')}</p>}
+          <Button
+            type="button"
+            className="w-full"
+            disabled={!consent}
+            onClick={() => void begin()}
+            data-testid="bastywin-bastyon-start"
+          >
+            {t('bastywin:auth.bastyonGetCode')}
+          </Button>
+        </>
+      )}
       {state === 'starting' && <p className="text-sm text-muted-foreground">…</p>}
       {req && state === 'waiting' && (
         <>
@@ -170,7 +198,7 @@ export function BastyonSignIn({ lang, onBack }: { lang: Lang; onBack: () => void
       )}
       <p className="rounded-lg bg-secondary p-3 text-xs">{t('bastywin:auth.bastyonKeyNote')}</p>
       <button type="button" className="text-xs underline" onClick={onBack} data-testid="bw-bastyon-back">
-        {t('bastywin:auth.bastyonBack')}
+        {t('bastywin:auth.back')}
       </button>
     </div>
   )
