@@ -24,6 +24,10 @@ export type BuyerKind = 'business' | 'person' | 'both'
 
 /** What the agent understood about who buys; the person checks it before the run starts. */
 export type Profile = {
+  /** What our business sells, one line: lets every later step tell buyers from competitors. */
+  offer: string
+  /** Words that describe sellers of the same thing (competitors): results with them are not buyers. */
+  sellerWords: string[]
   summary: string
   buyerKind: BuyerKind
   /** Kinds of buyers (segments), most promising first. */

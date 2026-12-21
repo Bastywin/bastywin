@@ -90,6 +90,25 @@ const NOT_A_BUYER = [
   'tiktok.com',
 ]
 
+/** Directories, review and booking sites: they name buyers (a list to mine) but are never a buyer themselves. */
+const DIRECTORY = /(?:^|\.)(?:yelp\.[a-z.]+|tripadvisor\.[a-z.]+|opentable\.com|yellowpages\.[a-z.]+|bbb\.org|angi\.com|thumbtack\.com|houzz\.com|foursquare\.com|eater\.com|timeout\.com|zomato\.com|booking\.com|expedia\.com|hotels\.com|indeed\.com|glassdoor\.com|bidnetdirect\.com|2gis\.ru|zoon\.ru|yell\.ru)$/
+
+/** A name the model made up from the profile instead of reading it: too long, a sentence, or not on the page. */
+export function plausibleName(name: string, text: string): boolean {
+  const n = name.trim()
+  if (n.length < 2 || n.length > 70 || n.split(/\s+/).length > 9) return false
+  if (/[,;]\s.*[,;]\s/.test(n)) return false
+  const words = n.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3)
+  const low = text.toLowerCase()
+  return words.length === 0 || words.some((w) => low.includes(w))
+}
+
+/** Results whose title says they sell what we sell. */
+export function looksLikeSeller(hit: Hit, sellerWords: string[]): boolean {
+  const t = `${hit.title} ${hit.url}`.toLowerCase()
+  return sellerWords.some((w) => w.length >= 4 && t.includes(w))
+}
+
 /** Profile pages behind a login: read from the search snippet, never fetched. */
 const SNIPPET_ONLY = /(?:^|\.)(?:linkedin\.com|facebook\.com|instagram\.com|x\.com|twitter\.com|vk\.com|ok\.ru)$/
 
@@ -117,6 +136,8 @@ function asProfile(x: unknown): Profile {
   const list = (v: unknown) => (Array.isArray(v) ? v.map(String).map((s) => s.trim()).filter(Boolean) : [])
   const kind = o.buyerKind === 'person' || o.buyerKind === 'both' ? o.buyerKind : 'business'
   return {
+    offer: String(o.offer ?? '').trim(),
+    sellerWords: list(o.sellerWords).map((w) => w.toLowerCase()),
     summary: String(o.summary ?? '').trim(),
     buyerKind: kind,
     segments: list(o.segments),
@@ -313,6 +334,7 @@ export class LeadRunner {
       const k = urlKey(h.url)
       if (await this.deps.store.hasSeen(this.runId, k)) continue
       if (NOT_A_BUYER.some((d) => h.url.includes(d))) continue
+      if (looksLikeSeller(h, run.profile!.sellerWords)) continue
       fresh.push(h)
     }
     await this.deps.store.markSeen(this.runId, fresh.map((h) => urlKey(h.url)))
@@ -324,7 +346,9 @@ export class LeadRunner {
         const kind = answer?.kinds?.[i]
         const score = Number(answer?.scores?.[i] ?? 0)
         if (!kind || kind === 'noise' || kind === 'news' || score < LIMITS.minGuess) return
-        keep.push({ ...h, runId: this.runId, kind, guess: score, query: q.text })
+        // a directory page is a list to mine, whatever the model called it
+        const k: HitKind = DIRECTORY.test(domainOf(h.url)) ? 'list' : kind
+        keep.push({ ...h, runId: this.runId, kind: k, guess: score, query: q.text })
       })
       await this.deps.store.pushCandidates(keep)
     }
@@ -420,6 +444,7 @@ export class LeadRunner {
     }
     const hint = page ? c.kind : 'search snippet only'
     const answer = (await this.deps.llm(leadPrompt(run.profile!, c.url, text.slice(0, LIMITS.pageChars), hint))) as {
+      competitor?: boolean
       isBuyer?: boolean
       kind?: 'business' | 'person'
       name?: string
@@ -431,7 +456,9 @@ export class LeadRunner {
       whyNow?: string
     }
     const fit = Math.max(0, Math.min(100, Number(answer?.fit ?? 0)))
-    if (!answer?.isBuyer || fit < LIMITS.minFit || !answer.name?.trim()) return
+    if (!answer?.isBuyer || answer.competitor || fit < LIMITS.minFit || !answer.name?.trim()) return
+    if (!plausibleName(answer.name, `${c.title} ${c.url} ${text}`)) return
+    if (looksLikeSeller({ title: `${answer.name} ${answer.what ?? ''}`, url: c.url, snippet: '' }, run.profile!.sellerWords)) return
     if (snippetOnly) contacts = mergeContacts(contacts, [{ type: domain.includes('linkedin') ? 'linkedin' : this.socialType(domain), value: c.url, source: c.url, confidence: 'snippet' }])
     const existing = await this.deps.store.getLead(this.runId, key)
     const lead: Lead = {
@@ -490,8 +517,13 @@ export class LeadRunner {
     }
     const withSite: Candidate[] = []
     const searches: Array<{ text: string; angle: string }> = []
+    const places = new Set([...run.profile!.areas, run.brief.area ?? ''].map((a) => a.toLowerCase().split(',')[0].trim()))
     for (const e of answer?.entries ?? []) {
       if (!e.name?.trim()) continue
+      const nm = e.name.trim().toLowerCase()
+      // entries that are only a place ("Golden", "Denver") or a seller are not buyers
+      if (places.has(nm) || nm === (e.location ?? '').trim().toLowerCase()) continue
+      if (looksLikeSeller({ title: e.name, url: e.website ?? '', snippet: '' }, run.profile!.sellerWords)) continue
       const site = (e.website ?? '').trim()
       if (/^(https?:\/\/)?[a-z0-9-]+(\.[a-z0-9-]+)+/i.test(site)) {
         const url = /^https?:\/\//.test(site) ? site : `https://${site}`

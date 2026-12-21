@@ -185,7 +185,7 @@ const unlines = (s: string) => s.split('\n').map((x) => x.trim()).filter(Boolean
 function ProfileEditor({ run }: { run: Run }) {
   const { t } = useTranslation()
   const [p, setP] = useState<Profile>(run.profile!)
-  const list = (k: 'segments' | 'roles' | 'triggers' | 'areas' | 'exclude', label: string) => (
+  const list = (k: 'segments' | 'roles' | 'triggers' | 'areas' | 'exclude' | 'sellerWords', label: string) => (
     <Field label={label}>
       <Textarea rows={Math.min(6, Math.max(2, p[k].length))} value={lines(p[k])} onChange={(e) => setP({ ...p, [k]: unlines(e.target.value) })} data-testid={`bw-profile-${k}`} />
     </Field>
@@ -193,6 +193,9 @@ function ProfileEditor({ run }: { run: Run }) {
   return (
     <div className="max-w-2xl space-y-4" data-testid="bw-agents-review">
       <p className="text-sm">{t('bastywin:agents.reviewHint')}</p>
+      <Field label={t('bastywin:agents.offer')}>
+        <Input value={p.offer} onChange={(e) => setP({ ...p, offer: e.target.value })} data-testid="bw-profile-offer" />
+      </Field>
       <Field label={t('bastywin:agents.whoBuys')}>
         <Textarea rows={3} value={p.summary} onChange={(e) => setP({ ...p, summary: e.target.value })} />
       </Field>
@@ -209,6 +212,7 @@ function ProfileEditor({ run }: { run: Run }) {
       {list('roles', t('bastywin:agents.roles'))}
       {list('triggers', t('bastywin:agents.triggers'))}
       {list('areas', t('bastywin:agents.areas'))}
+      {list('sellerWords', t('bastywin:agents.sellerWords'))}
       {list('exclude', t('bastywin:agents.exclude'))}
       <Button onClick={() => void startRun(run.id, p)} data-testid="bw-agents-start">
         {t('bastywin:agents.start')}

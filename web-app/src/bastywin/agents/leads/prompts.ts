@@ -34,9 +34,14 @@ export function profilePrompt(brief: Brief, siteText?: string): Prompt {
       'You are a sales research expert. From a business description you work out exactly who buys from this business, ' +
       'so that others can search the web for those buyers. Buyers may be businesses, organisations or private persons. ' +
       'Be concrete: "dental clinics with 3+ chairs", not "healthcare". ' +
+      'offer: what this business sells, one short line. sellerWords: 3-8 short words or phrases that appear in the ' +
+      'names or pages of businesses that SELL the same thing (competitors), e.g. for a uniform maker "uniform supplier", ' +
+      '"workwear", "uniforms". segments and roles describe BUYERS only, never sellers. ' +
       SAME_LANGUAGE,
     user: parts.join('\n\n'),
     schema: obj({
+      offer: str,
+      sellerWords: strs(8),
       summary: str,
       buyerKind: { type: 'string', enum: ['business', 'person', 'both'] },
       segments: strs(8),
@@ -53,7 +58,8 @@ export function profilePrompt(brief: Brief, siteText?: string): Prompt {
 
 export function profileFields(p: Profile): string {
   return [
-    `Who buys: ${p.summary}`,
+    `We sell: ${p.offer}`,
+    `Who buys from us: ${p.summary}`,
     `Buyer kind: ${p.buyerKind}`,
     `Segments: ${p.segments.join('; ')}`,
     `Decision makers / people: ${p.roles.join('; ')}`,
@@ -83,8 +89,12 @@ export function anglesPrompt(opts: {
   parts.push(`Round ${round + 1}. Write ${count} new web searches.`)
   return {
     system:
-      'You plan web searches that find potential buyers and their contact details. Each search is short (3-8 words), ' +
-      'like a person types into a search engine, in the language people use in that area. Mix angles: ' +
+      'You plan web searches that find the BUYERS themselves (not sellers) and their contact details. Each search is ' +
+      'short (3-8 words), like a person types into a search engine, in the language people use in that area. ' +
+      'NEVER put our product or service words in a search: those find competitors. Search for the buyers: their kind, ' +
+      'their place and signs that they need us now. Example for a uniform maker selling to restaurants: good ' +
+      '"new restaurant opening Denver 2026", "hotel general manager Denver site:linkedin.com/in"; bad "restaurant ' +
+      'uniforms Denver" (finds uniform sellers). Mix angles: ' +
       'segment + place; job title + place with site:linkedin.com/in; directories, associations, member lists, ' +
       'trade show exhibitors, ratings and "top 10" lists; buying moments (opening, hiring, moving, new rules, tenders); ' +
       'forums and posts where people ask for this kind of product; lookalikes of good buyers. ' +
@@ -107,7 +117,8 @@ export function triagePrompt(profile: Profile, hits: Hit[]): Prompt {
   const n = hits.length
   return {
     system:
-      'You sort web search results for a sales researcher who looks for BUYERS of the business below. ' +
+      'You sort web search results for a sales researcher who looks for BUYERS of what we sell (see "We sell"). ' +
+      'A business that sells the same kind of thing as we do is a competitor: always noise. ' +
       'For each result, in order, give its kind:\n' +
       '- business: the own site or profile of ONE business or organisation that could be a buyer\n' +
       '- person: ONE person who could be a buyer (profile, post, page)\n' +
@@ -127,14 +138,17 @@ export function triagePrompt(profile: Profile, hits: Hit[]): Prompt {
 export function leadPrompt(profile: Profile, url: string, text: string, kindHint: string): Prompt {
   return {
     system:
-      'You check whether a web page belongs to a possible buyer, and describe the buyer. ' +
-      'isBuyer is false for sellers of the same product (competitors), directories, media and anything unrelated. ' +
+      'You check whether a web page belongs to a possible buyer of what we sell ("We sell"), and describe the buyer. ' +
+      'competitor: true if they sell the same kind of thing as we do. isBuyer: true only for ONE real business, ' +
+      'organisation or person that could buy from us; false for competitors, directories, lists, media and anything ' +
+      'unrelated. name: their own name exactly as written on the page, never a description. ' +
       'fit 0-100: how well the buyer matches. why: one short sentence. people: named people with their role ' +
       '(owners, directors, buyers), at most 5, only if written on the page. whyNow: a recent event that makes now a ' +
       'good moment to contact them (opening, growth, hiring, new project), or empty. Never invent names or facts. ' +
       SAME_LANGUAGE,
     user: `${profileFields(profile)}\n\nPage (${kindHint}): ${url}\n${text}`,
     schema: obj({
+      competitor: { type: 'boolean' },
       isBuyer: { type: 'boolean' },
       kind: { type: 'string', enum: ['business', 'person'] },
       name: str,

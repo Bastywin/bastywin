@@ -388,6 +388,8 @@
       "lead": "lead:",
       "info": "·",
       "error": "error:"
-    }
+    },
+    "offer": "What you sell",
+    "sellerWords": "Words that mark competitors (results with them are skipped)"
   }
 }
