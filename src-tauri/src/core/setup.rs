@@ -662,6 +662,62 @@ fn read_gnome_button_layout() -> Option<TitlebarLayout> {
     })
 }
 
+/// Voice typing on Linux. WebKitGTK ships with media capture switched off and denies microphone requests
+/// nobody answers, so getUserMedia always failed. Turn it on for the main window and allow audio-only
+/// requests from the app's own page (the mic button is the only caller; nothing else is ever loaded
+/// there). Camera and screen requests keep WebKitGTK's default (deny). macOS and Windows ask the person
+/// themselves (the OS / WebView2 prompt).
+#[cfg(target_os = "linux")]
+pub fn allow_microphone_for_voice_typing<R: Runtime>(app: &tauri::AppHandle<R>) {
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    let result = window.with_webview(|webview| {
+        use webkit2gtk::glib::prelude::Cast;
+        use webkit2gtk::{
+            PermissionRequestExt, SettingsExt, UserMediaPermissionRequest,
+            UserMediaPermissionRequestExt, WebViewExt,
+        };
+        let view = webview.inner();
+        if let Some(settings) = WebViewExt::settings(&view) {
+            settings.set_enable_media_stream(true);
+        }
+        view.connect_permission_request(|view, request| {
+            let Some(media) = request.downcast_ref::<UserMediaPermissionRequest>() else {
+                return false;
+            };
+            let own_page = view.uri().is_some_and(|uri| is_app_page(uri.as_str()));
+            if own_page && media.is_for_audio_device() && !media.is_for_video_device() {
+                request.allow();
+                return true;
+            }
+            false
+        });
+    });
+    if let Err(e) = result {
+        log::warn!("voice typing: could not set up the microphone: {e}");
+    }
+}
+
+/// The app's own page (tauri://localhost in a build, the dev server on localhost in development).
+#[cfg(any(target_os = "linux", test))]
+fn is_app_page(uri: &str) -> bool {
+    // The host must end where the prefix ends: "tauri://localhost.evil" is not the app.
+    let host_ends = |rest: &str| rest.is_empty() || rest.starts_with('/');
+    for origin in ["tauri://localhost", "http://tauri.localhost"] {
+        if let Some(rest) = uri.strip_prefix(origin) {
+            return host_ends(rest);
+        }
+    }
+    for dev in ["http://localhost:", "http://127.0.0.1:"] {
+        if let Some(rest) = uri.strip_prefix(dev) {
+            let port_len = rest.bytes().take_while(u8::is_ascii_digit).count();
+            return port_len > 0 && host_ends(&rest[port_len..]);
+        }
+    }
+    false
+}
+
 /// Flip GTK's `gtk-application-prefer-dark-theme` so the native Wayland
 /// HeaderBar follows the app's effective theme (user override or system).
 /// No-op on non-Linux.
@@ -782,4 +838,23 @@ fn setup_window_theme_listener<R: Runtime>(
             let _ = app_handle_clone.emit("theme-changed", theme_str);
         }
     });
+}
+
+#[cfg(test)]
+mod voice_typing_tests {
+    use super::is_app_page;
+
+    #[test]
+    fn microphone_only_for_the_app_page() {
+        assert!(is_app_page("tauri://localhost/"));
+        assert!(is_app_page("tauri://localhost/threads/abc"));
+        assert!(is_app_page("http://localhost:1420/"));
+        assert!(!is_app_page("https://example.com/"));
+        assert!(!is_app_page("http://localhost.evil.com/"));
+        assert!(!is_app_page("tauri://localhost.evil/"));
+        assert!(!is_app_page("http://tauri.localhost.evil.com/"));
+        assert!(!is_app_page("http://localhost:1420.evil.com/"));
+        assert!(!is_app_page("http://localhost:/"));
+        assert!(is_app_page("http://tauri.localhost"));
+    }
 }

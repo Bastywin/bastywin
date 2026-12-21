@@ -663,6 +663,8 @@ pub fn run() {
 
             setup_mcp(app);
             setup::setup_theme_listener(app)?;
+            #[cfg(target_os = "linux")]
+            setup::allow_microphone_for_voice_typing(app.handle());
             Ok(())
         })
         .build(tauri::generate_context!())

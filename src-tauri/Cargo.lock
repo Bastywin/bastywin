@@ -97,6 +97,7 @@ dependencies = [
  "unicode-width 0.2.2",
  "url",
  "uuid",
+ "webkit2gtk",
  "windows-sys 0.60.2",
  "zbus 5.17.0",
  "zip",
