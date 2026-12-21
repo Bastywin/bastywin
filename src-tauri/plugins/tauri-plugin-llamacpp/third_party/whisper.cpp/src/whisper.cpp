@@ -6990,8 +6990,15 @@ int whisper_full_with_state(
         }
     }
 
+    // Bastywin patch: a comma-separated language list ("ru,en") means auto-detect among those languages only.
+    const bool lang_list = params.language != nullptr && strchr(params.language, ',') != nullptr;
+    // Bastywin patch: the language detection encodes the first window; the main loop reuses that output
+    // instead of encoding the same window again (it halves the work for a short dictated phrase).
+    int enc_ready_seek = -1;
+    int enc_ready_ctx  = 0;
+
     // auto-detect language if not specified
-    if (params.language == nullptr || strlen(params.language) == 0 || strcmp(params.language, "auto") == 0 || params.detect_language) {
+    if (params.language == nullptr || strlen(params.language) == 0 || strcmp(params.language, "auto") == 0 || params.detect_language || lang_list) {
         std::vector<float> probs(whisper_lang_max_id() + 1, 0.0f);
 
         if (params.encoder_begin_callback) {
@@ -7005,10 +7012,29 @@ int whisper_full_with_state(
         // if the offset is outside of the audio fall back to 0 and let the "input is too short" check below handle it
         const int lang_offset_ms = (params.offset_ms >= 0 && params.offset_ms/10 < state->mel.n_len_org) ? params.offset_ms : 0;
 
-        const auto lang_id = whisper_lang_auto_detect_internal(ctx, state, lang_offset_ms, params.n_threads, probs.data(), params.abort_callback, params.abort_callback_user_data);
+        auto lang_id = whisper_lang_auto_detect_internal(ctx, state, lang_offset_ms, params.n_threads, probs.data(), params.abort_callback, params.abort_callback_user_data);
         if (lang_id < 0) {
             WHISPER_LOG_ERROR("%s: failed to auto-detect language\n", __func__);
             return -3;
+        }
+        enc_ready_seek = lang_offset_ms/10;
+        enc_ready_ctx  = state->exp_n_audio_ctx;
+        if (lang_list) {
+            int best = -1;
+            const std::string list = params.language;
+            size_t pos = 0;
+            while (pos <= list.size()) {
+                const size_t end = std::min(list.find(',', pos), list.size());
+                const std::string code = list.substr(pos, end - pos);
+                const int id = code.empty() ? -1 : whisper_lang_id(code.c_str());
+                if (id >= 0 && (best < 0 || probs[id] > probs[best])) {
+                    best = id;
+                }
+                pos = end + 1;
+            }
+            if (best >= 0) {
+                lang_id = best;
+            }
         }
         state->lang_id = lang_id;
         params.language = whisper_lang_str(lang_id);
@@ -7219,10 +7245,13 @@ int whisper_full_with_state(
         }
 
         // encode audio features starting at offset seek
-        if (!whisper_encode_internal(*ctx, *state, seek, params.n_threads, params.abort_callback, params.abort_callback_user_data)) {
+        if (seek == enc_ready_seek && state->exp_n_audio_ctx == enc_ready_ctx) {
+            // Bastywin patch: the language detection has just encoded this very window (kv_cross holds it)
+        } else if (!whisper_encode_internal(*ctx, *state, seek, params.n_threads, params.abort_callback, params.abort_callback_user_data)) {
             WHISPER_LOG_ERROR("%s: failed to encode\n", __func__);
             return -6;
         }
+        enc_ready_seek = -1;
 
         // if there is a very short audio segment left to process, we remove any past prompt since it tends
         // to confuse the decoder and often make it repeat or hallucinate stuff
