@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { contactsIn, emails, mergeContacts, phones, rankEmails, socials } from './contacts'
 import { leadsCsv } from './csv'
 import { MemoryStore } from './memoryStore'
-import { LeadRunner, LIMITS, newRun, PERSON_WORDS, sellerPage, urlKey, type Deps } from './pipeline'
+import { LeadRunner, LIMITS, isPost, newRun, PERSON_WORDS, sellerPage, urlKey, type Deps } from './pipeline'
 import type { Prompt } from './prompts'
 import type { Hit } from './types'
 
@@ -43,6 +43,10 @@ describe('private buyers and seller pages', () => {
     const words = ['solar panels', 'solar installation']
     expect(sellerPage('Solar installation Austin. Our solar panels... solar panels, solar installation done right', words)).toBe(true)
     expect(sellerPage('Custom homes in Austin, solar panels optional', words)).toBe(false)
+    expect(isPost('https://www.reddit.com/r/Austin/comments/abc/solar_worth_it/')).toBe(true)
+    expect(isPost('https://www.city-data.com/forum/austin/3339285-solar-worth-anyone.html')).toBe(true)
+    expect(isPost('https://diysolarforum.com/threads/help-with-the-electric-bill-in-austin.100364')).toBe(true)
+    expect(isPost('https://512solar.com/about')).toBe(false)
   })
 })
 

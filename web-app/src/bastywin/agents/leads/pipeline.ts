@@ -1,5 +1,5 @@
 import { contactsIn, domainOf, mergeContacts, rankEmails } from './contacts'
-import { anglesPrompt, buyerOptions, leadPrompt, listPrompt, profilePrompt, seedQueries, triagePrompt, type Prompt } from './prompts'
+import { anglesPrompt, buyerOptions, leadPrompt, listPrompt, postsPrompt, profilePrompt, seedQueries, triagePrompt, type Prompt } from './prompts'
 import type { Candidate, Contact, Hit, HitKind, Lead, Profile, Query, Run, RunEvent } from './types'
 
 /**
@@ -91,6 +91,14 @@ const NOT_A_BUYER = [
   'microsoft.com',
   'tiktok.com',
 ]
+
+/** Forum threads, reddit, Q&A and community boards: where private buyers say in public what they need. */
+const POST_URL =
+  /reddit\.com\/r\/|quora\.com\/|\/forums?\/|forums?\.|\/threads?\/|\/topic\/|\/t\/[^/]+\/\d|\/questions?\/|stackexchange\.com|city-data\.com\/forum|nextdoor\.com|answers\.|\/comments\/|craigslist\.|avito\.ru|otvet\.mail\.ru|pikabu\.ru|forum\.|форум/i
+
+export function isPost(url: string): boolean {
+  return POST_URL.test(url)
+}
 
 /** Directories, review and booking sites: they name buyers (a list to mine) but are never a buyer themselves. */
 const DIRECTORY = /(?:^|\.)(?:yelp\.[a-z.]+|tripadvisor\.[a-z.]+|opentable\.com|yellowpages\.[a-z.]+|bbb\.org|angi\.com|thumbtack\.com|houzz\.com|foursquare\.com|eater\.com|timeout\.com|zomato\.com|booking\.com|expedia\.com|hotels\.com|indeed\.com|glassdoor\.com|bidnetdirect\.com|2gis\.ru|zoon\.ru|yell\.ru)$/
@@ -368,16 +376,27 @@ export class LeadRunner {
       return true
     }
     const fresh: Array<Hit & { engines: string[] }> = []
+    const people = run.profile!.buyerKind !== 'business'
+    const posts: Candidate[] = []
     for (const h of merged.values()) {
       const k = urlKey(h.url)
       if (await this.deps.store.hasSeen(this.runId, k)) continue
+      // private buyers: a forum thread goes straight to the post reader (reddit and Q&A sites included)
+      if (people && isPost(h.url)) {
+        await this.deps.store.markSeen(this.runId, [k])
+        posts.push({ ...h, runId: this.runId, kind: 'post', guess: 70, query: q.text })
+        continue
+      }
       if (NOT_A_BUYER.some((d) => h.url.includes(d))) continue
       if (looksLikeSeller(h, run.profile!.sellerWords)) continue
       fresh.push(h)
     }
     await this.deps.store.markSeen(this.runId, fresh.map((h) => urlKey(h.url)))
+    if (posts.length) await this.deps.store.pushCandidates(posts)
+    const onlyPeople = run.profile!.buyerKind === 'person'
     const lists = fresh.filter((h) => looksLikeList(h) || DIRECTORY.test(domainOf(h.url)))
-    await this.deps.store.pushCandidates(lists.map((h) => ({ ...h, runId: this.runId, kind: 'list' as const, guess: 60, query: q.text })))
+    // lists name businesses: no use when only private people buy
+    if (!onlyPeople) await this.deps.store.pushCandidates(lists.map((h) => ({ ...h, runId: this.runId, kind: 'list' as const, guess: 60, query: q.text })))
     const single = fresh.filter((h) => !lists.includes(h))
     for (let i = 0; i < single.length; i += LIMITS.triageBatch) {
       const batch = single.slice(i, i + LIMITS.triageBatch)
@@ -389,6 +408,7 @@ export class LeadRunner {
         // earlier types are the more promising ones (the profile lists them best first)
         const score = type > 0 ? 80 - Math.min(30, (type - 1) * 5) : 0
         if (!kind || kind === 'noise' || kind === 'news' || score < LIMITS.minGuess) return
+        if (onlyPeople && kind !== 'person') return
         // a directory page is a list to mine, whatever the model called it
         const k: HitKind = DIRECTORY.test(domainOf(h.url)) ? 'list' : kind
         keep.push({ ...h, runId: this.runId, kind: k, guess: score, query: q.text })
@@ -432,6 +452,7 @@ export class LeadRunner {
     for (let i = 0; i < batch.length; i++) {
       const c = batch[i]
       if (c.kind === 'list') await this.mineList(run, c, pages[i])
+      else if (c.kind === 'post') await this.readPosts(run, c, pages[i])
       else await this.readLead(run, c, pages[i])
     }
     return true
@@ -537,6 +558,10 @@ export class LeadRunner {
     if (looksLikeSeller({ title: `${answer.name} ${answer.what ?? ''}`, url: c.url, snippet: '' }, run.profile!.sellerWords)) return
     if (snippetOnly) contacts = mergeContacts(contacts, [{ type: domain.includes('linkedin') ? 'linkedin' : this.socialType(domain), value: c.url, source: c.url, confidence: 'snippet' }])
     const existing = await this.deps.store.getLead(this.runId, key)
+    if (run.profile!.buyerKind === 'person' && answer.kind !== 'person') {
+      await this.log('info', `skipped ${c.url}: a business, but private people buy`)
+      return
+    }
     const lead: Lead = {
       key,
       runId: this.runId,
@@ -583,9 +608,25 @@ export class LeadRunner {
   }
 
   /** A private person who wrote in public that they need what we sell: the post is the lead and the way to reach them. */
-  private async savePost(run: Run, c: Candidate, asker: string, need: string, location: string, contacts: Contact[], sources: string[], text: string) {
+  private async readPosts(run: Run, c: Candidate, page: Page | undefined) {
+    if (!page) {
+      // reddit and many forums turn Tor away: the thread itself, as the search showed it, is the lead
+      if (c.snippet.trim()) await this.savePost(run, c, c.title.trim(), c.snippet.trim(), '', [], [c.url], `${c.title}\n${c.snippet}`, false)
+      return
+    }
+    run.stats.pages++
+    const text = `${page.title}\n${page.content}`.slice(0, LIMITS.listChars)
+    const answer = (await this.deps.llm(postsPrompt(run.profile!, c.url, text))) as { people?: Array<{ name?: string; words?: string; place?: string }> }
+    const found = (answer?.people ?? []).filter((p) => p.name?.trim() && p.words?.trim())
+    if (!found.length) await this.log('info', `no one on ${c.url} asks for it`)
+    for (const p of found) {
+      await this.savePost(run, c, p.name!.trim(), p.words!.trim(), p.place ?? '', [], [c.url], text)
+    }
+  }
+
+  private async savePost(run: Run, c: Candidate, asker: string, need: string, location: string, contacts: Contact[], sources: string[], text: string, checkName = true) {
     // a name the page does not show is invented
-    if (!text.toLowerCase().includes(asker.toLowerCase().slice(0, 12))) return
+    if (checkName && !text.toLowerCase().includes(asker.toLowerCase().slice(0, 12))) return
     const key = `${urlKey(c.url)}#${asker.toLowerCase()}`
     if (await this.deps.store.getLead(this.runId, key)) return
     const place = `${location} ${text.slice(0, 2000)}`.toLowerCase()

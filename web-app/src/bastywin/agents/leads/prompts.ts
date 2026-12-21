@@ -90,7 +90,30 @@ export function anglesPrompt(opts: {
   if (recent.length) parts.push(`Already searched (do NOT repeat or rephrase these):\n${recent.slice(-40).join('\n')}`)
   parts.push(`Round ${round + 1}. Write ${count} new web searches.`)
   return {
-    system:
+    system: profile.buyerKind === 'person' ? PERSON_ANGLES : BUSINESS_ANGLES,
+    user: parts.join('\n\n'),
+    schema: obj({
+      queries: {
+        type: 'array',
+        maxItems: count,
+        items: obj({ text: str, angle: { type: 'string', enum: ['segment', 'role', 'linkedin', 'directory', 'trigger', 'forum', 'lookalike', 'other'] } }),
+      },
+    }),
+    maxTokens: 60 + count * 30,
+  }
+}
+
+/** Private buyers do not publish contact pages: they show up where people ask and complain in public. */
+const PERSON_ANGLES =
+  'You plan web searches that find PRIVATE PEOPLE who need what we sell, in places where they write in public: ' +
+  'forum threads, reddit, Q&A sites, local community boards, classifieds, review replies. Each search is short ' +
+  '(3-8 words) and names the place by its town name. Write it the way such a person writes: asking for a ' +
+  'recommendation ("recommend solar installer Austin reddit"), describing the problem ("electric bill too high ' +
+  'Austin forum"), asking if it is worth it ("are solar panels worth it Austin"), or a buying moment ("just bought ' +
+  'a house Austin reddit"). Add reddit, forum or similar to most searches. No company lists, no "best of" lists, no ' +
+  'LinkedIn. Every search must be clearly different from the others.'
+
+const BUSINESS_ANGLES =
       'You plan web searches that find the BUYERS themselves (not sellers) and their contact details. Each search is ' +
       'short (3-8 words), like a person types into a search engine, in the language people use in that area. ' +
       'NEVER put our product or service words in a search: those find competitors. Search for the buyers: their kind, ' +
@@ -103,18 +126,7 @@ export function anglesPrompt(opts: {
       'For private persons search where they show the need: forums, local groups, classifieds, reviews. Only in ' +
       'these forum searches the need may be named the way a person asks for it, e.g. "recommend solar installer ' +
       'Austin reddit", "looking for a plumber Denver forum". ' +
-      'Every search must be clearly different from the others.',
-    user: parts.join('\n\n'),
-    schema: obj({
-      queries: {
-        type: 'array',
-        maxItems: count,
-        items: obj({ text: str, angle: { type: 'string', enum: ['segment', 'role', 'linkedin', 'directory', 'trigger', 'forum', 'lookalike', 'other'] } }),
-      },
-    }),
-    maxTokens: 60 + count * 30,
-  }
-}
+      'Every search must be clearly different from the others.'
 
 /** The buyer types a result can match, numbered from 1 (0 = none): segments, and kinds of people when persons buy. */
 export function buyerOptions(profile: Profile): string[] {
@@ -188,6 +200,24 @@ export function leadPrompt(profile: Profile, url: string, text: string, kindHint
   }
 }
 
+/** A forum thread, Q&A page or review page: the private people on it who need what we sell. */
+export function postsPrompt(profile: Profile, url: string, text: string): Prompt {
+  return {
+    system:
+      `We sell: ${profile.offer}. This page is a forum thread, question, review or ad. List the private people on ` +
+      'it who say they need, want, are looking for or are considering what we sell, or who describe the problem it ' +
+      'solves (for example a high bill, a broken one, a move, a new home). name: their name or user name exactly as ' +
+      'written on the page. words: what they said about it, short, in their words. place: their town if written. ' +
+      'Leave out sellers, installers, companies and people who only give advice. At most 6. Never invent people. ' +
+      'Empty list if nobody fits.',
+    user: `Page: ${url}\n${text}`,
+    schema: obj({
+      people: { type: 'array', maxItems: 6, items: obj({ name: str, words: str, place: str }) },
+    }),
+    maxTokens: 420,
+  }
+}
+
 export function listPrompt(profile: Profile, url: string, text: string): Prompt {
   return {
     system:
@@ -208,7 +238,7 @@ export function seedQueries(profile: Profile, brief: Brief): Array<{ text: strin
   profile = { ...profile, segments: profile.segments.map(short), roles: profile.roles.map(short) }
   const areas = profile.areas.length ? profile.areas : brief.area ? [brief.area] : ['']
   const out: Array<{ text: string; angle: string }> = []
-  for (const area of areas.slice(0, 3)) {
+  for (const area of profile.buyerKind === 'person' ? [] : areas.slice(0, 3)) {
     for (const seg of profile.segments.slice(0, 3)) out.push({ text: `${seg} ${area}`.trim(), angle: 'segment' })
     if (profile.buyerKind !== 'person') {
       for (const role of profile.roles.slice(0, 2)) {
@@ -224,8 +254,11 @@ export function seedQueries(profile: Profile, brief: Brief): Array<{ text: strin
       .filter((w) => !town || !town.includes(w.toLowerCase()))
       .join(' ')
     for (const area of areas.slice(0, 2)) {
-      out.push({ text: `recommend ${need} ${area} reddit`.trim(), angle: 'forum' })
-      out.push({ text: `looking for ${need} ${area} forum`.trim(), angle: 'forum' })
+      const t = area.split(',')[0].trim()
+      out.push({ text: `recommend ${need} ${t} reddit`.trim(), angle: 'forum' })
+      out.push({ text: `looking for ${need} ${t} forum`.trim(), angle: 'forum' })
+      out.push({ text: `${need} worth it ${t}`.trim(), angle: 'forum' })
+      for (const tr of profile.triggers.slice(0, 2)) out.push({ text: `${short(tr)} ${t} reddit`.trim(), angle: 'forum' })
     }
   }
   for (const ex of (brief.examples ?? '').split('\n').map((s) => s.trim()).filter(Boolean).slice(0, 3)) {

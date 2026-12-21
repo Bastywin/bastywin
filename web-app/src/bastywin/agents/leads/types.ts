@@ -92,7 +92,7 @@ export type Query = {
   forLead?: string
 }
 
-export type HitKind = 'business' | 'person' | 'list' | 'news' | 'noise'
+export type HitKind = 'business' | 'person' | 'post' | 'list' | 'news' | 'noise'
 
 export type Hit = {
   title: string
