@@ -24,10 +24,10 @@ describe('hidden reasoning default', () => {
     expect(bastywinReasoning('auto', 't1')).toBe('off')
   })
 
-  it("keeps llama.cpp's default for a plain chat on a graphics card", () => {
+  it('turns thinking off by default for a plain chat on a graphics card too (owner 12-21)', () => {
     h.cpu = false
-    expect(bastywinReasoning('auto', 't1')).toBe('auto')
-    expect(bastywinReasoning(undefined, 't1')).toBeUndefined()
+    expect(bastywinReasoning('auto', 't1')).toBe('off')
+    expect(bastywinReasoning(undefined, 't1')).toBe('off')
   })
 
   it("always follows the person's explicit choice", () => {
@@ -36,5 +36,15 @@ describe('hidden reasoning default', () => {
     h.cpu = false
     h.spec = undefined
     expect(bastywinReasoning('off', 't1')).toBe('off')
+  })
+})
+
+describe('instruction for a normal chat', () => {
+  it('asks for the text itself, short, and leaves specialist chats alone', async () => {
+    const { bastywinGeneralInstruction } = await import('./thinking')
+    h.spec = undefined
+    expect(bastywinGeneralInstruction('t1')).toMatch(/write that text itself/)
+    h.spec = 'survival'
+    expect(bastywinGeneralInstruction('t1')).toBe('')
   })
 })

@@ -727,7 +727,8 @@ mod win {
                 std::ptr::null(),
                 std::ptr::null(),
                 1,
-                EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT,
+                // Bastywin: 0x0800_0000 = CREATE_NO_WINDOW, so a command run by the model does not flash a console
+                EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT | 0x0800_0000,
                 env.as_ptr() as *const c_void,
                 cwd.as_ptr(),
                 &startup.StartupInfo,

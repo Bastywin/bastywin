@@ -17,12 +17,21 @@ type ChatShellState = {
 export const useChatShell = create<ChatShellState>()(
   persist(
     (set) => ({
-      shellEnabled: true,
+      // Bastywin: off unless the person turns it on (owner 12-21: a console flashed during chat on Windows;
+      // small local models also read the shell tool before every answer)
+      shellEnabled: false,
       setShellEnabled: (shellEnabled) => set({ shellEnabled }),
     }),
     {
       name: localStorageKey.settingChatShell,
       storage: createJSONStorage(() => backendStorage),
+      // 1: off for everyone once (Bastywin 0.1.6); the switch under the message box turns it back on
+      version: 1,
+      migrate: (persisted, version) => {
+        const s = (persisted ?? {}) as Partial<ChatShellState>
+        if (version < 1) s.shellEnabled = false
+        return s as ChatShellState
+      },
       skipHydration: true,
     }
   )

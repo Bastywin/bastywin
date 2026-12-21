@@ -419,7 +419,14 @@ fn which_all(name: &str) -> Vec<PathBuf> {
     let finder = PathBuf::from("which");
     #[cfg(windows)]
     let finder = system32_dir().join("where.exe");
-    let Ok(out) = std::process::Command::new(finder).arg(name).output() else {
+    let mut finder_cmd = std::process::Command::new(finder);
+    // Bastywin: `where.exe` must not flash a console window (it runs when the agent tools first start)
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        finder_cmd.creation_flags(0x0800_0000);
+    }
+    let Ok(out) = finder_cmd.arg(name).output() else {
         return Vec::new();
     };
     if !out.status.success() {
@@ -889,7 +896,9 @@ fn set_process_group(cmd: &mut Command) {
 #[cfg(windows)]
 fn set_process_group(cmd: &mut Command) {
     const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
-    cmd.creation_flags(CREATE_NEW_PROCESS_GROUP);
+    // Bastywin: a GUI app must not flash a console window for each command
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    cmd.creation_flags(CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW);
 }
 
 /// Start the child in a new session (`setsid`), so it leads a new process group
@@ -965,8 +974,10 @@ fn system32_dir() -> PathBuf {
 
 #[cfg(windows)]
 pub fn kill_tree(pid: u32) {
+    use std::os::windows::process::CommandExt;
     let _ = std::process::Command::new(system32_dir().join("taskkill.exe"))
         .args(["/F", "/T", "/PID", &pid.to_string()])
+        .creation_flags(0x0800_0000) // Bastywin: no console window
         .output();
 }
 
