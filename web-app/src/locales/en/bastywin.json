@@ -199,7 +199,7 @@
     "title": "Privacy",
     "noTracking": "No analytics, no crash reports, no tracking",
     "webOnPrivate": "Private web search on",
-    "webOnHintPrivate": "When the model needs the web, it sends short search words through Tor to DuckDuckGo, Startpage and Exa at once. None of them sees your address or location, and nothing is filtered by topic. You see the search words in the chat; your conversation itself stays on this computer. Click to turn web search off.",
+    "webOnHintPrivate": "When the model needs the web, it sends short search words through Tor to the search engines you chose (DuckDuckGo, Startpage, Bing, Exa) at once. None of them sees your address or location, and nothing is filtered by topic. You see the search words in the chat; your conversation itself stays on this computer. Click to turn web search off.",
     "webTrailPrivate": "Sent anonymously through Tor:",
     "torDownloading": "Getting private search ready… {{done}} of {{total}} MB",
     "torDownloadingNoSize": "Getting private search ready… {{done}} MB",
@@ -208,6 +208,8 @@
     "torPaused": "Web search paused (Tor not connected)",
     "torFailedHint": "Could not connect to the Tor network right now. The app keeps trying, and never searches without Tor. Meanwhile answers come from the library and the model.",
     "privateTitle": "Private search through Tor",
+    "enginesTitle": "Search engines",
+    "enginesHint": "Every question goes to all the engines that are on at the same time, each over its own Tor circuit; pages several of them agree on come first. Turn off the ones you don’t like. At least one stays on.",
     "onionTitle": "Also search .onion sites",
     "onionHint": "Adds Ahmia, a search engine for sites that exist only inside the Tor network (.onion). Ordinary search engines don't list them. Still through Tor; answers may take a little longer. Such pages can be read inside Bastywin; a normal browser can't open them."
   },

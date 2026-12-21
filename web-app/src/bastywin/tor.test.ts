@@ -112,3 +112,18 @@ describe('private search through Tor', () => {
     expect(tor.torProgress(null)).toBeUndefined()
   })
 })
+
+describe('search engine choice', () => {
+  it('turns engines off and on in a fixed order, never all off', async () => {
+    const { useWebSearchConfig, ALL_PRIVATE_ENGINES } = await import('@/hooks/useWebSearchConfig')
+    const s = useWebSearchConfig.getState
+    useWebSearchConfig.setState({ searchEngines: ALL_PRIVATE_ENGINES })
+    s().toggleSearchEngine('bing', false)
+    expect(s().searchEngines).toEqual(['duckduckgo', 'startpage', 'exa'])
+    s().toggleSearchEngine('bing', true)
+    expect(s().searchEngines).toEqual(ALL_PRIVATE_ENGINES)
+    for (const e of ['duckduckgo', 'startpage', 'bing']) s().toggleSearchEngine(e, false)
+    s().toggleSearchEngine('exa', false)
+    expect(s().searchEngines).toEqual(['exa'])
+  })
+})
