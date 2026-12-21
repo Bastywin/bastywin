@@ -1,7 +1,9 @@
 import { embedTexts } from '@janhq/core'
 import { searchCollection } from '@janhq/tauri-plugin-vector-db-api'
 import { useThreads } from '@/hooks/useThreads'
-import { RAG_MIN_SCORE, RAG_TOP_K } from './config'
+import { RAG_CANDIDATES, RAG_MAX_GAP, RAG_MIN_SCORE, RAG_TOP_K } from './config'
+import { ANSWER_LENGTH, MORE_DETAIL } from './chat'
+import { useMessages } from '@/hooks/useMessages'
 import { answerLanguageLine } from './answerLang'
 import { webSearchActive } from './online'
 import { specialistById, useBastywin } from './store'
@@ -28,29 +30,64 @@ export async function specialistContext(threadId: string | undefined, question: 
   const spec = specialistById(sid)
   let vectors: number[][]
   try {
-    vectors = await embedTexts([question.slice(0, 2000)])
+    vectors = await embedTexts([searchText(threadId, question).slice(0, 2000)])
   } catch (e) {
     console.warn('[bastywin] embedding failed, answering without the knowledge pack', e)
     return undefined
   }
-  const hits = await searchCollection(inst.collection, vectors[0], RAG_TOP_K, RAG_MIN_SCORE, 'linear').catch((e) => {
+  const found = await searchCollection(inst.collection, vectors[0], RAG_CANDIDATES, RAG_MIN_SCORE, 'linear').catch((e) => {
     console.warn('[bastywin] pack search failed', e)
     return []
   })
+  const hits = sharpest(found)
   if (!hits.length) return undefined
   const name = spec ? `${spec.name.en} / ${spec.name.ru}` : sid
-  const passages = hits.map((h, i) => `[${i + 1}] ${h.text.trim()}`).join('\n\n')
+  const passages = hits.map((h) => passageBlock(h.text)).join('\n\n---\n\n')
   return [
-    `REFERENCE MATERIAL from the "${name}" knowledge pack (offline library). Each passage starts with its source title in square brackets.`,
+    `REFERENCE MATERIAL from the "${name}" knowledge pack (offline library). Each passage starts with a "Source:" line naming where it comes from.`,
     ...(webSearchActive()
       ? ['This library is your main source. Use web search only for what these passages do not cover or for current information (news, prices, laws, weather); never instead of the library.']
       : []),
-    'Use these passages when they are relevant. End the answer with one short line "Sources:" listing the titles of the passages you used, each once; do not cite after every sentence and do not use [[cite:...]] markers for these passages (those are only for web pages). If they do not answer the question, say that the library does not cover it and answer carefully from general knowledge.',
+    'Use these passages when they are relevant. End the answer with one short line "Sources:" listing the titles of the passages you used, each once. Do not name sources anywhere else in the answer: nothing in brackets after sentences or list items. If the passages do not answer the question, say that the library does not cover it and answer carefully from general knowledge.',
     '',
     passages,
     '',
+    /[А-Яа-яЁё]/.test(question) ? ANSWER_LENGTH.ru : ANSWER_LENGTH.en,
     answerLanguageLine(question),
   ].join('\n')
+}
+
+/**
+ * A library passage as the model reads it: "Source: <title>" on its own line, then the text. Packs store a
+ * passage as "[Title] text"; numbered and bracketed, small models copied that shape into the answer as
+ * "[[2] [Title]]" (12-21 test, Russian answer), so the model gets no brackets and no numbers to copy.
+ */
+export function passageBlock(text: string): string {
+  const t = text.trim()
+  const m = /^\[([^\]\n]{1,200})\]\s*/.exec(t)
+  return m ? `Source: ${m[1].trim()}\n${t.slice(m[0].length)}` : t
+}
+
+/** The text to look up in the library: a "More detail" follow-up means the previous question. */
+function searchText(threadId: string | undefined, question: string): string {
+  const q = question.trim()
+  if (q !== MORE_DETAIL.en && q !== MORE_DETAIL.ru) return question
+  const texts = (threadId ? useMessages.getState().getMessages(threadId) : [])
+    .filter((m) => m.role === 'user')
+    .map((m) => (m.content ?? []).map((c) => c?.text?.value ?? '').join('').trim())
+    .filter((t) => t && t !== MORE_DETAIL.en && t !== MORE_DETAIL.ru)
+  return texts[texts.length - 1] ?? question
+}
+
+/**
+ * The few passages worth reading: the best one, plus others that score nearly as well (within RAG_MAX_GAP),
+ * at most RAG_TOP_K. A weak passage costs the model reading time and pulls the answer off topic.
+ */
+export function sharpest<T extends { score?: number }>(hits: T[]): T[] {
+  if (!hits.length) return []
+  const scored = [...hits].sort((a, b) => (b.score ?? 0) - (a.score ?? 0))
+  const best = scored[0].score ?? 0
+  return scored.filter((h) => (h.score ?? 0) >= best - RAG_MAX_GAP).slice(0, RAG_TOP_K)
 }
 
 /**

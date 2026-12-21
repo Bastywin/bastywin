@@ -97,7 +97,7 @@ function AccountPage() {
       <h1 className="text-xl font-bold mb-6">{t('bastywin:account.title')}</h1>
 
       <section className="rounded-xl border p-5 flex flex-col gap-5">
-        {user?.bastyon && !user.email ? (
+        {user?.bastyon ? (
           <div className="text-sm" data-testid="bw-account-bastyon">
             <div>{t('bastywin:account.bastyon', { name: user.bastyon.name || user.bastyon.address })}</div>
             <div className="mt-1 break-all font-mono text-xs text-muted-foreground">
@@ -138,7 +138,9 @@ function AccountPage() {
           </div>
         </div>
 
-        <p className="text-xs text-muted-foreground">{t('bastywin:auth.privacyText')}</p>
+        <p className="text-xs text-muted-foreground">
+          {t(user?.bastyon ? 'bastywin:auth.privacyBastyon' : 'bastywin:auth.privacyEmail')}
+        </p>
         <p className="text-xs text-muted-foreground">{t('bastywin:account.offlineNote')}</p>
 
         <div className="flex flex-wrap gap-2">

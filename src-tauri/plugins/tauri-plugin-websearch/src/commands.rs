@@ -1,5 +1,8 @@
 use crate::provider::{clamp_count, create_provider, FetchedPage, SearchResult};
+use crate::tor::{self, TorStatus};
 use serde::Serialize;
+use std::path::PathBuf;
+use tauri::{AppHandle, Manager, Runtime};
 
 #[derive(Debug, Clone, Serialize, thiserror::Error)]
 #[error("WebSearchError: {message}")]
@@ -31,12 +34,19 @@ pub async fn web_search(
     provider: Option<String>,
     api_key: Option<String>,
     endpoint: Option<String>,
+    onion: Option<bool>,
 ) -> Result<Vec<SearchResult>, WebSearchError> {
     let query = query.trim();
     if query.is_empty() {
         return Err(WebSearchError::new("web_search 'query' must not be empty."));
     }
-    let backend = create_provider(provider.as_deref(), api_key, endpoint)?;
+    // private search can also cover .onion sites (Ahmia) when the person turned that on
+    let backend: Box<dyn crate::provider::SearchProvider> =
+        if crate::provider::provider_meta(provider.as_deref()).map(|m| m.id) == Some("private") {
+            Box::new(crate::private::PrivateProvider::with_onion(onion.unwrap_or(false)))
+        } else {
+            create_provider(provider.as_deref(), api_key, endpoint)?
+        };
     let results = backend.search(query, clamp_count(count)).await?;
     Ok(results)
 }
@@ -61,4 +71,53 @@ pub async fn web_fetch(
     let backend = create_provider(provider.as_deref(), api_key, endpoint)?;
     let page = backend.fetch(url).await?;
     Ok(page)
+}
+
+/// Where Tor lives: the unpacked bundle and Tor's own state (kept, so later starts take seconds).
+/// `BW_TOR_HOME` moves both (tests use it to try folders with spaces and non-Latin letters).
+fn tor_dirs<R: Runtime>(app: &AppHandle<R>) -> Result<(PathBuf, PathBuf), WebSearchError> {
+    let base = match std::env::var_os("BW_TOR_HOME") {
+        Some(p) if !p.is_empty() => PathBuf::from(p),
+        _ => app
+            .path()
+            .app_local_data_dir()
+            .map_err(|e| WebSearchError::new(format!("no app data folder: {e}")))?
+            .join("tor"),
+    };
+    Ok((base.join("bundle"), base.join("data")))
+}
+
+/// Gets private search ready: downloads Tor from our server the first time (checked against the Tor
+/// Project's checksum), then starts it. Returns at once once Tor is starting; `tor_status` follows it.
+#[tauri::command]
+pub async fn tor_prepare<R: Runtime>(
+    app: AppHandle<R>,
+    server: String,
+    prefer_bridges: Option<bool>,
+) -> Result<TorStatus, WebSearchError> {
+    let (install, data) = tor_dirs(&app)?;
+    if !tor::installed(&install) {
+        if let Err(e) = tor::download_and_install(&server, &install).await {
+            if !e.starts_with("tor_busy") {
+                tor::set_failed(e.clone());
+            }
+            return Err(e.into());
+        }
+    }
+    if let Err(e) = tor::start(&install, &data, prefer_bridges.unwrap_or(false)) {
+        tor::set_failed(e.clone());
+        return Err(e.into());
+    }
+    Ok(tor::status())
+}
+
+#[tauri::command]
+pub fn tor_status() -> TorStatus {
+    tor::status()
+}
+
+/// Tor is connected and can reach the internet right now (the web search button's "on").
+#[tauri::command]
+pub async fn tor_check() -> bool {
+    tor::check(std::time::Duration::from_secs(20)).await
 }

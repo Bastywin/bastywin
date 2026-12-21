@@ -14,6 +14,15 @@ export type WebSearchProviderMeta = {
 }
 
 export const WEB_SEARCH_PROVIDERS: WebSearchProviderMeta[] = [
+  // Bastywin: the default. DuckDuckGo, Startpage and Exa at once, every request through Tor, so no search
+  // engine sees the person's address or location (see docs/PRIVATE_SEARCH.md).
+  {
+    id: 'private',
+    label: 'DuckDuckGo · Startpage · Exa (Tor)',
+    keyless: true,
+    secretKey: '',
+    homepage: 'torproject.org',
+  },
   {
     id: 'exa',
     label: 'Exa',
@@ -45,7 +54,10 @@ export const WEB_SEARCH_PROVIDERS: WebSearchProviderMeta[] = [
   },
 ]
 
-export const DEFAULT_SEARCH_PROVIDER = 'exa'
+export const DEFAULT_SEARCH_PROVIDER = 'private'
+
+/** Searches go through Tor: no engine sees who or where the person is. */
+export const isPrivateSearch = (id: string): boolean => id === 'private'
 
 export const providerFavicon = (meta: WebSearchProviderMeta): string =>
   `${meta.homepage.startsWith('http') ? meta.homepage : `https://${meta.homepage}`}/favicon.ico`
@@ -56,6 +68,9 @@ export const getProviderMeta = (id: string): WebSearchProviderMeta =>
 type WebSearchConfigState = {
   webSearchEnabled: boolean
   searchProvider: string
+  /** Private search also covers .onion sites (Ahmia). Off by default: slower, and a different kind of web. */
+  onionSites: boolean
+  setOnionSites: (value: boolean) => void
   apiKeys: Record<string, string>
   endpoints: Record<string, string>
   setWebSearchEnabled: (value: boolean) => void
@@ -69,6 +84,8 @@ export const useWebSearchConfig = create<WebSearchConfigState>()(
     (set, get) => ({
       webSearchEnabled: true,
       searchProvider: DEFAULT_SEARCH_PROVIDER,
+      onionSites: false,
+      setOnionSites: (onionSites) => set({ onionSites }),
       apiKeys: {},
       endpoints: {},
       setWebSearchEnabled: (webSearchEnabled) => set({ webSearchEnabled }),
@@ -92,16 +109,25 @@ export const useWebSearchConfig = create<WebSearchConfigState>()(
     {
       name: localStorageKey.settingWebSearch,
       storage: createJSONStorage(() => backendStorage),
+      // 1: private search over Tor replaced Exa as the default (12-21); Exa was nobody's own choice before.
+      version: 1,
+      migrate: (persisted, version) => {
+        const s = (persisted ?? {}) as Partial<WebSearchConfigState>
+        if (version < 1 && (!s.searchProvider || s.searchProvider === 'exa')) s.searchProvider = DEFAULT_SEARCH_PROVIDER
+        return s as WebSearchConfigState
+      },
       skipHydration: true,
       // Never write API keys to plaintext settings.json; they live in the keyring.
       partialize: (state) => ({
         webSearchEnabled: state.webSearchEnabled,
         searchProvider: state.searchProvider,
+        onionSites: state.onionSites,
         endpoints: state.endpoints,
       }),
       onRehydrateStorage: () => (state) => {
         if (!state) return
         for (const provider of WEB_SEARCH_PROVIDERS) {
+          if (!provider.secretKey) continue
           getServiceHub()
             .core()
             .invoke<string | null>('get_secret', { key: provider.secretKey })

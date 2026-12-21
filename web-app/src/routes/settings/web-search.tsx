@@ -20,6 +20,7 @@ import {
   useWebSearchConfig,
   WEB_SEARCH_PROVIDERS,
   getProviderMeta,
+  isPrivateSearch,
   providerFavicon,
 } from '@/hooks/useWebSearchConfig'
 
@@ -48,6 +49,8 @@ function WebSearchContent() {
     setSearchProvider,
     setApiKey,
     setEndpoint,
+    onionSites,
+    setOnionSites,
   } = useWebSearchConfig()
 
   const provider = getProviderMeta(searchProvider)
@@ -118,7 +121,27 @@ function WebSearchContent() {
                   </DropdownMenu>
                 }
               />
-              {provider.requiresEndpoint ? (
+              {isPrivateSearch(provider.id) ? (
+                <>
+                  <CardItem
+                    title={t('bastywin:privacy.privateTitle')}
+                    className="block"
+                    description={<p>{t('bastywin:privacy.webOnHintPrivate')}</p>}
+                  />
+                  <CardItem
+                    title={t('bastywin:privacy.onionTitle')}
+                    description={<p>{t('bastywin:privacy.onionHint')}</p>}
+                    actions={
+                      <Switch
+                        data-testid="bw-onion-sites"
+                        checked={onionSites}
+                        onCheckedChange={(v) => setOnionSites(v === true)}
+                      />
+                    }
+                    align="start"
+                  />
+                </>
+              ) : provider.requiresEndpoint ? (
                 <CardItem
                   title={t('settings:webSearch.endpoint', {
                     provider: provider.label,

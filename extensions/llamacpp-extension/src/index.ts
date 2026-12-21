@@ -38,6 +38,7 @@ import {
  settingsFileExists,
 } from './settings-store'
 import { applyPlatformFitDefault } from './fit-default'
+import { withMachineThreads } from './cpu-threads'
 import { findModelEntries } from './model-tree'
 import { applyLegacyLoadMode, parseLoadMode } from './load-mode'
 
@@ -911,7 +912,7 @@ export default class llamacpp_extension extends AIEngine implements EmbeddingEng
   const { path: presetPath, embeddingCount } = await generatePreset(
    providerPath,
    janDataFolderPath,
-   this.config
+   await withMachineThreads(this.config)
   )
 
   const modelsMax = this.resolveModelsMax(embeddingCount)
@@ -1023,7 +1024,7 @@ export default class llamacpp_extension extends AIEngine implements EmbeddingEng
   const { path: presetPath, embeddingCount } = await generatePreset(
    providerPath,
    janDataFolderPath,
-   this.config
+   await withMachineThreads(this.config)
   )
   this.presetPath = presetPath
 

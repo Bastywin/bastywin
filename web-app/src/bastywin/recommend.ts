@@ -104,3 +104,8 @@ export function formatGB(bytesOrGB: number, isBytes = true): string {
   }
   return gb >= 10 ? `${gb.toFixed(0)} GB` : `${gb.toFixed(1)} GB`
 }
+
+/** No usable graphics card (and not Apple Silicon): every extra model call costs real seconds here. */
+export function isCpuOnly(hw: HardwareData): boolean {
+  return (hw.total_memory || 0) > 0 && describeMachine(hw).kind === 'cpu'
+}

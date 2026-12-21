@@ -22,7 +22,7 @@ import { useCoTDuration } from '@/hooks/useCoTDuration'
 import { segmentReasoningSteps } from '@/lib/reasoning'
 import { ToolCallCard } from './ToolCallCard'
 import { CONTENT_TYPE, isToolPart, type PartEntry } from './types'
-import { getProviderMeta, useWebSearchConfig } from '@/hooks/useWebSearchConfig'
+import { getProviderMeta, isPrivateSearch, useWebSearchConfig } from '@/hooks/useWebSearchConfig'
 
 export type ChainOfThoughtGroupProps = {
   /** Reasoning and tool parts belonging to this trace, in message order. */
@@ -293,7 +293,9 @@ export const ChainOfThoughtGroup = memo(
         return [{ kind: 'page', text: input.url.trim() }]
       return []
     })
-    const provider = getProviderMeta(useWebSearchConfig.getState().searchProvider).label
+    const searchProvider = useWebSearchConfig.getState().searchProvider
+    const provider = getProviderMeta(searchProvider).label
+    const trailKey = isPrivateSearch(searchProvider) ? 'bastywin:privacy.webTrailPrivate' : 'bastywin:privacy.webTrail'
 
     const trace = (
       <ChainOfThought
@@ -338,7 +340,7 @@ export const ChainOfThoughtGroup = memo(
           className="mb-2 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"
         >
           <IconWorld size={14} className="shrink-0" />
-          <span>{t('bastywin:privacy.webTrail', { provider })}</span>
+          <span>{t(trailKey, { provider })}</span>
           {webTrail.map((w, i) => (
             <span
               key={i}

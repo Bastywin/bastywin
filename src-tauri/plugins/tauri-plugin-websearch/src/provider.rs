@@ -5,7 +5,8 @@
 //! [`create_provider`]. Adding a backend is a new impl plus one match arm - the
 //! plugin command contract and the whole frontend stay unchanged.
 //!
-//! The only backend shipped today is [`ExaProvider`] (the default). Exa is a
+//! The default backend is [`crate::private::PrivateProvider`]: several search
+//! engines queried over Tor, so no engine sees the user's address. Exa is a
 //! backend, never a product-facing identity:
 //!
 //! * Keyless (default): Exa's hosted endpoint at `https://mcp.exa.ai/mcp`
@@ -96,6 +97,13 @@ pub struct ProviderMeta {
 /// Every backend [`create_provider`] accepts, default first.
 pub const PROVIDERS: &[ProviderMeta] = &[
     ProviderMeta {
+        id: "private",
+        label: "Private (Tor)",
+        keyless: true,
+        secret_key: None,
+        requires_endpoint: false,
+    },
+    ProviderMeta {
         id: "exa",
         label: "Exa",
         keyless: true,
@@ -174,7 +182,8 @@ pub fn create_provider(
     endpoint: Option<String>,
 ) -> Result<Box<dyn SearchProvider>, String> {
     match provider.map(|s| s.trim().to_ascii_lowercase()).as_deref() {
-        None | Some("") | Some("exa") => Ok(Box::new(ExaProvider::new(api_key)?)),
+        None | Some("") | Some("private") => Ok(Box::new(crate::private::PrivateProvider::new())),
+        Some("exa") => Ok(Box::new(ExaProvider::new(api_key)?)),
         Some("tavily") => Ok(Box::new(TavilyProvider::new(api_key)?)),
         Some("searxng") => Ok(Box::new(SearxngProvider::new(endpoint)?)),
         Some("you") => Ok(Box::new(YouComProvider::new(api_key)?)),
@@ -229,6 +238,11 @@ impl ExaProvider {
             .build()
             .map_err(|e| format!("failed to build HTTP client for Exa: {e}"))?;
         Ok(Self { mode, client })
+    }
+
+    /// Keyless Exa over a client the caller built (private search passes one that goes through Tor).
+    pub(crate) fn with_client(client: reqwest::Client) -> Self {
+        Self { mode: ExaMode::Hosted, client }
     }
 
     async fn hosted_call(&self, tool: &str, arguments: Value) -> Result<String, String> {
@@ -1093,7 +1107,7 @@ const DIRECT_FETCH_MAX_REDIRECTS: usize = 5;
 /// link-local (cloud metadata), CGNAT, multicast and unspecified targets are
 /// refused: otherwise a prompt-injected page could make the agent read local
 /// services and LAN hosts through an auto-allowed tool.
-fn is_public_ip(ip: std::net::IpAddr) -> bool {
+pub(crate) fn is_public_ip(ip: std::net::IpAddr) -> bool {
     use std::net::IpAddr;
     match ip {
         IpAddr::V4(v4) => {
@@ -1259,7 +1273,7 @@ fn clip_chars(s: &str, max: usize) -> String {
     }
 }
 
-fn bound_text(s: &str) -> (String, bool) {
+pub(crate) fn bound_text(s: &str) -> (String, bool) {
     if s.chars().count() <= FETCH_MAX_CHARS {
         (s.to_string(), false)
     } else {
@@ -1379,7 +1393,7 @@ mod tests {
                 meta.id
             );
         }
-        assert_eq!(provider_meta(None).map(|m| m.id), Some("exa"));
+        assert_eq!(provider_meta(None).map(|m| m.id), Some("private"));
         assert_eq!(provider_meta(Some("Tavily")).map(|m| m.id), Some("tavily"));
         assert!(provider_meta(Some("brave")).is_none());
     }

@@ -2,7 +2,7 @@ export type Lang = 'en' | 'ru'
 export type L10n = { en: string; ru: string }
 
 export type User = {
-  /** null for accounts that sign in with Bastyon */
+  /** null for accounts that sign in with Bastyon (an account has an e-mail OR a Bastyon address, never both) */
   email: string | null
   /** public Bastyon address and profile name, when the account signs in with Bastyon */
   bastyon: { address: string; name: string } | null

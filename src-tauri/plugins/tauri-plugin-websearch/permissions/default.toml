@@ -3,4 +3,7 @@ description = "Default permissions for the web search plugin"
 permissions = [
     "allow-web-search",
     "allow-web-fetch",
+    "allow-tor-prepare",
+    "allow-tor-status",
+    "allow-tor-check",
 ]

@@ -10,7 +10,7 @@ with `--features e2e`, whose embedded WebDriver server (tauri-plugin-wdio-webdri
 directly; tauri-driver + msedgedriver cannot attach to this app's WebView2. Env: BW_E2E_APP, BW_E2E_OUT.
 BW_E2E_KEEP_APP=1 leaves the app running when the script ends, BW_E2E_ATTACH=1 uses that running app.
 
-Phases (any subset, in order): signin browse models library chat proposal account signout bastyon
+Phases (any subset, in order): signin browse models library chat proposal account signout bastyon comms
 bastyon: signs in with Bastyon. It writes the code to /out/bastyon-code.txt and waits; on the host,
 e2e/bastyon_standin.py --code <code> plays Bastyon and approves it (see run_bastyon_e2e.sh). Then it checks
 the account page and signs out everywhere.
@@ -20,6 +20,8 @@ The app's data dir lives under $HOME, so state (sign-in, downloads) carries betw
 """
 import base64
 import email
+import email.header
+import email.message
 import imaplib
 import json
 import os
@@ -163,6 +165,7 @@ def phase_signin(a: App):
         log("already signed in")
         return
     a.shot("01-signin")
+    a.click('[data-testid="bastywin-use-email"]')
     a.type('[data-testid="bastywin-email"]', TEST_EMAIL)
     a.click('[data-testid="bastywin-consent"]')
     t0 = time.time()
@@ -192,10 +195,14 @@ def phase_signout(a: App):
 
 def bastyon_start(a: App) -> str:
     a.find('[data-testid="bastywin-signin"]', 60)
-    assert a.js("return document.querySelector('[data-testid=\"bastywin-bastyon\"]').disabled"), \
-        "the Bastyon button must wait for the privacy consent"
-    a.click('[data-testid="bastywin-consent"]')
     a.click('[data-testid="bastywin-bastyon"]')
+    # owner's privacy rule: e-mail OR Bastyon, never both - the Bastyon path never asks for an e-mail
+    assert not a.exists('[data-testid="bastywin-email"]'), "the Bastyon sign-in must not show an e-mail field"
+    assert a.js("return document.querySelector('[data-testid=\"bastywin-bastyon-start\"]').disabled"), \
+        "the Bastyon code must wait for the Bastyon privacy consent"
+    a.click('[data-testid="bastywin-bastyon-consent"]')
+    a.click('[data-testid="bastywin-bastyon-start"]')
+    a.find('[data-testid="bw-bastyon-code"]', 60)
     code = a.text('[data-testid="bw-bastyon-code"]').strip()
     assert re.fullmatch(r"[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}", code), code
     qr = 0
@@ -250,12 +257,26 @@ def phase_browse(a: App):
         log("banner strip is visible")
 
 
+def check_scrolls(a: App, sel: str, page: str):
+    """A page taller than the window must end at the window's bottom and scroll inside itself (the window never
+    scrolls). The owner found Models cut off with no way to scroll down."""
+    m = a.js(f"""const e = document.querySelector('{sel}'); const r = e.getBoundingClientRect();
+                const before = e.scrollTop; e.scrollTop = e.scrollHeight; const after = e.scrollTop; e.scrollTop = before;
+                return [Math.round(r.bottom), window.innerHeight, e.scrollHeight, e.clientHeight, after]""")
+    bottom, win, full, shown, scrolled = m
+    log(f"{page} page: bottom {bottom} / window {win}, content {full} / shown {shown}, scrolls to {scrolled}")
+    assert bottom <= win + 1, f"the {page} page runs past the window's bottom ({bottom} > {win}): it cannot scroll"
+    if full > shown + 1:
+        assert scrolled > 0, f"the {page} page is taller than its box but does not scroll"
+
+
 def phase_models(a: App, download: str | None):
     a.click('[data-testid="bw-nav-models"]')
     a.find('[data-testid="bw-machine"]', 60)
     time.sleep(2)
     a.shot("20-models")
     log("machine:", a.text('[data-testid="bw-machine"]').replace("\n", " | "))
+    check_scrolls(a, '[data-testid="bw-models"]', "Models")
     if download == "best":  # whatever the app recommends for this machine, as a person would pick
         best = None
         for _ in range(60):
@@ -332,10 +353,74 @@ def phase_chat(a: App, sid: str, question: str, library: bool = True):
     log("web search label:", label or "(not shown: model has no tools)", "| app online =", online)
     if label:
         state = label.split(" | ")[0]
-        want_state = {"true": "on", "false": "offline"}.get(online)
-        assert want_state is None or state == want_state, f"web search label says {state!r}, app online={online!r}"
+        # offline: "paused", or, for private search, "connecting" while Tor gets ready
+        want_states = {"true": ("on",), "false": ("offline", "connecting")}.get(online)
+        assert want_states is None or state in want_states, f"web search label says {state!r}, app online={online!r}"
     a.type(box, question)
-    send_and_check(a, question, library)
+    trail = send_and_check(a, question, library)
+    if not library:
+        # a question for the web: it must have searched, and (private search) said it went through Tor
+        assert trail, "the web question was answered without searching the web"
+        assert re.search(r"Tor", trail), f"the search trail does not say it went through Tor: {trail!r}"
+        log("searched the web through Tor:", trail.replace("\n", " | ")[:300])
+        check_reader(a)
+
+
+def check_reader(a: App):
+    """A web link in the answer opens in the in-app reader (through Tor), not in the browser."""
+    href = a.js("var l=[...document.querySelectorAll('a[data-bw-answer-link][href^=\"http\"]')].pop();"
+                "if(!l) return ''; l.click(); return l.href")
+    if not href:
+        raise AssertionError("the web answer has no link to open (sources should be links)")
+    # visible=False: WebDriver's "displayed" check says no for the dialog while it animates in (12-21 run, page shown)
+    a.find('[data-testid="bw-reader"]', 15, visible=False)
+    end = time.time() + 120
+    while time.time() < end and not (a.exists('[data-testid="bw-reader-text"]') or a.exists('[data-testid="bw-reader-error"]')):
+        time.sleep(1)
+    if a.exists('[data-testid="bw-reader-text"]'):
+        n = a.js("return document.querySelector('[data-testid=\"bw-reader-text\"]').innerText.length")
+        log(f"reader: {href} read through Tor, {n} characters")
+    elif a.exists('[data-testid="bw-reader-error"]'):
+        log("WARN reader could not read", href, ":", a.js("return document.querySelector('[data-testid=\"bw-reader-error\"]').innerText")[:200])
+    else:
+        raise AssertionError(f"the reader did not finish reading {href} in 120 s")
+    a.js("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))")
+    time.sleep(1)
+
+
+def toggle_label(a: App) -> str:
+    try:
+        return a.js("var b=document.querySelector('[data-testid=\"bw-web-search-toggle\"]');"
+                    "return b ? (b.dataset.state + ' | ' + b.innerText) : ''") or ""
+    except RuntimeError:
+        return ""
+
+
+def phase_websearch(a: App, sid: str):
+    """websearch=<specialist>: on a fresh install private search gets ready by itself: the web search button
+    shows Tor being downloaded from our server and connecting, then 'Private web search on'."""
+    open_specialist(a, sid)
+    a.click('[data-testid="bw-new-chat"]')
+    a.find('[data-testid="chat-input"]', 60)
+    t0, last, seen = time.time(), "", []
+    while time.time() - t0 < 360:
+        label = toggle_label(a)
+        state = label.split(" | ")[0] if label else ""
+        if label != last:
+            log(f"{time.time() - t0:5.1f}s web search button: {label or '(not shown)'}")
+            last = label
+            if state and state not in seen:
+                seen.append(state)
+                if state == "connecting":
+                    a.shot("50-private-search-connecting")
+        if state == "on":
+            break
+        time.sleep(1)
+    else:
+        raise AssertionError(f"private search never got ready (button: {last!r}, states seen: {seen})")
+    a.shot("51-private-search-on")
+    assert re.search(r"Private|Анонимн", last), f"the button does not say the search is private: {last!r}"
+    log(f"private search ready {time.time() - t0:.0f}s after the chat opened; states seen: {seen}")
 
 
 def send_and_check(a: App, question: str, library: bool = True):
@@ -343,6 +428,13 @@ def send_and_check(a: App, question: str, library: bool = True):
     time.sleep(0.5)
     a.click('[data-testid="send-message-button"]', 30)
     log("asked:", question)
+    # the model should already be in memory (loaded ahead of the first question): note if it was not
+    time.sleep(1.5)
+    try:
+        loading = "Loading model" in (a.js("return document.body.innerText") or "")
+        log("model was still loading when asked" if loading else "model was already loaded when asked")
+    except RuntimeError:
+        pass
     # wait until generation has finished (no stop button) and the page text settles. On a small CPU-only
     # machine the engine takes every core, so the WebDriver may answer slowly or not at all for a while:
     # a failed look is just retried until the overall deadline.
@@ -375,6 +467,7 @@ def send_and_check(a: App, question: str, library: bool = True):
     log("page tail:", tail.replace("\n", " ⏎ "))
     assert "[[cite:" not in tail and "[cite:" not in tail, "raw citation markup on screen"
     assert not re.search(r"\[\[\d", tail), "raw [[n]] citation on screen"
+    assert "[[" not in tail, "raw [[...]] citation on screen"
     # the answer is in the question's language (an English question once got a Spanish answer)
     answer = prev[prev.rfind(question) + len(question):] if question in prev else tail
     if re.search(r"[А-Яа-яЁё]", question):
@@ -383,6 +476,21 @@ def send_and_check(a: App, question: str, library: bool = True):
         en = len(re.findall(r"\b(the|and|of|to|is|with|for|your|you|it|in)\b", answer, re.I))
         assert en >= 10, f"an English question did not get an English answer ({en} common English words)"
     log("answer is in the question's language")
+    # 0.1.3: short answers by default, a "More detail" button under specialist answers, one search per question
+    words = len(re.findall(r"\w+", answer))
+    log(f"answer length: about {words} words")
+    if library:
+        assert a.exists('[data-testid="bw-more-detail"]'), "no 'More detail' button under the specialist answer"
+        fits = a.js("var b=document.querySelector('[data-testid=\"bw-more-detail\"]');"
+                    "return b ? b.scrollWidth <= b.clientWidth + 1 : true")
+        assert fits, "the 'More detail' label does not fit its button (it spills under the icons)"
+    searches = trail.count("\n") + 1 if trail else 0
+    log(f"web trail lines: {searches}")
+    check_library_source(answer, tail, question, library)
+    return trail
+
+
+def check_library_source(answer: str, tail: str, question: str, library: bool):
     want = os.environ.get("BW_E2E_EXPECT")  # e.g. "Survival audio": a library title the answer should name
     if want and library:
         src = re.search(r"(Sources|Источники)\s*:[^\n]*", answer)
@@ -492,6 +600,214 @@ def phase_voice(a: App, sid: str, wav: str, want: str):
     send_and_check(a, text)
 
 
+# ------------------------------------------------------------------ communications (a local test mail server)
+GREENMAIL_JAR = "https://repo1.maven.org/maven2/com/icegreen/greenmail-standalone/2.1.3/greenmail-standalone-2.1.3.jar"
+MAIL_ME, MAIL_PW = "anna@example.com", "anna-test-pw"
+MAIL_PEER, MAIL_PEER_PW = "boris@example.org", "boris-test-pw"
+
+
+def _openssl() -> str:
+    for c in (shutil.which("openssl"), r"C:\Program Files\Git\usr\bin\openssl.exe", "/usr/bin/openssl"):
+        if c and os.path.exists(c):
+            return c
+    raise RuntimeError("openssl not found")
+
+
+def _java() -> str:
+    for k in ("JAVA_HOME_21_X64", "JAVA_HOME_17_X64", "JAVA_HOME_11_X64", "JAVA_HOME"):
+        home = os.environ.get(k)
+        exe = os.path.join(home, "bin", "java.exe" if WINDOWS else "java") if home else ""
+        if exe and os.path.exists(exe):
+            return exe
+    return shutil.which("java") or "java"
+
+
+def _wait_port(port: int, timeout=90):
+    import socket
+    end = time.time() + timeout
+    while time.time() < end:
+        try:
+            socket.create_connection(("127.0.0.1", port), timeout=2).close()
+            return
+        except OSError:
+            time.sleep(1)
+    raise TimeoutError(f"nothing listens on port {port}")
+
+
+def _tls_front(pairs: list[tuple[int, int]], cert: str, key: str):
+    """Real TLS in front of the test server's plain ports, with a certificate the system trusts for
+    'localhost', so the app connects exactly as it would to Gmail (no test switches in the app)."""
+    import asyncio
+    import ssl
+    import threading
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.load_cert_chain(cert, key)
+
+    async def pipe(r, w):
+        try:
+            while data := await r.read(65536):
+                w.write(data)
+                await w.drain()
+        except Exception:
+            pass
+        finally:
+            try:
+                w.close()
+            except Exception:
+                pass
+
+    async def main():
+        for listen, target in pairs:
+            async def handle(r, w, target=target):
+                ur, uw = await asyncio.open_connection("127.0.0.1", target)
+                await asyncio.gather(pipe(r, uw), pipe(ur, w))
+            await asyncio.start_server(handle, "127.0.0.1", listen, ssl=ctx)
+        await asyncio.Event().wait()
+
+    threading.Thread(target=lambda: asyncio.run(main()), daemon=True).start()
+    for listen, _ in pairs:
+        _wait_port(listen)
+
+
+def start_test_mail_server() -> str:
+    """GreenMail (plain IMAP 3143 / SMTP 3025) behind TLS on 993 / 465, a CA trusted by the system, and one
+    message from Boris waiting in Anna's inbox. Returns the subject of that message."""
+    d = os.path.join(OUT, "mailtest")
+    os.makedirs(d, exist_ok=True)
+    ossl = _openssl()
+    run = lambda *a: subprocess.run(list(a), check=True, capture_output=True, cwd=d)  # noqa: E731
+    run(ossl, "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=Bastywin e2e test CA",
+        "-keyout", "ca.key", "-out", "ca.pem")
+    run(ossl, "req", "-newkey", "rsa:2048", "-nodes", "-subj", "/CN=localhost", "-keyout", "srv.key", "-out", "srv.csr")
+    with open(os.path.join(d, "san.ext"), "w") as f:
+        f.write("subjectAltName=DNS:localhost\nextendedKeyUsage=serverAuth\n")
+    run(ossl, "x509", "-req", "-in", "srv.csr", "-CA", "ca.pem", "-CAkey", "ca.key", "-CAcreateserial", "-days", "2",
+        "-extfile", "san.ext", "-out", "srv.pem")
+    if WINDOWS:
+        subprocess.run(["certutil", "-addstore", "-f", "Root", os.path.join(d, "ca.pem")], check=True, capture_output=True)
+    jar = os.path.join(d, "greenmail.jar")
+    if not os.path.exists(jar):
+        urllib.request.urlretrieve(GREENMAIL_JAR, jar)
+    users = f"{MAIL_ME.split('@')[0]}:{MAIL_PW}@{MAIL_ME.split('@')[1]},{MAIL_PEER.split('@')[0]}:{MAIL_PEER_PW}@{MAIL_PEER.split('@')[1]}"
+    subprocess.Popen([_java(), "-Dgreenmail.setup.test.smtp", "-Dgreenmail.setup.test.imap", "-Dgreenmail.hostname=127.0.0.1",
+                      f"-Dgreenmail.users={users}", "-Dgreenmail.users.login=email", "-jar", jar],
+                     stdout=open(os.path.join(d, "greenmail.log"), "a"), stderr=subprocess.STDOUT)
+    _wait_port(3143)
+    _wait_port(3025)
+    _tls_front([(993, 3143), (465, 3025)], os.path.join(d, "srv.pem"), os.path.join(d, "srv.key"))
+    import smtplib
+    from email.message import EmailMessage
+    subject = "Встреча в пятницу"
+    m = EmailMessage()
+    m["From"], m["To"], m["Subject"] = f"Борис <{MAIL_PEER}>", MAIL_ME, subject
+    m["Message-ID"] = "<e2e-friday@example.org>"
+    m.set_content("Здравствуйте, Анна!\nУдобно ли вам встретиться в пятницу в 15:00, чтобы обсудить договор?\nБорис")
+    with smtplib.SMTP("127.0.0.1", 3025) as s:
+        s.send_message(m)
+    log("test mail server up (TLS 993/465, CA trusted); a message from Boris is waiting")
+    return subject
+
+
+def mailbox(user: str, pw: str, folder: str) -> list[email.message.Message]:
+    c = imaplib.IMAP4("127.0.0.1", 3143)
+    c.login(user, pw)
+    typ, _ = c.select(f'"{folder}"')
+    out = []
+    if typ == "OK":
+        _, ids = c.search(None, "ALL")
+        for i in ids[0].split():
+            _, data = c.fetch(i, "(BODY.PEEK[])")
+            out.append(email.message_from_bytes(data[0][1]))
+    c.logout()
+    return out
+
+
+def phase_comms(a: App, sid: str):
+    """Communications end to end against a local mail server: connect a mailbox (own servers), open the
+    message, draft the reply with a specialist on the local model, save it to Drafts, send it (with the
+    confirmation), and check on the server that the draft, the sent copy and the reply all arrived."""
+    subject = start_test_mail_server()
+    # folders a real mailbox has (GreenMail starts with INBOX only)
+    c = imaplib.IMAP4("127.0.0.1", 3143)
+    c.login(MAIL_ME, MAIL_PW)
+    c.create("Drafts")
+    c.create("Sent")
+    c.logout()
+
+    a.click('[data-testid="bw-nav-comms"]')
+    a.find('[data-testid="bw-comms"]', 30)
+    a.shot("60-comms")
+    a.click('[data-testid="bw-comms-add-email"]')
+    a.type('[data-testid="bw-comms-address"]', MAIL_ME)
+    a.find('[data-testid="bw-comms-provider-other"]', 10)  # a company domain: own servers
+    a.type('[data-testid="bw-comms-name"]', "Анна Тестова")
+    a.type('[data-testid="bw-comms-password"]', MAIL_PW)
+    a.type('[data-testid="bw-comms-imap-host"]', "localhost")
+    a.type('[data-testid="bw-comms-smtp-host"]', "localhost")
+    a.shot("61-comms-form")
+    a.click('[data-testid="bw-comms-connect"]')
+    tile = f'[data-testid="bw-comms-account-{MAIL_ME}"]'
+    end = time.time() + 90
+    while time.time() < end and not a.exists(tile):
+        if a.exists('[data-testid="bw-comms-add-error"]'):
+            a.shot("zz-comms-connect")
+            raise AssertionError("connecting the mailbox failed: " + a.text('[data-testid="bw-comms-add-error"]'))
+        time.sleep(1)
+    assert a.exists(tile), "the mailbox tile never appeared"
+    log("mailbox connected; tile shows", a.text(tile).replace("\n", " | "))
+
+    a.click(tile)
+    a.find('[data-testid="bw-mailbox-list"] button', 60)
+    a.wait_text(subject, 30, '[data-testid="bw-mailbox-list"]')
+    a.click('[data-testid="bw-mailbox-list"] button')
+    a.wait_text("пятницу в 15:00", 60, '[data-testid="bw-mail-text"]')
+    a.shot("62-mail-open")
+
+    if sid:
+        a.js("var s=document.querySelector('[data-testid=\"bw-reply-specialist\"]');"
+             "var set=Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set;"
+             "set.call(s, arguments[0]); s.dispatchEvent(new Event('change',{bubbles:true}))", sid)
+    a.type('[data-testid="bw-reply-instruction"]', "Согласиться, но предложить 16:00 вместо 15:00")
+    t0 = time.time()
+    a.click('[data-testid="bw-reply-write"]')
+    draft, end = "", time.time() + 1200
+    while time.time() < end:
+        if a.exists('[data-testid="bw-reply-error"]'):
+            a.shot("zz-comms-write")
+            raise AssertionError("drafting failed: " + a.text('[data-testid="bw-reply-error"]'))
+        writing = a.js("var b=document.querySelector('[data-testid=\"bw-reply-write\"]'); return b ? b.disabled : true")
+        draft = a.js("var t=document.querySelector('[data-testid=\"bw-reply-draft\"]'); return t ? t.value : ''") or ""
+        if not writing and len(draft.strip()) > 20:
+            break
+        time.sleep(3)
+    log(f"draft written on the local model in {time.time() - t0:.0f} s ({len(draft.split())} words): {draft[:300]!r}")
+    assert re.search(r"[а-яё]", draft, re.I), "the reply to a Russian e-mail is not in Russian"
+    assert re.search(r"16", draft), "the draft ignores the instruction (16:00)"
+    assert not re.search(r"\[(ваше|your)", draft, re.I), "the draft has a placeholder"
+    a.shot("63-draft")
+
+    a.click('[data-testid="bw-reply-save"]')
+    a.wait_text("Черновик|Drafts", 60, '[data-testid="bw-reply-note"]')
+    drafts = mailbox(MAIL_ME, MAIL_PW, "Drafts")
+    assert drafts and drafts[-1]["In-Reply-To"] == "<e2e-friday@example.org>", "the draft is not in Drafts, threaded"
+    log("draft saved in the mailbox's Drafts folder, threaded on Boris's message")
+
+    a.click('[data-testid="bw-reply-send"]')
+    a.click('[data-testid="bw-reply-send-confirm"]', 10)
+    a.wait_text("Отправлено|Sent", 90, '[data-testid="bw-reply-note"]')
+    got, end = [], time.time() + 60
+    while time.time() < end and not got:
+        got = [m for m in mailbox(MAIL_PEER, MAIL_PEER_PW, "INBOX") if "Re:" in str(email.header.make_header(email.header.decode_header(m["Subject"])))]
+        time.sleep(2)
+    assert got, "Boris never got the reply"
+    body = got[-1].get_payload(decode=True).decode("utf-8", "replace")
+    assert "> Удобно ли вам встретиться" in body, "the reply does not quote the original"
+    sent = mailbox(MAIL_ME, MAIL_PW, "Sent")
+    assert sent, "no copy in Sent"
+    log("reply delivered to Boris (quoted, threaded) and filed in Anna's Sent")
+    a.shot("64-sent")
+
+
 def webview_cmdlines() -> str:
     """The flags the app's WebView2 browser process actually got (the main process: no --type=)."""
     ps = ("Get-CimInstance Win32_Process -Filter \"name='msedgewebview2.exe'\" | "
@@ -509,7 +825,9 @@ def webview_paths() -> list[str]:
     ps = ("Get-Process msedgewebview2,Bastywin,Jan-Desktop -ErrorAction SilentlyContinue | "
           "ForEach-Object { $_.Path } | Sort-Object -Unique")
     out = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True).stdout
-    return [line.strip() for line in out.splitlines() if line.strip()] + [APP]
+    tor = ("Get-Process tor,lyrebird -ErrorAction SilentlyContinue | ForEach-Object { $_.Path } | Sort-Object -Unique")
+    tor_out = subprocess.run(["powershell", "-NoProfile", "-Command", tor], capture_output=True, text=True).stdout
+    return [line.strip() for line in (out + tor_out).splitlines() if line.strip()] + [APP]
 
 
 def phase_net(a: App, state: str):
@@ -524,6 +842,10 @@ def phase_net(a: App, state: str):
             r = subprocess.run(["netsh", "advfirewall", "firewall", "add", "rule", f"name={FW_RULE}", "dir=out",
                                 "action=block", f"program={path}", "enable=yes"], capture_output=True, text=True)
             log("blocked internet for", path, "ok" if r.returncode == 0 else r.stdout + r.stderr)
+        # A new firewall rule leaves open connections alone, and private search keeps one open to the Tor
+        # network: end Tor, as a dropped line would. The app starts it again, now blocked like the rest.
+        subprocess.run(["powershell", "-NoProfile", "-Command",
+                        "Stop-Process -Name tor,lyrebird -Force -ErrorAction SilentlyContinue"], capture_output=True)
     want = "false" if state == "off" else "true"
     end = time.time() + 240
     while time.time() < end:
@@ -668,6 +990,8 @@ def main():
             elif name in ("chat", "chatweb"):  # chatweb: a question for the web, no library source required
                 sid, _, q = arg.partition(":")
                 phase_chat(a, sid, q, library=(name == "chat"))
+            elif name == "websearch":  # websearch=<specialist>: private search (Tor) gets ready by itself
+                phase_websearch(a, arg)
             elif name == "proposal":
                 sid, _, url = arg.partition(":")
                 phase_proposal(a, sid, url)
@@ -688,6 +1012,8 @@ def main():
                 phase_voice(a, sid, wav, want)
             elif name == "net":
                 phase_net(a, arg or "off")
+            elif name == "comms":  # comms[=<specialist id>]: needs a local model (models phase first)
+                phase_comms(a, arg)
             elif name == "shot":
                 a.go(arg or "/")
                 a.shot(f"shot{n:02d}-" + re.sub(r"\W+", "_", arg or "home"))

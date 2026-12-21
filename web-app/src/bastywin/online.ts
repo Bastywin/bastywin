@@ -1,5 +1,6 @@
 import { create } from 'zustand'
-import { useWebSearchConfig } from '@/hooks/useWebSearchConfig'
+import { isPrivateSearch, useWebSearchConfig } from '@/hooks/useWebSearchConfig'
+import { torReady } from './tor'
 
 /**
  * Bastywin: is the web search provider reachable right now?
@@ -8,8 +9,10 @@ import { useWebSearchConfig } from '@/hooks/useWebSearchConfig'
  * the chat simply has no web tools, and a specialist answers from its offline library (RAG), which is always
  * added to specialist chats.
  *
- * The check is a no-cors request to the provider itself (Exa by default; or the user's SearXNG instance, which
- * may be on their own network): an opaque answer means the network path works, a rejection means it does not.
+ * Private search (the default) is reachable when Tor is connected; asking is local (the engine knows), and the
+ * first ask starts Tor. Other providers: a no-cors request to the provider itself (or the user's SearXNG
+ * instance, which may be on their own network): an opaque answer means the network path works, a rejection
+ * means it does not.
  */
 
 const PROBE_TIMEOUT_MS = 3500
@@ -51,6 +54,11 @@ function setOnline(ok: boolean): void {
 
 async function probe(): Promise<boolean> {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return false
+  if (isPrivateSearch(useWebSearchConfig.getState().searchProvider)) {
+    return torReady(() => {
+      if (useWebSearchConfig.getState().webSearchEnabled) setOnline(true)
+    })
+  }
   const url = probeUrl()
   if (!url) return false
   const ctrl = new AbortController()

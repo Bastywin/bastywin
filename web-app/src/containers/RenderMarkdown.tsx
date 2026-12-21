@@ -29,6 +29,7 @@ import { CitationLink } from '@/components/CitationLink'
 import { WebCitationChip } from '@/components/WebCitationChip'
 import { MarkdownTable } from '@/components/MarkdownTable'
 import { externalHref, openExternalUrl } from '@/lib/externalLink'
+import { openAnswerLink } from '@/bastywin/reader'
 import {
   useRemoteImagesAllowed,
   withRemoteImages,
@@ -115,15 +116,26 @@ function normalizeCiteUrl(raw: string): string {
 // "[[cite:Passage 2], [cite:Passage 4]]") gets a plain [4] instead of raw markup.
 const PASSAGE_CITE_MARKER = /\[?\[cite:\s*passage\s*(\d+)\s*\]\]?/gi
 
-// Small models sometimes cite library passages as [[5]] or [[1], [2]]: show them as [5] / [1, 2].
-const PASSAGE_NUMBER_MARKER = /\[\[\d+\](?:\s*,?\s*\[\d+\])*\]/g
+// Small models sometimes cite library passages as [[5]] or [[1], [2]], or with the title copied in,
+// "[[2] [Disinfecting water (Surviving Doomsday)]]": show them as [5] / [1, 2] / [2].
+const PASSAGE_NUMBER_MARKER = /\[\[\d+\](?:\s*\[[^[\]\n]{1,200}\])?(?:\s*,?\s*\[\d+\](?:\s*\[[^[\]\n]{1,200}\])?)*\]/g
+
+// A library source named inline in double brackets, "[[Source: Title]]" or "[[Title]]": the answer already
+// ends with a "Sources:" line, so the inline copy is dropped (12-21: a Russian answer put one after every item).
+const INLINE_SOURCE_MARKER = /\s*\[\[(?!cite:)(?!\d+\])[^[\]\n]{1,300}\]\]/gi
+
+// The same, written as a web citation: "[[cite:Source: Title]]" (12-21, English answer). A web citation is one
+// address with no spaces; anything else in [[cite:...]] is a book title and is dropped like the above.
+const CITE_NOT_A_URL_MARKER = /\s*\[\[cite:(?![^\]\s]+\s*\]\])[^[\]\n]{1,300}\]\]/gi
 
 function linkifyWebCitations(text: string): string {
   if (text.includes('[[')) {
     text = text.replace(PASSAGE_NUMBER_MARKER, (m) => `[${(m.match(/\d+/g) ?? []).join(', ')}]`)
+    text = text.replace(INLINE_SOURCE_MARKER, '')
   }
   if (!text.includes('[[cite:') && !text.includes('[cite:')) return text
   text = text.replace(PASSAGE_CITE_MARKER, (_m, n: string) => `[${n}]`)
+  text = text.replace(CITE_NOT_A_URL_MARKER, '')
   return text.replace(
     WEB_CITE_MARKER,
     (_m, url: string) =>
@@ -367,9 +379,12 @@ function RenderMarkdownComponent({
             href={external}
             // No target="_blank": see ExternalAnchor for why.
             rel="noopener noreferrer"
+            data-bw-answer-link={isUser ? undefined : ''}
             onClick={(e) => {
               e.preventDefault()
-              openExternalUrl(external)
+              // Bastywin: through Tor inside the app while private search is on
+              if (isUser) openExternalUrl(external)
+              else openAnswerLink(external)
             }}
           >
             {children}
@@ -379,7 +394,7 @@ function RenderMarkdownComponent({
       return <>{children}</>
     }
     return { a: Anchor, table: MarkdownTable, ...(components ?? {}) } as Components
-  }, [components, messageId])
+  }, [components, messageId, isUser])
 
   // Interactive HTML artifacts: only when the user opted in and the stream is
   // complete (an incomplete fence must not be torn out mid-token). Splitting the

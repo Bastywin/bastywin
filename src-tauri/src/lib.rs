@@ -493,6 +493,14 @@ pub fn run() {
         // Custom updater commands (desktop only)
         core::updater::commands::check_for_app_updates,
         core::updater::commands::is_update_available,
+        // Bastywin Communications (desktop only: IMAP/SMTP)
+        core::comms::commands::comms_list_accounts,
+        core::comms::commands::comms_add_email_account,
+        core::comms::commands::comms_remove_account,
+        core::comms::commands::comms_email_inbox,
+        core::comms::commands::comms_email_message,
+        core::comms::commands::comms_email_save_draft,
+        core::comms::commands::comms_email_send,
     ]);
 
     // Mobile: no updater commands
