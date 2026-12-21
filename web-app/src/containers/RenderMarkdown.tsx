@@ -119,9 +119,14 @@ const PASSAGE_CITE_MARKER = /\[?\[cite:\s*passage\s*(\d+)\s*\]\]?/gi
 // "[[2] [Disinfecting water (Surviving Doomsday)]]": show them as [5] / [1, 2] / [2].
 const PASSAGE_NUMBER_MARKER = /\[\[\d+\](?:\s*\[[^[\]\n]{1,200}\])?(?:\s*,?\s*\[\d+\](?:\s*\[[^[\]\n]{1,200}\])?)*\]/g
 
+// A library source named inline in double brackets, "[[Source: Title]]" or "[[Title]]": the answer already
+// ends with a "Sources:" line, so the inline copy is dropped (12-21: a Russian answer put one after every item).
+const INLINE_SOURCE_MARKER = /\s*\[\[(?!cite:)(?!\d+\])[^[\]\n]{1,300}\]\]/gi
+
 function linkifyWebCitations(text: string): string {
   if (text.includes('[[')) {
     text = text.replace(PASSAGE_NUMBER_MARKER, (m) => `[${(m.match(/\d+/g) ?? []).join(', ')}]`)
+    text = text.replace(INLINE_SOURCE_MARKER, '')
   }
   if (!text.includes('[[cite:') && !text.includes('[cite:')) return text
   text = text.replace(PASSAGE_CITE_MARKER, (_m, n: string) => `[${n}]`)

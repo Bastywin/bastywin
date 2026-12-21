@@ -444,6 +444,7 @@ def send_and_check(a: App, question: str, library: bool = True):
     log("page tail:", tail.replace("\n", " ⏎ "))
     assert "[[cite:" not in tail and "[cite:" not in tail, "raw citation markup on screen"
     assert not re.search(r"\[\[\d", tail), "raw [[n]] citation on screen"
+    assert "[[" not in tail, "raw [[...]] citation on screen"
     # the answer is in the question's language (an English question once got a Spanish answer)
     answer = prev[prev.rfind(question) + len(question):] if question in prev else tail
     if re.search(r"[А-Яа-яЁё]", question):
@@ -457,6 +458,9 @@ def send_and_check(a: App, question: str, library: bool = True):
     log(f"answer length: about {words} words")
     if library:
         assert a.exists('[data-testid="bw-more-detail"]'), "no 'More detail' button under the specialist answer"
+        fits = a.js("var b=document.querySelector('[data-testid=\"bw-more-detail\"]');"
+                    "return b ? b.scrollWidth <= b.clientWidth + 1 : true")
+        assert fits, "the 'More detail' label does not fit its button (it spills under the icons)"
     searches = trail.count("\n") + 1 if trail else 0
     log(f"web trail lines: {searches}")
     check_library_source(answer, tail, question, library)

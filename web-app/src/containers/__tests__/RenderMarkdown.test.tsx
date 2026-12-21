@@ -61,6 +61,19 @@ describe('RenderMarkdown', () => {
     expect(text).not.toContain('[[')
   })
 
+  it('drops library sources named inline in double brackets, keeping web citations', () => {
+    const { container } = render(
+      <RenderMarkdown
+        content={'Йод: 5–10 капель на 30–45 минут [[Source: Disinfecting suspect water: boiling, bleach, iodine (Surviving Doomsday)]].\n\nКипятите [[Water as a survival priority]].'}
+      />
+    )
+    const text = container.textContent ?? ''
+    expect(text).toContain('Йод: 5–10 капель на 30–45 минут.')
+    expect(text).toContain('Кипятите.')
+    expect(text).not.toContain('[[')
+    expect(text).not.toContain('Source:')
+  })
+
   it('preserves line breaks in model responses (when isUser == undefined)', () => {
     const modelResponseWithNewLines = `This is line 1
     This is line 2

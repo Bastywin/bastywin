@@ -48,7 +48,7 @@ export async function specialistContext(threadId: string | undefined, question: 
     ...(webSearchActive()
       ? ['This library is your main source. Use web search only for what these passages do not cover or for current information (news, prices, laws, weather); never instead of the library.']
       : []),
-    'Use these passages when they are relevant. End the answer with one short line "Sources:" listing the titles of the passages you used, each once; do not cite after every sentence and do not use [[cite:...]] markers for these passages (those are only for web pages). If they do not answer the question, say that the library does not cover it and answer carefully from general knowledge.',
+    'Use these passages when they are relevant. End the answer with one short line "Sources:" listing the titles of the passages you used, each once. Do not name sources anywhere else in the answer: no brackets, no "Source:" after sentences or list items, no [[cite:...]] markers (those are only for web pages). If the passages do not answer the question, say that the library does not cover it and answer carefully from general knowledge.',
     '',
     passages,
     '',
