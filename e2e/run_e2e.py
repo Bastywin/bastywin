@@ -420,10 +420,13 @@ def phase_websearch(a: App, sid: str):
                 if state == "connecting":
                     a.shot("50-private-search-connecting")
         if state == "on":
-            break
+            # must be true: Tor connected, checked from the app's own state (the button once said "on" too early)
+            if a.js("return document.documentElement.dataset.bwOnline || ''") == "true":
+                break
         time.sleep(1)
     else:
         raise AssertionError(f"private search never got ready (button: {last!r}, states seen: {seen})")
+    assert seen and seen[0] != "on", f"the button said 'on' before Tor was ready (states seen: {seen})" 
     a.shot("51-private-search-on")
     assert re.search(r"Private|Анонимн", last), f"the button does not say the search is private: {last!r}"
     log(f"private search ready {time.time() - t0:.0f}s after the chat opened; states seen: {seen}")
