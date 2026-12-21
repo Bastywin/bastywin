@@ -69,11 +69,12 @@ export async function ensureEmbedder(): Promise<void> {
 
 /**
  * Short answers by default (owner, 12-21): on a laptop the model writes ~6 words a second, so a 1,200-token
- * answer took 3-4 minutes. About 150-250 words, the most useful first; more only when asked ("More detail").
+ * answer took 3-4 minutes. About 100-150 words since 12-21 (weak laptops), the most useful first; more only when asked ("More detail").
  */
+// 100-150 words (owner 12-21: speed on weak laptops; writing is about half the wait). "More detail" gives the long answer.
 export const ANSWER_LENGTH = {
-  en: 'Keep the answer short: about 150-250 words, the most useful steps first, no long introductions. Give more detail only when the person asks for it.',
-  ru: 'Отвечай кратко: примерно 150–250 слов, самое полезное — сначала, без длинных вступлений. Подробнее — только если человек попросит.',
+  en: 'Keep the answer short: about 100-150 words, the most useful steps first, no introduction. Give more detail only when the person asks for it.',
+  ru: 'Отвечай кратко: примерно 100–150 слов, самое полезное — сначала, без вступления. Подробнее — только если человек попросит.',
 }
 
 /** What the "More detail" button sends under a short specialist answer. */

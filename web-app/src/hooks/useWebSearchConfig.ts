@@ -82,7 +82,9 @@ type WebSearchConfigState = {
 export const useWebSearchConfig = create<WebSearchConfigState>()(
   persist(
     (set, get) => ({
-      webSearchEnabled: true,
+      // Off unless the person turns it on (owner 12-21): the libraries answer offline, and on a weak computer the
+      // web tools alone are ~600 more tokens to read before every answer.
+      webSearchEnabled: false,
       searchProvider: DEFAULT_SEARCH_PROVIDER,
       onionSites: false,
       setOnionSites: (onionSites) => set({ onionSites }),
@@ -110,10 +112,12 @@ export const useWebSearchConfig = create<WebSearchConfigState>()(
       name: localStorageKey.settingWebSearch,
       storage: createJSONStorage(() => backendStorage),
       // 1: private search over Tor replaced Exa as the default (12-21); Exa was nobody's own choice before.
-      version: 1,
+      // 2: web search off for everyone once (owner 12-21: speed on weak computers); the button turns it back on.
+      version: 2,
       migrate: (persisted, version) => {
         const s = (persisted ?? {}) as Partial<WebSearchConfigState>
         if (version < 1 && (!s.searchProvider || s.searchProvider === 'exa')) s.searchProvider = DEFAULT_SEARCH_PROVIDER
+        if (version < 2) s.webSearchEnabled = false
         return s as WebSearchConfigState
       },
       skipHydration: true,
