@@ -372,7 +372,8 @@ def check_reader(a: App):
                 "if(!l) return ''; l.click(); return l.href")
     if not href:
         raise AssertionError("the web answer has no link to open (sources should be links)")
-    a.find('[data-testid="bw-reader"]', 15)
+    # visible=False: WebDriver's "displayed" check says no for the dialog while it animates in (12-21 run, page shown)
+    a.find('[data-testid="bw-reader"]', 15, visible=False)
     end = time.time() + 120
     while time.time() < end and not (a.exists('[data-testid="bw-reader-text"]') or a.exists('[data-testid="bw-reader-error"]')):
         time.sleep(1)
@@ -380,7 +381,7 @@ def check_reader(a: App):
         n = a.js("return document.querySelector('[data-testid=\"bw-reader-text\"]').innerText.length")
         log(f"reader: {href} read through Tor, {n} characters")
     elif a.exists('[data-testid="bw-reader-error"]'):
-        log("WARN reader could not read", href, ":", a.text('[data-testid="bw-reader-error"]')[:200])
+        log("WARN reader could not read", href, ":", a.js("return document.querySelector('[data-testid=\"bw-reader-error\"]').innerText")[:200])
     else:
         raise AssertionError(f"the reader did not finish reading {href} in 120 s")
     a.js("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))")
