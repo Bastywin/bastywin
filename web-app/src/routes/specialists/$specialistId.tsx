@@ -19,6 +19,7 @@ import { useModelProvider } from '@/hooks/useModelProvider'
 import { useDownloadStore } from '@/hooks/useDownloadStore'
 import { getServiceHub } from '@/hooks/useServiceHub'
 import { EMBED_MODEL_ID } from '@/bastywin/config'
+import { warmModel } from '@/bastywin/warmModel'
 import { openExternalUrl } from '@/lib/externalLink'
 import { cn } from '@/lib/utils'
 import { useBastywin } from '@/bastywin/store'
@@ -117,6 +118,10 @@ function ChatTab({ spec }: { spec: Specialist }) {
   // re-render when models are added or removed
   const providers = useModelProvider((s) => s.providers)
   const models = useMemo(() => availableChatModels(), [providers]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Opening a specialist usually means a question is coming: load its model now, not on the first question.
+  useEffect(() => {
+    if (inst) void warmModel(spec.id)
+  }, [spec.id, inst, chosen, providers])
   const allThreads = useThreads((s) => s.threads)
   const threads = useMemo(
     () =>

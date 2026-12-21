@@ -362,6 +362,13 @@ def send_and_check(a: App, question: str, library: bool = True):
     time.sleep(0.5)
     a.click('[data-testid="send-message-button"]', 30)
     log("asked:", question)
+    # the model should already be in memory (loaded ahead of the first question): note if it was not
+    time.sleep(1.5)
+    try:
+        loading = "Loading model" in (a.js("return document.body.innerText") or "")
+        log("model was still loading when asked" if loading else "model was already loaded when asked")
+    except RuntimeError:
+        pass
     # wait until generation has finished (no stop button) and the page text settles. On a small CPU-only
     # machine the engine takes every core, so the WebDriver may answer slowly or not at all for a while:
     # a failed look is just retried until the overall deadline.

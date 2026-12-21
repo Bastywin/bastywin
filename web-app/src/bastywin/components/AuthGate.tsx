@@ -9,6 +9,7 @@ import { errorText as translateError, useBwLang } from '../lang'
 import { useBastywin } from '../store'
 import { startOnlineWatch } from '../online'
 import { syncNow } from '../sync'
+import { startModelWarmup } from '../warmModel'
 import { BastywinMark } from './BastywinMark'
 import { BastyonSignIn } from './BastyonSignIn'
 import { WindowControls } from '@/components/WindowControls'
@@ -39,6 +40,9 @@ export function AuthGate({ children }: { children: ReactNode }) {
       window.removeEventListener('online', online)
     }
   }, [lang, token])
+
+  // Load the chat model into memory ahead of the first question (signed-in app only).
+  useEffect(() => (token ? startModelWarmup() : undefined), [token])
 
   if (!token) return <SignIn />
   return <>{children}</>
