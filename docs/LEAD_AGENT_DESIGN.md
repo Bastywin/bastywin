@@ -101,13 +101,21 @@ A machine with a GPU is 5–20 times faster.
 3. **v3:** schedules (weekly refresh, new leads only), CRM/CSV formats for Zoho/Brevo, a second agent on the same
    runner.
 
-## Decisions for the owner
+## Owner decisions (2026-12-21)
 
-1. **Leads:** companies with contacts (B2B) only, or also private persons? Recommended: companies and their
-   public business contacts only (GDPR/CAN-SPAM risk is much lower).
-2. **LinkedIn:** allow "site:linkedin.com" searches to read names and roles from **search snippets** (no
-   LinkedIn login or scraping)? Recommended: yes.
-3. **Where it runs:** the person's computer only (fully private, slower), or also an option to run on our
-   server (fast, but the brief leaves the computer)? Recommended: computer only for now.
-4. **Free or paid:** this is a natural paid feature, e.g. free run up to 2 hours or 50 leads, longer runs on a
-   plan.
+- Leads: businesses **and** private persons (some target clients are not businesses).
+- LinkedIn: yes, through search-engine snippets only (no LinkedIn login).
+- Runs only on the person's computer, never on our server.
+- Free.
+- The person sets the time or a lead limit before the run, sees leads as they come, and can stop at any time
+  ("that's enough"), pause, continue, or change the limits.
+
+## Built (branch bastywin-agents)
+
+- `web-app/src/bastywin/agents/leads/`: pipeline (pure, testable), prompts, contact patterns, IndexedDB store,
+  app runtime, CSV; screen `routes/agents`.
+- Live test harness: `live.test.ts` with `LF_LIVE=1`, a llama-server, and `cargo run --example bw_web` (search
+  and page reading over Tor as a local service).
+- Lesson from the first live test (Gemma 4 E2B): searches containing the product words found **competitors**.
+  The profile now states what we sell and the words that mark sellers. Searches leave the product words out, and
+  every check knows the offer.
