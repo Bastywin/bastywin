@@ -57,26 +57,16 @@ jobs:
           exe=$(find /c/bench/llama -name llama-bench.exe | head -1)
           echo "LLAMA_DIR=$(cygpath -w "$(dirname "$exe")")" >> "$GITHUB_ENV"
 
-      - name: whisper-cli at the app's whisper.cpp commit (clang, like the app's ggml)
+      - name: whisper-cli at the app's whisper.cpp commit
+        # Default (MSVC) build: absolute dictation time comes from the app's own e2e; this compares settings.
         run: |
-          command -v ninja >/dev/null || choco install ninja -y --no-progress
-          export PATH="/c/Program Files/LLVM/bin:$PATH"
           git clone -q https://github.com/ggml-org/whisper.cpp /c/bench/whisper
           cd /c/bench/whisper && git checkout -q "$WHISPER_COMMIT"
-          if cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang \
-               -DCMAKE_CXX_COMPILER=clang++ -DWHISPER_BUILD_TESTS=OFF >cfg.log 2>&1 \
-             && cmake --build build --target whisper-cli -j 4 >build.log 2>&1; then
-            echo "built with clang"
-          else
-            echo "::warning::clang build failed, falling back to MSVC (slower ggml)"; tail -30 cfg.log build.log
-            rm -rf build
-            cmake -S . -B build -DWHISPER_BUILD_TESTS=OFF
-            cmake --build build --config Release --target whisper-cli -j 4
-          fi
+          cmake -S . -B build -DWHISPER_BUILD_TESTS=OFF > cfg.log 2>&1 || { tail -n 40 cfg.log; exit 1; }
+          cmake --build build --config Release --target whisper-cli -j 4 > build.log 2>&1 || { tail -n 60 build.log; exit 1; }
           exe=$(find build -name whisper-cli.exe | head -1)
+          ls "$(dirname "$exe")"
           echo "WHISPER_CLI=$(cygpath -w "$PWD/$exe")" >> "$GITHUB_ENV"
-          # its DLLs sit next to it
-          dirname "$PWD/$exe"
 
       - name: Models
         run: |
