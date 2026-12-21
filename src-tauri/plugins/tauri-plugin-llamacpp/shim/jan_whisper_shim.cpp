@@ -3,6 +3,7 @@
 
 #include "whisper.h"
 
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -58,6 +59,18 @@ extern "C" char *jan_whisper_transcribe(jan_whisper *w, const float *pcm, int n_
     p.print_timestamps = false;
     p.suppress_blank = true;
     p.suppress_nst = true;  // no "[music]", "(applause)" and the like
+    // The encoder is ~95% of the time and always works on a 30 s window (1500 frames, 50 per second). A
+    // phrase of up to 15 s gets a smaller window: twice its length, but never under 1024 frames (20.5 s).
+    // Tested 12-21 on 32 Russian/English clips of 2-25 s: same text as the full window, ~35% faster on short
+    // phrases. Smaller windows (twice the length alone) made Whisper repeat short phrases 2-5 times. Longer
+    // recordings keep the full window: in no-timestamps mode Whisper moves on by 30 s, so speech past a
+    // smaller window would be lost.
+    const double seconds = n_samples / 16000.0;
+    if (seconds <= 15.0) {
+        int ac = (int)std::ceil(seconds * 100.0 / 64.0) * 64;
+        if (ac < 1024) ac = 1024;
+        p.audio_ctx = ac < 1500 ? ac : 0;
+    }
     if (vad_model_path && *vad_model_path) {
         // Speech only: silence is where Whisper invents text ("Thanks for watching", "Продолжение следует").
         p.vad = true;
