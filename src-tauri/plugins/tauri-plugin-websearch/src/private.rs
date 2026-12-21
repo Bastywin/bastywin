@@ -1,12 +1,17 @@
 //! Private web search: every request goes through Tor.
 //!
-//! One question is sent at the same time to three search engines with different indexes, each over its own
-//! Tor circuit, and their answers are merged:
+//! One question is sent at the same time to several search engines with different indexes, each over its own
+//! Tor circuit, and their answers are merged. The person chooses which ones (Settings -> Web search); all are on
+//! unless they turn some off:
 //!
 //! - DuckDuckGo, at its own onion address (results from Bing and DuckDuckGo's own sources),
 //! - Startpage, at its own onion address (results from Google),
+//! - Bing, over a Tor exit (its own ranking, SafeSearch off),
 //! - Exa (its own index), over a Tor exit,
 //! - and, when the person asks for it, Ahmia (an index of .onion sites), at its own onion address.
+//!
+//! Engines tried 12-21 and left out because they turn Tor away (captcha, 403/429, or a script-only page):
+//! Qwant, Brave, Yandex, Mojeek, Yahoo, Ecosia, MetaGer, Presearch, Yep, Swisscows, Marginalia.
 //!
 //! None of them sees this computer's address or location. No engine is relied on alone: one that is slow,
 //! blocked or out of order is simply left out of that answer. Results that several engines agree on rank
@@ -28,6 +33,7 @@ use crate::tor;
 
 const DDG_ONION: &str = "https://duckduckgogg42xjoc72x3sjasowoarfbgcmvfimaftt6twagswzczad.onion/html/";
 const STARTPAGE_ONION: &str = "http://startpagel6srwcjlue4zgq3zevrujfaow726kjytqbbjyrswwmjzcqd.onion/sp/search";
+const BING: &str = "https://www.bing.com/search";
 const AHMIA_ONION: &str = "http://juhanurmihxlp77nkq76byazcldy2hlmovfu2epvl5ankdibsot4csyd.onion/";
 /// Tor Browser's own User-Agent, so the requests look like those of any Tor Browser user.
 const USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; rv:140.0) Gecko/20100101 Firefox/140.0";
@@ -41,43 +47,60 @@ const FETCH_MAX_BYTES: usize = 4 * 1024 * 1024;
 const SNIPPET_MAX: usize = 400;
 const RRF_K: f64 = 60.0;
 
+/// The engines a person can choose between, by the ids the app's settings use.
+pub const ENGINES: [&str; 4] = ["duckduckgo", "startpage", "bing", "exa"];
+
 pub struct PrivateProvider {
     /// Also search .onion sites (Ahmia).
     onion: bool,
+    /// Which of [`ENGINES`] to ask.
+    engines: Vec<&'static str>,
 }
 
 impl PrivateProvider {
     pub fn new() -> Self {
-        Self { onion: false }
+        Self::with_options(false, None)
     }
 
     pub fn with_onion(onion: bool) -> Self {
-        Self { onion }
+        Self::with_options(onion, None)
+    }
+
+    /// `engines`: ids from [`ENGINES`]; unknown ids are ignored, and none (or none known) means all of them, so a
+    /// search is never sent to nobody.
+    pub fn with_options(onion: bool, engines: Option<Vec<String>>) -> Self {
+        let chosen: Vec<&'static str> = ENGINES
+            .iter()
+            .copied()
+            .filter(|e| engines.as_ref().map_or(true, |list| list.iter().any(|x| x == e)))
+            .collect();
+        Self { onion, engines: if chosen.is_empty() { ENGINES.to_vec() } else { chosen } }
+    }
+
+    fn uses(&self, engine: &str) -> bool {
+        self.engines.contains(&engine)
     }
 
     /// Every engine at once through Tor's SOCKS port `port`, merged.
     pub(crate) async fn search_with_port(&self, port: u16, query: &str, count: u32) -> Result<Vec<SearchResult>, String> {
         use tokio::time::timeout;
-        let onion = self.onion;
-        let (d, s, e, a) = tokio::join!(
-            timeout(ENGINE_TIMEOUT, ddg(port, query)),
-            timeout(ENGINE_TIMEOUT, startpage(port, query)),
-            timeout(ENGINE_TIMEOUT, exa(port, query, 10)),
-            async move {
-                if onion {
-                    Some(timeout(ENGINE_TIMEOUT, ahmia(port, query)).await)
-                } else {
-                    None
-                }
-            },
+        // an engine that is not chosen is never contacted
+        macro_rules! when {
+            ($on:expr, $fut:expr) => {
+                async { if $on { Some(timeout(ENGINE_TIMEOUT, $fut).await) } else { None } }
+            };
+        }
+        let (d, s, b, e, a) = tokio::join!(
+            when!(self.uses("duckduckgo"), ddg(port, query)),
+            when!(self.uses("startpage"), startpage(port, query)),
+            when!(self.uses("bing"), bing(port, query)),
+            when!(self.uses("exa"), exa(port, query, 10)),
+            when!(self.onion, ahmia(port, query)),
         );
         let mut lists = vec![];
         let mut failures = vec![];
-        let mut answers = vec![("DuckDuckGo", d), ("Startpage", s), ("Exa", e)];
-        if let Some(a) = a {
-            answers.push(("Ahmia", a));
-        }
-        for (name, r) in answers {
+        let answers = [("DuckDuckGo", d), ("Startpage", s), ("Bing", b), ("Exa", e), ("Ahmia", a)];
+        for (name, r) in answers.into_iter().filter_map(|(n, r)| r.map(|r| (n, r))) {
             match r {
                 Ok(Ok(list)) if !list.is_empty() => lists.push(list),
                 Ok(Ok(_)) => failures.push(format!("{name}: no results")),
@@ -148,6 +171,38 @@ async fn startpage(port: u16, query: &str) -> Result<Vec<SearchResult>, String> 
     let url = reqwest::Url::parse_with_params(STARTPAGE_ONION, &[("query", query), ("qadf", "none")])
         .map_err(|e| e.to_string())?;
     parse_startpage(&get_text(&client, url, "Startpage").await?)
+}
+
+/// Bing over a Tor exit. Its market follows the question's script (Cyrillic -> Russian), otherwise Bing picks
+/// the exit's country. Bing sometimes answers suspected robots with unrelated pages; results that share no word
+/// with the question are dropped.
+async fn bing(port: u16, query: &str) -> Result<Vec<SearchResult>, String> {
+    let client = tor_client(port, ENGINE_TIMEOUT)?;
+    let cyrillic = query.chars().any(|c| ('\u{0400}'..='\u{04FF}').contains(&c));
+    let (mkt, lang) = if cyrillic { ("ru-RU", "ru") } else { ("en-US", "en") };
+    // adlt=off: SafeSearch off
+    let url = reqwest::Url::parse_with_params(BING, &[("q", query), ("adlt", "off"), ("mkt", mkt), ("setlang", lang)])
+        .map_err(|e| e.to_string())?;
+    Ok(on_topic(parse_bing(&get_text(&client, url, "Bing").await?)?, query))
+}
+
+/// Keeps results whose title or snippet shares at least one word (3+ letters) with the question.
+pub fn on_topic(results: Vec<SearchResult>, query: &str) -> Vec<SearchResult> {
+    let words: Vec<String> = query
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| w.chars().count() >= 3)
+        .map(|w| w.to_lowercase())
+        .collect();
+    if words.is_empty() {
+        return results;
+    }
+    results
+        .into_iter()
+        .filter(|r| {
+            let text = format!("{} {} {}", r.title, r.snippet, r.url).to_lowercase();
+            words.iter().any(|w| text.contains(w.as_str()))
+        })
+        .collect()
 }
 
 async fn exa(port: u16, query: &str, count: u32) -> Result<Vec<SearchResult>, String> {
@@ -388,6 +443,68 @@ pub fn parse_startpage(page: &str) -> Result<Vec<SearchResult>, String> {
     Ok(out)
 }
 
+/// Results from Bing's page. Its links go through bing.com/ck/a, whose `u` parameter is "a1" followed by the
+/// real address in URL-safe base64.
+pub fn parse_bing(page: &str) -> Result<Vec<SearchResult>, String> {
+    challenge(page, "Bing")?;
+    let starts: Vec<usize> = re(r#"<li class="b_algo""#).find_iter(page).map(|m| m.start()).collect();
+    let mut out: Vec<SearchResult> = vec![];
+    for (i, &start) in starts.iter().enumerate() {
+        let block = &page[start..starts.get(i + 1).copied().unwrap_or(page.len())];
+        let Some(a) = re(r#"(?s)<h2[^>]*>\s*<a\b[^>]*?href="([^"]+)"[^>]*>(.*?)</a>"#).captures(block) else { continue };
+        let href = decode_entities(&a[1]);
+        let url = match bing_target(&href) {
+            Some(u) => u,
+            None if href.starts_with("http") && !href.contains("bing.com/") => href,
+            None => continue,
+        };
+        let after = &block[a.get(0).map(|m| m.end()).unwrap_or(0)..];
+        let after = re(r#"(?s)<a class="b_algoReadMore".*?</a>"#).replace_all(after, "");
+        let snip = re(r"(?s)<p[^>]*>(.*?)</p>").captures(&after).map(|c| snippet(&c[1])).unwrap_or_default();
+        let title = clean(&a[2]);
+        if title.is_empty() || out.iter().any(|r| url_key(&r.url) == url_key(&url)) {
+            continue;
+        }
+        out.push(SearchResult { title, url, snippet: snip, published_at: None });
+    }
+    Ok(out)
+}
+
+/// The real address inside a bing.com/ck/a link.
+fn bing_target(href: &str) -> Option<String> {
+    let link = reqwest::Url::parse(href).ok()?;
+    if !link.host_str()?.ends_with("bing.com") {
+        return None;
+    }
+    let u = link.query_pairs().find(|(k, _)| k == "u")?.1.into_owned();
+    let bytes = base64url_decode(u.strip_prefix("a1")?)?;
+    let url = String::from_utf8(bytes).ok()?;
+    url.starts_with("http").then_some(url)
+}
+
+fn base64url_decode(s: &str) -> Option<Vec<u8>> {
+    let mut out = Vec::with_capacity(s.len() * 3 / 4);
+    let (mut acc, mut bits) = (0u32, 0u32);
+    for c in s.bytes().take_while(|&c| c != b'=') {
+        let v = match c {
+            b'A'..=b'Z' => c - b'A',
+            b'a'..=b'z' => c - b'a' + 26,
+            b'0'..=b'9' => c - b'0' + 52,
+            b'-' | b'+' => 62,
+            b'_' | b'/' => 63,
+            _ => return None,
+        } as u32;
+        acc = (acc << 6) | v;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((acc >> bits) as u8);
+            acc &= (1 << bits) - 1;
+        }
+    }
+    Some(out)
+}
+
 /// Results from Ahmia (.onion sites). Its links go through its own redirect, which names the real address.
 pub fn parse_ahmia(page: &str) -> Result<Vec<SearchResult>, String> {
     let starts: Vec<usize> = re(r#"<li class="result""#).find_iter(page).map(|m| m.start()).collect();
@@ -527,6 +644,36 @@ mod tests {
     }
 
     #[test]
+    fn reads_bing_results_and_unwraps_its_links() {
+        let res = parse_bing(include_str!("fixtures/bing.html")).unwrap();
+        assert!(res.len() >= 8, "{res:?}");
+        assert_eq!(res[0].url, "https://download.torproject.org/");
+        assert!(res.iter().all(|r| !r.url.contains("bing.com")), "{res:?}");
+        assert!(res.iter().any(|r| r.title.contains("Tor Project")), "{res:?}");
+        assert!(res.iter().all(|r| !r.title.contains('<') && !r.snippet.contains("Read more")));
+        assert!(res.iter().filter(|r| !r.snippet.is_empty()).count() >= 5);
+        assert_eq!(base64url_decode("aHR0cHM6Ly93d3cudG9ycHJvamVjdC5vcmcv").unwrap(), b"https://www.torproject.org/");
+    }
+
+    #[test]
+    fn off_topic_results_are_dropped() {
+        let list = vec![r("https://a.org/monitors", "How to change monitor numbers"), r("https://b.org/", "Как очистить воду из реки")];
+        let kept = on_topic(list, "как очистить воду");
+        assert_eq!(kept.len(), 1);
+        assert_eq!(kept[0].url, "https://b.org/");
+    }
+
+    #[test]
+    fn only_the_chosen_engines_are_asked() {
+        let p = PrivateProvider::with_options(false, Some(vec!["bing".into(), "nonsense".into()]));
+        assert!(p.uses("bing") && !p.uses("duckduckgo") && !p.uses("exa"));
+        // nothing known chosen -> every engine, never none
+        let p = PrivateProvider::with_options(false, Some(vec![]));
+        assert_eq!(p.engines, ENGINES.to_vec());
+        assert_eq!(PrivateProvider::new().engines, ENGINES.to_vec());
+    }
+
+    #[test]
     fn reads_ahmia_onion_results() {
         let res = parse_ahmia(include_str!("fixtures/ahmia.html")).unwrap();
         assert_eq!(res.len(), 3);
@@ -590,9 +737,15 @@ mod tests {
     async fn live_private_search() {
         let port: u16 = std::env::var("BW_TOR_SOCKS").expect("BW_TOR_SOCKS").parse().unwrap();
         for q in ["how to purify river water", "Навальный"] {
-            let (d, s, e) = tokio::join!(ddg(port, q), startpage(port, q), exa(port, q, 10));
-            println!("{q}: ddg {:?} startpage {:?} exa {:?}", d.as_ref().map(|v| v.len()), s.as_ref().map(|v| v.len()), e.as_ref().map(|v| v.len()));
-            let lists: Vec<_> = [d, s, e].into_iter().filter_map(Result::ok).collect();
+            let (d, s, b, e) = tokio::join!(ddg(port, q), startpage(port, q), bing(port, q), exa(port, q, 10));
+            println!(
+                "{q}: ddg {:?} startpage {:?} bing {:?} exa {:?}",
+                d.as_ref().map(|v| v.len()),
+                s.as_ref().map(|v| v.len()),
+                b.as_ref().map(|v| v.len()),
+                e.as_ref().map(|v| v.len())
+            );
+            let lists: Vec<_> = [d, s, b, e].into_iter().filter_map(Result::ok).collect();
             assert!(!lists.is_empty());
             for x in fuse(lists, 3) {
                 println!("  {} | {}", x.title, x.url);
@@ -609,5 +762,33 @@ mod tests {
         assert_eq!(all.len(), 5);
         let page = fetch_through_tor(port, reqwest::Url::parse("https://en.wikipedia.org/wiki/Tor_(network)").unwrap()).await.unwrap();
         assert!(page.content.contains("onion"), "{}", &page.content[..300.min(page.content.len())]);
+    }
+
+    /// Which engines answer through Tor, and with how many on-topic results. Needs Tor:
+    /// BW_TOR_SOCKS=19050 cargo test ... -- --ignored live_engine_scoreboard --nocapture
+    #[tokio::test]
+    #[ignore]
+    async fn live_engine_scoreboard() {
+        let port: u16 = std::env::var("BW_TOR_SOCKS").expect("BW_TOR_SOCKS").parse().unwrap();
+        let questions = [
+            "how to purify river water",
+            "ivermectin covid studies",
+            "Tiananmen 1989 tank man",
+            "newest Tor Browser version",
+            "как очистить воду из реки",
+            "Навальный расследование",
+            "how to make a faraday cage",
+            "сколько хранится тушёнка",
+        ];
+        fn n(r: &Result<Vec<SearchResult>, String>, q: &str) -> String {
+            match r {
+                Ok(v) => on_topic(v.clone(), q).len().to_string(),
+                Err(e) => format!("x({})", e.chars().take(40).collect::<String>()),
+            }
+        }
+        for q in questions {
+            let (d, s, b, e) = tokio::join!(ddg(port, q), startpage(port, q), bing(port, q), exa(port, q, 10));
+            println!("{q:32} ddg {:>4} startpage {:>4} bing {:>4} exa {}", n(&d, q), n(&s, q), n(&b, q), n(&e, q));
+        }
     }
 }

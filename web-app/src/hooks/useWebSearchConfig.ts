@@ -59,6 +59,15 @@ export const DEFAULT_SEARCH_PROVIDER = 'private'
 /** Searches go through Tor: no engine sees who or where the person is. */
 export const isPrivateSearch = (id: string): boolean => id === 'private'
 
+/** The engines private search can ask (ids as the Rust side knows them). All on unless the person turns some off. */
+export const PRIVATE_ENGINES = [
+  { id: 'duckduckgo', label: 'DuckDuckGo' },
+  { id: 'startpage', label: 'Startpage (Google)' },
+  { id: 'bing', label: 'Bing' },
+  { id: 'exa', label: 'Exa' },
+] as const
+export const ALL_PRIVATE_ENGINES: string[] = PRIVATE_ENGINES.map((e) => e.id)
+
 export const providerFavicon = (meta: WebSearchProviderMeta): string =>
   `${meta.homepage.startsWith('http') ? meta.homepage : `https://${meta.homepage}`}/favicon.ico`
 
@@ -71,6 +80,9 @@ type WebSearchConfigState = {
   /** Private search also covers .onion sites (Ahmia). Off by default: slower, and a different kind of web. */
   onionSites: boolean
   setOnionSites: (value: boolean) => void
+  /** Which private-search engines are asked; never empty. */
+  searchEngines: string[]
+  toggleSearchEngine: (id: string, on: boolean) => void
   apiKeys: Record<string, string>
   endpoints: Record<string, string>
   setWebSearchEnabled: (value: boolean) => void
@@ -88,6 +100,14 @@ export const useWebSearchConfig = create<WebSearchConfigState>()(
       searchProvider: DEFAULT_SEARCH_PROVIDER,
       onionSites: false,
       setOnionSites: (onionSites) => set({ onionSites }),
+      searchEngines: ALL_PRIVATE_ENGINES,
+      toggleSearchEngine: (id, on) => {
+        const next = on
+          ? ALL_PRIVATE_ENGINES.filter((e) => e === id || get().searchEngines.includes(e))
+          : get().searchEngines.filter((e) => e !== id)
+        // the last engine cannot be turned off: a search must go somewhere (turn web search off instead)
+        if (next.length > 0) set({ searchEngines: next })
+      },
       apiKeys: {},
       endpoints: {},
       setWebSearchEnabled: (webSearchEnabled) => set({ webSearchEnabled }),
@@ -126,6 +146,7 @@ export const useWebSearchConfig = create<WebSearchConfigState>()(
         webSearchEnabled: state.webSearchEnabled,
         searchProvider: state.searchProvider,
         onionSites: state.onionSites,
+        searchEngines: state.searchEngines,
         endpoints: state.endpoints,
       }),
       onRehydrateStorage: () => (state) => {

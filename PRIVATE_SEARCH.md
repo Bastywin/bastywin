@@ -14,8 +14,11 @@ Described here: version 0.1.3 and later.
   the same network Tor Browser uses.
 - **Your conversation never leaves your computer.** Only short search words go out, and you see them under the
   answer ("Sent anonymously through Tor: …").
-- **Three engines at once, filters off.** DuckDuckGo, Startpage (Google's results) and Exa are asked together,
-  with their SafeSearch turned off, and their results are merged. Bastywin removes nothing by topic.
+- **Several engines at once, filters off.** DuckDuckGo, Startpage (Google's results), Bing and Exa are asked
+  together, with their SafeSearch turned off, and their results are merged. Bastywin removes nothing by topic.
+  You choose the engines in **Settings → Web search → Search engines** (all on by default). Bing answers Tor users
+  with unrelated pages about half the time; Bastywin drops results that share no word with the question.
+  Tested 12-21 and left out because they block Tor: Qwant, Brave, Yandex, Mojeek, Yahoo, Ecosia, MetaGer.
 - **.onion sites too, if you want.** One switch adds Ahmia, a search engine for sites that exist only inside Tor.
 - **Links in answers open through Tor as well.** Clicking a source reads the page inside Bastywin, through Tor.
   Your normal browser is offered as a second step, clearly marked "outside Tor".

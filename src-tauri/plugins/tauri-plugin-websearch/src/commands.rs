@@ -35,15 +35,16 @@ pub async fn web_search(
     api_key: Option<String>,
     endpoint: Option<String>,
     onion: Option<bool>,
+    engines: Option<Vec<String>>,
 ) -> Result<Vec<SearchResult>, WebSearchError> {
     let query = query.trim();
     if query.is_empty() {
         return Err(WebSearchError::new("web_search 'query' must not be empty."));
     }
-    // private search can also cover .onion sites (Ahmia) when the person turned that on
+    // private search: the engines the person chose, and .onion sites (Ahmia) when they turned that on
     let backend: Box<dyn crate::provider::SearchProvider> =
         if crate::provider::provider_meta(provider.as_deref()).map(|m| m.id) == Some("private") {
-            Box::new(crate::private::PrivateProvider::with_onion(onion.unwrap_or(false)))
+            Box::new(crate::private::PrivateProvider::with_options(onion.unwrap_or(false), engines))
         } else {
             create_provider(provider.as_deref(), api_key, endpoint)?
         };

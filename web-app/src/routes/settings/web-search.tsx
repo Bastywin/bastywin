@@ -22,6 +22,7 @@ import {
   getProviderMeta,
   isPrivateSearch,
   providerFavicon,
+  PRIVATE_ENGINES,
 } from '@/hooks/useWebSearchConfig'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -51,6 +52,8 @@ function WebSearchContent() {
     setEndpoint,
     onionSites,
     setOnionSites,
+    searchEngines,
+    toggleSearchEngine,
   } = useWebSearchConfig()
 
   const provider = getProviderMeta(searchProvider)
@@ -127,6 +130,29 @@ function WebSearchContent() {
                     title={t('bastywin:privacy.privateTitle')}
                     className="block"
                     description={<p>{t('bastywin:privacy.webOnHintPrivate')}</p>}
+                  />
+                  <CardItem
+                    title={t('bastywin:privacy.enginesTitle')}
+                    className="block"
+                    description={
+                      <div className="space-y-2">
+                        <p>{t('bastywin:privacy.enginesHint')}</p>
+                        {PRIVATE_ENGINES.map((e) => {
+                          const on = searchEngines.includes(e.id)
+                          return (
+                            <label key={e.id} className="flex items-center justify-between gap-3 py-0.5">
+                              <span className="text-foreground">{e.label}</span>
+                              <Switch
+                                data-testid={`bw-engine-${e.id}`}
+                                checked={on}
+                                disabled={on && searchEngines.length === 1}
+                                onCheckedChange={(v) => toggleSearchEngine(e.id, v === true)}
+                              />
+                            </label>
+                          )
+                        })}
+                      </div>
+                    }
                   />
                   <CardItem
                     title={t('bastywin:privacy.onionTitle')}

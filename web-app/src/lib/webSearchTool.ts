@@ -157,7 +157,7 @@ export async function executeWebTool(
   input: WebToolInput,
   options: { maxOutputChars?: number } = {}
 ): Promise<WebToolResult> {
-  const { apiKeys, endpoints, searchProvider, onionSites } = useWebSearchConfig.getState()
+  const { apiKeys, endpoints, searchProvider, onionSites, searchEngines } = useWebSearchConfig.getState()
   const apiKey = apiKeys[searchProvider] || undefined
   const endpoint = endpoints[searchProvider] || undefined
   try {
@@ -169,7 +169,7 @@ export async function executeWebTool(
       const asked = typeof input?.count === 'number' && input.count > 0 ? input.count : WEB_BUDGET.results
       const count = Math.min(asked, WEB_BUDGET.results)
       budget.searches++
-      const results = (await webSearch(query, count, apiKey, searchProvider, endpoint, onionSites)).slice(0, count)
+      const results = (await webSearch(query, count, apiKey, searchProvider, endpoint, onionSites, searchEngines)).slice(0, count)
       budget.lastEmpty = results.length === 0
       for (const r of results) allowUrl(r.url)
       return {
