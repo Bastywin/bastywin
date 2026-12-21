@@ -41,6 +41,12 @@ pub(crate) fn git_command() -> Result<Command, String> {
     let mut cmd = git_command_on_terminal()?;
     cmd.stdin(std::process::Stdio::null())
         .env("GIT_TERMINAL_PROMPT", "0");
+    // Bastywin: git from the GUI app must not flash a console window on Windows
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
     #[cfg(unix)]
     tauri_plugin_agent_tools::tools::proc::detach_std_from_terminal(&mut cmd);
     Ok(cmd)
