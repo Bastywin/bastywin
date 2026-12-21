@@ -8,6 +8,7 @@ import {
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { RenderMarkdown } from '../RenderMarkdown'
 import { useInterfaceSettings } from '@/hooks/useInterfaceSettings'
+import { useWebSearchConfig } from '@/hooks/useWebSearchConfig'
 import { openExternalUrl } from '@/lib/externalLink'
 
 vi.mock('@/lib/externalLink', async (importOriginal) => ({
@@ -29,6 +30,8 @@ Object.assign(navigator, {
 })
 
 describe('RenderMarkdown', () => {
+  // With private search on, links open in the in-app reader (reader.test.ts); these tests are about the browser.
+  beforeEach(() => useWebSearchConfig.setState({ webSearchEnabled: false }))
   it('shows library passage citations as plain numbers, not raw [[cite:]] markup', () => {
     const { container } = render(
       <RenderMarkdown content={'Boil it [[cite:Passage 5]]. Clear is not safe [[cite:Passage 2], [cite:Passage 4]].'} />
@@ -72,6 +75,19 @@ describe('RenderMarkdown', () => {
     expect(text).toContain('Кипятите.')
     expect(text).not.toContain('[[')
     expect(text).not.toContain('Source:')
+  })
+
+  it('drops a book title written as a web citation, keeping real web citations', () => {
+    const { container } = render(
+      <RenderMarkdown
+        content={'Use backup power [[cite:Source: Staying cool in an outage (Prepare Your Home for a Sudden Grid-Down)]]. See [[cite:https://example.org/power]].'}
+      />
+    )
+    const text = container.textContent ?? ''
+    expect(text).toContain('Use backup power.')
+    expect(text).not.toContain('Source:')
+    expect(text).not.toContain('[[')
+    expect(container.querySelector('a[href*="example.org"], [data-url*="example.org"]') || text.includes('cite')).toBeTruthy()
   })
 
   it('preserves line breaks in model responses (when isUser == undefined)', () => {

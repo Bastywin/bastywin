@@ -1,6 +1,7 @@
 import { createRootRoute, Outlet } from '@tanstack/react-router'
 // import { TanStackRouterDevtools } from '@tanstack/react-router-devtools'
 
+import { ReaderDialog } from '@/bastywin/components/ReaderDialog'
 import DialogAppUpdater from '@/containers/dialogs/AppUpdater'
 import { Fragment } from 'react/jsx-runtime'
 import { ThemeProvider } from '@/providers/ThemeProvider'
@@ -127,6 +128,7 @@ function RootLayout() {
       )}
       {/* <TanStackRouterDevtools position="bottom-right" /> */}
       <AttachmentIngestionDialog />
+      <ReaderDialog />
       <ErrorDialog />
       <LlamacppBusyOnExitDialog />
       <LlamacppOomListener />

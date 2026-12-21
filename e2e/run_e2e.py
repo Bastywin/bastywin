@@ -363,6 +363,31 @@ def phase_chat(a: App, sid: str, question: str, library: bool = True):
         assert trail, "the web question was answered without searching the web"
         assert re.search(r"Tor", trail), f"the search trail does not say it went through Tor: {trail!r}"
         log("searched the web through Tor:", trail.replace("\n", " | ")[:300])
+        check_reader(a)
+
+
+def check_reader(a: App):
+    """A web link in the answer opens in the in-app reader (through Tor), not in the browser."""
+    href = a.js("var m=[...document.querySelectorAll('[data-testid^=\"message-\"], .group\\/message')];"
+                "var l=null; for (var i=m.length-1;i>=0&&!l;i--) l=[...m[i].querySelectorAll('a[href^=\"http\"]')].pop();"
+                "if(!l) l=[...document.querySelectorAll('main a[href^=\"http\"]')].pop();"
+                "if(!l) return ''; l.click(); return l.href")
+    if not href:
+        log("WARN no web link in the answer to open in the reader")
+        return
+    a.find('[data-testid="bw-reader"]', 15)
+    end = time.time() + 120
+    while time.time() < end and not (a.exists('[data-testid="bw-reader-text"]') or a.exists('[data-testid="bw-reader-error"]')):
+        time.sleep(1)
+    if a.exists('[data-testid="bw-reader-text"]'):
+        n = a.js("return document.querySelector('[data-testid=\"bw-reader-text\"]').innerText.length")
+        log(f"reader: {href} read through Tor, {n} characters")
+    elif a.exists('[data-testid="bw-reader-error"]'):
+        log("WARN reader could not read", href, ":", a.text('[data-testid="bw-reader-error"]')[:200])
+    else:
+        raise AssertionError(f"the reader did not finish reading {href} in 120 s")
+    a.js("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))")
+    time.sleep(1)
 
 
 def toggle_label(a: App) -> str:

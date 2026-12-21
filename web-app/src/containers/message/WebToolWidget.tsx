@@ -35,6 +35,7 @@ const ResultRow = ({
   title?: string
 }) => (
   <ExternalAnchor
+    answerLink
     href={url}
     className="flex items-center gap-2 rounded-md px-2 py-1.5 no-underline transition-colors hover:bg-secondary"
     title={url}

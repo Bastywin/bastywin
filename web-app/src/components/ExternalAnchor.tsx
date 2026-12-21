@@ -1,10 +1,15 @@
 import { forwardRef, type AnchorHTMLAttributes } from 'react'
 import { externalHref, openExternalUrl } from '@/lib/externalLink'
+import { openAnswerLink } from '@/bastywin/reader'
 
 export type ExternalAnchorProps = Omit<
   AnchorHTMLAttributes<HTMLAnchorElement>,
   'href' | 'target' | 'rel'
-> & { href?: string | null }
+> & {
+  href?: string | null
+  /** A link from an answer (search result, citation): Bastywin reads it through Tor inside the app. */
+  answerLink?: boolean
+}
 
 /**
  * A link to a URL the app does not control (search results, citations, model
@@ -14,7 +19,7 @@ export type ExternalAnchorProps = Omit<
 export const ExternalAnchor = forwardRef<
   HTMLAnchorElement,
   ExternalAnchorProps
->(({ href, onClick, children, ...props }, ref) => {
+>(({ href, onClick, children, answerLink, ...props }, ref) => {
   // Markdown renderers pass their own target="_blank" through; drop it (see
   // below).
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -43,7 +48,8 @@ export const ExternalAnchor = forwardRef<
         onClick?.(e)
         if (e.defaultPrevented) return
         e.preventDefault()
-        openExternalUrl(external)
+        if (answerLink) openAnswerLink(external)
+        else openExternalUrl(external)
       }}
     >
       {children}

@@ -5,11 +5,13 @@
 //!
 //! - DuckDuckGo, at its own onion address (results from Bing and DuckDuckGo's own sources),
 //! - Startpage, at its own onion address (results from Google),
-//! - Exa (its own index), over a Tor exit.
+//! - Exa (its own index), over a Tor exit,
+//! - and, when the person asks for it, Ahmia (an index of .onion sites), at its own onion address.
 //!
 //! None of them sees this computer's address or location. No engine is relied on alone: one that is slow,
 //! blocked or out of order is simply left out of that answer. Results that several engines agree on rank
-//! first (reciprocal rank fusion). Nothing is filtered by topic.
+//! first (reciprocal rank fusion). Nothing is filtered by topic: SafeSearch is off where an engine has one.
+//! Search words never reach the log (engine errors are logged without their request address).
 //!
 //! Reading a page (`fetch`) also goes through Tor, with Exa's copy of the page as the fallback for sites
 //! that turn Tor away. There is no path that leaves this computer outside Tor.
@@ -26,6 +28,7 @@ use crate::tor;
 
 const DDG_ONION: &str = "https://duckduckgogg42xjoc72x3sjasowoarfbgcmvfimaftt6twagswzczad.onion/html/";
 const STARTPAGE_ONION: &str = "http://startpagel6srwcjlue4zgq3zevrujfaow726kjytqbbjyrswwmjzcqd.onion/sp/search";
+const AHMIA_ONION: &str = "http://juhanurmihxlp77nkq76byazcldy2hlmovfu2epvl5ankdibsot4csyd.onion/";
 /// Tor Browser's own User-Agent, so the requests look like those of any Tor Browser user.
 const USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; rv:140.0) Gecko/20100101 Firefox/140.0";
 /// How long a search waits for a Tor that is still connecting (the very first start takes longest).
@@ -38,11 +41,60 @@ const FETCH_MAX_BYTES: usize = 4 * 1024 * 1024;
 const SNIPPET_MAX: usize = 400;
 const RRF_K: f64 = 60.0;
 
-pub struct PrivateProvider;
+pub struct PrivateProvider {
+    /// Also search .onion sites (Ahmia).
+    onion: bool,
+}
 
 impl PrivateProvider {
     pub fn new() -> Self {
-        Self
+        Self { onion: false }
+    }
+
+    pub fn with_onion(onion: bool) -> Self {
+        Self { onion }
+    }
+
+    /// Every engine at once through Tor's SOCKS port `port`, merged.
+    pub(crate) async fn search_with_port(&self, port: u16, query: &str, count: u32) -> Result<Vec<SearchResult>, String> {
+        use tokio::time::timeout;
+        let onion = self.onion;
+        let (d, s, e, a) = tokio::join!(
+            timeout(ENGINE_TIMEOUT, ddg(port, query)),
+            timeout(ENGINE_TIMEOUT, startpage(port, query)),
+            timeout(ENGINE_TIMEOUT, exa(port, query, 10)),
+            async move {
+                if onion {
+                    Some(timeout(ENGINE_TIMEOUT, ahmia(port, query)).await)
+                } else {
+                    None
+                }
+            },
+        );
+        let mut lists = vec![];
+        let mut failures = vec![];
+        let mut answers = vec![("DuckDuckGo", d), ("Startpage", s), ("Exa", e)];
+        if let Some(a) = a {
+            answers.push(("Ahmia", a));
+        }
+        for (name, r) in answers {
+            match r {
+                Ok(Ok(list)) if !list.is_empty() => lists.push(list),
+                Ok(Ok(_)) => failures.push(format!("{name}: no results")),
+                Ok(Err(why)) => failures.push(why),
+                Err(_) => failures.push(format!("{name}: no answer in {}s", ENGINE_TIMEOUT.as_secs())),
+            }
+        }
+        if !failures.is_empty() {
+            log::info!("[private search] left out: {}", strip_urls(failures.join("; ")));
+        }
+        if lists.is_empty() {
+            if failures.iter().all(|f| f.ends_with("no results")) {
+                return Ok(vec![]);
+            }
+            return Err(strip_urls(format!("search_failed: {}", failures.join("; "))));
+        }
+        Ok(fuse(lists, count as usize))
     }
 }
 
@@ -74,9 +126,9 @@ async fn get_text(client: &reqwest::Client, url: reqwest::Url, engine: &str) -> 
         .header("accept-language", "en-US,en;q=0.5")
         .send()
         .await
-        .map_err(|e| format!("{engine}: {e}"))?;
+        .map_err(|e| format!("{engine}: {}", e.without_url()))?;
     let status = resp.status();
-    let body = resp.text().await.map_err(|e| format!("{engine}: {e}"))?;
+    let body = resp.text().await.map_err(|e| format!("{engine}: {}", e.without_url()))?;
     if !status.is_success() {
         return Err(format!("{engine}: HTTP {}", status.as_u16()));
     }
@@ -85,50 +137,47 @@ async fn get_text(client: &reqwest::Client, url: reqwest::Url, engine: &str) -> 
 
 async fn ddg(port: u16, query: &str) -> Result<Vec<SearchResult>, String> {
     let client = tor_client(port, ENGINE_TIMEOUT)?;
-    let url = reqwest::Url::parse_with_params(DDG_ONION, &[("q", query)]).map_err(|e| e.to_string())?;
+    // kp=-2: SafeSearch off
+    let url = reqwest::Url::parse_with_params(DDG_ONION, &[("q", query), ("kp", "-2")]).map_err(|e| e.to_string())?;
     parse_ddg(&get_text(&client, url, "DuckDuckGo").await?)
 }
 
 async fn startpage(port: u16, query: &str) -> Result<Vec<SearchResult>, String> {
     let client = tor_client(port, ENGINE_TIMEOUT)?;
-    let url = reqwest::Url::parse_with_params(STARTPAGE_ONION, &[("query", query)]).map_err(|e| e.to_string())?;
+    // qadf=none: family filter off
+    let url = reqwest::Url::parse_with_params(STARTPAGE_ONION, &[("query", query), ("qadf", "none")])
+        .map_err(|e| e.to_string())?;
     parse_startpage(&get_text(&client, url, "Startpage").await?)
 }
 
 async fn exa(port: u16, query: &str, count: u32) -> Result<Vec<SearchResult>, String> {
-    ExaProvider::with_client(tor_client(port, ENGINE_TIMEOUT)?).search(query, count).await
+    ExaProvider::with_client(tor_client(port, ENGINE_TIMEOUT)?).search(query, count).await.map_err(strip_urls)
+}
+
+/// Ahmia wants a token from its front page with every search (against scripted floods): two requests.
+async fn ahmia(port: u16, query: &str) -> Result<Vec<SearchResult>, String> {
+    let client = tor_client(port, ENGINE_TIMEOUT)?;
+    let base = reqwest::Url::parse(AHMIA_ONION).expect("valid Ahmia url");
+    let home = get_text(&client, base.clone(), "Ahmia").await?;
+    let mut params = vec![("q".to_string(), query.to_string())];
+    if let Some(c) = re(r#"<input type="hidden" name="([^"]+)" value="([^"]*)""#).captures(&home) {
+        params.push((c[1].to_string(), c[2].to_string()));
+    }
+    let url = reqwest::Url::parse_with_params(base.join("search/").expect("path").as_str(), &params)
+        .map_err(|e| e.to_string())?;
+    parse_ahmia(&get_text(&client, url, "Ahmia").await?)
+}
+
+/// An error message without any address in it (the address would carry the search words into the log).
+fn strip_urls(e: String) -> String {
+    re(r"\(?https?://\S+").replace_all(&e, "(address left out)").into_owned()
 }
 
 #[async_trait]
 impl SearchProvider for PrivateProvider {
     async fn search(&self, query: &str, count: u32) -> Result<Vec<SearchResult>, String> {
         let port = tor::ready_port(TOR_WAIT).await?;
-        use tokio::time::timeout;
-        let (d, s, e) = tokio::join!(
-            timeout(ENGINE_TIMEOUT, ddg(port, query)),
-            timeout(ENGINE_TIMEOUT, startpage(port, query)),
-            timeout(ENGINE_TIMEOUT, exa(port, query, 10)),
-        );
-        let mut lists = vec![];
-        let mut failures = vec![];
-        for (name, r) in [("DuckDuckGo", d), ("Startpage", s), ("Exa", e)] {
-            match r {
-                Ok(Ok(list)) if !list.is_empty() => lists.push(list),
-                Ok(Ok(_)) => failures.push(format!("{name}: no results")),
-                Ok(Err(why)) => failures.push(why),
-                Err(_) => failures.push(format!("{name}: no answer in {}s", ENGINE_TIMEOUT.as_secs())),
-            }
-        }
-        if !failures.is_empty() {
-            log::info!("[private search] left out: {}", failures.join("; "));
-        }
-        if lists.is_empty() {
-            if failures.iter().all(|f| f.ends_with("no results")) {
-                return Ok(vec![]);
-            }
-            return Err(format!("search_failed: {}", failures.join("; ")));
-        }
-        Ok(fuse(lists, count as usize))
+        self.search_with_port(port, query, count).await
     }
 
     async fn fetch(&self, url: &str) -> Result<FetchedPage, String> {
@@ -141,7 +190,7 @@ impl SearchProvider for PrivateProvider {
                 // Sites that turn Tor exits away are read from Exa's copy, still over Tor.
                 log::info!("[private fetch] {why}; trying Exa's copy");
                 let exa = ExaProvider::with_client(tor_client(port, FETCH_TIMEOUT)?);
-                exa.fetch(url).await.map_err(|e| format!("{why}; Exa: {e}"))
+                exa.fetch(url).await.map_err(|e| strip_urls(format!("{why}; Exa: {e}")))
             }
         }
     }
@@ -169,10 +218,10 @@ async fn fetch_through_tor(port: u16, url: reqwest::Url) -> Result<FetchedPage, 
         .header("accept-language", "en-US,en;q=0.5")
         .send()
         .await
-        .map_err(|e| format!("reading {url} over Tor: {e}"))?;
+        .map_err(|e| format!("reading the page over Tor: {}", e.without_url()))?;
     let status = resp.status();
     if !status.is_success() {
-        return Err(format!("reading {url} over Tor: HTTP {}", status.as_u16()));
+        return Err(format!("reading the page over Tor: HTTP {}", status.as_u16()));
     }
     let kind = resp
         .headers()
@@ -181,7 +230,7 @@ async fn fetch_through_tor(port: u16, url: reqwest::Url) -> Result<FetchedPage, 
         .unwrap_or("text/html")
         .to_ascii_lowercase();
     let mut bytes: Vec<u8> = vec![];
-    while let Some(chunk) = resp.chunk().await.map_err(|e| format!("reading {url} over Tor: {e}"))? {
+    while let Some(chunk) = resp.chunk().await.map_err(|e| format!("reading the page over Tor: {}", e.without_url()))? {
         bytes.extend_from_slice(&chunk);
         if bytes.len() >= FETCH_MAX_BYTES {
             break;
@@ -193,10 +242,10 @@ async fn fetch_through_tor(port: u16, url: reqwest::Url) -> Result<FetchedPage, 
     } else if kind.starts_with("text/") || kind.contains("json") {
         (String::new(), body.to_string())
     } else {
-        return Err(format!("{url} is not a text page ({kind})"));
+        return Err(format!("not a text page ({kind})"));
     };
     if text.trim().is_empty() {
-        return Err(format!("{url} has no readable text"));
+        return Err("the page has no readable text".into());
     }
     let (content, truncated) = bound_text(&text);
     Ok(FetchedPage { url: url.to_string(), title, content, truncated })
@@ -339,6 +388,28 @@ pub fn parse_startpage(page: &str) -> Result<Vec<SearchResult>, String> {
     Ok(out)
 }
 
+/// Results from Ahmia (.onion sites). Its links go through its own redirect, which names the real address.
+pub fn parse_ahmia(page: &str) -> Result<Vec<SearchResult>, String> {
+    let starts: Vec<usize> = re(r#"<li class="result""#).find_iter(page).map(|m| m.start()).collect();
+    let mut out = vec![];
+    for (i, &start) in starts.iter().enumerate() {
+        let block = &page[start..starts.get(i + 1).copied().unwrap_or(page.len())];
+        let Some(a) = re(r#"(?s)<a\s+href="([^"]+)"[^>]*>(.*?)</a>"#).captures(block) else { continue };
+        let href = decode_entities(&a[1]);
+        let url = match href.find("redirect_url=") {
+            Some(i) => href[i + "redirect_url=".len()..].to_string(),
+            None => href,
+        };
+        if !url.starts_with("http") {
+            continue;
+        }
+        let snip = re(r"(?s)<p>(.*?)</p>").captures(block).map(|c| snippet(&c[1])).unwrap_or_default();
+        let snip = if snip == "No description provided" { String::new() } else { snip };
+        out.push(SearchResult { title: clean(&a[2]), url, snippet: snip, published_at: None });
+    }
+    Ok(out)
+}
+
 /// The same page however an engine wrote its address: scheme, "www.", a trailing slash, the fragment and
 /// tracking parameters do not count.
 pub fn url_key(url: &str) -> String {
@@ -456,6 +527,22 @@ mod tests {
     }
 
     #[test]
+    fn reads_ahmia_onion_results() {
+        let res = parse_ahmia(include_str!("fixtures/ahmia.html")).unwrap();
+        assert_eq!(res.len(), 3);
+        assert!(res.iter().all(|r| r.url.starts_with("http://") && r.url.contains(".onion")), "{res:?}");
+        assert!(res.iter().all(|r| !r.url.contains("/search/redirect")));
+        assert_eq!(res[0].title, "Secutora · Privacy tools");
+        assert_eq!(res[0].snippet, "");
+    }
+
+    #[test]
+    fn search_words_never_reach_the_log() {
+        let e = strip_urls("DuckDuckGo: error sending request for url (https://x.onion/html/?q=my+secret+words)".into());
+        assert!(!e.contains("secret"), "{e}");
+    }
+
+    #[test]
     fn the_same_page_is_recognised_however_it_is_written() {
         assert_eq!(url_key("https://www.Example.org/a/?utm_source=x#top"), url_key("http://example.org/a"));
         assert_eq!(
@@ -515,6 +602,11 @@ mod tests {
         for q in ["river water", "Tiananmen 1989"] {
             assert!(!ddg(port, q).await.unwrap().is_empty(), "DuckDuckGo gave nothing for {q}");
         }
+        let onion = ahmia(port, "privacy tools").await.unwrap();
+        println!("ahmia: {} results, first {:?}", onion.len(), onion.first().map(|r| &r.url));
+        assert!(!onion.is_empty());
+        let all = PrivateProvider::with_onion(true).search_with_port(port, "privacy tools", 5).await.unwrap();
+        assert_eq!(all.len(), 5);
         let page = fetch_through_tor(port, reqwest::Url::parse("https://en.wikipedia.org/wiki/Tor_(network)").unwrap()).await.unwrap();
         assert!(page.content.contains("onion"), "{}", &page.content[..300.min(page.content.len())]);
     }

@@ -68,6 +68,9 @@ export const getProviderMeta = (id: string): WebSearchProviderMeta =>
 type WebSearchConfigState = {
   webSearchEnabled: boolean
   searchProvider: string
+  /** Private search also covers .onion sites (Ahmia). Off by default: slower, and a different kind of web. */
+  onionSites: boolean
+  setOnionSites: (value: boolean) => void
   apiKeys: Record<string, string>
   endpoints: Record<string, string>
   setWebSearchEnabled: (value: boolean) => void
@@ -81,6 +84,8 @@ export const useWebSearchConfig = create<WebSearchConfigState>()(
     (set, get) => ({
       webSearchEnabled: true,
       searchProvider: DEFAULT_SEARCH_PROVIDER,
+      onionSites: false,
+      setOnionSites: (onionSites) => set({ onionSites }),
       apiKeys: {},
       endpoints: {},
       setWebSearchEnabled: (webSearchEnabled) => set({ webSearchEnabled }),
@@ -116,6 +121,7 @@ export const useWebSearchConfig = create<WebSearchConfigState>()(
       partialize: (state) => ({
         webSearchEnabled: state.webSearchEnabled,
         searchProvider: state.searchProvider,
+        onionSites: state.onionSites,
         endpoints: state.endpoints,
       }),
       onRehydrateStorage: () => (state) => {

@@ -26,10 +26,14 @@ export function webToolRoute(
  * Bastywin speed and privacy: per question one search (a second only when the first found nothing), the top
  * results only, and at most one page opened. On a laptop every extra search or page costs a minute of reading.
  */
-export const WEB_BUDGET = { searches: 2, results: 2, pages: 1 } as const
+// Owner 12-21: three results and up to three pages read per question (one or two was too little).
+export const WEB_BUDGET = { searches: 2, results: 3, pages: 3 } as const
+
+/** A page the model reads is cut to this many characters, so three pages stay affordable on a laptop. */
+export const PAGE_MAX_CHARS = 4000
 
 export const WEB_SEARCH_DESCRIPTION =
-  'Search the web and return the top results (title, URL, snippet, and optional publish date). Search at most ONCE per question with one well-chosen query; a second search is allowed only if the first found nothing. Answer from the snippets when they are enough; open at most one result with web_fetch. Cite the URLs you rely on.'
+  'Search the web and return the top results (title, URL, snippet, and optional publish date). Search at most ONCE per question with one well-chosen query; a second search is allowed only if the first found nothing. Answer from the snippets when they are enough; open up to three of the results with web_fetch when you need more. Cite the URLs you rely on.'
 
 export const WEB_SEARCH_INPUT_SCHEMA = {
   type: 'object',
@@ -153,7 +157,7 @@ export async function executeWebTool(
   input: WebToolInput,
   options: { maxOutputChars?: number } = {}
 ): Promise<WebToolResult> {
-  const { apiKeys, endpoints, searchProvider } = useWebSearchConfig.getState()
+  const { apiKeys, endpoints, searchProvider, onionSites } = useWebSearchConfig.getState()
   const apiKey = apiKeys[searchProvider] || undefined
   const endpoint = endpoints[searchProvider] || undefined
   try {
@@ -165,7 +169,7 @@ export async function executeWebTool(
       const asked = typeof input?.count === 'number' && input.count > 0 ? input.count : WEB_BUDGET.results
       const count = Math.min(asked, WEB_BUDGET.results)
       budget.searches++
-      const results = (await webSearch(query, count, apiKey, searchProvider, endpoint)).slice(0, count)
+      const results = (await webSearch(query, count, apiKey, searchProvider, endpoint, onionSites)).slice(0, count)
       budget.lastEmpty = results.length === 0
       for (const r of results) allowUrl(r.url)
       return {
@@ -191,11 +195,15 @@ export async function executeWebTool(
         }
       }
       if (budget.key && budget.pages >= WEB_BUDGET.pages) {
-        return { error: 'One page per question: answer now from what you already have.' }
+        return { error: 'Three pages per question: answer now from what you already have.' }
       }
       budget.pages++
       const page = await webFetch(url, apiKey, searchProvider, endpoint)
-      const cap = webOutputCap(options.maxOutputChars)
+      // Three pages fit beside the question only when each is short. A setting of 0 still means the whole page.
+      const cap =
+        useMCPServers.getState().settings?.maxToolOutputChars === 0
+          ? undefined
+          : Math.min(webOutputCap(options.maxOutputChars) ?? PAGE_MAX_CHARS, PAGE_MAX_CHARS)
       let title = page.title
       let address = page.url
       let content = page.content

@@ -207,7 +207,9 @@
     "torReadyHint": "Web search goes through Tor, so no search engine sees your address or location. The first time, the app downloads Tor (about 25 MB) from the Bastywin server and connects; later starts take seconds. Until then, answers come from the library and the model.",
     "torPaused": "Web search paused (Tor not connected)",
     "torFailedHint": "Could not connect to the Tor network right now. The app keeps trying, and never searches without Tor. Meanwhile answers come from the library and the model.",
-    "privateTitle": "Private search through Tor"
+    "privateTitle": "Private search through Tor",
+    "onionTitle": "Also search .onion sites",
+    "onionHint": "Adds Ahmia, a search engine for sites that exist only inside the Tor network (.onion). Ordinary search engines don't list them. Still through Tor; answers may take a little longer. Such pages can be read inside Bastywin; a normal browser can't open them."
   },
   "voice": {
     "title": "Voice typing (Russian and English)",
@@ -290,5 +292,14 @@
       "no_local_model": "Replies are written by a model on this computer, to keep your mail private. Download a model on the Models page first.",
       "other": "Something went wrong."
     }
+  },
+  "reader": {
+    "viaTor": "Read through Tor: the site does not see your address",
+    "loading": "Reading the page through Tor…",
+    "failed": "This site did not let the page be read through Tor. You can open it in your browser, outside Tor.",
+    "truncated": "Only the beginning of a long page is shown.",
+    "browserNote": "Your browser opens the page outside Tor: the site will see your address.",
+    "onionNote": ".onion pages open only through Tor, so they are read here (or in Tor Browser).",
+    "openBrowser": "Open in browser (outside Tor)"
   }
 }

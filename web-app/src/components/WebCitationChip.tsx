@@ -27,6 +27,7 @@ export const WebCitationChip = memo(
       <HoverCard openDelay={80} closeDelay={120}>
         <HoverCardTrigger asChild>
           <ExternalAnchor
+            answerLink
             href={url}
             className="mx-0.5 inline-flex translate-y-[-0.15em] align-baseline no-underline"
             title={citation?.title || url}
@@ -66,6 +67,7 @@ export const WebCitationChip = memo(
             <span className="truncate text-muted-foreground">{host}</span>
           </div>
           <ExternalAnchor
+            answerLink
             href={url}
             className={cn('block truncate font-medium hover:underline')}
           >

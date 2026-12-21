@@ -8,7 +8,9 @@ export async function webSearch(
   count?: number,
   apiKey?: string,
   provider?: string,
-  endpoint?: string
+  endpoint?: string,
+  /** Private search only: also search .onion sites (Ahmia). */
+  onion?: boolean
 ): Promise<SearchResult[]> {
   return await invoke('plugin:websearch|web_search', {
     query,
@@ -16,6 +18,7 @@ export async function webSearch(
     provider,
     apiKey,
     endpoint,
+    onion,
   })
 }
 
