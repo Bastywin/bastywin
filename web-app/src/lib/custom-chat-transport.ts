@@ -82,6 +82,7 @@ import { paramsSettings } from '@/lib/predefinedParams'
 import { CHAT_SLOT_ID } from '@/constants/models'
 import { createStepMetadata } from '@/lib/stepMetadata'
 import { specialistContext, withReference } from '@/bastywin/retrieval'
+import { bastywinReasoning, type Reasoning } from '@/bastywin/thinking'
 import { refreshWebSearchActive, webSearchActive } from '@/bastywin/online'
 
 export type TokenUsageCallback = (
@@ -1515,11 +1516,10 @@ export class CustomChatTransport implements ChatTransport<UIMessage> {
 
       const reasoningParams = buildLlamacppReasoningParams(
         effectiveProviderName,
-        selectedModel?.settings?.reasoning?.controller_props?.value as
-          | 'auto'
-          | 'on'
-          | 'off'
-          | undefined,
+        bastywinReasoning(
+          selectedModel?.settings?.reasoning?.controller_props?.value as Reasoning,
+          threadId
+        ),
         extractModelTemplateKwargs(selectedModel)
       )
 
