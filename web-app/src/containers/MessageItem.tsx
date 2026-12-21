@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { memo, useState, useCallback, useEffect, useMemo } from 'react'
+import { specialistIdOfThread } from '@/bastywin/retrieval'
 import type { UIMessage, ChatStatus } from 'ai'
 import { RenderMarkdown } from './RenderMarkdown'
 import { cn } from '@/lib/utils'
@@ -879,6 +880,28 @@ export const MessageItem = memo(
               )}
             >
               {copyButton}
+              {/* Bastywin: specialist answers are short by default; this asks for the longer version. */}
+              {message.role === 'assistant' &&
+                isLastMessage &&
+                !isStreaming &&
+                threadId &&
+                specialistIdOfThread(threadId) && (
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    className="text-xs"
+                    data-testid="bw-more-detail"
+                    onClick={() =>
+                      window.dispatchEvent(
+                        new CustomEvent('bw-more-detail', {
+                          detail: { threadId, ru: /[А-Яа-яЁё]/.test(getFullTextContent()) },
+                        })
+                      )
+                    }
+                  >
+                    {t('bastywin:spec.moreDetail')}
+                  </Button>
+                )}
               {/* Shown at rest: it only appears on a stopped reply, and it is
                   the one way to resume it. */}
               {selectedModel &&

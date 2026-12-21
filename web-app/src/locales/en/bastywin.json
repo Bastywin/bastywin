@@ -78,7 +78,8 @@
     "groupLocal": "On this computer",
     "onlineNote": "Online model: your question and the matching library passages are sent to {{provider}}. Local models keep everything on this computer.",
     "draft": "Draft",
-    "webOffline": "No internet: web search is paused. Answers come from the library and the model."
+    "webOffline": "No internet: web search is paused. Answers come from the library and the model.",
+    "moreDetail": "More detail"
   },
   "prop": {
     "title": "Proposals for {{name}}",

@@ -22,8 +22,14 @@ export function webToolRoute(
   return mcpToolNames.has(toolName) ? 'other' : 'disabled'
 }
 
+/**
+ * Bastywin speed and privacy: per question one search (a second only when the first found nothing), the top
+ * results only, and at most one page opened. On a laptop every extra search or page costs a minute of reading.
+ */
+export const WEB_BUDGET = { searches: 2, results: 2, pages: 1 } as const
+
 export const WEB_SEARCH_DESCRIPTION =
-  'Search the web and return a ranked list of results (title, URL, snippet, and optional publish date). Use this to find current information, documentation, or sources you can then read with web_fetch. Cite the URLs you rely on.'
+  'Search the web and return the top results (title, URL, snippet, and optional publish date). Search at most ONCE per question with one well-chosen query; a second search is allowed only if the first found nothing. Answer from the snippets when they are enough; open at most one result with web_fetch. Cite the URLs you rely on.'
 
 export const WEB_SEARCH_INPUT_SCHEMA = {
   type: 'object',
@@ -31,7 +37,7 @@ export const WEB_SEARCH_INPUT_SCHEMA = {
     query: { type: 'string', description: 'The search query.' },
     count: {
       type: 'integer',
-      description: 'Maximum number of results to return (default 5, max 20).',
+      description: `Number of results (at most ${WEB_BUDGET.results}).`,
     },
   },
   required: ['query'],
@@ -96,6 +102,16 @@ export function forgetFetchableUrls(): void {
   fetchable.clear()
 }
 
+let budget = { key: '', searches: 0, pages: 0, lastEmpty: false }
+
+/**
+ * Starts a new budget when a new question is asked (`key` changes); later steps of the same answer keep it.
+ * The chat starts one for every question; callers that never start one are not limited.
+ */
+export function startWebBudget(key: string): void {
+  if (budget.key !== key) budget = { key, searches: 0, pages: 0, lastEmpty: false }
+}
+
 type WebToolInput = { query?: unknown; count?: unknown; url?: unknown }
 type WebToolResult = { content?: unknown; error?: string }
 
@@ -143,8 +159,14 @@ export async function executeWebTool(
   try {
     if (toolName === 'web_search') {
       const query = typeof input?.query === 'string' ? input.query : ''
-      const count = typeof input?.count === 'number' ? input.count : undefined
-      const results = await webSearch(query, count, apiKey, searchProvider, endpoint)
+      if (budget.key && (budget.searches >= WEB_BUDGET.searches || (budget.searches >= 1 && !budget.lastEmpty))) {
+        return { error: 'Search limit for this question reached: answer now from the results you already have.' }
+      }
+      const asked = typeof input?.count === 'number' && input.count > 0 ? input.count : WEB_BUDGET.results
+      const count = Math.min(asked, WEB_BUDGET.results)
+      budget.searches++
+      const results = (await webSearch(query, count, apiKey, searchProvider, endpoint)).slice(0, count)
+      budget.lastEmpty = results.length === 0
       for (const r of results) allowUrl(r.url)
       return {
         content: {
@@ -168,6 +190,10 @@ export async function executeWebTool(
             'web_fetch can only open a page that web_search returned in this chat, or a link the user wrote. Search first, then open one of the results.',
         }
       }
+      if (budget.key && budget.pages >= WEB_BUDGET.pages) {
+        return { error: 'One page per question: answer now from what you already have.' }
+      }
+      budget.pages++
       const page = await webFetch(url, apiKey, searchProvider, endpoint)
       const cap = webOutputCap(options.maxOutputChars)
       let title = page.title

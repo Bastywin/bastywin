@@ -36,6 +36,7 @@ import {
   WEB_FETCH_DESCRIPTION,
   WEB_FETCH_INPUT_SCHEMA,
   rememberUserUrls,
+  startWebBudget,
 } from '@/lib/webSearchTool'
 import {
   CHAT_AGENT_TOOL_NAMES,
@@ -1601,6 +1602,8 @@ export class CustomChatTransport implements ChatTransport<UIMessage> {
     // the KV cache. See `splitAssistantToolWaves`.
     // Bastywin: web_fetch may open links the user wrote (and search results), nothing else.
     rememberUserUrls(this.lastUserMessage ?? '')
+    // Bastywin: one search and one page per question (later tool steps of the same answer share the budget).
+    startWebBudget(`${threadId}:${options.messages.filter((m) => m.role === 'user').length}`)
     // Bastywin: chats started from a specialist get the best passages of its offline library.
     const messagesToConvert = withReference(
       splitAssistantToolWaves(options.messages),

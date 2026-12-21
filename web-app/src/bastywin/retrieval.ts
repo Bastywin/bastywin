@@ -1,7 +1,9 @@
 import { embedTexts } from '@janhq/core'
 import { searchCollection } from '@janhq/tauri-plugin-vector-db-api'
 import { useThreads } from '@/hooks/useThreads'
-import { RAG_MIN_SCORE, RAG_TOP_K } from './config'
+import { RAG_CANDIDATES, RAG_MAX_GAP, RAG_MIN_SCORE, RAG_TOP_K } from './config'
+import { ANSWER_LENGTH, MORE_DETAIL } from './chat'
+import { useMessages } from '@/hooks/useMessages'
 import { answerLanguageLine } from './answerLang'
 import { webSearchActive } from './online'
 import { specialistById, useBastywin } from './store'
@@ -28,15 +30,16 @@ export async function specialistContext(threadId: string | undefined, question: 
   const spec = specialistById(sid)
   let vectors: number[][]
   try {
-    vectors = await embedTexts([question.slice(0, 2000)])
+    vectors = await embedTexts([searchText(threadId, question).slice(0, 2000)])
   } catch (e) {
     console.warn('[bastywin] embedding failed, answering without the knowledge pack', e)
     return undefined
   }
-  const hits = await searchCollection(inst.collection, vectors[0], RAG_TOP_K, RAG_MIN_SCORE, 'linear').catch((e) => {
+  const found = await searchCollection(inst.collection, vectors[0], RAG_CANDIDATES, RAG_MIN_SCORE, 'linear').catch((e) => {
     console.warn('[bastywin] pack search failed', e)
     return []
   })
+  const hits = sharpest(found)
   if (!hits.length) return undefined
   const name = spec ? `${spec.name.en} / ${spec.name.ru}` : sid
   const passages = hits.map((h, i) => `[${i + 1}] ${h.text.trim()}`).join('\n\n')
@@ -49,8 +52,31 @@ export async function specialistContext(threadId: string | undefined, question: 
     '',
     passages,
     '',
+    /[А-Яа-яЁё]/.test(question) ? ANSWER_LENGTH.ru : ANSWER_LENGTH.en,
     answerLanguageLine(question),
   ].join('\n')
+}
+
+/** The text to look up in the library: a "More detail" follow-up means the previous question. */
+function searchText(threadId: string | undefined, question: string): string {
+  const q = question.trim()
+  if (q !== MORE_DETAIL.en && q !== MORE_DETAIL.ru) return question
+  const texts = (threadId ? useMessages.getState().getMessages(threadId) : [])
+    .filter((m) => m.role === 'user')
+    .map((m) => (m.content ?? []).map((c) => c?.text?.value ?? '').join('').trim())
+    .filter((t) => t && t !== MORE_DETAIL.en && t !== MORE_DETAIL.ru)
+  return texts[texts.length - 1] ?? question
+}
+
+/**
+ * The few passages worth reading: the best one, plus others that score nearly as well (within RAG_MAX_GAP),
+ * at most RAG_TOP_K. A weak passage costs the model reading time and pulls the answer off topic.
+ */
+export function sharpest<T extends { score?: number }>(hits: T[]): T[] {
+  if (!hits.length) return []
+  const scored = [...hits].sort((a, b) => (b.score ?? 0) - (a.score ?? 0))
+  const best = scored[0].score ?? 0
+  return scored.filter((h) => (h.score ?? 0) >= best - RAG_MAX_GAP).slice(0, RAG_TOP_K)
 }
 
 /**

@@ -1,4 +1,7 @@
 import { notifyRun } from '@/lib/runNotifications'
+import { isCpuOnly } from '@/bastywin/recommend'
+import { MORE_DETAIL } from '@/bastywin/chat'
+import { useHardware } from '@/hooks/useHardware'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import {
@@ -1326,6 +1329,9 @@ function ThreadDetail() {
             const provider = turnModel.selectedProvider
             const modelId = turnModel.selectedModel?.id
             ;(async () => {
+              // Bastywin: on a computer without a graphics card the title call costs ~20 s of the processor
+              // after every first answer; the chat keeps the question as its title instead.
+              if (provider === 'llamacpp' && isCpuOnly(useHardware.getState().hardwareData)) return
               if (provider === 'llamacpp' && modelId) {
                 let idle = false
                 for (let attempt = 0; attempt < 6; attempt++) {
@@ -1993,6 +1999,17 @@ function ThreadDetail() {
     },
     [sendMessage, threadId, addMessage]
   )
+
+  // Bastywin: the "More detail" button under a short specialist answer
+  useEffect(() => {
+    const onMore = (e: Event) => {
+      const d = (e as CustomEvent<{ threadId: string; ru: boolean }>).detail
+      if (d?.threadId !== threadId) return
+      void sendQueuedMessage(d.ru ? MORE_DETAIL.ru : MORE_DETAIL.en)
+    }
+    window.addEventListener('bw-more-detail', onMore)
+    return () => window.removeEventListener('bw-more-detail', onMore)
+  }, [threadId, sendQueuedMessage])
 
   // Check for and send initial message from sessionStorage
   const initialMessageSentRef = useRef(false)

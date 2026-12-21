@@ -409,6 +409,13 @@ def send_and_check(a: App, question: str, library: bool = True):
         en = len(re.findall(r"\b(the|and|of|to|is|with|for|your|you|it|in)\b", answer, re.I))
         assert en >= 10, f"an English question did not get an English answer ({en} common English words)"
     log("answer is in the question's language")
+    # 0.1.3: short answers by default, a "More detail" button under specialist answers, one search per question
+    words = len(re.findall(r"\w+", answer))
+    log(f"answer length: about {words} words")
+    if library:
+        assert a.exists('[data-testid="bw-more-detail"]'), "no 'More detail' button under the specialist answer"
+    searches = trail.count("\n") + 1 if trail else 0
+    log(f"web trail lines: {searches}")
     want = os.environ.get("BW_E2E_EXPECT")  # e.g. "Survival audio": a library title the answer should name
     if want and library:
         src = re.search(r"(Sources|Источники)\s*:[^\n]*", answer)
