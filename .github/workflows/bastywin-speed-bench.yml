@@ -1,0 +1,107 @@
+name: Bastywin speed bench
+
+# Measures engine settings the app could pick automatically (threads, flash attention, MTP speculative
+# decoding, dictation settings) on the 4-vCPU / 16 GB Windows runner with no GPU -- the weak-PC baseline.
+# Same llama.cpp tag as the app's engine (src-tauri/plugins/tauri-plugin-llamacpp/build.rs) and the app's
+# vendored whisper.cpp commit. Measures only; nothing here ships.
+
+# Pushing the branch speed-bench runs it with the defaults below (a workflow_dispatch workflow has to be on
+# the default branch first).
+on:
+  push:
+    branches: [speed-bench]
+  workflow_dispatch:
+    inputs:
+      model_url:
+        description: Chat model GGUF
+        default: https://huggingface.co/DuoNeural/Gemma-4-E4B-Abliterated-GGUF/resolve/main/Gemma-4-E4B-Abliterated.Q4_K_M.gguf
+      draft_url:
+        description: MTP assistant GGUF for that model (empty = skip MTP)
+        default: https://huggingface.co/dahara1/gemma-4-E4B-it-assistant_gguf/resolve/main/Gemma-4-E4B-It-Assistant-78M-Q8_0.gguf
+      sections:
+        description: Space-separated subset of threads flash mtp dictation
+        default: threads flash mtp dictation
+
+permissions:
+  contents: read
+
+env:
+  LLAMA_TAG: b12359
+  MODEL_URL: ${{ inputs.model_url || 'https://huggingface.co/DuoNeural/Gemma-4-E4B-Abliterated-GGUF/resolve/main/Gemma-4-E4B-Abliterated.Q4_K_M.gguf' }}
+  DRAFT_URL: ${{ github.event_name == 'workflow_dispatch' && inputs.draft_url || 'https://huggingface.co/dahara1/gemma-4-E4B-it-assistant_gguf/resolve/main/Gemma-4-E4B-It-Assistant-78M-Q8_0.gguf' }}
+  SECTIONS: ${{ inputs.sections || 'threads flash mtp dictation' }}
+  WHISPER_COMMIT: c331e9ca30b539cb5104150cabd654b6d6cd011c
+
+jobs:
+  bench:
+    runs-on: windows-latest
+    timeout-minutes: 240
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6.0.2
+
+      - name: Machine
+        shell: pwsh
+        run: |
+          Get-CimInstance Win32_Processor | Select-Object Name, NumberOfCores, NumberOfLogicalProcessors | Format-List
+          "{0:N1} GB RAM" -f ((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB)
+
+      - name: llama.cpp ${{ env.LLAMA_TAG }} (official CPU build)
+        run: |
+          mkdir -p /c/bench/llama
+          curl -fsSL --retry 5 -o /c/bench/llama.zip \
+            "https://github.com/ggml-org/llama.cpp/releases/download/$LLAMA_TAG/llama-$LLAMA_TAG-bin-win-cpu-x64.zip"
+          unzip -q /c/bench/llama.zip -d /c/bench/llama
+          exe=$(find /c/bench/llama -name llama-bench.exe | head -1)
+          echo "LLAMA_DIR=$(cygpath -w "$(dirname "$exe")")" >> "$GITHUB_ENV"
+
+      - name: whisper-cli at the app's whisper.cpp commit (clang, like the app's ggml)
+        run: |
+          command -v ninja >/dev/null || choco install ninja -y --no-progress
+          export PATH="/c/Program Files/LLVM/bin:$PATH"
+          git clone -q https://github.com/ggml-org/whisper.cpp /c/bench/whisper
+          cd /c/bench/whisper && git checkout -q "$WHISPER_COMMIT"
+          if cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang \
+               -DCMAKE_CXX_COMPILER=clang++ -DWHISPER_BUILD_TESTS=OFF >cfg.log 2>&1 \
+             && cmake --build build --target whisper-cli -j 4 >build.log 2>&1; then
+            echo "built with clang"
+          else
+            echo "::warning::clang build failed, falling back to MSVC (slower ggml)"; tail -30 cfg.log build.log
+            rm -rf build
+            cmake -S . -B build -DWHISPER_BUILD_TESTS=OFF
+            cmake --build build --config Release --target whisper-cli -j 4
+          fi
+          exe=$(find build -name whisper-cli.exe | head -1)
+          echo "WHISPER_CLI=$(cygpath -w "$PWD/$exe")" >> "$GITHUB_ENV"
+          # its DLLs sit next to it
+          dirname "$PWD/$exe"
+
+      - name: Models
+        run: |
+          cd /c/bench
+          get() { curl -fsSL --retry 5 --retry-delay 10 -o "$1" "$2" && ls -la "$1"; }
+          get model.gguf "$MODEL_URL"
+          echo "MODEL=C:\\bench\\model.gguf" >> "$GITHUB_ENV"
+          if [ -n "$DRAFT_URL" ]; then get draft.gguf "$DRAFT_URL"; echo "DRAFT=C:\\bench\\draft.gguf" >> "$GITHUB_ENV"; fi
+          get voice.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin
+          get vad.bin https://huggingface.co/ggml-org/whisper-vad/resolve/main/ggml-silero-v6.2.0.bin
+          sha256sum voice.bin vad.bin
+          echo "VOICE_MODEL=C:\\bench\\voice.bin" >> "$GITHUB_ENV"
+          echo "VAD_MODEL=C:\\bench\\vad.bin" >> "$GITHUB_ENV"
+
+      - name: Bench
+        env:
+          WAV: ${{ github.workspace }}\bench\ru_water_16k.wav
+          OUT: C:\bench\out
+          PYTHONIOENCODING: utf-8
+        run: |
+          python bench/speed_bench.py $SECTIONS
+          cat /c/bench/out/results.md >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: speed-bench
+          path: C:\bench\out
