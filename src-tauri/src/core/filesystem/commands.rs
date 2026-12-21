@@ -330,6 +330,28 @@ pub async fn open_dialog<R: Runtime>(
     }))
 }
 
+/// Bastywin: asks where to save a text file (lead lists as CSV) and writes it there. The person picks the
+/// place in the system dialog, so the page never chooses a path itself. Returns the path, or None if cancelled.
+#[tauri::command]
+pub async fn bw_save_text_as(file_name: String, content: String) -> Result<Option<String>, String> {
+    let safe: String = file_name
+        .chars()
+        .map(|c| if c.is_alphanumeric() || " ._-".contains(c) { c } else { '_' })
+        .take(120)
+        .collect();
+    let ext = safe.rsplit('.').next().filter(|e| *e != safe).unwrap_or("txt").to_string();
+    let Some(file) = AsyncFileDialog::new()
+        .set_file_name(&safe)
+        .add_filter(ext.to_uppercase(), &[ext.as_str()])
+        .save_file()
+        .await
+    else {
+        return Ok(None);
+    };
+    fs::write(file.path(), content.as_bytes()).map_err(|e| e.to_string())?;
+    Ok(Some(file.path().to_string_lossy().to_string()))
+}
+
 #[tauri::command]
 pub async fn save_dialog(options: Option<DialogOpenOptions>) -> Result<Option<String>, String> {
     let mut dialog = AsyncFileDialog::new();

@@ -3,7 +3,8 @@
     "specialists": "Specialists",
     "models": "Models",
     "account": "Account",
-    "comms": "Communications"
+    "comms": "Communications",
+    "agents": "Agents"
   },
   "auth": {
     "title": "Welcome to Bastywin",
@@ -303,5 +304,90 @@
     "browserNote": "Your browser opens the page outside Tor: the site will see your address.",
     "onionNote": ".onion pages open only through Tor, so they are read here (or in Tor Browser).",
     "openBrowser": "Open in browser (outside Tor)"
+  },
+  "agents": {
+    "title": "Agents",
+    "subtitle": "Agents work on the web for hours with your own model on this computer, and build a result for you. Only search words leave this computer, through Tor.",
+    "leadFinder": "Lead Finder: find buyers and their contacts",
+    "leadFinderHint": "Describe your business. The agent searches the web from many angles, reads the pages and lists possible buyers (companies or people) with contacts and the reason they fit.",
+    "back": "Back",
+    "description": "What do you sell, and to whom?",
+    "descriptionHint": "The only required field. The more you tell (products, prices, best clients, what makes you different), the better the leads.",
+    "area": "Where?",
+    "areaHint": "City, region, country, several places, or \"worldwide\".",
+    "website": "Your website (optional)",
+    "examples": "Good clients you already have (optional)",
+    "examplesHint": "One per line: names or websites. The agent looks for more like them.",
+    "exclude": "Leave out (optional)",
+    "runFor": "Run for",
+    "hours_one": "{{count}} hour",
+    "hours_other": "{{count}} hours",
+    "stopAfter": "Stop after",
+    "noLimit": "no lead limit",
+    "nLeads_one": "{{count}} lead",
+    "nLeads_other": "{{count}} leads",
+    "privacy": "Your description and the leads stay on this computer. The searches the agent sends are shown in its log, exactly as sent.",
+    "thinking": "Working out who your buyers are…",
+    "next": "Next: check who the agent will look for",
+    "profileFailed": "Could not write the buyer profile: {{error}}",
+    "reviewHint": "This is who the agent will look for. Change anything that is wrong, then start. One item per line.",
+    "whoBuys": "Who buys",
+    "buyerKind": "Buyers are",
+    "kind": {
+      "business": "businesses and organisations",
+      "person": "private persons",
+      "both": "both"
+    },
+    "segments": "Kinds of buyers",
+    "roles": "Who decides (job titles or kinds of people)",
+    "triggers": "Moments that make them buy",
+    "areas": "Places to search",
+    "start": "Start searching",
+    "leads": "Leads",
+    "contacts": "Contacts",
+    "searches": "Searches",
+    "pages": "Pages read",
+    "timeLeft": "Time left",
+    "statusLabel": "Status",
+    "byEngine": "Leads by search engine",
+    "status": {
+      "profiling": "thinking",
+      "review": "waiting for you to check",
+      "running": "searching",
+      "paused": "paused",
+      "done": "finished",
+      "stopped": "stopped",
+      "failed": "failed"
+    },
+    "note": {
+      "time": "time is up",
+      "leads": "lead limit reached",
+      "exhausted": "nothing new left to search",
+      "by_you": "by you"
+    },
+    "stop": "Stop: that's enough",
+    "pause": "Pause",
+    "continue": "Continue",
+    "export": "Save as CSV (Excel)",
+    "delete": "Delete",
+    "deleteConfirm": "Delete this search and all its leads?",
+    "saved": "Saved to {{path}}",
+    "keepsRunning": "It keeps working when you close the window (look for the tray icon) and continues after a restart. It pauses while you chat.",
+    "log": "Log",
+    "logHint": "Everything the agent did, newest first. Search lines show the exact words sent through Tor.",
+    "noLeadsYet": "No leads yet: the first ones usually appear within a few minutes.",
+    "filter": "Filter leads",
+    "conf": {
+      "page": "on their page",
+      "snippet": "from a search result",
+      "guess": "guessed"
+    },
+    "ev": {
+      "search": "search:",
+      "read": "read:",
+      "lead": "lead:",
+      "info": "·",
+      "error": "error:"
+    }
   }
 }

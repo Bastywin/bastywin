@@ -82,7 +82,7 @@ impl PrivateProvider {
     }
 
     /// Every engine at once through Tor's SOCKS port `port`, merged.
-    pub(crate) async fn search_with_port(&self, port: u16, query: &str, count: u32) -> Result<Vec<SearchResult>, String> {
+    pub async fn search_with_port(&self, port: u16, query: &str, count: u32) -> Result<Vec<SearchResult>, String> {
         use tokio::time::timeout;
         // an engine that is not chosen is never contacted
         macro_rules! when {
@@ -265,7 +265,7 @@ fn refuse_local(url: &reqwest::Url) -> Result<(), String> {
     Ok(())
 }
 
-async fn fetch_through_tor(port: u16, url: reqwest::Url) -> Result<FetchedPage, String> {
+pub async fn fetch_through_tor(port: u16, url: reqwest::Url) -> Result<FetchedPage, String> {
     let client = tor_client(port, FETCH_TIMEOUT)?;
     let mut resp = client
         .get(url.clone())
