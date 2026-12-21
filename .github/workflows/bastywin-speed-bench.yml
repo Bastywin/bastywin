@@ -53,7 +53,7 @@ jobs:
           mkdir -p /c/bench/llama
           curl -fsSL --retry 5 -o /c/bench/llama.zip \
             "https://github.com/ggml-org/llama.cpp/releases/download/$LLAMA_TAG/llama-$LLAMA_TAG-bin-win-cpu-x64.zip"
-          unzip -q /c/bench/llama.zip -d /c/bench/llama
+          7z x -y -o"C:\bench\llama" "C:\bench\llama.zip" >/dev/null
           exe=$(find /c/bench/llama -name llama-bench.exe | head -1)
           echo "LLAMA_DIR=$(cygpath -w "$(dirname "$exe")")" >> "$GITHUB_ENV"
 
