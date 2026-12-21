@@ -61,7 +61,9 @@ const AppLayout = () => {
         )}
         <DialogAppUpdater />
         <LeftSidebar />
-        <SidebarInset>
+        {/* Exactly the window's height (SidebarInset alone only has a minimum): pages scroll inside it, since the
+            window itself never scrolls (body is overflow-hidden). Without it long pages like Models were cut off. */}
+        <SidebarInset className="h-svh min-h-0">
           <div className="bg-neutral-50 dark:bg-background size-full flex flex-col">
             {/* Bastywin is free; the top strip promotes Bastyon's other apps (managed in the admin panel) */}
             <BannerStrip />

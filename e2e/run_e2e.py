@@ -255,12 +255,26 @@ def phase_browse(a: App):
         log("banner strip is visible")
 
 
+def check_scrolls(a: App, sel: str, page: str):
+    """A page taller than the window must end at the window's bottom and scroll inside itself (the window never
+    scrolls). The owner found Models cut off with no way to scroll down."""
+    m = a.js(f"""const e = document.querySelector('{sel}'); const r = e.getBoundingClientRect();
+                const before = e.scrollTop; e.scrollTop = e.scrollHeight; const after = e.scrollTop; e.scrollTop = before;
+                return [Math.round(r.bottom), window.innerHeight, e.scrollHeight, e.clientHeight, after]""")
+    bottom, win, full, shown, scrolled = m
+    log(f"{page} page: bottom {bottom} / window {win}, content {full} / shown {shown}, scrolls to {scrolled}")
+    assert bottom <= win + 1, f"the {page} page runs past the window's bottom ({bottom} > {win}): it cannot scroll"
+    if full > shown + 1:
+        assert scrolled > 0, f"the {page} page is taller than its box but does not scroll"
+
+
 def phase_models(a: App, download: str | None):
     a.click('[data-testid="bw-nav-models"]')
     a.find('[data-testid="bw-machine"]', 60)
     time.sleep(2)
     a.shot("20-models")
     log("machine:", a.text('[data-testid="bw-machine"]').replace("\n", " | "))
+    check_scrolls(a, '[data-testid="bw-models"]', "Models")
     if download == "best":  # whatever the app recommends for this machine, as a person would pick
         best = None
         for _ in range(60):
