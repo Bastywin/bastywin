@@ -4,6 +4,7 @@
 
 Bastywin is a set of AI specialists (survival, farming, repair and more) that run on your own computer and keep
 working without the internet. This guide takes you from download to your first private web search.
+Web search through Tor, .onion sites and reading links through Tor come with version 0.1.3.
 
 ## The first ten minutes
 
