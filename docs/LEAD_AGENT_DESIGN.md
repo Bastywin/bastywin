@@ -127,3 +127,13 @@ A machine with a GPU is 5–20 times faster.
   - Fixed after it: a restaurant labelled a "person" (the kind now follows the matched type; a LinkedIn
     profile stays a person); sample addresses such as jane.doe@ and e@gmail.com are dropped.
   - Bottleneck: the model worked 273 s of 1,500 s. The rest was Tor and search pacing, so a weak laptop keeps up.
+- **Private buyers** (solar installer for homeowners, Austin; runs 6-9, 20 min each):
+  - Runs 6-7 found only companies (designers, builders, solar competitors). Private people publish no contact
+    page, reddit and Quora were on the "never a buyer" list, and list pages led to insurers and farmers markets.
+  - Now, when only people buy: searches are written the way people ask on forums ("solar panels worth it Austin
+    reddit"), there are no company leads and no lists, and thread pages go to a forum reader. The lead is the
+    person or thread, their own words, and the link to answer in. The model sorts threads by intent (asks for a
+    seller > considering > has the problem); threads must name the area.
+  - Run 9: 40 leads, nearly all real Austin threads ("Solar Company Recommendations?", "Solar panel quote.
+    Reasonable?", "Are solar panels worth it here?"). A few misses remain (car batteries). Old threads are not
+    told apart from new ones yet.
