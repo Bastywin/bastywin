@@ -200,19 +200,39 @@ export function leadPrompt(profile: Profile, url: string, text: string, kindHint
   }
 }
 
+/** Forum threads by title and snippet: does the writer want what we sell, think about it, or have its problem? */
+export function postTriagePrompt(profile: Profile, hits: Hit[]): Prompt {
+  const lines = hits.map((h, i) => `${i}. ${h.title}\n   ${h.snippet.slice(0, 260)}`)
+  const n = hits.length
+  return {
+    system:
+      `We sell: ${profile.offer}. Buyers: ${profile.summary}\n` +
+      'For each forum thread or post below, in order, say what its writer shows: asks = asks for a seller, a ' +
+      'recommendation or a quote for what we sell; considering = thinks about buying it or asks if it is worth it; ' +
+      'problem = has the problem it solves (as a private person); no = anything else (other products, sellers ' +
+      'advertising, news, off topic).',
+    user: `Threads:\n${lines.join('\n')}`,
+    schema: obj({
+      intents: { type: 'array', minItems: n, maxItems: n, items: { type: 'string', enum: ['asks', 'considering', 'problem', 'no'] } },
+    }),
+    maxTokens: 30 + n * 8,
+  }
+}
+
 /** A forum thread, Q&A page or review page: the private people on it who need what we sell. */
 export function postsPrompt(profile: Profile, url: string, text: string): Prompt {
   return {
     system:
       `We sell: ${profile.offer}. This page is a forum thread, question, review or ad. List the private people on ` +
       'it who say they need, want, are looking for or are considering what we sell, or who describe the problem it ' +
-      'solves (for example a high bill, a broken one, a move, a new home). name: their name or user name exactly as ' +
+      'solves (for example a high bill, a broken one, a move, a new home). intent: asks (asks for a seller, ' +
+      'recommendation or quote), considering, or problem. name: their name or user name exactly as ' +
       'written on the page. words: what they said about it, short, in their words. place: their town if written. ' +
       'Leave out sellers, installers, companies and people who only give advice. At most 6. Never invent people. ' +
       'Empty list if nobody fits.',
     user: `Page: ${url}\n${text}`,
     schema: obj({
-      people: { type: 'array', maxItems: 6, items: obj({ name: str, words: str, place: str }) },
+      people: { type: 'array', maxItems: 6, items: obj({ name: str, words: str, place: str, intent: { type: 'string', enum: ['asks', 'considering', 'problem'] } }) },
     }),
     maxTokens: 420,
   }

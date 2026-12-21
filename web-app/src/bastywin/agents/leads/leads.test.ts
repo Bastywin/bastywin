@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { contactsIn, emails, mergeContacts, phones, rankEmails, socials } from './contacts'
 import { leadsCsv } from './csv'
 import { MemoryStore } from './memoryStore'
-import { LeadRunner, LIMITS, isPost, newRun, PERSON_WORDS, sellerPage, urlKey, type Deps } from './pipeline'
+import { LeadRunner, LIMITS, isPost, newRun, postKey, PERSON_WORDS, sellerPage, urlKey, type Deps } from './pipeline'
 import type { Prompt } from './prompts'
 import type { Hit } from './types'
 

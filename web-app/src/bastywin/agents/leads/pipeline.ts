@@ -1,5 +1,5 @@
 import { contactsIn, domainOf, mergeContacts, rankEmails } from './contacts'
-import { anglesPrompt, buyerOptions, leadPrompt, listPrompt, postsPrompt, profilePrompt, seedQueries, triagePrompt, type Prompt } from './prompts'
+import { anglesPrompt, buyerOptions, leadPrompt, listPrompt, postsPrompt, postTriagePrompt, profilePrompt, seedQueries, triagePrompt, type Prompt } from './prompts'
 import type { Candidate, Contact, Hit, HitKind, Lead, Profile, Query, Run, RunEvent } from './types'
 
 /**
@@ -94,7 +94,16 @@ const NOT_A_BUYER = [
 
 /** Forum threads, reddit, Q&A and community boards: where private buyers say in public what they need. */
 const POST_URL =
-  /reddit\.com\/r\/|quora\.com\/|\/forums?\/|forums?\.|\/threads?\/|\/topic\/|\/t\/[^/]+\/\d|\/questions?\/|stackexchange\.com|city-data\.com\/forum|nextdoor\.com|answers\.|\/comments\/|craigslist\.|avito\.ru|otvet\.mail\.ru|pikabu\.ru|forum\.|форум/i
+  /reddit\.com\/(?:r\/[^/]+\/)?comments\/|redditmedia\.com\/r\/[^/]+\/comments\/|quora\.com\/[^/]+-[^/]+|\/threads?\/[^/]*\w[^/]*\.\d+|\/threads?\/\d+|\/topic\/\d+|\/t\/[^/]+\/\d+|\/questions?\/\w+|stackexchange\.com\/questions\/|city-data\.com\/forum\/[^/]+\/\d+|nextdoor\.com\/p\/|craigslist\.[a-z.]+\/.+\/\d+\.html|pikabu\.ru\/story\/|otvet\.mail\.ru\/question\/|\/forum\/(?:[^/]+\/)+\d+[-.]|showthread|viewtopic/i
+
+/** How strongly a post shows the need: asking for a seller beats weighing it beats only having the problem. */
+const INTENT_SCORE: Record<string, number> = { asks: 85, considering: 70, problem: 55, no: 0 }
+
+/** Where people talk, kept by the post's own id so reddit.com, old.reddit and redditmedia copies are one thread. */
+export function postKey(url: string): string {
+  const m = url.match(/(?:reddit|redditmedia)\.com\/.*?comments\/([a-z0-9]+)/i)
+  return m ? `reddit:${m[1].toLowerCase()}` : urlKey(url)
+}
 
 export function isPost(url: string): boolean {
   return POST_URL.test(url)
@@ -383,8 +392,10 @@ export class LeadRunner {
       if (await this.deps.store.hasSeen(this.runId, k)) continue
       // private buyers: a forum thread goes straight to the post reader (reddit and Q&A sites included)
       if (people && isPost(h.url)) {
-        await this.deps.store.markSeen(this.runId, [k])
-        posts.push({ ...h, runId: this.runId, kind: 'post', guess: 70, query: q.text })
+        const pk = postKey(h.url)
+        if (await this.deps.store.hasSeen(this.runId, pk)) continue
+        await this.deps.store.markSeen(this.runId, [k, pk])
+        posts.push({ ...h, runId: this.runId, kind: 'post', guess: 0, query: q.text })
         continue
       }
       if (NOT_A_BUYER.some((d) => h.url.includes(d))) continue
@@ -392,7 +403,7 @@ export class LeadRunner {
       fresh.push(h)
     }
     await this.deps.store.markSeen(this.runId, fresh.map((h) => urlKey(h.url)))
-    if (posts.length) await this.deps.store.pushCandidates(posts)
+    if (posts.length) await this.deps.store.pushCandidates(await this.triagePosts(run, posts))
     const onlyPeople = run.profile!.buyerKind === 'person'
     const lists = fresh.filter((h) => looksLikeList(h) || DIRECTORY.test(domainOf(h.url)))
     // lists name businesses: no use when only private people buy
@@ -608,26 +619,61 @@ export class LeadRunner {
   }
 
   /** A private person who wrote in public that they need what we sell: the post is the lead and the way to reach them. */
+  /** The area words a post must name: the town, and the region after it ("Austin, Texas" -> austin, texas, tx). */
+  private areaWords(run: Run): string[] {
+    const words = new Set<string>()
+    for (const a of [...run.profile!.areas, run.brief.area ?? '']) {
+      for (const part of a.toLowerCase().split(',').map((x) => x.trim())) if (part.length > 1) words.add(part)
+    }
+    if (words.has('texas')) words.add('tx')
+    return [...words].filter((w) => !/^(worldwide|global|anywhere|everywhere|весь мир)$/.test(w))
+  }
+
+  private namesArea(run: Run, text: string): boolean {
+    const words = this.areaWords(run)
+    if (!words.length) return true
+    const t = ` ${text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ')} `
+    return words.some((w) => t.includes(` ${w.replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `))
+  }
+
+  /** Keeps threads whose writer wants, weighs or needs what we sell, in the area; the score follows how clearly. */
+  private async triagePosts(run: Run, posts: Candidate[]): Promise<Candidate[]> {
+    const keep: Candidate[] = []
+    const local = posts.filter((p) => this.namesArea(run, `${p.title} ${p.snippet} ${p.url}`))
+    for (let i = 0; i < local.length; i += LIMITS.triageBatch) {
+      const batch = local.slice(i, i + LIMITS.triageBatch)
+      const answer = (await this.deps.llm(postTriagePrompt(run.profile!, batch))) as { intents?: string[] }
+      batch.forEach((p, j) => {
+        const guess = INTENT_SCORE[answer?.intents?.[j] ?? 'no'] ?? 0
+        if (guess > 0) keep.push({ ...p, guess })
+      })
+    }
+    if (posts.length > keep.length) await this.log('info', `threads: ${keep.length} of ${posts.length} kept (in the area and about it)`)
+    return keep
+  }
+
   private async readPosts(run: Run, c: Candidate, page: Page | undefined) {
     if (!page) {
       // reddit and many forums turn Tor away: the thread itself, as the search showed it, is the lead
-      if (c.snippet.trim()) await this.savePost(run, c, c.title.trim(), c.snippet.trim(), '', [], [c.url], `${c.title}\n${c.snippet}`, false)
+      if (c.snippet.trim()) await this.savePost(run, c, c.title.trim(), c.snippet.trim(), '', [], [c.url], `${c.title}\n${c.snippet}`, false, c.guess)
       return
     }
     run.stats.pages++
     const text = `${page.title}\n${page.content}`.slice(0, LIMITS.listChars)
-    const answer = (await this.deps.llm(postsPrompt(run.profile!, c.url, text))) as { people?: Array<{ name?: string; words?: string; place?: string }> }
+    const answer = (await this.deps.llm(postsPrompt(run.profile!, c.url, text))) as { people?: Array<{ name?: string; words?: string; place?: string; intent?: string }> }
     const found = (answer?.people ?? []).filter((p) => p.name?.trim() && p.words?.trim())
     if (!found.length) await this.log('info', `no one on ${c.url} asks for it`)
     for (const p of found) {
-      await this.savePost(run, c, p.name!.trim(), p.words!.trim(), p.place ?? '', [], [c.url], text)
+      // a person from another town in a local thread is not a lead for this area
+      if (p.place?.trim() && !this.namesArea(run, p.place)) continue
+      await this.savePost(run, c, p.name!.trim(), p.words!.trim(), p.place ?? '', [], [c.url], text, true, INTENT_SCORE[p.intent ?? ''] ?? c.guess)
     }
   }
 
-  private async savePost(run: Run, c: Candidate, asker: string, need: string, location: string, contacts: Contact[], sources: string[], text: string, checkName = true) {
+  private async savePost(run: Run, c: Candidate, asker: string, need: string, location: string, contacts: Contact[], sources: string[], text: string, checkName = true, intentScore = INTENT_SCORE.asks) {
     // a name the page does not show is invented
     if (checkName && !text.toLowerCase().includes(asker.toLowerCase().slice(0, 12))) return
-    const key = `${urlKey(c.url)}#${asker.toLowerCase()}`
+    const key = `${postKey(c.url)}#${asker.toLowerCase()}`
     if (await this.deps.store.getLead(this.runId, key)) return
     const place = `${location} ${text.slice(0, 2000)}`.toLowerCase()
     const inArea = [...run.profile!.areas, run.brief.area ?? ''].some((a) => {
@@ -636,7 +682,7 @@ export class LeadRunner {
     })
     const reachable = contacts.some((x) => x.type === 'email' || x.type === 'phone')
     // they said they need it: that is the reason to write now
-    const fit = Math.min(100, 60 + (inArea ? 20 : 0) + (reachable ? 10 : 0) + 10)
+    const fit = Math.min(100, intentScore + (inArea ? 10 : 0) + (reachable ? 5 : 0))
     await this.deps.store.putLead({
       key,
       runId: this.runId,
