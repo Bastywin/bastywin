@@ -1,5 +1,5 @@
 import { contactsIn, domainOf, mergeContacts, rankEmails } from './contacts'
-import { anglesPrompt, leadPrompt, listPrompt, profilePrompt, seedQueries, triagePrompt, type Prompt } from './prompts'
+import { anglesPrompt, buyerOptions, leadPrompt, listPrompt, profilePrompt, seedQueries, triagePrompt, type Prompt } from './prompts'
 import type { Candidate, Contact, Hit, HitKind, Lead, Profile, Query, Run, RunEvent } from './types'
 
 /**
@@ -58,6 +58,8 @@ export const LIMITS = {
   /** Leads from this fit get a contact search when they have no e-mail. */
   contactSearchFit: 60,
   triageBatch: 10,
+  /** Pages read at the same time through Tor (the model still does one job at a time). */
+  readParallel: 4,
   queriesPerRound: 10,
   /** Text given to the model per page (characters). */
   pageChars: 2600,
@@ -101,6 +103,17 @@ export function plausibleName(name: string, text: string): boolean {
   const words = n.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3)
   const low = text.toLowerCase()
   return words.length === 0 || words.some((w) => low.includes(w))
+}
+
+/**
+ * Titles of pages that list many places or people ("12 best new restaurants in Denver", "member directory",
+ * "топ-10 кафе"): mined for names without asking the model, which tends to call such pages noise.
+ */
+const LIST_TITLE =
+  /\b(?:top|best|list|lists|directory|directories|guide|members?|exhibitors?|rankings?|openings|new\s+\w+\s+(?:in|to)|where to|places to)\b|\b\d{1,3}\s+(?:best|top|new|great|popular|must)\b|(?:^|\s)(?:топ|лучшие|лучших|список|каталог|рейтинг|справочник|участники|новые)(?:\s|$|-)/i
+
+export function looksLikeList(hit: Hit): boolean {
+  return LIST_TITLE.test(hit.title)
 }
 
 /** Results whose title says they sell what we sell. */
@@ -304,18 +317,28 @@ export class LeadRunner {
     if (!q) return false
     const merged = new Map<string, Hit & { engines: string[] }>()
     const failed: string[] = []
-    for (const engine of this.deps.engines) {
-      await this.paceSearch(signal)
-      if (signal.aborted) return true
-      try {
-        for (const h of await this.deps.search(q.text, engine)) {
-          const k = urlKey(h.url)
-          const m = merged.get(k)
-          if (m) m.engines.push(engine)
-          else merged.set(k, { ...h, engines: [engine] })
+    await this.paceSearch(signal)
+    if (signal.aborted) return true
+    // every engine at once: each is a different site on its own Tor circuit, so this is still one search each
+    const answers = await Promise.all(
+      this.deps.engines.map(async (engine) => {
+        try {
+          return { engine, hits: await this.deps.search(q.text, engine) }
+        } catch {
+          return { engine, hits: null }
         }
-      } catch {
+      })
+    )
+    for (const { engine, hits } of answers) {
+      if (!hits) {
         failed.push(engine)
+        continue
+      }
+      for (const h of hits) {
+        const k = urlKey(h.url)
+        const m = merged.get(k)
+        if (m) m.engines.push(engine)
+        else merged.set(k, { ...h, engines: [engine] })
       }
     }
     await this.log('search', `${q.text}${failed.length ? `  (no answer: ${failed.join(', ')})` : ''}`)
@@ -338,13 +361,18 @@ export class LeadRunner {
       fresh.push(h)
     }
     await this.deps.store.markSeen(this.runId, fresh.map((h) => urlKey(h.url)))
-    for (let i = 0; i < fresh.length; i += LIMITS.triageBatch) {
-      const batch = fresh.slice(i, i + LIMITS.triageBatch)
-      const answer = (await this.deps.llm(triagePrompt(run.profile!, batch))) as { kinds?: HitKind[]; scores?: number[] }
+    const lists = fresh.filter((h) => looksLikeList(h) || DIRECTORY.test(domainOf(h.url)))
+    await this.deps.store.pushCandidates(lists.map((h) => ({ ...h, runId: this.runId, kind: 'list' as const, guess: 60, query: q.text })))
+    const single = fresh.filter((h) => !lists.includes(h))
+    for (let i = 0; i < single.length; i += LIMITS.triageBatch) {
+      const batch = single.slice(i, i + LIMITS.triageBatch)
+      const answer = (await this.deps.llm(triagePrompt(run.profile!, batch))) as { kinds?: HitKind[]; types?: number[] }
       const keep: Candidate[] = []
       batch.forEach((h, i) => {
         const kind = answer?.kinds?.[i]
-        const score = Number(answer?.scores?.[i] ?? 0)
+        const type = Number(answer?.types?.[i] ?? 0)
+        // earlier types are the more promising ones (the profile lists them best first)
+        const score = type > 0 ? 80 - Math.min(30, (type - 1) * 5) : 0
         if (!kind || kind === 'noise' || kind === 'news' || score < LIMITS.minGuess) return
         // a directory page is a list to mine, whatever the model called it
         const k: HitKind = DIRECTORY.test(domainOf(h.url)) ? 'list' : kind
@@ -376,11 +404,21 @@ export class LeadRunner {
     }
   }
 
+  /** Takes a few candidates, reads their pages at the same time, then lets the model look at them one by one. */
   private async readNextCandidate(run: Run): Promise<boolean> {
-    const c = await this.deps.store.takeCandidate(this.runId)
-    if (!c) return false
-    if (c.kind === 'list') await this.mineList(run, c)
-    else await this.readLead(run, c)
+    const batch: Candidate[] = []
+    while (batch.length < LIMITS.readParallel) {
+      const c = await this.deps.store.takeCandidate(this.runId)
+      if (!c) break
+      batch.push(c)
+    }
+    if (!batch.length) return false
+    const pages = await Promise.all(batch.map((c) => (SNIPPET_ONLY.test(domainOf(c.url)) ? Promise.resolve(undefined) : this.readPage(c.url))))
+    for (let i = 0; i < batch.length; i++) {
+      const c = batch[i]
+      if (c.kind === 'list') await this.mineList(run, c, pages[i])
+      else await this.readLead(run, c, pages[i])
+    }
     return true
   }
 
@@ -395,7 +433,7 @@ export class LeadRunner {
     }
   }
 
-  private async readLead(run: Run, c: Candidate) {
+  private async readLead(run: Run, c: Candidate, page: Page | undefined) {
     const domain = domainOf(c.url)
     const snippetOnly = SNIPPET_ONLY.test(domain)
     const key = snippetOnly || c.kind === 'person' ? urlKey(c.url) : domain
@@ -407,7 +445,11 @@ export class LeadRunner {
     let text = `${c.title}\n${c.snippet}`
     let contacts: Contact[] = contactsIn(`${c.url} ${text}`, c.url, snippetOnly ? 'snippet' : 'snippet')
     const sources = [c.url]
-    const page = snippetOnly ? undefined : await this.readPage(c.url)
+    if (!page && c.fromList) {
+      // a site copied from a list that does not open: look the business up by name instead of guessing
+      await this.addQueries([{ text: `${c.title} ${c.snippet}`.trim(), angle: 'list' }], run.rounds)
+      return
+    }
     // many sites turn Tor away (403): the search result is still enough to judge the lead
     if (page) {
       run.stats.pages++
@@ -420,43 +462,52 @@ export class LeadRunner {
         } catch {
           /* keep empty */
         }
+        // the likely contact pages at the same time; missing ones cost a Tor round trip, not model time
+        const paths = origin ? LIMITS.contactPaths.filter((path) => urlKey(origin + path) !== urlKey(c.url)).slice(0, LIMITS.contactAttempts) : []
+        const more = await Promise.all(paths.map((path) => this.readPage(origin + path, true)))
         let reads = 0
-        let attempts = 0
-        for (const path of LIMITS.contactPaths) {
-          if (!origin || reads >= LIMITS.contactReads || attempts >= LIMITS.contactAttempts) break
-          const url = origin + path
-          if (urlKey(url) === urlKey(c.url)) continue
-          attempts++
-          const more = await this.readPage(url, true)
-          if (!more) continue
-          reads++
+        for (let i = 0; i < paths.length && reads < LIMITS.contactReads; i++) {
+          const m = more[i]
+          if (!m) continue
           run.stats.pages++
-          const found = contactsIn(more.content, url, 'page')
-          if (found.length) {
-            contacts = mergeContacts(contacts, found)
-            sources.push(url)
-            text += `\n\n[${path}]\n${more.content.slice(0, 600)}`
-            break
-          }
+          const found = contactsIn(m.content, origin + paths[i], 'page')
+          if (!found.length) continue
+          reads++
+          contacts = mergeContacts(contacts, found)
+          sources.push(origin + paths[i])
+          text += `\n\n[${paths[i]}]\n${m.content.slice(0, 600)}`
         }
       }
       await this.save(run)
     }
     const hint = page ? c.kind : 'search snippet only'
     const answer = (await this.deps.llm(leadPrompt(run.profile!, c.url, text.slice(0, LIMITS.pageChars), hint))) as {
+      type?: number
       competitor?: boolean
-      isBuyer?: boolean
+      single?: boolean
       kind?: 'business' | 'person'
       name?: string
       what?: string
       location?: string
-      fit?: number
-      why?: string
       people?: Array<{ name: string; role: string }>
       whyNow?: string
     }
-    const fit = Math.max(0, Math.min(100, Number(answer?.fit ?? 0)))
-    if (!answer?.isBuyer || answer.competitor || fit < LIMITS.minFit || !answer.name?.trim()) return
+    const options = buyerOptions(run.profile!)
+    const type = Number(answer?.type ?? 0)
+    if (!answer || type < 1 || type > options.length || answer.competitor || answer.single === false || !answer.name?.trim()) {
+      await this.log('info', `skipped ${c.url}: ${!answer || type < 1 ? 'not a buyer type' : answer.competitor ? 'competitor' : 'not one business'}`)
+      return
+    }
+    const segment = options[type - 1]
+    const place = `${answer.location ?? ''} ${text.slice(0, 1500)}`.toLowerCase()
+    const inArea = [...run.profile!.areas, run.brief.area ?? ''].some((a) => {
+      const w = a.toLowerCase().split(',')[0].trim()
+      return w.length > 2 && place.includes(w)
+    })
+    const reachable = contacts.some((x) => x.type === 'email' || x.type === 'phone')
+    // the score: matches a buyer type (earlier types weigh more), in the area, reachable, a reason to call now
+    const fit = Math.min(100, 55 - Math.min(15, (type - 1) * 3) + (inArea ? 20 : 0) + (reachable ? 10 : 0) + (answer.whyNow?.trim() ? 10 : 0))
+    if (fit < LIMITS.minFit) return
     if (!plausibleName(answer.name, `${c.title} ${c.url} ${text}`)) return
     if (looksLikeSeller({ title: `${answer.name} ${answer.what ?? ''}`, url: c.url, snippet: '' }, run.profile!.sellerWords)) return
     if (snippetOnly) contacts = mergeContacts(contacts, [{ type: domain.includes('linkedin') ? 'linkedin' : this.socialType(domain), value: c.url, source: c.url, confidence: 'snippet' }])
@@ -469,7 +520,7 @@ export class LeadRunner {
       what: (answer.what ?? '').trim(),
       location: (answer.location ?? '').trim(),
       fit,
-      why: (answer.why ?? '').trim(),
+      why: [segment, inArea ? answer.location?.trim() : ''].filter(Boolean).join(' · '),
       whyNow: answer.whyNow?.trim() || undefined,
       url: c.url,
       contacts: rankEmails(mergeContacts(existing?.contacts ?? [], contacts), snippetOnly ? '' : domain),
@@ -507,8 +558,7 @@ export class LeadRunner {
   }
 
   /** A directory or list page: every entry becomes a candidate (with a site) or a search (without one). */
-  private async mineList(run: Run, c: Candidate) {
-    const page = await this.readPage(c.url)
+  private async mineList(run: Run, c: Candidate, page: Page | undefined) {
     if (!page) return
     run.stats.pages++
     await this.save(run)
@@ -528,7 +578,7 @@ export class LeadRunner {
       if (/^(https?:\/\/)?[a-z0-9-]+(\.[a-z0-9-]+)+/i.test(site)) {
         const url = /^https?:\/\//.test(site) ? site : `https://${site}`
         if (await this.deps.store.hasSeen(this.runId, urlKey(url))) continue
-        withSite.push({ title: e.name, url, snippet: e.location ?? '', runId: this.runId, kind: 'business', guess: c.guess, query: c.query, engines: c.engines })
+        withSite.push({ title: e.name, url, snippet: e.location ?? '', runId: this.runId, kind: 'business', guess: c.guess, query: c.query, engines: c.engines, fromList: true })
       } else if (searches.length < 10) {
         searches.push({ text: `${e.name} ${e.location ?? ''}`.trim(), angle: 'list' })
       }

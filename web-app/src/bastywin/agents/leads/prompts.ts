@@ -112,54 +112,69 @@ export function anglesPrompt(opts: {
   }
 }
 
+/** The buyer types a result can match, numbered from 1 (0 = none): segments, and kinds of people when persons buy. */
+export function buyerOptions(profile: Profile): string[] {
+  const opts = [...profile.segments]
+  if (profile.buyerKind !== 'business') opts.push(...profile.roles)
+  return opts.slice(0, 12)
+}
+
+function optionLines(profile: Profile): string {
+  return buyerOptions(profile).map((o, i) => `${i + 1}. ${o}`).join('\n') + '\n0. none of these'
+}
+
+/**
+ * Small models judge "is this a buyer?" badly (a barbecue restaurant was "not a customer for uniforms"), but
+ * answer "which of these types is it?" well. So the model only matches a type; the score is worked out in code.
+ */
 export function triagePrompt(profile: Profile, hits: Hit[]): Prompt {
   const lines = hits.map((h, i) => `${i}. ${h.title}\n   ${h.url}\n   ${h.snippet.slice(0, 220)}`)
   const n = hits.length
+  const m = buyerOptions(profile).length
   return {
     system:
-      'You sort web search results for a sales researcher who looks for BUYERS of what we sell (see "We sell"). ' +
-      'A business that sells the same kind of thing as we do is a competitor: always noise. ' +
-      'For each result, in order, give its kind:\n' +
-      '- business: the own site or profile of ONE business or organisation that could be a buyer\n' +
-      '- person: ONE person who could be a buyer (profile, post, page)\n' +
-      '- list: a directory, ranking, guide, member or exhibitor list that NAMES several possible buyers\n' +
-      '- noise: anything else (sellers of the same product, competitors, encyclopedias, shops, news, unrelated)\n' +
-      'and a score 0-100: for business/person how likely they buy; for a list how many possible buyers it names.',
-    user: `${profileFields(profile)}\n\nResults:\n${lines.join('\n')}`,
-    // two flat arrays in result order: about 6 tokens per result instead of 25 for an array of objects
+      'For each web search result, in order, answer two things.\n' +
+      'kind: business = the own site or profile of ONE business or organisation; person = ONE person; ' +
+      'noise = anything else (articles about many, shops, encyclopedias, unrelated).\n' +
+      'type: the number of the type below that the business or person IS (0 if none). A business that sells ' +
+      `"${profile.offer}" is a competitor: type 0.\n\nTypes:\n${optionLines(profile)}`,
+    user: `Results:\n${lines.join('\n')}`,
     schema: obj({
-      kinds: { type: 'array', minItems: n, maxItems: n, items: { type: 'string', enum: ['business', 'person', 'list', 'noise'] } },
-      scores: { type: 'array', minItems: n, maxItems: n, items: int },
+      kinds: { type: 'array', minItems: n, maxItems: n, items: { type: 'string', enum: ['business', 'person', 'noise'] } },
+      types: { type: 'array', minItems: n, maxItems: n, items: { type: 'integer', minimum: 0, maximum: m } },
     }),
     maxTokens: 40 + n * 12,
   }
 }
 
 export function leadPrompt(profile: Profile, url: string, text: string, kindHint: string): Prompt {
+  const m = buyerOptions(profile).length
   return {
     system:
-      'You check whether a web page belongs to a possible buyer of what we sell ("We sell"), and describe the buyer. ' +
-      'competitor: true if they sell the same kind of thing as we do. isBuyer: true only for ONE real business, ' +
-      'organisation or person that could buy from us; false for competitors, directories, lists, media and anything ' +
-      'unrelated. name: their own name exactly as written on the page, never a description. ' +
-      'fit 0-100: how well the buyer matches. why: one short sentence. people: named people with their role ' +
-      '(owners, directors, buyers), at most 5, only if written on the page. whyNow: a recent event that makes now a ' +
-      'good moment to contact them (opening, growth, hiring, new project), or empty. Never invent names or facts. ' +
-      SAME_LANGUAGE,
-    user: `${profileFields(profile)}\n\nPage (${kindHint}): ${url}\n${text}`,
+      'You read one web page and describe who it belongs to.\n' +
+      'type: the number of the type below that this business or person IS (0 if none of them).\n' +
+      `competitor: true only if they sell "${profile.offer}" or the same kind of thing.\n` +
+      'single: true if the page is about ONE business, organisation or person; false for lists, directories, news ' +
+      'about many, shops selling many brands.\n' +
+      'name: their own name exactly as written on the page. what: what they are, a few words. location: their town.\n' +
+      'people: named owners, directors, managers or buyers with their role, only if written on the page (max 5).\n' +
+      'whyNow: a recent event (opening, new location, growth, hiring, renovation, award) or empty.\n' +
+      'Never invent names or facts. ' +
+      SAME_LANGUAGE +
+      `\n\nTypes:\n${optionLines(profile)}`,
+    user: `Page (${kindHint}): ${url}\n${text}`,
     schema: obj({
+      type: { type: 'integer', minimum: 0, maximum: m },
       competitor: { type: 'boolean' },
-      isBuyer: { type: 'boolean' },
+      single: { type: 'boolean' },
       kind: { type: 'string', enum: ['business', 'person'] },
       name: str,
       what: str,
       location: str,
-      fit: int,
-      why: str,
       people: { type: 'array', maxItems: 5, items: obj({ name: str, role: str }) },
       whyNow: str,
     }),
-    maxTokens: 320,
+    maxTokens: 260,
   }
 }
 

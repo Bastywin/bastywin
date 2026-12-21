@@ -88,6 +88,7 @@ describe.skipIf(!live)('Lead Finder live', () => {
       console.log('DONE', done.status, done.note, JSON.stringify(done.stats))
       for (const e of store.events.filter((e) => e.kind === 'search')) console.log('SEARCH', e.text)
       for (const e of store.events.filter((e) => e.kind === 'error').slice(0, 15)) console.log('ERROR', e.text)
+      for (const e of store.events.filter((e) => e.kind === 'info')) console.log('INFO', e.text)
       for (const l of leads.sort((a, b) => b.fit - a.fit)) {
         console.log(`LEAD ${l.fit} | ${l.name} | ${l.kind} | ${l.location} | ${l.url} | ${l.contacts.map((c) => `${c.type}:${c.value}`).join(' ')}`)
       }

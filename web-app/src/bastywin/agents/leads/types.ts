@@ -108,6 +108,8 @@ export type Candidate = Hit & {
   guess: number
   /** Engines that returned it. */
   engines: string[]
+  /** Taken from a list page (its website is the list's word, not yet checked). */
+  fromList?: boolean
 }
 
 export type ContactType =

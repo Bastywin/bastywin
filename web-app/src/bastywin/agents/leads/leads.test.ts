@@ -59,18 +59,18 @@ describe('the run', () => {
         return { summary: 'bakeries', buyerKind: 'business', segments: ['bakeries'], roles: ['bakery owner'], triggers: [], areas: ['Berlin'], languages: ['de'], keywords: [], exclude: [] }
       }
       if (p.system.startsWith('You plan web searches')) return { queries: [{ text: 'Bäckerei Berlin neu eröffnet', angle: 'trigger' }] }
-      if (p.system.startsWith('You sort')) {
+      if (p.system.startsWith('For each web search result')) {
         const lines = p.user.split('\n').filter((l) => /^\d+\. /.test(l))
         return {
-          kinds: lines.map((l) => (l.includes('Top bakeries') ? 'list' : l.includes('LinkedIn') ? 'person' : l.includes('Oven') ? 'business' : 'noise')),
-          scores: lines.map(() => 70),
+          kinds: lines.map((l) => (l.includes('LinkedIn') ? 'person' : l.includes('Oven') ? 'business' : 'noise')),
+          types: lines.map(() => 1),
         }
       }
       if (p.system.startsWith('The page lists')) return { entries: [{ name: 'Brot & Co', website: 'brotundco.de', location: 'Berlin' }, { name: 'Kuchenhaus', website: '', location: 'Berlin' }] }
-      if (p.system.startsWith('You check')) {
-        if (p.user.includes('ovenseller')) return { isBuyer: false, kind: 'business', name: 'Oven Seller', what: '', location: '', fit: 10, why: 'competitor', people: [], whyNow: '' }
-        if (p.user.includes('linkedin')) return { isBuyer: true, kind: 'person', name: 'Anna Schmidt', what: 'bakery owner', location: 'Berlin', fit: 80, why: 'owns a bakery', people: [], whyNow: '' }
-        return { isBuyer: true, kind: 'business', name: 'Brot & Co', what: 'bakery', location: 'Berlin', fit: 85, why: 'bakery in Berlin', people: [{ name: 'Anna Schmidt', role: 'Owner' }], whyNow: '' }
+      if (p.system.startsWith('You read one web page')) {
+        if (p.user.includes('ovenseller')) return { type: 0, competitor: true, single: true, kind: 'business', name: 'Oven Seller', what: '', location: '', people: [], whyNow: '' }
+        if (p.user.includes('linkedin')) return { type: 1, competitor: false, single: true, kind: 'person', name: 'Anna Schmidt', what: 'bakery owner', location: 'Berlin', people: [], whyNow: '' }
+        return { type: 1, competitor: false, single: true, kind: 'business', name: 'Brot & Co', what: 'bakery', location: 'Berlin', people: [{ name: 'Anna Schmidt', role: 'Owner' }], whyNow: '' }
       }
       throw new Error('unexpected prompt ' + p.system.slice(0, 40))
     }
