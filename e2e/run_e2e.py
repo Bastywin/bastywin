@@ -353,10 +353,51 @@ def phase_chat(a: App, sid: str, question: str, library: bool = True):
     log("web search label:", label or "(not shown: model has no tools)", "| app online =", online)
     if label:
         state = label.split(" | ")[0]
-        want_state = {"true": "on", "false": "offline"}.get(online)
-        assert want_state is None or state == want_state, f"web search label says {state!r}, app online={online!r}"
+        # offline: "paused", or, for private search, "connecting" while Tor gets ready
+        want_states = {"true": ("on",), "false": ("offline", "connecting")}.get(online)
+        assert want_states is None or state in want_states, f"web search label says {state!r}, app online={online!r}"
     a.type(box, question)
-    send_and_check(a, question, library)
+    trail = send_and_check(a, question, library)
+    if not library:
+        # a question for the web: it must have searched, and (private search) said it went through Tor
+        assert trail, "the web question was answered without searching the web"
+        assert re.search(r"Tor", trail), f"the search trail does not say it went through Tor: {trail!r}"
+        log("searched the web through Tor:", trail.replace("\n", " | ")[:300])
+
+
+def toggle_label(a: App) -> str:
+    try:
+        return a.js("var b=document.querySelector('[data-testid=\"bw-web-search-toggle\"]');"
+                    "return b ? (b.dataset.state + ' | ' + b.innerText) : ''") or ""
+    except RuntimeError:
+        return ""
+
+
+def phase_websearch(a: App, sid: str):
+    """websearch=<specialist>: on a fresh install private search gets ready by itself: the web search button
+    shows Tor being downloaded from our server and connecting, then 'Private web search on'."""
+    open_specialist(a, sid)
+    a.click('[data-testid="bw-new-chat"]')
+    a.find('[data-testid="chat-input"]', 60)
+    t0, last, seen = time.time(), "", []
+    while time.time() - t0 < 360:
+        label = toggle_label(a)
+        state = label.split(" | ")[0] if label else ""
+        if label != last:
+            log(f"{time.time() - t0:5.1f}s web search button: {label or '(not shown)'}")
+            last = label
+            if state and state not in seen:
+                seen.append(state)
+                if state == "connecting":
+                    a.shot("50-private-search-connecting")
+        if state == "on":
+            break
+        time.sleep(1)
+    else:
+        raise AssertionError(f"private search never got ready (button: {last!r}, states seen: {seen})")
+    a.shot("51-private-search-on")
+    assert re.search(r"Private|Анонимн", last), f"the button does not say the search is private: {last!r}"
+    log(f"private search ready {time.time() - t0:.0f}s after the chat opened; states seen: {seen}")
 
 
 def send_and_check(a: App, question: str, library: bool = True):
@@ -418,6 +459,11 @@ def send_and_check(a: App, question: str, library: bool = True):
         assert a.exists('[data-testid="bw-more-detail"]'), "no 'More detail' button under the specialist answer"
     searches = trail.count("\n") + 1 if trail else 0
     log(f"web trail lines: {searches}")
+    check_library_source(answer, tail, question, library)
+    return trail
+
+
+def check_library_source(answer: str, tail: str, question: str, library: bool):
     want = os.environ.get("BW_E2E_EXPECT")  # e.g. "Survival audio": a library title the answer should name
     if want and library:
         src = re.search(r"(Sources|Источники)\s*:[^\n]*", answer)
@@ -752,7 +798,9 @@ def webview_paths() -> list[str]:
     ps = ("Get-Process msedgewebview2,Bastywin,Jan-Desktop -ErrorAction SilentlyContinue | "
           "ForEach-Object { $_.Path } | Sort-Object -Unique")
     out = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True).stdout
-    return [line.strip() for line in out.splitlines() if line.strip()] + [APP]
+    tor = ("Get-Process tor,lyrebird -ErrorAction SilentlyContinue | ForEach-Object { $_.Path } | Sort-Object -Unique")
+    tor_out = subprocess.run(["powershell", "-NoProfile", "-Command", tor], capture_output=True, text=True).stdout
+    return [line.strip() for line in (out + tor_out).splitlines() if line.strip()] + [APP]
 
 
 def phase_net(a: App, state: str):
@@ -767,6 +815,10 @@ def phase_net(a: App, state: str):
             r = subprocess.run(["netsh", "advfirewall", "firewall", "add", "rule", f"name={FW_RULE}", "dir=out",
                                 "action=block", f"program={path}", "enable=yes"], capture_output=True, text=True)
             log("blocked internet for", path, "ok" if r.returncode == 0 else r.stdout + r.stderr)
+        # A new firewall rule leaves open connections alone, and private search keeps one open to the Tor
+        # network: end Tor, as a dropped line would. The app starts it again, now blocked like the rest.
+        subprocess.run(["powershell", "-NoProfile", "-Command",
+                        "Stop-Process -Name tor,lyrebird -Force -ErrorAction SilentlyContinue"], capture_output=True)
     want = "false" if state == "off" else "true"
     end = time.time() + 240
     while time.time() < end:
@@ -911,6 +963,8 @@ def main():
             elif name in ("chat", "chatweb"):  # chatweb: a question for the web, no library source required
                 sid, _, q = arg.partition(":")
                 phase_chat(a, sid, q, library=(name == "chat"))
+            elif name == "websearch":  # websearch=<specialist>: private search (Tor) gets ready by itself
+                phase_websearch(a, arg)
             elif name == "proposal":
                 sid, _, url = arg.partition(":")
                 phase_proposal(a, sid, url)

@@ -20,6 +20,7 @@ import {
   useWebSearchConfig,
   WEB_SEARCH_PROVIDERS,
   getProviderMeta,
+  isPrivateSearch,
   providerFavicon,
 } from '@/hooks/useWebSearchConfig'
 
@@ -118,7 +119,13 @@ function WebSearchContent() {
                   </DropdownMenu>
                 }
               />
-              {provider.requiresEndpoint ? (
+              {isPrivateSearch(provider.id) ? (
+                <CardItem
+                  title={t('bastywin:privacy.privateTitle')}
+                  className="block"
+                  description={<p>{t('bastywin:privacy.webOnHintPrivate')}</p>}
+                />
+              ) : provider.requiresEndpoint ? (
                 <CardItem
                   title={t('settings:webSearch.endpoint', {
                     provider: provider.label,

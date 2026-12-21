@@ -197,7 +197,17 @@
     "webOffHint": "Web search is off: nothing about your chat is sent anywhere. Answers come from the library and the model. Click to turn it on.",
     "webTrail": "Sent to {{provider}}:",
     "title": "Privacy",
-    "noTracking": "No analytics, no crash reports, no tracking"
+    "noTracking": "No analytics, no crash reports, no tracking",
+    "webOnPrivate": "Private web search on",
+    "webOnHintPrivate": "When the model needs the web, it sends short search words through Tor to DuckDuckGo, Startpage and Exa at once. None of them sees your address or location, and nothing is filtered by topic. You see the search words in the chat; your conversation itself stays on this computer. Click to turn web search off.",
+    "webTrailPrivate": "Sent anonymously through Tor:",
+    "torDownloading": "Getting private search ready… {{done}} of {{total}} MB",
+    "torDownloadingNoSize": "Getting private search ready… {{done}} MB",
+    "torConnecting": "Connecting privately… {{percent}}%",
+    "torReadyHint": "Web search goes through Tor, so no search engine sees your address or location. The first time, the app downloads Tor (about 25 MB) from the Bastywin server and connects; later starts take seconds. Until then, answers come from the library and the model.",
+    "torPaused": "Web search paused (Tor not connected)",
+    "torFailedHint": "Could not connect to the Tor network right now. The app keeps trying, and never searches without Tor. Meanwhile answers come from the library and the model.",
+    "privateTitle": "Private search through Tor"
   },
   "voice": {
     "title": "Voice typing (Russian and English)",

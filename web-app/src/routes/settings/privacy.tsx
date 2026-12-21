@@ -5,7 +5,7 @@ import HeaderPage from '@/containers/HeaderPage'
 import { Switch } from '@/components/ui/switch'
 import { Card, CardItem } from '@/containers/Card'
 import { useTranslation } from '@/i18n/react-i18next-compat'
-import { getProviderMeta, useWebSearchConfig } from '@/hooks/useWebSearchConfig'
+import { getProviderMeta, isPrivateSearch, useWebSearchConfig } from '@/hooks/useWebSearchConfig'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const Route = createFileRoute(route.settings.privacy as any)({
@@ -49,11 +49,13 @@ function Privacy() {
                 title={t('common:web_search')}
                 description={
                   <p>
-                    {webSearchEnabled
-                      ? t('bastywin:privacy.webOnHint', {
-                          provider: getProviderMeta(useWebSearchConfig.getState().searchProvider).label,
-                        })
-                      : t('bastywin:privacy.webOffHint')}
+                    {!webSearchEnabled
+                      ? t('bastywin:privacy.webOffHint')
+                      : isPrivateSearch(useWebSearchConfig.getState().searchProvider)
+                        ? t('bastywin:privacy.webOnHintPrivate')
+                        : t('bastywin:privacy.webOnHint', {
+                            provider: getProviderMeta(useWebSearchConfig.getState().searchProvider).label,
+                          })}
                   </p>
                 }
                 actions={

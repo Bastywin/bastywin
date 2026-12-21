@@ -8594,10 +8594,16 @@ name = "tauri-plugin-websearch"
 version = "0.8.3"
 dependencies = [
  "async-trait",
+ "flate2",
+ "html2text",
  "log",
+ "rand 0.8.7",
+ "regex",
  "reqwest 0.12.28",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
+ "tar",
  "tauri",
  "tauri-plugin",
  "thiserror 2.0.18",

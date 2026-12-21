@@ -295,6 +295,42 @@
       "type": "string",
       "oneOf": [
         {
+          "description": "Enables the tor_check command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-tor-check",
+          "markdownDescription": "Enables the tor_check command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the tor_check command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-tor-check",
+          "markdownDescription": "Denies the tor_check command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the tor_prepare command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-tor-prepare",
+          "markdownDescription": "Enables the tor_prepare command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the tor_prepare command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-tor-prepare",
+          "markdownDescription": "Denies the tor_prepare command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the tor_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-tor-status",
+          "markdownDescription": "Enables the tor_status command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the tor_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-tor-status",
+          "markdownDescription": "Denies the tor_status command without any pre-configured scope."
+        },
+        {
           "description": "Enables the web_fetch command without any pre-configured scope.",
           "type": "string",
           "const": "allow-web-fetch",
@@ -319,10 +355,10 @@
           "markdownDescription": "Denies the web_search command without any pre-configured scope."
         },
         {
-          "description": "Default permissions for the web search plugin\n#### This default permission set includes:\n\n- `allow-web-search`\n- `allow-web-fetch`",
+          "description": "Default permissions for the web search plugin\n#### This default permission set includes:\n\n- `allow-web-search`\n- `allow-web-fetch`\n- `allow-tor-prepare`\n- `allow-tor-status`\n- `allow-tor-check`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Default permissions for the web search plugin\n#### This default permission set includes:\n\n- `allow-web-search`\n- `allow-web-fetch`"
+          "markdownDescription": "Default permissions for the web search plugin\n#### This default permission set includes:\n\n- `allow-web-search`\n- `allow-web-fetch`\n- `allow-tor-prepare`\n- `allow-tor-status`\n- `allow-tor-check`"
         }
       ]
     }

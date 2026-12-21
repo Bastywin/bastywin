@@ -46,6 +46,7 @@ import { useToolAvailable, createToolKey } from '@/hooks/useToolAvailable'
 import { isPredefinedRemoteProvider } from '@/lib/providerCaps'
 import { useTranslation } from '@/i18n/react-i18next-compat'
 import { startOnlineWatch, useOnline } from '@/bastywin/online'
+import { torProgress, useTor } from '@/bastywin/tor'
 import { MicButton } from '@/bastywin/components/MicButton'
 import { appendDictation } from '@/bastywin/dictation'
 import { useGeneralSetting } from '@/hooks/useGeneralSetting'
@@ -104,7 +105,7 @@ import { activePathTokens } from '@/lib/message-branching'
 import JanBrowserExtensionDialog from '@/containers/dialogs/JanBrowserExtensionDialog'
 import { useJanBrowserExtension } from '@/hooks/useJanBrowserExtension'
 import { useAgentMode } from '@/hooks/useAgentMode'
-import { getProviderMeta, useWebSearchConfig } from '@/hooks/useWebSearchConfig'
+import { getProviderMeta, isPrivateSearch, useWebSearchConfig } from '@/hooks/useWebSearchConfig'
 import {
   expandPromptReferences,
   searchFiles,
@@ -272,6 +273,11 @@ const ChatInput = memo(function ChatInput({
   const searchProvider = useWebSearchConfig((s) => s.searchProvider)
   // Bastywin: web search works only with internet; offline the globe is muted and says why.
   const webOffline = useOnline((s) => s.online === false)
+  // Private search (Tor): while it downloads or connects, the button says so instead of "offline".
+  const privateSearch = isPrivateSearch(searchProvider)
+  const torStatus = useTor((s) => s.status)
+  const torGettingReady = privateSearch ? torProgress(torStatus) : undefined
+  const torFailed = privateSearch && torStatus?.state === 'failed'
   useEffect(() => {
     startOnlineWatch()
   }, [])
@@ -2752,7 +2758,15 @@ const ChatInput = memo(function ChatInput({
                                   webSearchEnabled && !webOffline && 'text-primary'
                                 )}
                                 data-testid="bw-web-search-toggle"
-                                data-state={webSearchEnabled ? (webOffline ? 'offline' : 'on') : 'off'}
+                                data-state={
+                                  !webSearchEnabled
+                                    ? 'off'
+                                    : torGettingReady
+                                      ? 'connecting'
+                                      : webOffline
+                                        ? 'offline'
+                                        : 'on'
+                                }
                                 aria-label={t('common:web_search')}
                                 aria-pressed={webSearchEnabled}
                                 disabled={isStreaming}
@@ -2764,9 +2778,11 @@ const ChatInput = memo(function ChatInput({
                                 <span>
                                   {!webSearchEnabled
                                     ? t('bastywin:privacy.webOff')
-                                    : webOffline
-                                      ? t('bastywin:privacy.webPaused')
-                                      : t('bastywin:privacy.webOn')}
+                                    : torGettingReady
+                                      ? t(torGettingReady.key, torGettingReady.values)
+                                      : webOffline
+                                        ? t(torFailed ? 'bastywin:privacy.torPaused' : 'bastywin:privacy.webPaused')
+                                        : t(privateSearch ? 'bastywin:privacy.webOnPrivate' : 'bastywin:privacy.webOn')}
                                 </span>
                               </Button>
                             </TooltipTrigger>
@@ -2774,11 +2790,15 @@ const ChatInput = memo(function ChatInput({
                               <p>
                                 {!webSearchEnabled
                                   ? t('bastywin:privacy.webOffHint')
-                                  : webOffline
-                                    ? t('bastywin:spec.webOffline')
-                                    : t('bastywin:privacy.webOnHint', {
-                                        provider: getProviderMeta(searchProvider).label,
-                                      })}
+                                  : torGettingReady
+                                    ? t('bastywin:privacy.torReadyHint')
+                                    : webOffline
+                                      ? t(torFailed ? 'bastywin:privacy.torFailedHint' : 'bastywin:spec.webOffline')
+                                      : privateSearch
+                                        ? t('bastywin:privacy.webOnHintPrivate')
+                                        : t('bastywin:privacy.webOnHint', {
+                                            provider: getProviderMeta(searchProvider).label,
+                                          })}
                               </p>
                             </TooltipContent>
                           </Tooltip>
