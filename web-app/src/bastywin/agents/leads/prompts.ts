@@ -37,6 +37,8 @@ export function profilePrompt(brief: Brief, siteText?: string): Prompt {
       'offer: what this business sells, one short line. sellerWords: 3-8 short words or phrases that appear in the ' +
       'names or pages of businesses that SELL the same thing (competitors), e.g. for a uniform maker "uniform supplier", ' +
       '"workwear", "uniforms". segments and roles describe BUYERS only, never sellers. ' +
+      'buyerKind: person when private people buy for themselves or their home (homeowners, parents, patients, ' +
+      'tourists, consumers); business when companies or organisations buy; both when both do. ' +
       SAME_LANGUAGE,
     user: parts.join('\n\n'),
     schema: obj({
@@ -98,7 +100,9 @@ export function anglesPrompt(opts: {
       'segment + place; job title + place with site:linkedin.com/in; directories, associations, member lists, ' +
       'trade show exhibitors, ratings and "top 10" lists; buying moments (opening, hiring, moving, new rules, tenders); ' +
       'forums and posts where people ask for this kind of product; lookalikes of good buyers. ' +
-      'For private persons search where they show the need: forums, local groups, classifieds, reviews. ' +
+      'For private persons search where they show the need: forums, local groups, classifieds, reviews. Only in ' +
+      'these forum searches the need may be named the way a person asks for it, e.g. "recommend solar installer ' +
+      'Austin reddit", "looking for a plumber Denver forum". ' +
       'Every search must be clearly different from the others.',
     user: parts.join('\n\n'),
     schema: obj({
@@ -134,7 +138,8 @@ export function triagePrompt(profile: Profile, hits: Hit[]): Prompt {
   return {
     system:
       'For each web search result, in order, answer two things.\n' +
-      'kind: business = the own site or profile of ONE business or organisation; person = ONE person; ' +
+      'kind: business = the own site or profile of ONE business or organisation; person = ONE person, also a ' +
+      'forum post, question, review or ad written by one private person; ' +
       'noise = anything else (articles about many, shops, encyclopedias, unrelated).\n' +
       'type: the number of the type below that the business or person IS (0 if none). A business that sells ' +
       `"${profile.offer}" is a competitor: type 0.\n\nTypes:\n${optionLines(profile)}`,
@@ -159,6 +164,9 @@ export function leadPrompt(profile: Profile, url: string, text: string, kindHint
       'name: their own name exactly as written on the page. what: what they are, a few words. location: their town.\n' +
       'people: named owners, directors, managers or buyers with their role, only if written on the page (max 5).\n' +
       'whyNow: a recent event (opening, new location, growth, hiring, renovation, award) or empty.\n' +
+      'asker: if the page is a forum post, question, review or ad where a private person says they need, want or ' +
+      `are looking for what we sell ("${profile.offer}") or are in a buying moment, their name or user name exactly ` +
+      'as shown; otherwise empty. need: their own words about it, short, or empty.\n' +
       'Never invent names or facts. ' +
       SAME_LANGUAGE +
       `\n\nTypes:\n${optionLines(profile)}`,
@@ -173,8 +181,10 @@ export function leadPrompt(profile: Profile, url: string, text: string, kindHint
       location: str,
       people: { type: 'array', maxItems: 5, items: obj({ name: str, role: str }) },
       whyNow: str,
+      asker: str,
+      need: str,
     }),
-    maxTokens: 260,
+    maxTokens: 320,
   }
 }
 
@@ -204,6 +214,18 @@ export function seedQueries(profile: Profile, brief: Brief): Array<{ text: strin
       for (const role of profile.roles.slice(0, 2)) {
         out.push({ text: `site:linkedin.com/in "${role}" ${area}`.trim(), angle: 'linkedin' })
       }
+    }
+  }
+  // private buyers ask in public: "anyone recommend ...", "looking for ..." on forums
+  if (profile.buyerKind !== 'business') {
+    const town = areas[0].split(',')[0].trim().toLowerCase()
+    const need = short(profile.keywords[0] ?? profile.offer)
+      .split(' ')
+      .filter((w) => !town || !town.includes(w.toLowerCase()))
+      .join(' ')
+    for (const area of areas.slice(0, 2)) {
+      out.push({ text: `recommend ${need} ${area} reddit`.trim(), angle: 'forum' })
+      out.push({ text: `looking for ${need} ${area} forum`.trim(), angle: 'forum' })
     }
   }
   for (const ex of (brief.examples ?? '').split('\n').map((s) => s.trim()).filter(Boolean).slice(0, 3)) {

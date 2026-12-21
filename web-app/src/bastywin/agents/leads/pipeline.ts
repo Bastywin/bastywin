@@ -117,6 +117,18 @@ export function looksLikeList(hit: Hit): boolean {
 }
 
 /** Results whose title says they sell what we sell. */
+/** Words that say the buyers are private people (English, Russian, German, Spanish, French). */
+export const PERSON_WORDS =
+  /(?:home ?owners?|private (?:person|people|individuals?|clients?|customers?)|individuals?|consumers?|families|parents|patients|tourists|residents|households?|частн\S*|домовлад\S*|семь\S*|родител\S*|privatkunden|hausbesitzer|particulares|particuliers)/i
+
+/** A page that keeps repeating what we sell is a seller's page, whatever the model said. */
+export function sellerPage(text: string, sellerWords: string[]): boolean {
+  const t = text.toLowerCase()
+  let n = 0
+  for (const w of sellerWords) if (w.length >= 4) n += t.split(w).length - 1
+  return n >= 4
+}
+
 export function looksLikeSeller(hit: Hit, sellerWords: string[]): boolean {
   const t = `${hit.title} ${hit.url}`.toLowerCase()
   return sellerWords.some((w) => w.length >= 4 && t.includes(w))
@@ -147,7 +159,10 @@ function id(): string {
 function asProfile(x: unknown): Profile {
   const o = (x ?? {}) as Record<string, unknown>
   const list = (v: unknown) => (Array.isArray(v) ? v.map(String).map((s) => s.trim()).filter(Boolean) : [])
-  const kind = o.buyerKind === 'person' || o.buyerKind === 'both' ? o.buyerKind : 'business'
+  let kind: Profile['buyerKind'] = o.buyerKind === 'person' || o.buyerKind === 'both' ? o.buyerKind : 'business'
+  // small models answer "business" for "homeowners": the buyers' own words decide
+  const said = [o.summary, ...(Array.isArray(o.segments) ? o.segments : []), ...(Array.isArray(o.roles) ? o.roles : [])].join(' ')
+  if (kind === 'business' && PERSON_WORDS.test(said)) kind = 'both'
   return {
     offer: String(o.offer ?? '').trim(),
     sellerWords: list(o.sellerWords).map((w) => w.toLowerCase()),
@@ -491,6 +506,16 @@ export class LeadRunner {
       location?: string
       people?: Array<{ name: string; role: string }>
       whyNow?: string
+      asker?: string
+      need?: string
+    }
+    if (answer?.asker?.trim() && answer.need?.trim() && run.profile!.buyerKind !== 'business' && !answer.competitor) {
+      await this.savePost(run, c, answer.asker.trim(), answer.need.trim(), answer.location ?? '', contacts, sources, text)
+      return
+    }
+    if (page && sellerPage(text, run.profile!.sellerWords)) {
+      await this.log('info', `skipped ${c.url}: competitor`)
+      return
     }
     const options = buyerOptions(run.profile!)
     const type = Number(answer?.type ?? 0)
@@ -555,6 +580,44 @@ export class LeadRunner {
       const where = lead.location ? ` ${lead.location}` : ''
       await this.addQueries([{ text: `"${lead.name}"${where} email`, angle: 'contact', forLead: key }], run.rounds)
     }
+  }
+
+  /** A private person who wrote in public that they need what we sell: the post is the lead and the way to reach them. */
+  private async savePost(run: Run, c: Candidate, asker: string, need: string, location: string, contacts: Contact[], sources: string[], text: string) {
+    // a name the page does not show is invented
+    if (!text.toLowerCase().includes(asker.toLowerCase().slice(0, 12))) return
+    const key = `${urlKey(c.url)}#${asker.toLowerCase()}`
+    if (await this.deps.store.getLead(this.runId, key)) return
+    const place = `${location} ${text.slice(0, 2000)}`.toLowerCase()
+    const inArea = [...run.profile!.areas, run.brief.area ?? ''].some((a) => {
+      const w = a.toLowerCase().split(',')[0].trim()
+      return w.length > 2 && place.includes(w)
+    })
+    const reachable = contacts.some((x) => x.type === 'email' || x.type === 'phone')
+    // they said they need it: that is the reason to write now
+    const fit = Math.min(100, 60 + (inArea ? 20 : 0) + (reachable ? 10 : 0) + 10)
+    await this.deps.store.putLead({
+      key,
+      runId: this.runId,
+      kind: 'person',
+      name: asker,
+      what: need.slice(0, 200),
+      location: location.trim(),
+      fit,
+      why: [run.profile!.roles[0] ?? '', inArea ? location.trim() : ''].filter(Boolean).join(' · '),
+      whyNow: need.slice(0, 200),
+      url: c.url,
+      contacts,
+      people: [],
+      sources,
+      query: c.query,
+      engine: c.engines[0],
+      foundAt: this.deps.now(),
+    })
+    await this.log('lead', `${asker} (${fit}): ${need.slice(0, 80)}`)
+    for (const e of c.engines) run.stats.byEngine[e] = (run.stats.byEngine[e] ?? 0) + 1
+    await this.save(run)
+    await this.recount()
   }
 
   private socialType(domain: string): Contact['type'] {

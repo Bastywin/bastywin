@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { contactsIn, emails, mergeContacts, phones, rankEmails, socials } from './contacts'
 import { leadsCsv } from './csv'
 import { MemoryStore } from './memoryStore'
-import { LeadRunner, LIMITS, newRun, urlKey, type Deps } from './pipeline'
+import { LeadRunner, LIMITS, newRun, PERSON_WORDS, sellerPage, urlKey, type Deps } from './pipeline'
 import type { Prompt } from './prompts'
 import type { Hit } from './types'
 
@@ -32,6 +32,17 @@ describe('contacts from page text', () => {
     const merged = mergeContacts(a, contactsIn('info@acme.com webdesigner@agency.io', 'p', 'page'))
     expect(merged.find((c) => c.value === 'info@acme.com')?.confidence).toBe('page')
     expect(rankEmails(merged.reverse(), 'acme.com')[0].value).toBe('info@acme.com')
+  })
+})
+
+describe('private buyers and seller pages', () => {
+  it('sees private buyers in the profile words, and a page full of our product words as a seller', () => {
+    expect(PERSON_WORDS.test('homeowners with high energy bills')).toBe(true)
+    expect(PERSON_WORDS.test('частные клиенты в Москве')).toBe(true)
+    expect(PERSON_WORDS.test('dental clinics with 3+ chairs')).toBe(false)
+    const words = ['solar panels', 'solar installation']
+    expect(sellerPage('Solar installation Austin. Our solar panels... solar panels, solar installation done right', words)).toBe(true)
+    expect(sellerPage('Custom homes in Austin, solar panels optional', words)).toBe(false)
   })
 })
 
