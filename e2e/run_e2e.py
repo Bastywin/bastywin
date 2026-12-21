@@ -24,6 +24,7 @@ import imaplib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -397,15 +398,17 @@ def send_and_check(a: App, question: str, library: bool = True):
 VOICE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "voice")
 
 
-def voice_browser_args(plan: str) -> str | None:
-    """WebView2 flags that feed a WAV file to the app as its microphone (the CI machine has none) and accept
-    the microphone prompt, for a plan with a voice=... phase. Read by WebView2 when the app starts."""
+# The e2e exe is built with WebView2 flags that make this file the microphone (bastywin-windows-test.yml):
+# WebView2 ignores WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS and the registry override when the app sets its own.
+FAKE_MIC_WAV = r"C:\bw-e2e\mic.wav"
+
+
+def voice_wav(plan: str) -> str | None:
+    """The WAV of the plan's voice=<specialist>:<wav>:<regex> phase, if any."""
     for ph in plan.split(";"):
         name, _, arg = ph.strip().partition("=")
         if name == "voice":
-            wav = os.path.join(VOICE_DIR, arg.split(":")[1])
-            return ("--use-fake-ui-for-media-stream --use-fake-device-for-media-stream "
-                    f"--use-file-for-fake-audio-capture={wav}%noloop")
+            return os.path.join(VOICE_DIR, arg.split(":")[1])
     return None
 
 
@@ -487,9 +490,6 @@ def phase_voice(a: App, sid: str, wav: str, want: str):
     a.shot("51-voice-text")
     assert re.search(want, text, re.I), f"the dictated text does not match {want!r}"
     send_and_check(a, text)
-
-
-WV2_ARGS_KEY = r"HKCU\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
 
 
 def webview_cmdlines() -> str:
@@ -616,14 +616,11 @@ def main():
     if EMBEDDED:
         if os.environ.get("BW_E2E_ATTACH") != "1":
             env["TAURI_WEBDRIVER_PORT"] = WD.rsplit(":", 1)[1]
-            args = voice_browser_args(os.environ.get("BW_E2E_PLAN", "") + ";" + ";".join(phases))
-            if args:
-                env["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = args
-                log("fake microphone:", args)
-                if WINDOWS:  # the per-app WebView2 override in the registry, in case the app's own args win
-                    r = subprocess.run(["reg", "add", WV2_ARGS_KEY, "/v", os.path.basename(APP), "/t", "REG_SZ",
-                                        "/d", args, "/f"], capture_output=True, text=True)
-                    log("WebView2 args in the registry:", "ok" if r.returncode == 0 else r.stdout + r.stderr)
+            wav = voice_wav(os.environ.get("BW_E2E_PLAN", "") + ";" + ";".join(phases))
+            if wav and WINDOWS:
+                os.makedirs(os.path.dirname(FAKE_MIC_WAV), exist_ok=True)
+                shutil.copyfile(wav, FAKE_MIC_WAV)
+                log("fake microphone (built into the e2e exe) will play", wav)
             flags = (subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP) if WINDOWS else 0
             app = subprocess.Popen([APP], env=env, creationflags=flags, stdout=subprocess.DEVNULL,
                                    stderr=subprocess.DEVNULL, start_new_session=not WINDOWS)
@@ -639,7 +636,7 @@ def main():
                 raise SystemExit("the app's embedded WebDriver never answered on " + WD)
             time.sleep(2)
         log("embedded WebDriver ready")
-        if WINDOWS and voice_browser_args(os.environ.get("BW_E2E_PLAN", "") + ";" + ";".join(phases)):
+        if WINDOWS and voice_wav(os.environ.get("BW_E2E_PLAN", "") + ";" + ";".join(phases)):
             log("WebView2 browser command lines:", webview_cmdlines())
     else:
         if WINDOWS:

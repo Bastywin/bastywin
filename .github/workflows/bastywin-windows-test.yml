@@ -71,6 +71,18 @@ jobs:
           node ./scripts/stub-tauri-resources.mjs
           yarn build:e2e:deps
           yarn cross-env IS_TAURI=true yarn build:web
+          # Test build only: WebView2 takes its flags from the app (env var and registry overrides are ignored),
+          # so the fake microphone for voice typing is built in. It plays C:\bw-e2e\mic.wav, which run_e2e.py
+          # copies there for a voice phase. wry's default flags are kept.
+          node -e "
+            const fs = require('fs'), f = 'src-tauri/tauri.windows.conf.json', c = JSON.parse(fs.readFileSync(f, 'utf8'));
+            for (const w of c.app.windows) w.additionalBrowserArgs = [
+              '--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection',
+              '--autoplay-policy=no-user-gesture-required',
+              '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream',
+              '--use-file-for-fake-audio-capture=C:\\\\bw-e2e\\\\mic.wav%noloop'].join(' ');
+            fs.writeFileSync(f, JSON.stringify(c, null, 2));
+            console.log(c.app.windows[0].additionalBrowserArgs);"
           cargo build --release --locked --manifest-path src-tauri/Cargo.toml --features e2e --bin Jan-Desktop
           ls -la src-tauri/target/release/Jan-Desktop.exe
 
