@@ -515,7 +515,15 @@ export class LeadRunner {
     const lead: Lead = {
       key,
       runId: this.runId,
-      kind: answer.kind === 'person' || c.kind === 'person' ? 'person' : 'business',
+      // the matched type decides: a segment when only businesses buy is a business, a kind of person is a person
+      // (a personal profile such as linkedin.com/in/ is a decision maker: a person even when businesses buy)
+      kind: /linkedin\.com\/in\//.test(c.url)
+        ? 'person'
+        : run.profile!.buyerKind === 'business'
+          ? 'business'
+          : type > run.profile!.segments.length || run.profile!.buyerKind === 'person'
+            ? 'person'
+            : answer.kind === 'person' || c.kind === 'person' ? 'person' : 'business',
       name: answer.name.trim(),
       what: (answer.what ?? '').trim(),
       location: (answer.location ?? '').trim(),

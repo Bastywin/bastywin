@@ -11,6 +11,7 @@ describe('contacts from page text', () => {
     const t = 'Write to info@bakery.de or sales [at] bakery [dot] de, mailto:Boss@Bakery.de. logo@2x.png you@example.com имя собака почта.рф'
     expect(emails(t)).toEqual(expect.arrayContaining(['info@bakery.de', 'sales@bakery.de', 'boss@bakery.de']))
     expect(emails(t).some((e) => e.includes('png') || e.includes('example.com'))).toBe(false)
+    expect(emails('Write to jane.doe@uchidenver.com or e@gmail.com or you@site.com; real: lou@lerougarou.com')).toEqual(['lou@lerougarou.com'])
   })
 
   it('takes phone numbers only next to a phone word or with +, not years or prices', () => {

@@ -28,7 +28,19 @@ const IGNORED_EMAIL_PARTS = [
   '.gif',
   '.webp',
   '.svg',
+  // sample addresses in forms and templates
+  'jane.doe',
+  'john.doe',
+  'janedoe',
+  'johndoe',
+  'yourname',
+  'your.name',
+  'firstname',
+  'first.last',
 ]
+
+/** "you@", "name@", "e@gmail.com": placeholders, not a real person's mailbox. */
+const PLACEHOLDER_LOCAL = /^(?:.|you|your|name|user|test|email|mail|someone|username)@/
 
 const SOCIAL: Array<[ContactType, RegExp]> = [
   ['linkedin', /https?:\/\/(?:[a-z]{2,3}\.)?linkedin\.com\/(?:in|company|school)\/[A-Za-z0-9_%.-]+\/?/gi],
@@ -49,7 +61,7 @@ export function emails(text: string): string[] {
     const domain = m[2].replace(/\s*(?:\[dot\]|\(dot\)|\{dot\}|\sdot\s)\s*/gi, '.').replace(/\s+/g, '')
     out.add(`${m[1]}@${domain}`.toLowerCase())
   }
-  return [...out].filter((e) => !IGNORED_EMAIL_PARTS.some((p) => e.includes(p)) && !/^\d+@/.test(e))
+  return [...out].filter((e) => !IGNORED_EMAIL_PARTS.some((p) => e.includes(p)) && !/^\d+@/.test(e) && !PLACEHOLDER_LOCAL.test(e))
 }
 
 /** Phone numbers that stand next to a phone word or start with + / 00 / tel:, normalised to digits and +. */
