@@ -36,6 +36,8 @@ export const route = {
   bastywin: {
     specialists: '/specialists/',
     specialist: '/specialists/$specialistId',
+    comms: '/comms/',
+    commsAccount: '/comms/$accountId',
     models: '/models',
     account: '/account',
   },

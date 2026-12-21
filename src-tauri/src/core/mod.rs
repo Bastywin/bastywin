@@ -1,5 +1,8 @@
 pub mod agent;
 pub mod app;
+// Bastywin Communications: the person's own mailboxes over IMAP/SMTP. Desktop-only, like the mail crates.
+#[cfg(all(not(feature = "cli"), not(any(target_os = "android", target_os = "ios"))))]
+pub mod comms;
 #[cfg(feature = "cli")]
 pub mod cli;
 // Download manager, native file dialogs/IO commands, and the system/tray

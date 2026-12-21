@@ -18,6 +18,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as SpecialistsIndexRouteImport } from './routes/specialists/index'
 import { Route as HubIndexRouteImport } from './routes/hub/index'
 import { Route as CoworkIndexRouteImport } from './routes/cowork/index'
+import { Route as CommsIndexRouteImport } from './routes/comms/index'
 import { Route as ThreadsThreadIdRouteImport } from './routes/threads/$threadId'
 import { Route as SpecialistsSpecialistIdRouteImport } from './routes/specialists/$specialistId'
 import { Route as SettingsWebSearchRouteImport } from './routes/settings/web-search'
@@ -37,6 +38,7 @@ import { Route as ProjectProjectIdRouteImport } from './routes/project/$projectI
 import { Route as LocalApiServerLogsRouteImport } from './routes/local-api-server/logs'
 import { Route as HubModelIdRouteImport } from './routes/hub/$modelId'
 import { Route as CoworkSessionIdRouteImport } from './routes/cowork/$sessionId'
+import { Route as CommsAccountIdRouteImport } from './routes/comms/$accountId'
 import { Route as SettingsProvidersIndexRouteImport } from './routes/settings/providers/index'
 import { Route as SettingsExtensionsIndexRouteImport } from './routes/settings/extensions/index'
 import { Route as SettingsProvidersProviderNameRouteImport } from './routes/settings/providers/$providerName'
@@ -85,6 +87,11 @@ const HubIndexRoute = HubIndexRouteImport.update({
 const CoworkIndexRoute = CoworkIndexRouteImport.update({
   id: '/cowork/',
   path: '/cowork/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CommsIndexRoute = CommsIndexRouteImport.update({
+  id: '/comms/',
+  path: '/comms/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ThreadsThreadIdRoute = ThreadsThreadIdRouteImport.update({
@@ -182,6 +189,11 @@ const CoworkSessionIdRoute = CoworkSessionIdRouteImport.update({
   path: '/cowork/$sessionId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CommsAccountIdRoute = CommsAccountIdRouteImport.update({
+  id: '/comms/$accountId',
+  path: '/comms/$accountId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SettingsProvidersIndexRoute = SettingsProvidersIndexRouteImport.update({
   id: '/settings/providers/',
   path: '/settings/providers/',
@@ -212,6 +224,7 @@ export interface FileRoutesByFullPath {
   '/logs': typeof LogsRoute
   '/models': typeof ModelsRoute
   '/system-monitor': typeof SystemMonitorRoute
+  '/comms/$accountId': typeof CommsAccountIdRoute
   '/cowork/$sessionId': typeof CoworkSessionIdRoute
   '/hub/$modelId': typeof HubModelIdRoute
   '/local-api-server/logs': typeof LocalApiServerLogsRoute
@@ -231,6 +244,7 @@ export interface FileRoutesByFullPath {
   '/settings/web-search': typeof SettingsWebSearchRoute
   '/specialists/$specialistId': typeof SpecialistsSpecialistIdRoute
   '/threads/$threadId': typeof ThreadsThreadIdRoute
+  '/comms/': typeof CommsIndexRoute
   '/cowork/': typeof CoworkIndexRoute
   '/hub/': typeof HubIndexRoute
   '/specialists/': typeof SpecialistsIndexRoute
@@ -246,6 +260,7 @@ export interface FileRoutesByTo {
   '/logs': typeof LogsRoute
   '/models': typeof ModelsRoute
   '/system-monitor': typeof SystemMonitorRoute
+  '/comms/$accountId': typeof CommsAccountIdRoute
   '/cowork/$sessionId': typeof CoworkSessionIdRoute
   '/hub/$modelId': typeof HubModelIdRoute
   '/local-api-server/logs': typeof LocalApiServerLogsRoute
@@ -265,6 +280,7 @@ export interface FileRoutesByTo {
   '/settings/web-search': typeof SettingsWebSearchRoute
   '/specialists/$specialistId': typeof SpecialistsSpecialistIdRoute
   '/threads/$threadId': typeof ThreadsThreadIdRoute
+  '/comms': typeof CommsIndexRoute
   '/cowork': typeof CoworkIndexRoute
   '/hub': typeof HubIndexRoute
   '/specialists': typeof SpecialistsIndexRoute
@@ -281,6 +297,7 @@ export interface FileRoutesById {
   '/logs': typeof LogsRoute
   '/models': typeof ModelsRoute
   '/system-monitor': typeof SystemMonitorRoute
+  '/comms/$accountId': typeof CommsAccountIdRoute
   '/cowork/$sessionId': typeof CoworkSessionIdRoute
   '/hub/$modelId': typeof HubModelIdRoute
   '/local-api-server/logs': typeof LocalApiServerLogsRoute
@@ -300,6 +317,7 @@ export interface FileRoutesById {
   '/settings/web-search': typeof SettingsWebSearchRoute
   '/specialists/$specialistId': typeof SpecialistsSpecialistIdRoute
   '/threads/$threadId': typeof ThreadsThreadIdRoute
+  '/comms/': typeof CommsIndexRoute
   '/cowork/': typeof CoworkIndexRoute
   '/hub/': typeof HubIndexRoute
   '/specialists/': typeof SpecialistsIndexRoute
@@ -317,6 +335,7 @@ export interface FileRouteTypes {
     | '/logs'
     | '/models'
     | '/system-monitor'
+    | '/comms/$accountId'
     | '/cowork/$sessionId'
     | '/hub/$modelId'
     | '/local-api-server/logs'
@@ -336,6 +355,7 @@ export interface FileRouteTypes {
     | '/settings/web-search'
     | '/specialists/$specialistId'
     | '/threads/$threadId'
+    | '/comms/'
     | '/cowork/'
     | '/hub/'
     | '/specialists/'
@@ -351,6 +371,7 @@ export interface FileRouteTypes {
     | '/logs'
     | '/models'
     | '/system-monitor'
+    | '/comms/$accountId'
     | '/cowork/$sessionId'
     | '/hub/$modelId'
     | '/local-api-server/logs'
@@ -370,6 +391,7 @@ export interface FileRouteTypes {
     | '/settings/web-search'
     | '/specialists/$specialistId'
     | '/threads/$threadId'
+    | '/comms'
     | '/cowork'
     | '/hub'
     | '/specialists'
@@ -385,6 +407,7 @@ export interface FileRouteTypes {
     | '/logs'
     | '/models'
     | '/system-monitor'
+    | '/comms/$accountId'
     | '/cowork/$sessionId'
     | '/hub/$modelId'
     | '/local-api-server/logs'
@@ -404,6 +427,7 @@ export interface FileRouteTypes {
     | '/settings/web-search'
     | '/specialists/$specialistId'
     | '/threads/$threadId'
+    | '/comms/'
     | '/cowork/'
     | '/hub/'
     | '/specialists/'
@@ -420,6 +444,7 @@ export interface RootRouteChildren {
   LogsRoute: typeof LogsRoute
   ModelsRoute: typeof ModelsRoute
   SystemMonitorRoute: typeof SystemMonitorRoute
+  CommsAccountIdRoute: typeof CommsAccountIdRoute
   CoworkSessionIdRoute: typeof CoworkSessionIdRoute
   HubModelIdRoute: typeof HubModelIdRoute
   LocalApiServerLogsRoute: typeof LocalApiServerLogsRoute
@@ -439,6 +464,7 @@ export interface RootRouteChildren {
   SettingsWebSearchRoute: typeof SettingsWebSearchRoute
   SpecialistsSpecialistIdRoute: typeof SpecialistsSpecialistIdRoute
   ThreadsThreadIdRoute: typeof ThreadsThreadIdRoute
+  CommsIndexRoute: typeof CommsIndexRoute
   CoworkIndexRoute: typeof CoworkIndexRoute
   HubIndexRoute: typeof HubIndexRoute
   SpecialistsIndexRoute: typeof SpecialistsIndexRoute
@@ -511,6 +537,13 @@ declare module '@tanstack/react-router' {
       path: '/cowork'
       fullPath: '/cowork/'
       preLoaderRoute: typeof CoworkIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/comms/': {
+      id: '/comms/'
+      path: '/comms'
+      fullPath: '/comms/'
+      preLoaderRoute: typeof CommsIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/threads/$threadId': {
@@ -646,6 +679,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CoworkSessionIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/comms/$accountId': {
+      id: '/comms/$accountId'
+      path: '/comms/$accountId'
+      fullPath: '/comms/$accountId'
+      preLoaderRoute: typeof CommsAccountIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/settings/providers/': {
       id: '/settings/providers/'
       path: '/settings/providers'
@@ -684,6 +724,7 @@ const rootRouteChildren: RootRouteChildren = {
   LogsRoute: LogsRoute,
   ModelsRoute: ModelsRoute,
   SystemMonitorRoute: SystemMonitorRoute,
+  CommsAccountIdRoute: CommsAccountIdRoute,
   CoworkSessionIdRoute: CoworkSessionIdRoute,
   HubModelIdRoute: HubModelIdRoute,
   LocalApiServerLogsRoute: LocalApiServerLogsRoute,
@@ -703,6 +744,7 @@ const rootRouteChildren: RootRouteChildren = {
   SettingsWebSearchRoute: SettingsWebSearchRoute,
   SpecialistsSpecialistIdRoute: SpecialistsSpecialistIdRoute,
   ThreadsThreadIdRoute: ThreadsThreadIdRoute,
+  CommsIndexRoute: CommsIndexRoute,
   CoworkIndexRoute: CoworkIndexRoute,
   HubIndexRoute: HubIndexRoute,
   SpecialistsIndexRoute: SpecialistsIndexRoute,
