@@ -42,9 +42,9 @@ export async function specialistContext(threadId: string | undefined, question: 
   const hits = sharpest(found)
   if (!hits.length) return undefined
   const name = spec ? `${spec.name.en} / ${spec.name.ru}` : sid
-  const passages = hits.map((h, i) => `[${i + 1}] ${h.text.trim()}`).join('\n\n')
+  const passages = hits.map((h) => passageBlock(h.text)).join('\n\n---\n\n')
   return [
-    `REFERENCE MATERIAL from the "${name}" knowledge pack (offline library). Each passage starts with its source title in square brackets.`,
+    `REFERENCE MATERIAL from the "${name}" knowledge pack (offline library). Each passage starts with a "Source:" line naming where it comes from.`,
     ...(webSearchActive()
       ? ['This library is your main source. Use web search only for what these passages do not cover or for current information (news, prices, laws, weather); never instead of the library.']
       : []),
@@ -55,6 +55,17 @@ export async function specialistContext(threadId: string | undefined, question: 
     /[А-Яа-яЁё]/.test(question) ? ANSWER_LENGTH.ru : ANSWER_LENGTH.en,
     answerLanguageLine(question),
   ].join('\n')
+}
+
+/**
+ * A library passage as the model reads it: "Source: <title>" on its own line, then the text. Packs store a
+ * passage as "[Title] text"; numbered and bracketed, small models copied that shape into the answer as
+ * "[[2] [Title]]" (12-21 test, Russian answer), so the model gets no brackets and no numbers to copy.
+ */
+export function passageBlock(text: string): string {
+  const t = text.trim()
+  const m = /^\[([^\]\n]{1,200})\]\s*/.exec(t)
+  return m ? `Source: ${m[1].trim()}\n${t.slice(m[0].length)}` : t
 }
 
 /** The text to look up in the library: a "More detail" follow-up means the previous question. */

@@ -115,8 +115,9 @@ function normalizeCiteUrl(raw: string): string {
 // "[[cite:Passage 2], [cite:Passage 4]]") gets a plain [4] instead of raw markup.
 const PASSAGE_CITE_MARKER = /\[?\[cite:\s*passage\s*(\d+)\s*\]\]?/gi
 
-// Small models sometimes cite library passages as [[5]] or [[1], [2]]: show them as [5] / [1, 2].
-const PASSAGE_NUMBER_MARKER = /\[\[\d+\](?:\s*,?\s*\[\d+\])*\]/g
+// Small models sometimes cite library passages as [[5]] or [[1], [2]], or with the title copied in,
+// "[[2] [Disinfecting water (Surviving Doomsday)]]": show them as [5] / [1, 2] / [2].
+const PASSAGE_NUMBER_MARKER = /\[\[\d+\](?:\s*\[[^[\]\n]{1,200}\])?(?:\s*,?\s*\[\d+\](?:\s*\[[^[\]\n]{1,200}\])?)*\]/g
 
 function linkifyWebCitations(text: string): string {
   if (text.includes('[[')) {

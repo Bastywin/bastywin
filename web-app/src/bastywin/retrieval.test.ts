@@ -8,7 +8,7 @@ vi.mock('./online', () => ({ webSearchActive: () => false }))
 vi.mock('./store', () => ({ specialistById: () => undefined, useBastywin: { getState: () => ({ installed: {} }) } }))
 vi.mock('./chat', () => ({ ANSWER_LENGTH: { en: 'short', ru: 'кратко' }, MORE_DETAIL: { en: 'm', ru: 'м' } }))
 
-import { sharpest } from './retrieval'
+import { passageBlock, sharpest } from './retrieval'
 
 describe('fewer, sharper library passages', () => {
   it('keeps the best passage and close runners-up, at most three', () => {
@@ -23,5 +23,12 @@ describe('fewer, sharper library passages', () => {
 
   it('returns nothing for nothing', () => {
     expect(sharpest([])).toEqual([])
+  })
+
+  it('gives the model passages without numbers or brackets it could copy into the answer', () => {
+    expect(passageBlock('[Disinfecting suspect water (Surviving Doomsday)] Boil it for a minute.')).toBe(
+      'Source: Disinfecting suspect water (Surviving Doomsday)\nBoil it for a minute.'
+    )
+    expect(passageBlock('  Plain text without a title  ')).toBe('Plain text without a title')
   })
 })

@@ -49,6 +49,18 @@ describe('RenderMarkdown', () => {
     expect(text).not.toContain('[[')
   })
 
+  it('shows a passage citation with its title copied in as a plain number', () => {
+    const { container } = render(
+      <RenderMarkdown
+        content={'Добавьте йод [[2] [Disinfecting suspect water: boiling, bleach (Surviving Doomsday)]]. Кипятите [[1] [A], [3] [B (C)]].'}
+      />
+    )
+    const text = container.textContent ?? ''
+    expect(text).toContain('Добавьте йод [2].')
+    expect(text).toContain('Кипятите [1, 3].')
+    expect(text).not.toContain('[[')
+  })
+
   it('preserves line breaks in model responses (when isUser == undefined)', () => {
     const modelResponseWithNewLines = `This is line 1
     This is line 2
