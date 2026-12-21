@@ -209,7 +209,7 @@ function AddEmail({ onCancel, onAdded }: { onCancel: () => void; onAdded: () => 
               <div className="grid grid-cols-[1fr_6rem] gap-2 mt-4">
                 <div>
                   <label className="block text-sm mb-1">{t('bastywin:comms.imapHost')}</label>
-                  <Input value={imapHost} onChange={(e) => setImapHost(e.target.value)} placeholder="imap.example.com" />
+                  <Input value={imapHost} onChange={(e) => setImapHost(e.target.value)} placeholder="imap.example.com" data-testid="bw-comms-imap-host" />
                 </div>
                 <div>
                   <label className="block text-sm mb-1">{t('bastywin:comms.port')}</label>
@@ -217,7 +217,7 @@ function AddEmail({ onCancel, onAdded }: { onCancel: () => void; onAdded: () => 
                 </div>
                 <div>
                   <label className="block text-sm mb-1">{t('bastywin:comms.smtpHost')}</label>
-                  <Input value={smtpHost} onChange={(e) => setSmtpHost(e.target.value)} placeholder="smtp.example.com" />
+                  <Input value={smtpHost} onChange={(e) => setSmtpHost(e.target.value)} placeholder="smtp.example.com" data-testid="bw-comms-smtp-host" />
                 </div>
                 <div>
                   <label className="block text-sm mb-1">{t('bastywin:comms.port')}</label>
