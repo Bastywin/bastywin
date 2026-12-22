@@ -151,18 +151,50 @@ export function resultPrompt(p: Profile, url: string, text: string, hint: string
 }
 
 export function listPrompt(p: Profile, url: string, text: string): Prompt {
+  const must = p.must ?? []
+  const fields = p.fields ?? []
   return {
     system:
       `${planLines(p)}\n\nThe page lists, ranks or recommends several. Copy out each single ${p.item} it names ` +
       '(not the site itself, not ads): its name, its website if the page gives it, its town, and a short note of ' +
-      'what the page says about it (price, rating, why it is recommended). At most 15. Never invent entries, ' +
-      `websites or prices. ${SAME_LANGUAGE.replace('request', 'request ("Looking for")')}`,
+      'what the page says about it (price, rating, why it is recommended). At most 15.\n' +
+      // each entry is checked like a page of its own (the task test set: a "cheap dishwashers" article put every
+      // brand in as a Bosch 45 cm result, and prices stayed in the note where the price watch could not see them)
+      (fields.length ? `facts: for each entry, in this order, the value the page gives for: ${fields.join('; ')}. Empty when not given.\n` : '') +
+      (must.length ? `must: for each entry, in this order, for each condition, yes, no or unknown from the page only: ${must.join('; ')}.\n` : '') +
+      `Never invent entries, websites or prices. ${SAME_LANGUAGE.replace('request', 'request ("Looking for")')}`,
     user: `Page: ${url}\n${text}`,
     schema: obj({
-      entries: { type: 'array', maxItems: 15, items: obj({ name: str, website: str, location: str, note: str }) },
+      entries: {
+        type: 'array',
+        maxItems: 15,
+        items: obj({
+          name: str,
+          website: str,
+          location: str,
+          note: str,
+          facts: { type: 'array', minItems: fields.length, maxItems: fields.length, items: str },
+          must: { type: 'array', minItems: must.length, maxItems: must.length, items: { type: 'string', enum: ['yes', 'no', 'unknown'] } },
+        }),
+      },
     }),
-    maxTokens: 1100,
+    maxTokens: 1800,
   }
+}
+
+/** A price written in a text ("от 1 194 ₽", "$1,299", "15 000 руб."), for a price field the model left empty. */
+const MONEY = /(?:(?:от|from)\s*)?(?:[$€£]\s?\d[\d\s.,]*\d|\d[\d\s.,]*\s?(?:₽|руб\.?|р\.|rub\b|usd\b|eur\b|\$|€|£|долл))/i
+
+export function moneyIn(text: string): string | undefined {
+  return text.replace(/\u00a0/g, ' ').match(MONEY)?.[0].trim()
+}
+
+/** The facts with an empty price field filled from a text that states a price (the note, the description). */
+export function withPrice(facts: Array<{ label: string; value: string }>, ...texts: string[]): Array<{ label: string; value: string }> {
+  const i = facts.findIndex((f) => !f.value && PRICE_LABEL.test(f.label))
+  if (i < 0) return facts
+  const money = texts.map((t) => moneyIn(t ?? '')).find(Boolean)
+  return money ? facts.map((f, j) => (j === i ? { ...f, value: money } : f)) : facts
 }
 
 export function anglesPrompt(opts: { plan: Profile; recent: string[]; good: string[]; found: string[]; count: number }): Prompt {

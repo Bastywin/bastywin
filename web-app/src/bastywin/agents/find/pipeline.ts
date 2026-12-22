@@ -15,7 +15,7 @@ import {
 } from '../leads/pipeline'
 import { searchPlaces } from '../leads/places'
 import type { Candidate, Contact, Hit, Lead, Run, RunEvent } from '../leads/types'
-import { anglesPrompt, asPlan, isRu, listPrompt, placeQueries, planPrompt, priceOf, resultPrompt, seedQueries, summaryPrompt, triagePrompt } from './prompts'
+import { anglesPrompt, asPlan, isRu, listPrompt, moneyIn, placeQueries, planPrompt, priceOf, resultPrompt, seedQueries, summaryPrompt, triagePrompt, withPrice } from './prompts'
 import { nextDaily } from './schedule'
 
 /**
@@ -37,6 +37,8 @@ export const FIND_LIMITS = {
   placesPerRound: 3,
   pageChars: 2600,
   listChars: 6000,
+  /** Entries kept from one list page without a page of their own (the rest are looked up by name). */
+  perList: 8,
   minFit: 50,
   emptyRounds: 3,
   contactPaths: ['/contact', '/contacts', '/kontakty', '/contact-us', '/about'],
@@ -449,7 +451,11 @@ export class FindRunner {
     }
     const meets = must.filter((_, i) => said[i] === 'yes')
     const unknown = must.filter((_, i) => said[i] === 'unknown')
-    const facts = (p.fields ?? []).map((label, i) => ({ label, value: String(answer.facts?.[i] ?? '').trim() }))
+    const facts = withPrice(
+      (p.fields ?? []).map((label, i) => ({ label, value: String(answer.facts?.[i] ?? '').trim() })),
+      answer.what ?? '',
+      answer.why ?? ''
+    )
     const inPlace = this.inPlace(run, `${answer.location ?? ''} ${text.slice(0, 1500)}`)
     const reach = contacts.some((x) => x.type === 'email' || x.type === 'phone')
     const fit = Math.min(
@@ -507,8 +513,11 @@ export class FindRunner {
     }
     if (text.length < 200) return
     const answer = (await this.deps.llm(listPrompt(run.profile!, c.url, text.slice(0, FIND_LIMITS.listChars)))) as {
-      entries?: Array<{ name?: string; website?: string; location?: string; note?: string }>
+      entries?: Array<{ name?: string; website?: string; location?: string; note?: string; facts?: string[]; must?: string[] }>
     }
+    const p = run.profile!
+    const must = p.must ?? []
+    let kept = 0
     const host = domainOf(c.url).split('.')[0]
     const places = new Set([...run.profile!.areas, run.brief.area ?? ''].map((a) => a.toLowerCase().split(',')[0].trim()))
     const toRead: Candidate[] = []
@@ -517,6 +526,13 @@ export class FindRunner {
       const name = e.name?.trim() ?? ''
       if (!name || places.has(name.toLowerCase()) || (host.length > 3 && name.toLowerCase() === host)) continue
       if (!plausibleName(name, text)) continue
+      // checked like a page of its own: a condition it fails drops it (and the search for it)
+      const said = must.map((_, i) => e.must?.[i] ?? 'unknown')
+      const fails = must.filter((_, i) => said[i] === 'no')
+      if (fails.length) {
+        await this.log('info', `skipped ${name} (listed on ${domainOf(c.url)}): not ${fails.join(', ')}`)
+        continue
+      }
       const site = (e.website ?? '').trim()
       if (/^(https?:\/\/)?[a-z0-9-]+(\.[a-z0-9-]+)+/i.test(site) && !NEVER.test(domainOf(site))) {
         const url = /^https?:\/\//.test(site) ? site : `https://${site}`
@@ -529,24 +545,32 @@ export class FindRunner {
       // and looked up by name; when its own page turns up it is merged into this one
       const note = (e.note ?? '').trim()
       const location = (e.location ?? '').trim()
-      if (note) {
+      const facts = withPrice(
+        (p.fields ?? []).map((label, i) => ({ label, value: String(e.facts?.[i] ?? '').trim() })),
+        note
+      )
+      // an offer needs its price: a directory of firms with ratings lists no offers
+      const isOffer = p.resultKind !== 'offer' || Boolean(priceOf(facts) ?? moneyIn(note))
+      if (note && isOffer && kept < FIND_LIMITS.perList) {
+        kept++
+        const meets = must.filter((_, i) => said[i] === 'yes')
         const inPlace = this.inPlace(run, `${location} ${note}`)
         await this.keep(run, c, {
           key: `list:${firmName(name)}|${location.toLowerCase()}`,
           name,
           what: note.slice(0, 120),
           location,
-          fit: 50 + (inPlace ? 6 : 0),
+          fit: Math.min(64, 50 + (inPlace ? 6 : 0) + meets.length * 4),
           why: note,
           contacts: contactsIn(note, c.url, 'page'),
           sources: [c.url],
-          facts: [],
-          meets: [],
-          unknown: run.profile!.must ?? [],
+          facts,
+          meets,
+          unknown: must.filter((_, i) => said[i] === 'unknown'),
           excerpt: note,
         })
       }
-      if (searches.length < 6) searches.push({ text: `${name} ${location}`.trim(), angle: 'list' })
+      if (isOffer && searches.length < 6) searches.push({ text: `${name} ${location}`.trim(), angle: 'list' })
     }
     await this.deps.store.pushCandidates(toRead)
     await this.addQueries(searches, run.rounds)

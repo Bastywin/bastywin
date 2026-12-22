@@ -158,7 +158,7 @@ export function isPost(url: string): boolean {
 }
 
 /** Directories, review and booking sites: they name buyers (a list to mine) but are never a buyer themselves. */
-export const DIRECTORY = /(?:^|\.)(?:yelp\.[a-z.]+|tripadvisor\.[a-z.]+|opentable\.com|yellowpages\.[a-z.]+|bbb\.org|angi\.com|thumbtack\.com|houzz\.com|foursquare\.com|eater\.com|timeout\.com|zomato\.com|booking\.com|expedia\.com|hotels\.com|indeed\.com|glassdoor\.com|bidnetdirect\.com|2gis\.ru|zoon\.ru|yell\.ru)$/
+export const DIRECTORY = /(?:^|\.)(?:yelp\.[a-z.]+|tripadvisor\.[a-z.]+|opentable\.com|yellowpages\.[a-z.]+|bbb\.org|angi\.com|thumbtack\.com|houzz\.com|foursquare\.com|eater\.com|timeout\.com|zomato\.com|booking\.com|expedia\.com|hotels\.com|indeed\.com|glassdoor\.com|bidnetdirect\.com|2gis\.ru|zoon\.ru|yell\.ru|spravker\.ru|rubrikator\.org|orgpage\.ru|list-org\.com)$/
 
 /** A name the model made up from the profile instead of reading it: too long, a sentence, or not on the page. */
 export function plausibleName(name: string, text: string): boolean {

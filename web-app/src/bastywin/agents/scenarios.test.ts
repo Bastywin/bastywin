@@ -31,7 +31,9 @@ function requestOf(s: Scenario): TaskRequest {
 }
 
 /** A scripted web for a scenario: two matching results (one cheap, one dear for offers) and an encyclopedia page. */
-function scriptedWeb(s: Scenario) {
+type ListEntry = { name: string; website: string; location: string; note: string; facts: string[]; must: string[] }
+
+function scriptedWeb(s: Scenario, list?: ListEntry[]) {
   const ru = s.lang === 'ru'
   const priced = Boolean(s.watch || s.expect.priceShare)
   const low = s.alertBelow ? Math.round(s.alertBelow * 0.9) : 1000
@@ -45,7 +47,9 @@ function scriptedWeb(s: Scenario) {
     { title: 'Alpha', url: 'https://alpha.example/', snippet: s.request },
     { title: 'Beta', url: 'https://beta.example/', snippet: s.request },
     { title: 'Wikipedia', url: 'https://en.wikipedia.org/wiki/Thing', snippet: '' },
+    ...(list ? [{ title: 'Лучшие модели 2026: рейтинг', url: 'https://review.example/best', snippet: 'рейтинг и цены' }] : []),
   ]
+  if (list) pages['https://review.example/best'] = `Рейтинг. ${list.map((e) => `${e.name}: ${e.note}`).join('. ')}. `.repeat(3)
   const sent: string[] = []
   const summaryLangs: string[] = []
   let t = Date.UTC(2026, 11, 22, 19, 10)
@@ -55,7 +59,7 @@ function scriptedWeb(s: Scenario) {
         goal: s.request,
         item: ru ? 'вариант' : 'option',
         kinds: ru ? ['магазин', 'частный мастер'] : ['shop', 'local business'],
-        must: [],
+        must: list ? ['Bosch'] : [],
         nice: [],
         places: [ru ? 'Казань' : 'Denver'],
         fields: priced ? [ru ? 'цена' : 'price'] : [ru ? 'телефон' : 'phone'],
@@ -67,9 +71,9 @@ function scriptedWeb(s: Scenario) {
     if (p.system.startsWith('You plan web searches for a long search')) return { queries: [{ text: ru ? 'ещё варианты Казань' : 'more options Denver' }] }
     if (p.system.includes('For each web search result')) {
       const lines = p.user.split('\n').filter((l) => /^\d+\. /.test(l))
-      return { kinds: lines.map((l) => (l.includes('wikipedia') ? 'noise' : 'one')), types: lines.map(() => 1) }
+      return { kinds: lines.map((l) => (l.includes('wikipedia') ? 'noise' : l.includes('review.example') ? 'list' : 'one')), types: lines.map(() => 1) }
     }
-    if (p.system.includes('The page lists, ranks or recommends')) return { entries: [] }
+    if (p.system.includes('The page lists, ranks or recommends')) return { entries: list ?? [] }
     if (p.system.includes('You read one web page and describe')) {
       const alpha = p.user.includes('alpha.example')
       return {
@@ -79,7 +83,7 @@ function scriptedWeb(s: Scenario) {
         what: ru ? 'подходящий вариант' : 'a matching option',
         location: ru ? 'Казань' : 'Denver',
         facts: [priced ? `${alpha ? low : high} ${cur}` : alpha ? '+1 555 0101' : '+1 555 0102'],
-        must: [],
+        must: list ? ['yes'] : [],
         why: ru ? 'подходит' : 'fits',
       }
     }
@@ -187,5 +191,45 @@ describe('a broken JSON answer from a small model', () => {
       throw new Error('HTTP 503')
     })
     await expect(down({ system: 's', user: 'u', maxTokens: 400, schema: {} } as Prompt)).rejects.toThrow('HTTP 503')
+  })
+})
+
+describe('a list page in a shopping task (the live suite: a "cheap dishwashers" article flooded the results)', () => {
+  it('keeps only listed offers that meet the conditions and have a price, at most 8, with the price in its field', async () => {
+    const s = SCENARIOS.find((x) => x.id === 'ru-buy-dishwasher')!
+    const entry = (name: string, note: string, must: string, price = ''): ListEntry => ({ name, website: '', location: 'Казань', note, facts: [price], must: [must] })
+    const list = [
+      entry('Kuppersberg GLM 4575', 'узкая, 45 см, 24 990 ₽', 'no', '24 990 ₽'),
+      entry('Bosch SPV2HKX1DR', 'встраиваемая, 45 см, тихая', 'yes'),
+      ...Array.from({ length: 12 }, (_, i) => entry(`Bosch SPS${i + 10}`, `отдельностоящая, 45 см, от ${30 + i} 990 ₽`, 'yes')),
+    ]
+    const w = scriptedWeb(s, list)
+    const run = newRun({ description: s.request, hours: 0.25, maxLeads: 0, mode: 'find' }, w.time())
+    await w.store.putRun(run)
+    const r = new FindRunner(w.deps, run.id)
+    await r.plan()
+    await r.loop(new AbortController().signal)
+    const fromList = (await w.store.leads(run.id)).filter((l) => l.key.startsWith('list:'))
+    expect(fromList.some((l) => l.name.startsWith('Kuppersberg'))).toBe(false)
+    expect(fromList.some((l) => l.name === 'Bosch SPV2HKX1DR')).toBe(false)
+    expect(fromList.length).toBe(8)
+    for (const l of fromList) {
+      expect(l.facts![0].value).toMatch(/₽/)
+      expect(l.meets).toEqual(['Bosch'])
+    }
+    expect(w.store.events.some((e) => e.text.includes('skipped Kuppersberg'))).toBe(true)
+  })
+
+  it('reads a price out of a note or a description when the price field is empty', async () => {
+    const { moneyIn, withPrice } = await import('./find/prompts')
+    expect(moneyIn('Летает ежедневно от 1 194 ₽')).toBe('от 1 194 ₽')
+    expect(moneyIn('from $1,299 a night')).toBe('from $1,299')
+    expect(moneyIn('15 000 руб. за курс')).toBe('15 000 руб.')
+    expect(moneyIn('рейтинг 4,8, 120 отзывов')).toBeUndefined()
+    expect(withPrice([{ label: 'цена', value: '' }, { label: 'авиакомпания', value: 'Победа' }], 'Летает ежедневно от 1 194 ₽')).toEqual([
+      { label: 'цена', value: 'от 1 194 ₽' },
+      { label: 'авиакомпания', value: 'Победа' },
+    ])
+    expect(withPrice([{ label: 'price', value: '$99' }], 'from $1,299')).toEqual([{ label: 'price', value: '$99' }])
   })
 })
