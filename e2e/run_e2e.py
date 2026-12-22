@@ -386,6 +386,23 @@ def phase_chat(a: App, sid: str, question: str, library: bool = True):
         check_reader(a)
 
 
+# Offline use (owner 12-22: "this local tool has two uses: working without the internet, that's where survival
+# specialists come in, and tasks around the clock"): library answers with web search off, in both languages.
+OFFLINE_QUESTIONS = [
+    "Как очистить воду из реки, чтобы её можно было пить?",
+    "Как сохранить продукты, если надолго отключили электричество?",
+    "How much water should I store per person for a grid-down?",
+    "How can I cook food safely when the power is out?",
+]
+
+
+def phase_offline(a: App, sid: str):
+    """offline=<specialist>: several library questions, web search off, each answered from the library (its
+    sources line names the books) in the question's language. Run it before web search is turned on."""
+    for q in json.loads(os.environ["BW_E2E_OFFLINE_QS"]) if os.environ.get("BW_E2E_OFFLINE_QS") else OFFLINE_QUESTIONS:
+        phase_chat(a, sid, q, library=True)
+
+
 def set_select(a: App, css: str, value: str):
     """Chooses an option of a React-controlled <select> as a person would (the change event React listens to)."""
     return a.js("var s=document.querySelector(arguments[0]); if(!s) return null;"
@@ -1307,6 +1324,8 @@ def main():
                 phase_voice(a, sid, wav, want)
             elif name == "net":
                 phase_net(a, arg or "off")
+            elif name == "offline":  # offline=<specialist>: library questions in Russian and English, web search off
+                phase_offline(a, arg)
             elif name == "task":  # task=<specialist>[:<minutes>]: Long search from "Create a task"; BW_E2E_TASK_MSG
                 phase_task(a, arg)
             elif name == "sales":  # sales[=<model id>]: BW_E2E_SALES_MSG, BW_E2E_SALES_HOURS

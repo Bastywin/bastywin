@@ -19,7 +19,7 @@ on:
       phases:
         description: 'Phases after sign-in, separated by ";"'
         required: true
-        default: 'models=best;library=survival;chat=survival:How can I make river water safe to drink?'
+        default: 'models=best;library=survival;chat=survival:How can I make river water safe to drink?;offline=survival;websearch=survival;task=survival:15;sales=:0.1:401'
       expect:
         description: 'Regex the chat answer must contain (a library source title), empty = no check'
         required: false
