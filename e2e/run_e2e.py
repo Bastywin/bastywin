@@ -69,7 +69,18 @@ class App:
             caps = {"capabilities": {"alwaysMatch": {"wdio:tauriServiceOptions": {"windowLabel": "main"}}}}
         else:
             caps = {"capabilities": {"alwaysMatch": {"browserName": "wry", "tauri:options": {"application": APP}}}}
-        self.sid = wd("POST", "/session", caps, timeout=120)["sessionId"]
+        # a cold Windows runner may take longer than the first try to create the main window (12-22: "no such window"
+        # 10 s after start): ask again for up to 90 s
+        end = time.time() + 90
+        while True:
+            try:
+                self.sid = wd("POST", "/session", caps, timeout=120)["sessionId"]
+                break
+            except RuntimeError as e:
+                if "no such window" not in str(e) or time.time() > end:
+                    raise
+                log("main window not there yet, asking again")
+                time.sleep(3)
         self.p = f"/session/{self.sid}"
 
     def quit(self):
