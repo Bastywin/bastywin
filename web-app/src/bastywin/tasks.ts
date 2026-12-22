@@ -14,9 +14,9 @@
 const FIND_WORDS = new RegExp(
   [
     // English
-    String.raw`\b(find|search|look(?:ing)? for|where (?:can|to|do|should) .{0,30}\b(?:buy|get|find|rent|stay|order|study|learn)|best|recommend|cheapest|cheap|compare|options for|list of|suppliers?|vendors?|tutors?|teachers?|coach(?:es)?|doctors?|lawyers?|tickets?|flights?|hotels?|apartments?|flats?|jobs?|courses?|schools?|how to get from)\b`,
+    String.raw`\b(find|search|look(?:ing)? for|where (?:can|to|do|should) .{0,30}\b(?:buy|get|find|rent|stay|order|study|learn)|best|recommend|cheapest|cheap|compare|options for|list of|suppliers?|vendors?|tutors?|teachers?|coach(?:es)?|doctors?|lawyers?|tickets?|flights?|fares?|hotels?|apartments?|flats?|jobs?|courses?|schools?|how to get from|buy|purchase|for sale|clients?|customers?|buyers?|leads|keep looking)\b`,
     // Russian
-    String.raw`(?:^|[^а-яё])(?:найди|найти|найдите|поищи|поиск|ищу|где (?:купить|найти|снять|заказать|учиться)|лучш|посоветуй|подбери|сравни|дешев|список|поставщик|репетитор|учител|преподавател|тренер|врач|юрист|билет|рейс|авиабилет|отел|гостиниц|квартир|ваканси|курс|школ|как добраться)`,
+    String.raw`(?:^|[^а-яё])(?:найди|найти|найдите|поищи|поиск|ищу|где (?:купить|найти|снять|заказать|учиться)|лучш|посоветуй|подбери|сравни|дешев|список|поставщик|репетитор|учител|преподавател|тренер|врач|юрист|билет|рейс|авиабилет|отел|гостиниц|квартир|ваканси|курс|школ|как добраться|ищи|купить|куплю|клиент|покупател|заказчик)`,
     // German, Spanish, French: the commonest words
     String.raw`\b(finde|suche|beste|günstigste|busca|encuentra|mejor|barato|trouve|cherche|meilleur|moins cher)\b`,
   ].join('|'),

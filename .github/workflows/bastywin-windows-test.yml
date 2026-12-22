@@ -86,6 +86,15 @@ jobs:
           cargo build --release --locked --manifest-path src-tauri/Cargo.toml --features e2e --bin Jan-Desktop
           ls -la src-tauri/target/release/Jan-Desktop.exe
 
+      # Every release candidate passes the app's own tests first, the task test set's scripted runs included
+      # (web-app/src/bastywin/agents/scenarios.ts; owner 12-22: "come up with the best set of tests and run it every
+      # time"). The live half of the set runs before a release with e2e/run_task_suite.sh.
+      - name: Bastywin tests (tasks, Sales, translation, the task test set)
+        shell: bash
+        env:
+          TZ: UTC
+        run: cd web-app && yarn vitest run src/bastywin
+
       - uses: actions/upload-artifact@v4.6.2
         with:
           name: bastywin-windows-e2e-exe

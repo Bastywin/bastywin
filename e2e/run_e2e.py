@@ -627,7 +627,8 @@ def phase_task(a: App, arg: str):
     task_from_plus_menu(a)
 
 
-WATCH_MSG = "a one-way flight from Moscow to Kazan on January 10"
+# in Russian: the real app covers both languages (the English task above, this watch); owner 12-22
+WATCH_MSG = os.environ.get("BW_E2E_WATCH_MSG") or "билет на самолёт Москва — Казань на 10 января, в одну сторону"
 
 
 def task_from_plus_menu(a: App):
@@ -660,6 +661,10 @@ def task_from_plus_menu(a: App):
         raise RuntimeError("the price watch from + made no plan")
     if not a.exists('[data-testid="bw-task-schedule"]'):
         raise RuntimeError("the price watch shows no daily schedule")
+    plans = a.js("return Array.from(document.querySelectorAll('[data-testid=\"bw-task-plan\"]')).map(function(e){return e.innerText})") or []
+    log("price watch plan:", (plans[-1] if plans else "").replace("\n", " ⏎ ")[:400])
+    if re.search(r"[А-Яа-яЁё]", WATCH_MSG) and not re.search(r"[А-Яа-яЁё]", plans[-1] if plans else ""):
+        raise RuntimeError("a Russian price watch was planned in another language")
     log("price watch schedule:", a.text('[data-testid="bw-task-schedule"]').replace("\n", " ⏎ ")[:300])
     # Windows: "Start Bastywin with the computer" on a daily task's card (not switched on here)
     a.find('[data-testid="bw-task-autostart"]', 30)

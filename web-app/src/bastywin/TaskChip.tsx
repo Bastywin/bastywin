@@ -16,7 +16,7 @@ import {
   durationText,
   type TaskRequest,
 } from './tasks'
-import { templateById, type TaskTemplateId } from './taskTemplates'
+import { suggestTemplate, templateById, type TaskTemplateId } from './taskTemplates'
 
 /** Lead search lengths (hours) and lead limits for the "Find leads" ready-made task. */
 const LEAD_HOURS = [1, 4, 8, 24, 72]
@@ -188,6 +188,7 @@ export function TaskChip({ threadId, question }: { threadId: string; question: s
         <TaskForm
           key={n}
           question={question}
+          template={suggestTemplate(question)}
           onStart={(task) => {
             startTaskIn(threadId, task)
             setOpen(false)

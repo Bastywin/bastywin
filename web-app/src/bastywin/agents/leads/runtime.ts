@@ -15,6 +15,7 @@ import type { Prompt } from './prompts'
 import type { Brief, Hit, Profile, Run } from './types'
 import { readPage } from '../../pageRead'
 import { autostartAfterTasks } from '@/bastywin/autostart'
+import { withJsonRetry } from './llmRetry'
 
 /**
  * Runs Lead Finder searches inside the app: the person's local model, private search through Tor, storage on
@@ -100,7 +101,7 @@ function makeDeps(modelId?: string): Deps {
   const apiKey = cfg.apiKeys[cfg.searchProvider] || undefined
   const endpoint = cfg.endpoints[cfg.searchProvider] || undefined
   return {
-    llm: (p) => askModel(p, modelId),
+    llm: withJsonRetry((p) => askModel(p, modelId)),
     search: async (q, engine): Promise<Hit[]> => {
       const r = await webSearch(q, 10, apiKey, cfg.searchProvider, endpoint, false, priv ? [engine] : undefined)
       return r.map((x) => ({ title: x.title, url: x.url, snippet: x.snippet ?? '' }))
