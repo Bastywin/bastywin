@@ -18,8 +18,11 @@
 //! first (reciprocal rank fusion). Nothing is filtered by topic: SafeSearch is off where an engine has one.
 //! Search words never reach the log (engine errors are logged without their request address).
 //!
-//! Reading a page (`fetch`) also goes through Tor, with Exa's copy of the page as the fallback for sites
-//! that turn Tor away. There is no path that leaves this computer outside Tor.
+//! Reading a page (`fetch`) also goes through Tor. Some sites turn Tor away (Yandex, 2GIS, Habr answer 403);
+//! the owner's rule of 12-22: such a page is then read directly from this computer, without asking, and the
+//! site sees its address. Searches never leave Tor. A person who wants to be asked first turns on "Warn me when a
+//! site turns Tor away" (the app then calls with `direct = false`): Exa's copy of the page is tried, still over
+//! Tor, and the error names [`TURNED_AWAY`] so the app can ask.
 
 use std::collections::HashMap;
 use std::time::Duration;
@@ -39,6 +42,8 @@ const AHMIA_ONION: &str = "http://juhanurmihxlp77nkq76byazcldy2hlmovfu2epvl5ankd
 const USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; rv:140.0) Gecko/20100101 Firefox/140.0";
 /// How long a search waits for a Tor that is still connecting (the very first start takes longest).
 const TOR_WAIT: Duration = Duration::from_secs(90);
+/// How long a page read waits for Tor when it may be read directly instead.
+const TOR_WAIT_DIRECT: Duration = Duration::from_secs(20);
 /// Engines that have not answered by then are left out (onion services are slower than the open web).
 const ENGINE_TIMEOUT: Duration = Duration::from_secs(25);
 const FETCH_TIMEOUT: Duration = Duration::from_secs(40);
@@ -55,7 +60,13 @@ pub struct PrivateProvider {
     onion: bool,
     /// Which of [`ENGINES`] to ask.
     engines: Vec<&'static str>,
+    /// A page that turns Tor away (or Tor not running) is read directly from this computer.
+    direct: bool,
 }
+
+/// In the error of a page that Tor could not read when reading it directly was not allowed: the app asks the
+/// person, then calls again with `direct = true`.
+pub const TURNED_AWAY: &str = "TOR_TURNED_AWAY";
 
 impl PrivateProvider {
     pub fn new() -> Self {
@@ -74,7 +85,13 @@ impl PrivateProvider {
             .copied()
             .filter(|e| engines.as_ref().map_or(true, |list| list.iter().any(|x| x == e)))
             .collect();
-        Self { onion, engines: if chosen.is_empty() { ENGINES.to_vec() } else { chosen } }
+        Self { onion, engines: if chosen.is_empty() { ENGINES.to_vec() } else { chosen }, direct: true }
+    }
+
+    /// Whether a page that Tor cannot read may be read directly (default: yes).
+    pub fn with_direct(mut self, direct: bool) -> Self {
+        self.direct = direct;
+        self
     }
 
     fn uses(&self, engine: &str) -> bool {
@@ -236,17 +253,50 @@ impl SearchProvider for PrivateProvider {
     }
 
     async fn fetch(&self, url: &str) -> Result<FetchedPage, String> {
-        let parsed = reqwest::Url::parse(url).map_err(|e| format!("invalid URL {url}: {e}"))?;
-        refuse_local(&parsed)?;
-        let port = tor::ready_port(TOR_WAIT).await?;
-        match fetch_through_tor(port, parsed).await {
-            Ok(page) => Ok(page),
-            Err(why) => {
-                // Sites that turn Tor exits away are read from Exa's copy, still over Tor.
-                log::info!("[private fetch] {why}; trying Exa's copy");
-                let exa = ExaProvider::with_client(tor_client(port, FETCH_TIMEOUT)?);
-                exa.fetch(url).await.map_err(|e| strip_urls(format!("{why}; Exa: {e}")))
+        // reading directly is the fallback anyway, so Tor still starting is not waited on as long
+        let port = tor::ready_port(if self.direct { TOR_WAIT_DIRECT } else { TOR_WAIT }).await;
+        fetch_page(port, url, self.direct).await
+    }
+}
+
+/// A page through Tor; when Tor turns it away (or is not running): directly from this computer if `direct`, then
+/// Exa's copy over Tor. Without `direct`, a failure names [`TURNED_AWAY`].
+pub async fn fetch_page(port: Result<u16, String>, url: &str, direct: bool) -> Result<FetchedPage, String> {
+    let parsed = reqwest::Url::parse(url).map_err(|e| format!("invalid URL {url}: {e}"))?;
+    refuse_local(&parsed)?;
+    let why = match &port {
+        Ok(port) => match fetch_through_tor(*port, parsed.clone()).await {
+            Ok(page) => return Ok(page),
+            // the page itself has nothing to read: another road would not change that
+            Err(why) if is_content_problem(&why) => return Err(why),
+            Err(why) => why,
+        },
+        Err(e) => format!("Tor is not running: {e}"),
+    };
+    // a page built by JavaScript has no text when read directly either: Exa's copy may still have it
+    let mut empty: Option<String> = None;
+    if direct {
+        match fetch_direct(parsed).await {
+            Ok(page) => {
+                log::info!("[private fetch] read directly ({})", strip_urls(why));
+                return Ok(page);
             }
+            Err(e) if is_content_problem(&e) => empty = Some(e),
+            Err(e) => log::info!("[private fetch] {} ; directly: {}", strip_urls(why.clone()), strip_urls(e)),
+        }
+    }
+    let Ok(port) = port else {
+        return Err(empty.unwrap_or_else(|| format!("{TURNED_AWAY}: {}", strip_urls(why))));
+    };
+    // Exa's copy of the page, still over Tor
+    log::info!("[private fetch] {}; trying Exa's copy", strip_urls(why.clone()));
+    let exa = ExaProvider::with_client(tor_client(port, FETCH_TIMEOUT)?);
+    match exa.fetch(url).await {
+        Ok(page) => Ok(page),
+        Err(_) if empty.is_some() => Err(empty.unwrap_or_default()),
+        Err(e) => {
+            let msg = strip_urls(format!("{why}; Exa: {e}"));
+            Err(if direct { msg } else { format!("{TURNED_AWAY}: {msg}") })
         }
     }
 }
@@ -265,18 +315,34 @@ fn refuse_local(url: &reqwest::Url) -> Result<(), String> {
     Ok(())
 }
 
+/// Errors about the page itself (not about the road to it).
+fn is_content_problem(why: &str) -> bool {
+    why.contains("not a text page") || why.contains("no readable text")
+}
+
 pub async fn fetch_through_tor(port: u16, url: reqwest::Url) -> Result<FetchedPage, String> {
     let client = tor_client(port, FETCH_TIMEOUT)?;
-    let mut resp = client
+    let resp = client
         .get(url.clone())
         .header("accept", "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5")
         .header("accept-language", "en-US,en;q=0.5")
         .send()
         .await
         .map_err(|e| format!("reading the page over Tor: {}", e.without_url()))?;
+    read_page(resp, url, "over Tor").await
+}
+
+/// The page read straight from this computer (the site sees its address): every hop vetted against local and
+/// private addresses and pinned, as for the other providers' direct reads.
+pub async fn fetch_direct(url: reqwest::Url) -> Result<FetchedPage, String> {
+    let (end, resp) = crate::provider::get_direct(url.as_str(), "direct", Some(USER_AGENT)).await?;
+    read_page(resp, end, "directly").await
+}
+
+async fn read_page(mut resp: reqwest::Response, url: reqwest::Url, via: &str) -> Result<FetchedPage, String> {
     let status = resp.status();
     if !status.is_success() {
-        return Err(format!("reading the page over Tor: HTTP {}", status.as_u16()));
+        return Err(format!("reading the page {via}: HTTP {}", status.as_u16()));
     }
     let kind = resp
         .headers()
@@ -285,7 +351,7 @@ pub async fn fetch_through_tor(port: u16, url: reqwest::Url) -> Result<FetchedPa
         .unwrap_or("text/html")
         .to_ascii_lowercase();
     let mut bytes: Vec<u8> = vec![];
-    while let Some(chunk) = resp.chunk().await.map_err(|e| format!("reading the page over Tor: {}", e.without_url()))? {
+    while let Some(chunk) = resp.chunk().await.map_err(|e| format!("reading the page {via}: {}", e.without_url()))? {
         bytes.extend_from_slice(&chunk);
         if bytes.len() >= FETCH_MAX_BYTES {
             break;

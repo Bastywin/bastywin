@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { webSearch, webFetch } = vi.hoisted(() => ({ webSearch: vi.fn(), webFetch: vi.fn() }))
-vi.mock('@janhq/tauri-plugin-websearch-api', () => ({ webSearch, webFetch }))
+vi.mock('@janhq/tauri-plugin-websearch-api', () => ({ webSearch, webFetch, TOR_TURNED_AWAY: 'TOR_TURNED_AWAY' }))
 
 import { executeWebTool, forgetFetchableUrls, isFetchAllowed, rememberUserUrls } from '../webSearchTool'
 

@@ -212,7 +212,9 @@
     "enginesTitle": "Search engines",
     "enginesHint": "Every question goes to all the engines that are on at the same time, each over its own Tor circuit; pages several of them agree on come first. Turn off the ones you don’t like. At least one stays on.",
     "onionTitle": "Also search .onion sites",
-    "onionHint": "Adds Ahmia, a search engine for sites that exist only inside the Tor network (.onion). Ordinary search engines don't list them. Still through Tor; answers may take a little longer. Such pages can be read inside Bastywin; a normal browser can't open them."
+    "onionHint": "Adds Ahmia, a search engine for sites that exist only inside the Tor network (.onion). Ordinary search engines don't list them. Still through Tor; answers may take a little longer. Such pages can be read inside Bastywin; a normal browser can't open them.",
+    "torWarnTitle": "Warn me when a site turns Tor away",
+    "torWarnHint": "Some sites (Yandex, 2GIS, Habr and others) refuse visitors who come through Tor. The app then reads such a page directly from this computer, and the site sees your internet address. Searches always stay in Tor. Turn this on to be asked first."
   },
   "voice": {
     "title": "Voice typing (Russian and English)",
@@ -438,7 +440,10 @@
     }
   },
   "links": {
-    "reading": "Reading {{sites}} privately…"
+    "reading": "Reading {{sites}} privately…",
+    "directAsk": "{{host}} does not accept visitors through Tor. Read it directly? The site will see your internet address.",
+    "directYes": "Read directly",
+    "directNo": "Skip"
   },
   "translate": {
     "subtitlesCard": "Subtitles",

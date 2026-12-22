@@ -10,6 +10,7 @@ const h = vi.hoisted(() => ({
 vi.mock('@janhq/tauri-plugin-websearch-api', () => ({
   webSearch: vi.fn(),
   webFetch: h.webFetch,
+  TOR_TURNED_AWAY: 'TOR_TURNED_AWAY',
 }))
 vi.mock('@/hooks/useWebSearchConfig', () => ({
   useWebSearchConfig: {

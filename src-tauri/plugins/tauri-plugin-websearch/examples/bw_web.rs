@@ -7,7 +7,7 @@
 //!
 //! Listens on 127.0.0.1 only.
 
-use tauri_plugin_websearch::private::{fetch_through_tor, PrivateProvider};
+use tauri_plugin_websearch::private::{fetch_page, PrivateProvider};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
@@ -38,12 +38,10 @@ async fn main() {
                         Err(e) => (502, serde_json::json!({ "error": e }).to_string()),
                     }
                 }
-                "/fetch" => match reqwest::Url::parse(&get("url")) {
-                    Ok(u) => match fetch_through_tor(tor, u).await {
-                        Ok(p) => (200, serde_json::to_string(&p).unwrap()),
-                        Err(e) => (502, serde_json::json!({ "error": e }).to_string()),
-                    },
-                    Err(e) => (400, serde_json::json!({ "error": e.to_string() }).to_string()),
+                // as the app reads a page: Tor, then directly (unless direct=0), then Exa's copy
+                "/fetch" => match fetch_page(Ok(tor), &get("url"), get("direct") != "0").await {
+                    Ok(p) => (200, serde_json::to_string(&p).unwrap()),
+                    Err(e) => (502, serde_json::json!({ "error": e }).to_string()),
                 },
                 _ => (404, "{}".to_string()),
             };

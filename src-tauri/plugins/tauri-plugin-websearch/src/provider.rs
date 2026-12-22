@@ -1210,6 +1210,36 @@ async fn vet_direct_target(url: &reqwest::Url) -> Result<std::net::SocketAddr, S
 /// name itself, so the pin would no longer decide what is fetched, and a name
 /// that is only private inside the proxy's network would pass the vetting.
 async fn fetch_url_direct(url: &str, provider: &str) -> Result<FetchedPage, String> {
+    let (_, resp) = get_direct(url, provider, None).await?;
+    let status = resp.status();
+    let body = resp
+        .text()
+        .await
+        .map_err(|e| format!("{provider} fetch: failed to read response body: {e}"))?;
+    if !status.is_success() {
+        return Err(format!(
+            "{provider} fetch failed with HTTP {}",
+            status.as_u16()
+        ));
+    }
+    let title = extract_html_title(&body).unwrap_or_default();
+    let (content, truncated) = bound_text(&body);
+    Ok(FetchedPage {
+        url: url.to_string(),
+        title,
+        content,
+        truncated,
+        links: Vec::new(),
+    })
+}
+
+/// The response for `url` read straight from this machine, every hop vetted and pinned (see
+/// [`fetch_url_direct`]), with the address it ended at. `user_agent`: a browser's, for sites that refuse others.
+pub(crate) async fn get_direct(
+    url: &str,
+    provider: &str,
+    user_agent: Option<&str>,
+) -> Result<(reqwest::Url, reqwest::Response), String> {
     let mut current =
         reqwest::Url::parse(url).map_err(|e| format!("{provider} fetch: invalid URL {url}: {e}"))?;
     let mut hops = 0;
@@ -1219,6 +1249,9 @@ async fn fetch_url_direct(url: &str, provider: &str) -> Result<FetchedPage, Stri
             .timeout(std::time::Duration::from_secs(REQUEST_TIMEOUT_SECS))
             .redirect(reqwest::redirect::Policy::none())
             .no_proxy();
+        if let Some(ua) = user_agent {
+            builder = builder.user_agent(ua);
+        }
         if let Some(domain) = current.domain() {
             builder = builder.resolve(domain, addr);
         }
@@ -1246,26 +1279,7 @@ async fn fetch_url_direct(url: &str, provider: &str) -> Result<FetchedPage, Stri
             .join(location)
             .map_err(|e| format!("{provider} fetch: bad redirect target {location}: {e}"))?;
     };
-    let status = resp.status();
-    let body = resp
-        .text()
-        .await
-        .map_err(|e| format!("{provider} fetch: failed to read response body: {e}"))?;
-    if !status.is_success() {
-        return Err(format!(
-            "{provider} fetch failed with HTTP {}",
-            status.as_u16()
-        ));
-    }
-    let title = extract_html_title(&body).unwrap_or_default();
-    let (content, truncated) = bound_text(&body);
-    Ok(FetchedPage {
-        url: url.to_string(),
-        title,
-        content,
-        truncated,
-        links: Vec::new(),
-    })
+    Ok((current, resp))
 }
 
 fn extract_html_title(html: &str) -> Option<String> {

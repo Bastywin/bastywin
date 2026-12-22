@@ -80,6 +80,9 @@ type WebSearchConfigState = {
   /** Private search also covers .onion sites (Ahmia). Off by default: slower, and a different kind of web. */
   onionSites: boolean
   setOnionSites: (value: boolean) => void
+  /** Ask before reading directly a page that turns Tor away. Off by default: such pages are read directly (owner 12-22). */
+  warnTorBlocked: boolean
+  setWarnTorBlocked: (value: boolean) => void
   /** Which private-search engines are asked; never empty. */
   searchEngines: string[]
   toggleSearchEngine: (id: string, on: boolean) => void
@@ -100,6 +103,8 @@ export const useWebSearchConfig = create<WebSearchConfigState>()(
       searchProvider: DEFAULT_SEARCH_PROVIDER,
       onionSites: false,
       setOnionSites: (onionSites) => set({ onionSites }),
+      warnTorBlocked: false,
+      setWarnTorBlocked: (warnTorBlocked) => set({ warnTorBlocked }),
       searchEngines: ALL_PRIVATE_ENGINES,
       toggleSearchEngine: (id, on) => {
         const next = on
@@ -146,6 +151,7 @@ export const useWebSearchConfig = create<WebSearchConfigState>()(
         webSearchEnabled: state.webSearchEnabled,
         searchProvider: state.searchProvider,
         onionSites: state.onionSites,
+        warnTorBlocked: state.warnTorBlocked,
         searchEngines: state.searchEngines,
         endpoints: state.endpoints,
       }),

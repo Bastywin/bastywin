@@ -57,7 +57,7 @@ were read.
 |---|---|---|
 | The search words (e.g. `river water purification tablets`) | DuckDuckGo and Startpage, at their own Tor addresses (`.onion`); Exa, through a Tor exit relay; Ahmia at its `.onion` address if you turned it on | The words, but not who or where you are. Each engine sees a different, random Tor connection. |
 | Up to three pages the model opens from the results | Each website, through a Tor exit relay | That someone on Tor read the page. |
-| The same page, when the website refuses Tor | Exa, through Tor | The page address, but not who asked. |
+| The same page, when the website refuses Tor (Yandex, 2GIS, Habr and others) | The website, **directly from your computer** (since 0.1.7); with "Warn me when a site turns Tor away" on, Exa's copy through Tor first, then the app asks you | Directly: your internet address, like any visit from a browser. Exa: the page address, but not who asked. |
 | A page you open from an answer | The website, through Tor (in the in-app reader) | That someone on Tor read the page. |
 | A connection check, about once a minute while web search is on | DuckDuckGo's Tor address | That a Tor connection opened. Nothing is sent over it. |
 
@@ -152,8 +152,11 @@ Bridges also make it hard for your internet provider to tell that you use Tor.
 - **The engines still see the search words.** Don't search for your own name, address or account numbers. The
   model writes the search words from your question, and you see them in the chat.
 - **Without bridges, your internet provider can see that you use Tor,** though not what you search.
-- **A website sees a Tor exit,** and some sites refuse Tor. That is why Exa's copy of the page is the fallback,
-  and why the reader offers your browser (outside Tor) when a page cannot be read.
+- **A website sees a Tor exit,** and some sites refuse Tor. Since 0.1.7 such a page is read directly from your
+  computer, without asking, and that website sees your internet address (searches always stay in Tor). Turn on
+  **Settings → Web search → "Warn me when a site turns Tor away"** to be asked first: Bastywin then tries Exa's
+  copy of the page through Tor, and asks before reading the site directly. A lead search running in the
+  background never asks: it skips such a page.
 - **Other providers are not private.** In Settings → Web search you can choose another provider (Exa directly,
   Tavily, You.com, your own SearXNG). Those connect directly, without Tor, and links open in your browser. The
   private one is the default.

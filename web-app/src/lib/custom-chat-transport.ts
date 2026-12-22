@@ -84,13 +84,13 @@ import { createStepMetadata } from '@/lib/stepMetadata'
 import { specialistContext, withReference } from '@/bastywin/retrieval'
 import { splitFollowups, withReplyTail } from '@/bastywin/followups'
 import { withLinkedPages } from '@/bastywin/siteReader'
-import { webFetch } from '@janhq/tauri-plugin-websearch-api'
 import { toast } from 'sonner'
 import { i18n } from '@/i18n/react-i18next-compat'
 import { isSalesThread, salesState, salesTurn } from '@/bastywin/sales/runtime'
 import { isTranslateThread, translateState, translateTurn } from '@/bastywin/translate/runtime'
 import { bastywinGeneralInstruction, bastywinReasoning, type Reasoning } from '@/bastywin/thinking'
 import { refreshWebSearchActive, webSearchActive } from '@/bastywin/online'
+import { readPage } from '@/bastywin/pageRead'
 
 export type TokenUsageCallback = (
   usage: LanguageModelUsage,
@@ -1674,7 +1674,7 @@ export class CustomChatTransport implements ChatTransport<UIMessage> {
     const readingToast = `bw-reading-${threadId}`
     const withPages = await withLinkedPages(splitAssistantToolWaves(options.messages), {
       canRead: await refreshWebSearchActive().catch(() => false),
-      read: (u) => webFetch(u, undefined, 'private'),
+      read: (u) => readPage(u, { interactive: true }),
       onReading: (hosts) => toast.loading(i18n.t('bastywin:links.reading', { sites: hosts.join(', ') }), { id: readingToast }),
       onDone: () => toast.dismiss(readingToast),
     })

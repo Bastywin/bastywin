@@ -1,7 +1,8 @@
-import { webSearch, webFetch } from '@janhq/tauri-plugin-websearch-api'
+import { webSearch } from '@janhq/tauri-plugin-websearch-api'
 import { useMCPServers } from '@/hooks/useMCPServers'
 import { useWebSearchConfig } from '@/hooks/useWebSearchConfig'
 import { TRUNCATION_MARKER } from '@/lib/toolPresentation'
+import { readPage } from '@/bastywin/pageRead'
 
 export const WEB_TOOL_NAMES = new Set(['web_search', 'web_fetch'])
 
@@ -198,7 +199,7 @@ export async function executeWebTool(
         return { error: 'Three pages per question: answer now from what you already have.' }
       }
       budget.pages++
-      const page = await webFetch(url, apiKey, searchProvider, endpoint)
+      const page = await readPage(url, { interactive: true, apiKey, provider: searchProvider, endpoint })
       // Three pages fit beside the question only when each is short. A setting of 0 still means the whole page.
       const cap =
         useMCPServers.getState().settings?.maxToolOutputChars === 0

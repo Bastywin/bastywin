@@ -1,7 +1,7 @@
 import { create } from 'zustand'
-import { webFetch } from '@janhq/tauri-plugin-websearch-api'
 import { isPrivateSearch, useWebSearchConfig } from '@/hooks/useWebSearchConfig'
 import { externalHref, openExternalUrl } from '@/lib/externalLink'
+import { readPage } from './pageRead'
 
 /**
  * Links in answers (citations, the sources list, links in the text) open inside Bastywin while private search is
@@ -27,7 +27,7 @@ export async function readInApp(url: string): Promise<void> {
   const mine = ++seq
   useReader.setState({ url, page: null, error: null, loading: true })
   try {
-    const page = await webFetch(url, undefined, 'private')
+    const page = await readPage(url, { interactive: true })
     if (mine === seq) useReader.setState({ page, loading: false })
   } catch (e) {
     if (mine === seq) useReader.setState({ error: String((e as { message?: string })?.message ?? e), loading: false })

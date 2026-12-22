@@ -5,12 +5,12 @@ import { addRun, askModel, leadStore, profileRun, startRun } from '../agents/lea
 import type { Run } from '../agents/leads/types'
 import { specialistIdsOfThread } from '../retrieval'
 import { IdbDraftStore } from './draftStore'
-import { webFetch } from '@janhq/tauri-plugin-websearch-api'
 import { linksIn, readSite } from '../siteReader'
 import { actionPrompt, asAction, asDetails, detailsPrompt, settingsPrompt, type ChatLine } from './router'
 import { SALES_ID } from './specialist'
 import type { DraftJob, SalesCard } from './types'
 import { DraftRunner } from './writer'
+import { readPage } from '../pageRead'
 
 /**
  * The Sales specialist inside the chat: decides what a message asks for (model, not keywords), starts the lead
@@ -189,7 +189,7 @@ export async function startDrafts(jobId: string, modelId?: string): Promise<void
       run: (id) => leadStore.getRun(id),
       leads: (id) => leadStore.leads(id),
       // each business lead's own site, through Tor, before its message (cached a week)
-      readSite: (url) => readSite(url, (u) => webFetch(u, undefined, 'private'), { pages: 3, maxChars: 3600 }),
+      readSite: (url) => readSite(url, (u) => readPage(u), { pages: 3, maxChars: 3600 }),
       now: () => Date.now(),
       sleep: (ms, signal) =>
         new Promise((resolve) => {

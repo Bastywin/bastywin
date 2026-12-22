@@ -52,6 +52,8 @@ function WebSearchContent() {
     setEndpoint,
     onionSites,
     setOnionSites,
+    warnTorBlocked,
+    setWarnTorBlocked,
     searchEngines,
     toggleSearchEngine,
   } = useWebSearchConfig()
@@ -162,6 +164,18 @@ function WebSearchContent() {
                         data-testid="bw-onion-sites"
                         checked={onionSites}
                         onCheckedChange={(v) => setOnionSites(v === true)}
+                      />
+                    }
+                    align="start"
+                  />
+                  <CardItem
+                    title={t('bastywin:privacy.torWarnTitle')}
+                    description={<p>{t('bastywin:privacy.torWarnHint')}</p>}
+                    actions={
+                      <Switch
+                        data-testid="bw-warn-tor-blocked"
+                        checked={warnTorBlocked}
+                        onCheckedChange={(v) => setWarnTorBlocked(v === true)}
                       />
                     }
                     align="start"

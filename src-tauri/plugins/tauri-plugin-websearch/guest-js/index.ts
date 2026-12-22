@@ -29,12 +29,18 @@ export async function webFetch(
   url: string,
   apiKey?: string,
   provider?: string,
-  endpoint?: string
+  endpoint?: string,
+  /** Private search only: a page that turns Tor away may be read directly (default yes). */
+  direct?: boolean
 ): Promise<FetchedPage> {
   return await invoke('plugin:websearch|web_fetch', {
     url,
     provider,
     apiKey,
     endpoint,
+    direct,
   })
 }
+
+/** In the error of a page Tor could not read when reading it directly was not allowed. */
+export const TOR_TURNED_AWAY = 'TOR_TURNED_AWAY'

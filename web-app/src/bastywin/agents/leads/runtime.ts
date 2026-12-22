@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { invoke } from '@tauri-apps/api/core'
-import { webFetch, webSearch } from '@janhq/tauri-plugin-websearch-api'
+import { webSearch } from '@janhq/tauri-plugin-websearch-api'
 import { useAppState } from '@/hooks/useAppState'
 import { useGeneralSetting } from '@/hooks/useGeneralSetting'
 import { useWebSearchConfig, isPrivateSearch, ALL_PRIVATE_ENGINES } from '@/hooks/useWebSearchConfig'
@@ -12,6 +12,7 @@ import { IdbStore } from './idbStore'
 import { LeadRunner, newRun, type Deps } from './pipeline'
 import type { Prompt } from './prompts'
 import type { Brief, Hit, Profile, Run } from './types'
+import { readPage } from '../../pageRead'
 
 /**
  * Runs Lead Finder searches inside the app: the person's local model, private search through Tor, storage on
@@ -103,7 +104,7 @@ function makeDeps(modelId?: string): Deps {
       return r.map((x) => ({ title: x.title, url: x.url, snippet: x.snippet ?? '' }))
     },
     fetch: async (url) => {
-      const p = await webFetch(url, apiKey, cfg.searchProvider, endpoint)
+      const p = await readPage(url, { apiKey, provider: cfg.searchProvider, endpoint })
       return { title: p.title ?? '', content: p.content ?? '' }
     },
     // private search: each chosen engine asked on its own, so every lead shows which engine found it

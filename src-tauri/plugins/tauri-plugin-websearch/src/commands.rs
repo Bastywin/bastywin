@@ -59,6 +59,8 @@ pub async fn web_fetch(
     provider: Option<String>,
     api_key: Option<String>,
     endpoint: Option<String>,
+    // private search only: may a page that turns Tor away be read directly (default yes, owner 12-22)
+    direct: Option<bool>,
 ) -> Result<FetchedPage, WebSearchError> {
     let url = url.trim();
     if url.is_empty() {
@@ -69,7 +71,12 @@ pub async fn web_fetch(
             "web_fetch 'url' must be an http(s) URL, got: {url}"
         )));
     }
-    let backend = create_provider(provider.as_deref(), api_key, endpoint)?;
+    let private = matches!(provider.as_deref().map(|p| p.trim().to_ascii_lowercase()).as_deref(), None | Some("") | Some("private"));
+    let backend: Box<dyn crate::provider::SearchProvider> = if private {
+        Box::new(crate::private::PrivateProvider::new().with_direct(direct.unwrap_or(true)))
+    } else {
+        create_provider(provider.as_deref(), api_key, endpoint)?
+    };
     let page = backend.fetch(url).await?;
     Ok(page)
 }

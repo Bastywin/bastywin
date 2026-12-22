@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const h = vi.hoisted(() => ({ webSearch: vi.fn(), webFetch: vi.fn() }))
 
-vi.mock('@janhq/tauri-plugin-websearch-api', () => ({ webSearch: h.webSearch, webFetch: h.webFetch }))
+vi.mock('@janhq/tauri-plugin-websearch-api', () => ({ webSearch: h.webSearch, webFetch: h.webFetch, TOR_TURNED_AWAY: 'TOR_TURNED_AWAY' }))
 vi.mock('@/hooks/useWebSearchConfig', () => ({
   useWebSearchConfig: { getState: () => ({ apiKeys: {}, endpoints: {}, searchProvider: 'default' }) },
 }))

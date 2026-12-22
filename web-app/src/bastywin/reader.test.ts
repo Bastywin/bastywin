@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const h = vi.hoisted(() => ({ webFetch: vi.fn(), openExternalUrl: vi.fn() }))
-vi.mock('@janhq/tauri-plugin-websearch-api', () => ({ webFetch: h.webFetch }))
+vi.mock('@janhq/tauri-plugin-websearch-api', () => ({ webFetch: h.webFetch, TOR_TURNED_AWAY: 'TOR_TURNED_AWAY' }))
 vi.mock('@/lib/externalLink', async (orig) => ({
   ...(await orig<typeof import('@/lib/externalLink')>()),
   openExternalUrl: h.openExternalUrl,
@@ -22,7 +22,7 @@ describe('links in answers', () => {
     h.webFetch.mockResolvedValue({ url: 'https://example.org/a', title: 'A', content: 'text', truncated: false })
     openAnswerLink('https://example.org/a')
     await vi.waitFor(() => expect(useReader.getState().page?.content).toBe('text'))
-    expect(h.webFetch).toHaveBeenCalledWith('https://example.org/a', undefined, 'private')
+    expect(h.webFetch).toHaveBeenCalledWith('https://example.org/a', undefined, 'private', undefined, true)
     expect(h.openExternalUrl).not.toHaveBeenCalled()
   })
 
