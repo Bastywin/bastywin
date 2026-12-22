@@ -147,6 +147,40 @@ export function wantsToBuy(description: string): boolean {
   return BUY.test(description)
 }
 
+const PRICE_MARK = /₽|руб|\$\s?\d|€\s?\d|\d\s?(?:€|usd|eur|тенге|₸)/g
+
+/**
+ * The part of a page the model reads: pages read over Tor start with style sheets, login forms and menus, and the
+ * first 2600 characters held no product and no price (the task test set: a Bosch dishwasher search read 27 shop pages
+ * and kept 1). Style rules go; then the window with the most words of the plan and the most prices is read.
+ */
+export function focusText(text: string, words: string[], size: number): string {
+  const clean = text.replace(/[^{}\n]{0,200}\{[^{}]{0,2000}\}/g, ' ').replace(/[ \t]{2,}/g, ' ')
+  if (clean.length <= size) return clean
+  const stems = [...new Set(words.flatMap(condWords).map(stem5))].filter((w) => w.length >= 3)
+  const low = clean.toLowerCase()
+  const step = Math.max(200, Math.floor(size / 4))
+  let best = 0
+  let bestScore = 0
+  for (let at = 0; at < clean.length; at += step) {
+    const w = low.slice(at, at + size)
+    let score = Math.min(20, (w.match(PRICE_MARK) ?? []).length)
+    for (const st of stems) score += Math.min(8, w.split(st).length - 1)
+    // a tie keeps the earlier window: the top of a page names what it is about
+    if (score > bestScore) {
+      bestScore = score
+      best = at
+    }
+    if (at + size >= clean.length) break
+  }
+  return clean.slice(best, best + size)
+}
+
+/** The words a page about what the plan looks for uses. */
+export function planWords(p: Profile): string[] {
+  return [p.item ?? '', ...p.segments, ...(p.must ?? []).filter((m) => !LIMIT.test(m)), ...p.keywords.slice(0, 3)]
+}
+
 /** A condition that only names one of the places ("Казань", "в Казани", "Moscow"). */
 export function placeOnly(cond: string, places: string[]): boolean {
   const have = new Set(places.flatMap(condWords).map(stem5))

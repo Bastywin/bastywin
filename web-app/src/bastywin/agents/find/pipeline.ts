@@ -15,7 +15,7 @@ import {
 } from '../leads/pipeline'
 import { searchPlaces } from '../leads/places'
 import type { Candidate, Contact, Hit, Lead, Profile, Run, RunEvent } from '../leads/types'
-import { anglesPrompt, asPlan, doubtfulNo, isDateCond, isRu, offerMust, wantsToBuy, listPrompt, moneyIn, readFacts, placeQueries, planPrompt, priceOf, resultPrompt, seedQueries, summaryPrompt, triagePrompt, withPrice } from './prompts'
+import { anglesPrompt, asPlan, doubtfulNo, focusText, isDateCond, isRu, offerMust, planWords, wantsToBuy, listPrompt, moneyIn, readFacts, placeQueries, planPrompt, priceOf, resultPrompt, seedQueries, summaryPrompt, triagePrompt, withPrice } from './prompts'
 import { nextDaily } from './schedule'
 
 /**
@@ -429,7 +429,9 @@ export class FindRunner {
       }
       await this.save(run)
     }
-    const answer = (await this.deps.llm(resultPrompt(p, c.url, text.slice(0, FIND_LIMITS.pageChars), page ? 'page' : 'search snippet only'))) as {
+    // the page's title, then the part of it about what we look for (not its menus)
+    const read = page ? `${page.title}\n${focusText(page.content, planWords(p), FIND_LIMITS.pageChars - page.title.length)}` : text
+    const answer = (await this.deps.llm(resultPrompt(p, c.url, read.slice(0, FIND_LIMITS.pageChars), page ? 'page' : 'search snippet only'))) as {
       single?: boolean
       type?: number
       name?: string
@@ -452,10 +454,10 @@ export class FindRunner {
     const must = p.must ?? []
     const said = must.map((m, i) => {
       const a = answer.must?.[i] ?? 'unknown'
-      return a === 'no' && doubtfulNo(m, text.slice(0, 1200)) ? 'unknown' : a
+      return a === 'no' && doubtfulNo(m, read) ? 'unknown' : a
     })
     const fails = must.filter((_, i) => said[i] === 'no')
-    const otherDate = this.otherDate(run, fails, text.slice(0, 1500))
+    const otherDate = this.otherDate(run, fails, read)
     if (fails.length && !otherDate) {
       await this.log('info', `skipped ${answer.name.trim()}: not ${fails.join(', ')}`)
       return
@@ -467,7 +469,7 @@ export class FindRunner {
       answer.what ?? '',
       answer.why ?? ''
     )
-    const inPlace = this.inPlace(run, `${answer.location ?? ''} ${text.slice(0, 1500)}`)
+    const inPlace = this.inPlace(run, `${answer.location ?? ''} ${text.slice(0, 1500)} ${read}`)
     const reach = contacts.some((x) => x.type === 'email' || x.type === 'phone')
     const fit = Math.min(
       100,
@@ -543,7 +545,7 @@ export class FindRunner {
       await this.save(run)
     }
     if (text.length < 200) return
-    const answer = (await this.deps.llm(listPrompt(run.profile!, c.url, text.slice(0, FIND_LIMITS.listChars)))) as {
+    const answer = (await this.deps.llm(listPrompt(run.profile!, c.url, focusText(text, planWords(run.profile!), FIND_LIMITS.listChars)))) as {
       entries?: Array<{ name?: string; website?: string; location?: string; note?: string; facts?: unknown; must?: string[] }>
     }
     const p = run.profile!

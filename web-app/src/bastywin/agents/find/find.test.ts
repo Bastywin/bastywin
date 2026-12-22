@@ -4,7 +4,7 @@ import { looksLikeList, newRun, urlKey, type Deps } from '../leads/pipeline'
 import type { Prompt } from '../leads/prompts'
 import type { Hit } from '../leads/types'
 import { FindRunner } from './pipeline'
-import { asPlan, doubtfulNo, isDateCond, isPreference, latinNames, priceNumber, priceOf, seedQueries, wantsToBuy } from './prompts'
+import { asPlan, doubtfulNo, focusText, isDateCond, isPreference, latinNames, priceNumber, priceOf, seedQueries, wantsToBuy } from './prompts'
 import { nextDaily, parseAt } from './schedule'
 import { durationText, isTaskRequest, taskContext, taskHint, taskMessage, taskOf, taskReply } from '../../tasks'
 import { templateById, templatesFor } from '../../taskTemplates'
@@ -404,6 +404,17 @@ describe('conditions a small model writes (task test set: a Bosch dishwasher sea
     )
     expect(plan.must).toEqual(['посудомоечная машина', 'Bosch', 'ширина 45 см', 'с доставкой'])
     expect(plan.triggers).toContain('подешевле')
+  })
+
+  it('reads the part of a page about the thing, not its style sheet, login form or menu', () => {
+    const css = '._1CmZN{background:url(x)}._3Nhjo{padding:10px}.l6Do4{position:relative;padding:5px}'.repeat(40)
+    const menu = 'Вход Регистрация Логин Пароль Забыли пароль? Каталог Доставка Оплата Контакты. '.repeat(60)
+    const goods = 'Посудомоечная машина Bosch SPV2HKX42E 45 см — 32 990 ₽. Посудомоечная машина Bosch SPS2HMW58E 45 см — 38 490 ₽. '
+    const read = focusText(css + menu + goods + menu, ['посудомоечная машина Bosch 45 см'], 1200)
+    expect(read).toContain('SPV2HKX42E')
+    expect(read).toContain('32 990 ₽')
+    expect(read).not.toContain('{')
+    expect(focusText('short page', ['x'], 1200)).toBe('short page')
   })
 
   it('a list of goods does not say delivery for each entry; a "no" stands when the text says so', () => {
