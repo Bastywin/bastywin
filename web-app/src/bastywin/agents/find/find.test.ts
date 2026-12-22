@@ -324,7 +324,7 @@ describe('a price watch and dates (task test set: fare pages show prices for sam
     let t = Date.UTC(2026, 11, 22, 20, 0)
     const store = new MemoryStore()
     const pages: Record<string, string> = {
-      'https://fares.example/nyc-mia':
+      'https://fares.example/library/trip/JFK,LGA-MIA':
         'Cheap flights from New York to Miami. Frontier: New York (LGA) to Miami, one-way $89, Jan 9. ' +
         'American Airlines: Dallas (DFW) to Miami, one-way $120, Jan 9. Delta: New York to Miami, round trip $140, Jan 9 - Jan 19. ' +
         'Prices were found in the last 72 hours and may change. '.repeat(3),
@@ -337,7 +337,7 @@ describe('a price watch and dates (task test set: fare pages show prices for sam
       if (p.system.startsWith('You plan web searches for a long search')) return { queries: [] }
       if (p.system.includes('For each web search result')) {
         const lines = p.user.split('\n').filter((l) => /^\d+\. /.test(l))
-        return { kinds: lines.map((l) => (l.includes('Cheap flights') ? 'list' : 'one')), types: lines.map(() => 1) }
+        return { kinds: lines.map((l) => (l.includes('Trip library') ? 'list' : 'one')), types: lines.map(() => 1) }
       }
       if (p.system.includes('The page lists, ranks or recommends')) {
         return {
@@ -357,7 +357,8 @@ describe('a price watch and dates (task test set: fare pages show prices for sam
     const deps: Deps = {
       llm,
       search: async () => [
-        { title: 'Cheap flights New York to Miami', url: 'https://fares.example/nyc-mia', snippet: 'fares from $89' },
+        // a fare page whose title and address name no word of the plan: its priced entries still count
+        { title: 'Trip library: JFK, LGA, EWR - MIA', url: 'https://fares.example/library/trip/JFK,LGA-MIA', snippet: 'fares from $89' },
         { title: 'JetBlue New York to Miami', url: 'https://jetblue.example/nyc-mia', snippet: 'book a flight' },
       ],
       fetch: async (url) => {

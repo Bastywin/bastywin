@@ -587,7 +587,10 @@ export class FindRunner {
       // checked like a page of its own: a condition it fails drops it (and the search for it)
       // the entry's own words only: the rest of the list names other entries (Kuppersberg is no Bosch)
       const about = `${name} ${e.note ?? ''} ${e.location ?? ''}`
-      if (!onTopic && !aboutPlan(about, p)) {
+      // an offer with a price on a fare or shop page is what a purchase looks for, in whatever words it is listed
+      // ("Победа DP 6843, 1 692 ₽" on an English page about air tickets)
+      const priced = p.resultKind === 'offer' && Boolean(moneyIn(about) ?? priceOf(readFacts(p.fields ?? [], e.facts)))
+      if (!onTopic && !priced && !aboutPlan(about, p)) {
         offTopic++
         continue
       }
