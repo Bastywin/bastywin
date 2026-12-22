@@ -14,7 +14,7 @@ import {
   type Page,
 } from '../leads/pipeline'
 import { searchPlaces } from '../leads/places'
-import type { Candidate, Contact, Hit, Lead, Run, RunEvent } from '../leads/types'
+import type { Candidate, Contact, Hit, Lead, Profile, Run, RunEvent } from '../leads/types'
 import { anglesPrompt, asPlan, isRu, listPrompt, moneyIn, placeQueries, planPrompt, priceOf, resultPrompt, seedQueries, summaryPrompt, triagePrompt, withPrice } from './prompts'
 import { nextDaily } from './schedule'
 
@@ -442,6 +442,10 @@ export class FindRunner {
       return
     }
     if (!plausibleName(answer.name, `${c.title} ${c.url} ${text}`)) return
+    if (this.genericName(p, answer.name)) {
+      await this.log('info', `skipped ${c.url}: names only what we look for ("${answer.name.trim()}")`)
+      return
+    }
     const must = p.must ?? []
     const said = must.map((_, i) => answer.must?.[i] ?? 'unknown')
     const fails = must.filter((_, i) => said[i] === 'no')
@@ -526,6 +530,8 @@ export class FindRunner {
       const name = e.name?.trim() ?? ''
       if (!name || places.has(name.toLowerCase()) || (host.length > 3 && name.toLowerCase() === host)) continue
       if (!plausibleName(name, text)) continue
+      // "math tutor" is what we look for, not one of them (a directory's own search page)
+      if (this.genericName(p, name)) continue
       // checked like a page of its own: a condition it fails drops it (and the search for it)
       const said = must.map((_, i) => e.must?.[i] ?? 'unknown')
       const fails = must.filter((_, i) => said[i] === 'no')
@@ -574,6 +580,13 @@ export class FindRunner {
     }
     await this.deps.store.pushCandidates(toRead)
     await this.addQueries(searches, run.rounds)
+  }
+
+  /** A name that is only the kind of thing looked for ("репетитор по математике"), not one of them. */
+  private genericName(p: Profile, name: string): boolean {
+    const norm = (x: string) => x.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+    const n = norm(name)
+    return [p.item ?? '', ...p.segments].some((k) => k && norm(k) === n)
   }
 
   /** Stores a result, merged with one found before under the same name in the same place. */

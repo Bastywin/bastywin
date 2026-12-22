@@ -202,6 +202,7 @@ describe('a list page in a shopping task (the live suite: a "cheap dishwashers" 
       entry('Kuppersberg GLM 4575', 'узкая, 45 см, 24 990 ₽', 'no', '24 990 ₽'),
       entry('Bosch SPV2HKX1DR', 'встраиваемая, 45 см, тихая', 'yes'),
       ...Array.from({ length: 12 }, (_, i) => entry(`Bosch SPS${i + 10}`, `отдельностоящая, 45 см, от ${30 + i} 990 ₽`, 'yes')),
+      entry('вариант', 'общий раздел каталога, от 9 990 ₽', 'yes'),
     ]
     const w = scriptedWeb(s, list)
     const run = newRun({ description: s.request, hours: 0.25, maxLeads: 0, mode: 'find' }, w.time())
@@ -212,6 +213,8 @@ describe('a list page in a shopping task (the live suite: a "cheap dishwashers" 
     const fromList = (await w.store.leads(run.id)).filter((l) => l.key.startsWith('list:'))
     expect(fromList.some((l) => l.name.startsWith('Kuppersberg'))).toBe(false)
     expect(fromList.some((l) => l.name === 'Bosch SPV2HKX1DR')).toBe(false)
+    // 'вариант' is the plan's item itself: the catalogue's own page, not one offer
+    expect(fromList.some((l) => l.name === 'вариант')).toBe(false)
     expect(fromList.length).toBe(8)
     for (const l of fromList) {
       expect(l.facts![0].value).toMatch(/₽/)
