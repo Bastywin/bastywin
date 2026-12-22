@@ -75,7 +75,7 @@ const list = (v: unknown, max = 8) =>
 const stem5 = (w: string) => w.toLowerCase().slice(0, 5)
 const condWords = (s: string) => s.split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3 || /^\d+$/.test(w))
 
-const LIMIT = /\b(?:under|below|less|up to|at most|max|cheaper|over|above|more than|at least|min)\b|[<>≤≥]|(?:^|[^а-яё])(?:до|дешевле|дороже|не более|не больше|меньше|ниже|выше|больше|от|минимум|максимум)(?:$|[^а-яё])/i
+const LIMIT = /\b(?:under|below|less|up to|at most|max|cheaper|over|above|more than|at least|min|newer|older|or later|or earlier)\b|[<>≤≥]|(?:^|[^а-яё])(?:до|дешевле|дороже|не более|не больше|меньше|ниже|выше|больше|от|минимум|максимум|новее|старше|не старше)(?:$|[^а-яё])/i
 
 /**
  * An offer is first of all the thing itself: without it as a condition a list of cars passed a Polestar and a
@@ -103,6 +103,38 @@ export function isDateCond(cond: string): boolean {
   return DATE.test(cond)
 }
 
+/**
+ * A wish, not a condition: "подешевле", "cheaper", "with good reviews" (no number). No single page can meet it, so as a
+ * condition it dropped every result (the task test set: a Bosch dishwasher search kept 0 in 20 minutes). It ranks
+ * results instead.
+ */
+const PREFER =
+  /\b(?:cheap\w*|afford\w*|inexpensive|budget|low[- ]?cost|best|good|great|top|popular|reviews?|rated|rating)\b|недорог|дешев|дешёв|выгодн|бюджетн|лучш|хорош|отзыв|рейтинг|популярн/i
+export function isPreference(cond: string): boolean {
+  return PREFER.test(cond) && !/\d/.test(cond)
+}
+
+/**
+ * A condition about the seller's service, not the thing: delivery, warranty, in stock. A list of goods
+ * does not say it for each entry; the shop does, for all of them.
+ */
+const SERVICE = /deliver|shipping|warrant|in stock|доставк|гаранти|в наличии/i
+export function isService(cond: string): boolean {
+  return SERVICE.test(cond)
+}
+const NOT_SERVED = /\b(?:no|without|not)\s+(?:\w+\s+)?(?:deliver|shipping|warrant)|out of stock|без\s+(?:доставк|гаранти)|только самовывоз|нет в наличии|под заказ/i
+
+/**
+ * Brands and models a Russian request names in Latin letters ("посудомоечная машина Bosch"): the plan must keep them,
+ * a small model dropped Bosch from the plan and then any dishwasher would do.
+ */
+export function latinNames(description: string, plan: string): string[] {
+  if (!isRu(description)) return []
+  const text = description.replace(/https?:\/\/\S+|\S+@\S+|www\.\S+/gi, ' ')
+  const low = plan.toLowerCase()
+  return [...new Set(text.match(/\b[A-Za-z][A-Za-z0-9-]*[A-Za-z0-9]\b/g) ?? [])].filter((w) => !low.includes(w.toLowerCase())).slice(0, 3)
+}
+
 /** A condition that only names one of the places ("Казань", "в Казани", "Moscow"). */
 export function placeOnly(cond: string, places: string[]): boolean {
   const have = new Set(places.flatMap(condWords).map(stem5))
@@ -117,6 +149,8 @@ export function placeOnly(cond: string, places: string[]): boolean {
 export function doubtfulNo(cond: string, text: string): boolean {
   // a "no" about a limit stands: "5000 rub per hour" shares words with "under 2000 rub per hour"
   if (LIMIT.test(cond)) return false
+  // the seller's service is not said per entry: "no" only when the text says so ("без доставки")
+  if (isService(cond)) return !NOT_SERVED.test(text)
   const ws = condWords(cond).map(stem5)
   if (!ws.length) return false
   const have = new Set(condWords(text).map(stem5))
@@ -129,6 +163,10 @@ export function asPlan(x: unknown, brief: Brief): Profile {
   const kinds = list(o.kinds, 5)
   const item = String(o.item ?? '').trim() || kinds[0] || brief.description.trim().slice(0, 60)
   const rk = o.resultKind
+  const asked = list(o.must, 5).filter((m) => !placeOnly(m, list(o.places, 6)))
+  const wishes = asked.filter(isPreference)
+  const named = latinNames(brief.description, `${item} ${asked.join(' ')}`)
+  const conds = [...(named.length ? [named.join(' ')] : []), ...asked.filter((m) => !isPreference(m))]
   return {
     offer: String(o.goal ?? '').trim() || brief.description.trim().slice(0, 160),
     sellerWords: [],
@@ -136,7 +174,7 @@ export function asPlan(x: unknown, brief: Brief): Profile {
     buyerKind: rk === 'person' ? 'person' : rk === 'business' ? 'business' : 'both',
     segments: kinds.length ? kinds : [item],
     roles: [],
-    triggers: list(o.nice, 4),
+    triggers: [...wishes, ...list(o.nice, 4)].slice(0, 4),
     areas: list(o.places, 6).filter((a) => isPlace(a) && !/^(online|anywhere|везде|онлайн|интернет)$/i.test(a)),
     languages: list(o.languages, 3),
     keywords: list(o.words, 8),
@@ -144,7 +182,8 @@ export function asPlan(x: unknown, brief: Brief): Profile {
     item,
     // a place is already a place of the plan (scored apart): as a condition a small model answers "no" for any
     // page that does not repeat it (the task test set: Pobeda's own Moscow-Kazan page was "not Москва, Казань")
-    must: offerMust(rk === 'offer' ? item : '', list(o.must, 5).filter((m) => !placeOnly(m, list(o.places, 6)))),
+    // a wish ranks results instead ("подешевле"); a brand the request names stays ("Bosch")
+    must: offerMust(rk === 'offer' ? item : '', conds.slice(0, 5)),
     fields: list(o.fields, 4),
     resultKind: rk === 'business' || rk === 'person' || rk === 'offer' ? rk : 'any',
   }

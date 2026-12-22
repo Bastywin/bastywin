@@ -1,6 +1,6 @@
 import { contactsIn, domainOf, mergeContacts, rankEmails } from './contacts'
 import { anglesPrompt, buyerOptions, leadPrompt, listPrompt, groupTriagePrompt, placeQueries, postsPrompt, postTriagePrompt, profilePrompt, seedQueries, triagePrompt, type Prompt } from './prompts'
-import { cleanProfile, competitorText, searchPlaces, vendorLead } from './places'
+import { cleanProfile, competitorText, onlyRivals, partnerSegments, searchPlaces, vendorLead } from './places'
 import type { Candidate, Contact, Hit, HitKind, Lead, LeadKind, Profile, Query, Run, RunEvent } from './types'
 
 /**
@@ -320,6 +320,22 @@ export class LeadRunner {
       await this.log('info', 'the buyer profile came back in English for a Russian business: asked again in Russian')
       const again = cleanProfile(asProfile(await this.deps.llm(profilePrompt(run.brief, siteText, true))), run.brief)
       if (again.segments.length && cyr(again.segments) > cyr(profile.segments)) profile = again
+    }
+    if (onlyRivals(profile)) {
+      // a salon's "buyers" came back as salon owners: asked again, told which ones were its rivals
+      await this.log('info', `the buyers named are businesses like this one (${profile.segments.slice(0, 3).join('; ')}): asked again`)
+      const again = cleanProfile(asProfile(await this.deps.llm(profilePrompt(run.brief, siteText, false, profile.segments.slice(0, 4)))), run.brief)
+      if (again.segments.length && !onlyRivals(again)) profile = again
+      else {
+        const ru = /[А-Яа-яЁё]/.test(run.brief.description || siteText || '')
+        await this.log('info', 'the buyers came back as rivals again: looking for those who send clients to such a business')
+        profile = {
+          ...profile,
+          segments: partnerSegments(ru),
+          roles: ru ? ['HR-менеджер', 'менеджер по персоналу', 'организатор свадеб'] : ['HR manager', 'office manager', 'event planner'],
+          buyerKind: 'both',
+        }
+      }
     }
     if (!profile.segments.length) throw new Error('the model gave no buyer segments')
     if (!profile.areas.length && run.brief.area) profile.areas = [run.brief.area]

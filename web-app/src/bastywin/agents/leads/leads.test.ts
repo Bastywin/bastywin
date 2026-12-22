@@ -187,3 +187,51 @@ describe('the run', () => {
     expect(LIMITS.minFit).toBeLessThan(LIMITS.contactSearchFit)
   })
 })
+
+describe('a business that serves private people (task test set: a Kazan salon\'s "buyers" were salon owners)', () => {
+  const salon = (segments: string[]) => ({
+    offer: 'уход за лицом, маникюр, массаж',
+    sellerWords: ['косметолог'],
+    sellerKinds: ['салон красоты', 'маникюр'],
+    summary: 'салон в Казани',
+    buyerKind: 'both',
+    segments,
+    roles: ['владелец салона'],
+    triggers: [],
+    areas: ['Казань'],
+    languages: ['ru'],
+    keywords: ['маникюр'],
+    exclude: [],
+  })
+  const runWith = async (answers: unknown[]) => {
+    const store = new MemoryStore()
+    const asked: string[] = []
+    const deps: Deps = {
+      llm: async (p: Prompt) => {
+        asked.push(p.system)
+        return answers.shift()
+      },
+      search: async () => [],
+      fetch: async () => ({ title: '', content: '' }),
+      engines: ['duckduckgo'],
+      store,
+      now: () => 0,
+      sleep: async () => undefined,
+    }
+    const run = newRun({ description: 'У меня косметический салон в Казани: уход за лицом, маникюр, массаж. Нужно найти клиентов.', hours: 1, maxLeads: 0 }, 0)
+    await store.putRun(run)
+    return { made: await new LeadRunner(deps, run.id).makeProfile(), asked }
+  }
+
+  it('asks again, naming the rivals, and takes the clients it then names', async () => {
+    const { made, asked } = await runWith([salon(['владельцы салонов красоты']), salon(['свадебные агентства', 'фитнес-клубы'])])
+    expect(asked[1]).toContain('владельцы салонов красоты')
+    expect(made.profile!.segments).toEqual(['свадебные агентства', 'фитнес-клубы'])
+  })
+
+  it('looks for those who send clients when the model names rivals twice', async () => {
+    const { made } = await runWith([salon(['владельцы салонов красоты']), salon(['салоны красоты Казани'])])
+    expect(made.profile!.segments).toContain('свадебные и event-агентства')
+    expect(made.profile!.roles).not.toContain('владелец салона')
+  })
+})

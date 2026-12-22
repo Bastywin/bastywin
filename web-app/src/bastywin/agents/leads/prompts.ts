@@ -23,11 +23,17 @@ const obj = (properties: Record<string, unknown>, required = Object.keys(propert
 /** People write the brief in their own language; the human-readable fields come back in that language. */
 const SAME_LANGUAGE = 'Write summary, why, what and location in the same language as the business description.'
 
-export function profilePrompt(brief: Brief, siteText?: string, insist = false): Prompt {
+export function profilePrompt(brief: Brief, siteText?: string, insist = false, rivals: string[] = []): Prompt {
   // a Russian business is searched for in Russian: small models answer in English unless told first and plainly
   const ru = /[А-Яа-яЁё]/.test(brief.description || siteText || '')
   const lang = ru
     ? `${insist ? 'ВАЖНО: в прошлый раз ответ был по-английски. ' : ''}Пиши все поля по-русски (кроме languages), как пишут люди в России. `
+    : ''
+  // the last answer named businesses like this one as its buyers (a salon's "buyers" were salon owners)
+  const fix = rivals.length
+    ? ru
+      ? `ВАЖНО: в прошлый раз покупателями названы «${rivals.join('», «')}» — это такие же бизнесы, как этот (конкуренты), они у него не покупают. Назови тех, кто платит этому бизнесу. `
+      : `IMPORTANT: last time the buyers named were "${rivals.join('", "')}": businesses like this one (competitors), they do not buy from it. Name who pays this business. `
     : ''
   const parts = [`Business description:\n${brief.description.trim() || 'not given: work it out from the website text below'}`]
   if (brief.website) parts.push(`Website: ${brief.website}`)
@@ -38,6 +44,7 @@ export function profilePrompt(brief: Brief, siteText?: string, insist = false): 
   return {
     system:
       lang +
+      fix +
       'You are a sales research expert. From a business description you work out exactly who buys from this business, ' +
       'so that others can search the web for those buyers. Buyers may be businesses, organisations or private persons. ' +
       'Be concrete: "dental clinics with 3+ chairs", not "healthcare". ' +

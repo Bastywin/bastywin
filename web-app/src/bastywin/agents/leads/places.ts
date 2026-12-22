@@ -132,6 +132,22 @@ export function competitorText(text: string, kinds: string[] | undefined): boole
  */
 const DEMOGRAPHIC = /\b\d{2}\s*[-–]\s*\d{2}\b|\b(?:women|men|males?|females?|girls|boys|income|wealthy|affluent|millennials)\b|женщин|мужчин|девушк|возраст|доход|состоятельн|обеспеченн/i
 
+/** Every buyer the model named is a business like the seller: the profile is the seller's rivals, not its clients. */
+export function onlyRivals(profile: Profile): boolean {
+  return profile.segments.length > 0 && profile.segments.every((s) => competitorText(s, profile.sellerKinds))
+}
+
+/**
+ * Who sends clients to a business that serves private people, when the model twice named only its rivals: those
+ * who buy it for their people or send their own clients to it (the task test set: a Kazan salon's buyers were
+ * "владельцы салонов красоты" in every answer of the smallest model). The person sees and can change them.
+ */
+export function partnerSegments(ru: boolean): string[] {
+  return ru
+    ? ['компании: подарки и льготы сотрудникам', 'свадебные и event-агентства', 'гостиницы', 'фитнес-клубы', 'фотостудии']
+    : ['employers: staff perks and gift cards', 'wedding and event agencies', 'hotels', 'fitness clubs', 'schools and daycares']
+}
+
 export function demographicSegment(s: string): boolean {
   return DEMOGRAPHIC.test(s)
 }

@@ -550,6 +550,13 @@ export class FindRunner {
     const places = new Set([...run.profile!.areas, run.brief.area ?? ''].map((a) => a.toLowerCase().split(',')[0].trim()))
     const toRead: Candidate[] = []
     const searches: Array<{ text: string; angle: string }> = []
+    let path = c.url
+    try {
+      path = decodeURIComponent(new URL(c.url).pathname)
+    } catch {
+      // the url as it is
+    }
+    const pageAbout = `${c.title} ${page?.title ?? ''} ${path.replace(/[-_/.]+/g, ' ')}`
     for (const e of answer?.entries ?? []) {
       const name = e.name?.trim() ?? ''
       if (!name || places.has(name.toLowerCase()) || (host.length > 3 && name.toLowerCase() === host)) continue
@@ -561,7 +568,8 @@ export class FindRunner {
       const about = `${name} ${e.note ?? ''} ${e.location ?? ''}`
       const said = must.map((m, i) => {
         const a = e.must?.[i] ?? 'unknown'
-        return a === 'no' && doubtfulNo(m, about) ? 'unknown' : a
+        // a size or a year the page itself is about counts for its entries ("посудомоечные машины 45 см")
+        return a === 'no' && doubtfulNo(m, /\d/.test(m) ? `${about} ${pageAbout}` : about) ? 'unknown' : a
       })
       const fails = must.filter((_, i) => said[i] === 'no')
       const otherDate = this.otherDate(run, fails, about)

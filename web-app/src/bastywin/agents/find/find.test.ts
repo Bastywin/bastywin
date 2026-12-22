@@ -4,7 +4,7 @@ import { looksLikeList, newRun, urlKey, type Deps } from '../leads/pipeline'
 import type { Prompt } from '../leads/prompts'
 import type { Hit } from '../leads/types'
 import { FindRunner } from './pipeline'
-import { asPlan, isDateCond, priceNumber, priceOf, seedQueries } from './prompts'
+import { asPlan, doubtfulNo, isDateCond, isPreference, latinNames, priceNumber, priceOf, seedQueries } from './prompts'
 import { nextDaily, parseAt } from './schedule'
 import { durationText, isTaskRequest, taskContext, taskHint, taskMessage, taskOf, taskReply } from '../../tasks'
 import { templateById, templatesFor } from '../../taskTemplates'
@@ -370,5 +370,29 @@ describe('a price watch and dates (task test set: fare pages show prices for sam
     expect(done.stats.leads).toBe(2)
     expect(store.events.some((e) => e.text.includes('skipped American Airlines'))).toBe(true)
     expect(store.events.some((e) => e.text.includes('skipped Delta'))).toBe(true)
+  })
+})
+
+describe('conditions a small model writes (task test set: a Bosch dishwasher search kept 0 in 20 minutes)', () => {
+  it('a wish ranks results, a brand the request names stays a condition', () => {
+    for (const w of ['подешевле', 'недорого', 'cheaper', 'with good reviews', 'best price']) expect(isPreference(w), w).toBe(true)
+    for (const w of ['до 2000 рублей в час', 'under $22,000', 'ширина 45 см', 'one-way', 'household goods']) expect(isPreference(w), w).toBe(false)
+    expect(latinNames('Хочу купить посудомоечную машину Bosch шириной 45 см', 'посудомоечная машина')).toEqual(['Bosch'])
+    expect(latinNames('Хочу купить посудомоечную машину Bosch', 'посудомоечная машина Bosch')).toEqual([])
+    expect(latinNames('Find a used Toyota RAV4', 'car')).toEqual([])
+    expect(latinNames('Найди покупателей: https://rixtrema.net', 'софт')).toEqual([])
+    const plan = asPlan(
+      { item: 'посудомоечная машина', kinds: ['посудомоечная машина Bosch'], must: ['ширина 45 см', 'подешевле', 'с доставкой'], places: ['Казань'], resultKind: 'offer' },
+      { description: 'Хочу купить посудомоечную машину Bosch шириной 45 см в Казани, подешевле, с доставкой', hours: 1, maxLeads: 0, mode: 'find' }
+    )
+    expect(plan.must).toEqual(['посудомоечная машина', 'Bosch', 'ширина 45 см', 'с доставкой'])
+    expect(plan.triggers).toContain('подешевле')
+  })
+
+  it('a list of goods does not say delivery for each entry; a "no" stands when the text says so', () => {
+    expect(doubtfulNo('с доставкой', 'Midea MID45S130i 32 990 ₽')).toBe(true)
+    expect(doubtfulNo('с доставкой', 'Midea MID45S130i 32 990 ₽, только самовывоз')).toBe(false)
+    expect(doubtfulNo('free delivery', 'Bosch SPV2HKX42E $499, no delivery to your area')).toBe(false)
+    expect(doubtfulNo('2019 or newer', '2016 Toyota RAV4 2019 model year review')).toBe(false)
   })
 })
