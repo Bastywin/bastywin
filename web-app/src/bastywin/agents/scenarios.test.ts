@@ -264,6 +264,16 @@ describe('Sales for a business that serves private people (the live suite: a sal
       { description: 'У меня косметический салон в Казани', hours: 1, maxLeads: 0 }
     )
     expect(profile.segments).toEqual(['свадебные агентства', 'компании для корпоративных подарков'])
+    // buyers by age, sex or income are not searchable (they turned into lists of the richest women)
+    const { demographicSegment } = await import('./leads/places')
+    expect(demographicSegment('женщины 25-55 лет')).toBe(true)
+    expect(demographicSegment('женщины с высоким доходом')).toBe(true)
+    expect(demographicSegment('high-income women')).toBe(true)
+    expect(demographicSegment('люди, которые ищут мастера маникюра в Казани')).toBe(false)
+    expect(demographicSegment('wedding agencies in Austin')).toBe(false)
+    expect(demographicSegment('fitness clubs')).toBe(false)
+    expect(demographicSegment('aged care facilities')).toBe(false)
+    expect(demographicSegment('любители парного массажа')).toBe(false)
   })
 
   it('asks again in Russian when a Russian business gets an English buyer profile', async () => {

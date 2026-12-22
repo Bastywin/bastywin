@@ -126,11 +126,21 @@ export function competitorText(text: string, kinds: string[] | undefined): boole
   })
 }
 
+/**
+ * A buyer described by age, sex or income ("женщины 25-55 лет", "high-income women"): not searchable, and the task
+ * test set saw it turn into lists of the richest women and their names. Such segments are dropped.
+ */
+const DEMOGRAPHIC = /\b\d{2}\s*[-–]\s*\d{2}\b|\b(?:women|men|males?|females?|girls|boys|income|wealthy|affluent|millennials)\b|женщин|мужчин|девушк|возраст|доход|состоятельн|обеспеченн/i
+
+export function demographicSegment(s: string): boolean {
+  return DEMOGRAPHIC.test(s)
+}
+
 export function cleanProfile(profile: Profile, brief: Brief): Profile {
   const brands = brandWords(brief, profile)
   const free = (s: string) => !brands.some((b) => s.toLowerCase().includes(b))
   // businesses like the seller are competitors; if the model named nothing else, its list stays (the person checks it)
-  const notRivals = profile.segments.filter((s) => !competitorText(s, profile.sellerKinds))
+  const notRivals = profile.segments.filter((s) => !competitorText(s, profile.sellerKinds) && !demographicSegment(s))
   const buyer = {
     ...profile,
     areas: profile.areas.filter(isPlace),

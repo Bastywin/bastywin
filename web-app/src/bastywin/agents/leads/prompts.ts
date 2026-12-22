@@ -49,7 +49,9 @@ export function profilePrompt(brief: Brief, siteText?: string, insist = false): 
       'segments and roles describe BUYERS only, never sellers and never businesses like this one. When this business ' +
       'serves private people (a salon, a clinic, a tutor, a shop), the buyers are those people (buyerKind person or ' +
       'both), and as organisations list those that buy it for their people or send clients to it: employers (staff ' +
-      'perks, gift certificates), wedding and event agencies, hotels, fitness clubs, schools. ' +
+      'perks, gift certificates), wedding and event agencies, hotels, fitness clubs, schools. Never describe buyers ' +
+      'by age, sex or income ("women 25-55", "high-income men"): nobody can be searched for that way; describe private ' +
+      'buyers by the need they post about ("people looking for a manicurist in Kazan"). ' +
       'roles: job titles of the people who decide to buy, as they write them on LinkedIn ("retirement plan advisor", ' +
       '"practice owner", "office manager"), never groups or descriptions. ' +
       'areas: PLACES only (cities, regions or countries where the buyers are), never industries or markets; when the ' +
