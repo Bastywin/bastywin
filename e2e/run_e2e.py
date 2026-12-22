@@ -465,7 +465,7 @@ def phase_sales(a: App, model: str):
         try:
             status = a.js("var s=document.querySelector('[data-testid=\"bw-run-status\"]'), l=document.querySelector('[data-testid=\"bw-run-leads\"]');"
                           "return (s ? s.innerText : '?') + ' | leads ' + (l ? l.innerText : '?')") or ""
-        except RuntimeError as e:
+        except Exception as e:
             status = f"(page not readable: {e})"
         if time.time() - last_log >= 900:
             last_log = time.time()
@@ -474,9 +474,16 @@ def phase_sales(a: App, model: str):
                 f.write(f"{time.strftime('%H:%M:%S')} {((time.time() - start) / 3600):.2f} h: {status}\n")
         if time.time() - last_shot >= 3600:
             last_shot = time.time()
-            a.shot(f"61-sales-{int((time.time() - start) / 3600):02d}h")
-            sales_dump(a, "sales-leads-partial")
-        if re.match(r"(finished|stopped|failed|paused|законч|останов|ошибк|пауз)", status, re.I) and not a.exists('[data-testid="bw-run-stop"]'):
+            try:
+                a.shot(f"61-sales-{int((time.time() - start) / 3600):02d}h")
+                sales_dump(a, "sales-leads-partial")
+            except Exception as e:  # a slow moment of the page must not end a 10-hour search
+                log("hourly save skipped:", e)
+        try:
+            ended = re.match(r"(finished|stopped|failed|paused|законч|останов|ошибк|пауз)", status, re.I) and not a.exists('[data-testid="bw-run-stop"]')
+        except Exception:
+            ended = False
+        if ended:
             log("the search ended by itself:", status)
             break
         time.sleep(60)
