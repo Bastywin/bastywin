@@ -651,8 +651,11 @@ def send_and_check(a: App, question: str, library: bool = True):
     if re.search(r"[А-Яа-яЁё]", question):
         assert len(re.findall(r"[А-Яа-яЁё]", answer)) > 100, "a Russian question did not get a Russian answer"
     else:
-        en = len(re.findall(r"\b(the|and|of|to|is|with|for|your|you|it|in)\b", answer, re.I))
-        assert en >= 10, f"an English question did not get an English answer ({en} common English words)"
+        # a short right answer has few words: compare English with the other languages' common words instead of
+        # a fixed count (12-22: "Tor Browser version 16.0.4 was released on December 8, 2026" failed with 9)
+        en = len(re.findall(r"\b(the|and|of|to|is|was|with|for|your|you|it|in|on|are)\b", answer, re.I))
+        other = len(re.findall(r"\b(el|la|los|las|que|y|del|une|les|des|est|und|der|die|das|ist|nicht|il|che|della)\b", answer, re.I))
+        assert en >= 4 and en > 2 * other, f"an English question did not get an English answer ({en} English vs {other} other common words)"
     log("answer is in the question's language")
     # 0.1.3: short answers by default, a "More detail" button under specialist answers, one search per question
     words = len(re.findall(r"\w+", answer))
