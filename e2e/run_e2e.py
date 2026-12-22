@@ -277,11 +277,20 @@ def phase_models(a: App, download: str | None):
     a.shot("20-models")
     log("machine:", a.text('[data-testid="bw-machine"]').replace("\n", " | "))
     check_scrolls(a, '[data-testid="bw-models"]', "Models")
+    # translation-only models (0.1.7): what each is for and whether it is worth it on this machine
+    for _ in range(10):
+        verdicts = a.js("""return [...document.querySelectorAll('[data-testid^="bw-model-verdict-"]')]
+                           .map(e => e.dataset.testid.slice('bw-model-verdict-'.length) + ': ' + e.textContent)""")
+        if verdicts:
+            for v in verdicts:
+                log("translation model", v)
+            break
+        time.sleep(1)
     if download == "best":  # whatever the app recommends for this machine, as a person would pick
         best = None
         for _ in range(60):
             best = a.js("""const t = [...document.querySelectorAll('[data-testid^="bw-model-"]')].map(e => e.dataset.testid)
-                           .filter(x => x !== 'bw-models' && !x.startsWith('bw-model-download-'));
+                           .filter(x => x !== 'bw-models' && !x.startsWith('bw-model-download-') && !x.startsWith('bw-model-verdict-'));
                            return t.length ? t[0].slice('bw-model-'.length) : null""")
             if best:
                 break
