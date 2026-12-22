@@ -35,8 +35,6 @@ export function batchesOf(segs: Segment[], maxChars = 1400, maxLines = 24): Segm
   return out
 }
 
-const obj = (properties: Record<string, unknown>) => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false })
-
 export type TranslateContext = {
   source?: string
   target: string

@@ -12,7 +12,6 @@ export type Prompt = { system: string; user: string; schema?: JsonSchema; maxTok
 
 const str = { type: 'string' }
 const strs = (maxItems: number) => ({ type: 'array', items: str, maxItems })
-const int = { type: 'integer', minimum: 0, maximum: 100 }
 const obj = (properties: Record<string, unknown>, required = Object.keys(properties)) => ({
   type: 'object',
   properties,
