@@ -71,6 +71,8 @@ export type Run = {
   stats: RunStats
   /** How many times the angle generator ran. */
   rounds: number
+  /** How far a long search has gone through its places (searchPlaces): the first three are the first searches. */
+  placeCursor?: number
   /** The local model the run asks (the chat's own model when started from a chat, so only one is loaded). */
   model?: string
   /** The chat that started it (Sales specialist), if any. */

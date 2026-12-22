@@ -1,5 +1,6 @@
 import { contactsIn, domainOf, mergeContacts, rankEmails } from './contacts'
-import { anglesPrompt, buyerOptions, leadPrompt, listPrompt, groupTriagePrompt, postsPrompt, postTriagePrompt, profilePrompt, seedQueries, triagePrompt, type Prompt } from './prompts'
+import { anglesPrompt, buyerOptions, leadPrompt, listPrompt, groupTriagePrompt, placeQueries, postsPrompt, postTriagePrompt, profilePrompt, seedQueries, triagePrompt, type Prompt } from './prompts'
+import { cleanProfile, searchPlaces } from './places'
 import type { Candidate, Contact, Hit, HitKind, Lead, LeadKind, Profile, Query, Run, RunEvent } from './types'
 
 /**
@@ -61,6 +62,10 @@ export const LIMITS = {
   /** Pages read at the same time through Tor (the model still does one job at a time). */
   readParallel: 4,
   queriesPerRound: 10,
+  /** Places of a whole country added to each later round (each place: buyer types + a LinkedIn job title). */
+  placesPerRound: 3,
+  /** Wait before asking an engine that did not answer once more. */
+  retryGapMs: 4000,
   /** Text given to the model per page (characters). */
   pageChars: 2600,
   listChars: 6000,
@@ -203,6 +208,15 @@ export function urlKey(url: string): string {
   }
 }
 
+/** "Parametric Portfolio Associates, LLC" and "parametric portfolio associates" are one firm. */
+export function firmName(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/[,.]?\s+(llc|l\.l\.c\.|inc|incorporated|ltd|limited|corp|corporation|co|company|plc|gmbh|ооо|ип|ао|пао)\.?$/i, '')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+}
+
 function normQuery(q: string): string {
   return q.toLowerCase().replace(/["'«»]/g, '').replace(/\s+/g, ' ').trim()
 }
@@ -270,7 +284,8 @@ export class LeadRunner {
     if (signal?.aborted) return run
     // only a link was given: without its text there is nothing true to build buyers from
     if (!run.brief.description.trim() && !siteText?.trim()) throw new Error(`could not read ${run.brief.website ?? 'the website'}`)
-    const profile = asProfile(await this.deps.llm(profilePrompt(run.brief, siteText)))
+    // places only, and never the business's own name in what the search looks for
+    const profile = cleanProfile(asProfile(await this.deps.llm(profilePrompt(run.brief, siteText))), run.brief)
     if (!profile.segments.length) throw new Error('the model gave no buyer segments')
     if (!profile.areas.length && run.brief.area) profile.areas = [run.brief.area]
     // the run's title and every later step read the description: from the website's own offer when none was given
@@ -370,10 +385,18 @@ export class LeadRunner {
       })
     )) as { queries?: Array<{ text?: string; angle?: string }> }
     run.rounds++
+    // a whole country: the next three of its biggest cities each round, beside the model's own ideas
+    const places = searchPlaces(run.profile!, run.brief)
+    const from = run.placeCursor ?? 3
+    const next = places.slice(from, from + LIMITS.placesPerRound)
+    run.placeCursor = from + next.length
     await this.save(run)
-    const list = (answer?.queries ?? []).filter((q) => q.text).map((q) => ({ text: String(q.text), angle: String(q.angle ?? 'other') }))
+    const list = [
+      ...(answer?.queries ?? []).filter((q) => q.text).map((q) => ({ text: String(q.text), angle: String(q.angle ?? 'other') })),
+      ...placeQueries(run.profile!, next),
+    ]
     const added = await this.addQueries(list, run.rounds)
-    await this.log('info', `planned ${added} new searches (round ${run.rounds})`)
+    await this.log('info', `planned ${added} new searches (round ${run.rounds}${next.length ? `; places: ${next.join(' · ')}` : ''})`)
     return added
   }
 
@@ -394,7 +417,7 @@ export class LeadRunner {
     await this.paceSearch(signal)
     if (signal.aborted) return true
     // every engine at once: each is a different site on its own Tor circuit, so this is still one search each
-    const answers = await Promise.all(
+    const answers: Array<{ engine: string; hits: Hit[] | null }> = await Promise.all(
       this.deps.engines.map(async (engine) => {
         try {
           return { engine, hits: await this.deps.search(q.text, engine) }
@@ -403,6 +426,16 @@ export class LeadRunner {
         }
       })
     )
+    // an engine that did not answer (a robot check, a slow Tor exit) gets one more try a few seconds later, on a
+    // new circuit (12-22 test: DuckDuckGo missed 32 of 42 searches)
+    const missed = answers.filter((a) => !a.hits)
+    if (missed.length && !signal.aborted) {
+      await this.deps.sleep(LIMITS.retryGapMs, signal)
+      for (const a of missed) {
+        if (signal.aborted) break
+        a.hits = await this.deps.search(q.text, a.engine).catch(() => null)
+      }
+    }
     for (const { engine, hits } of answers) {
       if (!hits) {
         failed.push(engine)
@@ -533,6 +566,18 @@ export class LeadRunner {
     }
   }
 
+  /** A lead already found under the same firm name in the same place (or with no place known). */
+  private async sameFirm(name: string, location: string): Promise<Lead | undefined> {
+    const n = firmName(name)
+    if (n.length < 4) return undefined
+    const town = location.toLowerCase().split(',')[0].trim()
+    return (await this.deps.store.leads(this.runId)).find((l) => {
+      if (l.kind === 'group' || firmName(l.name) !== n) return false
+      const t = l.location.toLowerCase().split(',')[0].trim()
+      return !town || !t || t === town
+    })
+  }
+
   private async readLead(run: Run, c: Candidate, page: Page | undefined) {
     const domain = domainOf(c.url)
     const snippetOnly = SNIPPET_ONLY.test(domain)
@@ -621,13 +666,13 @@ export class LeadRunner {
     if (!plausibleName(answer.name, `${c.title} ${c.url} ${text}`)) return
     if (looksLikeSeller({ title: `${answer.name} ${answer.what ?? ''}`, url: c.url, snippet: '' }, run.profile!.sellerWords)) return
     if (snippetOnly) contacts = mergeContacts(contacts, [{ type: domain.includes('linkedin') ? 'linkedin' : this.socialType(domain), value: c.url, source: c.url, confidence: 'snippet' }])
-    const existing = await this.deps.store.getLead(this.runId, key)
+    const existing = (await this.deps.store.getLead(this.runId, key)) ?? (await this.sameFirm(answer.name, answer.location ?? ''))
     if (run.profile!.buyerKind === 'person' && answer.kind !== 'person') {
       await this.log('info', `skipped ${c.url}: a business, but private people buy`)
       return
     }
     const lead: Lead = {
-      key,
+      key: existing?.key ?? key,
       runId: this.runId,
       // the matched type decides: a segment when only businesses buy is a business, a kind of person is a person
       // (a personal profile such as linkedin.com/in/ is a decision maker: a person even when businesses buy)

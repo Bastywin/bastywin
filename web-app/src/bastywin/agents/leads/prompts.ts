@@ -1,3 +1,4 @@
+import { searchPlaces } from './places'
 import type { Brief, Hit, Profile } from './types'
 
 /**
@@ -37,6 +38,13 @@ export function profilePrompt(brief: Brief, siteText?: string): Prompt {
       'offer: what this business sells, one short line. sellerWords: 3-8 short words or phrases that appear in the ' +
       'names or pages of businesses that SELL the same thing (competitors), e.g. for a uniform maker "uniform supplier", ' +
       '"workwear", "uniforms". segments and roles describe BUYERS only, never sellers. ' +
+      'roles: job titles of the people who decide to buy, as they write them on LinkedIn ("retirement plan advisor", ' +
+      '"practice owner", "office manager"), never groups or descriptions. ' +
+      'areas: PLACES only (cities, regions or countries where the buyers are), never industries or markets; when the ' +
+      'business sells across a whole country or online, give that country. ' +
+      'keywords: the words buyers use for their need or problem; triggers: moments or problems that make a buyer look ' +
+      'for this now, in the buyer\'s words ("opening a second office", "losing clients to bigger firms"). Never put the ' +
+      'business\'s own name or product names in segments, roles, keywords or triggers. ' +
       'buyerKind: person when private people buy for themselves or their home (homeowners, parents, patients, ' +
       'tourists, consumers); business when companies or organisations buy; both when both do. ' +
       SAME_LANGUAGE,
@@ -273,11 +281,22 @@ export function listPrompt(profile: Profile, url: string, text: string): Prompt 
 }
 
 /** Searches that need no model: LinkedIn titles in each area, and each segment in each area. */
+// "Restaurants (full-service and casual dining)" -> "Restaurants": searches stay short; "401(k)" keeps its "(k)"
+const short = (s: string) => s.replace(/\s*\([^)]{4,}\)/g, '').split(/[/,;]/)[0].replace(/\s+/g, ' ').trim()
+
+/** What private buyers type when they ask in public: their need in their words, never the seller's product name. */
+function needOf(profile: Profile, town: string): string {
+  return short(profile.keywords[0] ?? profile.segments[0] ?? profile.offer)
+    .split(' ')
+    .filter((w) => !town || !town.includes(w.toLowerCase()))
+    .join(' ')
+}
+
 export function seedQueries(profile: Profile, brief: Brief): Array<{ text: string; angle: string }> {
-  // "Restaurants (full-service and casual dining)" -> "Restaurants": searches stay short
-  const short = (s: string) => s.replace(/\(.*?\)/g, '').split(/[/,;]/)[0].replace(/\s+/g, ' ').trim()
   profile = { ...profile, segments: profile.segments.map(short), roles: profile.roles.map(short) }
-  const areas = profile.areas.length ? profile.areas : brief.area ? [brief.area] : ['']
+  // a whole country is searched through its biggest cities (searchPlaces), the first three now, the rest later
+  const places = searchPlaces(profile, brief)
+  const areas = places.length ? places.slice(0, 3) : ['']
   const out: Array<{ text: string; angle: string }> = []
   for (const area of profile.buyerKind === 'person' ? [] : areas.slice(0, 3)) {
     for (const seg of profile.segments.slice(0, 3)) out.push({ text: `${seg} ${area}`.trim(), angle: 'segment' })
@@ -290,10 +309,7 @@ export function seedQueries(profile: Profile, brief: Brief): Array<{ text: strin
   // private buyers ask in public: "anyone recommend ...", "looking for ..." on forums
   if (profile.buyerKind !== 'business') {
     const town = areas[0].split(',')[0].trim().toLowerCase()
-    const need = short(profile.keywords[0] ?? profile.offer)
-      .split(' ')
-      .filter((w) => !town || !town.includes(w.toLowerCase()))
-      .join(' ')
+    const need = needOf(profile, town)
     for (const area of areas.slice(0, 2)) {
       const t = area.split(',')[0].trim()
       out.push({ text: `recommend ${need} ${t} reddit`.trim(), angle: 'forum' })
@@ -316,6 +332,26 @@ export function seedQueries(profile: Profile, brief: Brief): Array<{ text: strin
   }
   for (const ex of (brief.examples ?? '').split('\n').map((s) => s.trim()).filter(Boolean).slice(0, 3)) {
     out.push({ text: `${ex} competitors`, angle: 'lookalike' })
+  }
+  return out
+}
+
+/**
+ * The next places of a long search, the same angles as the first searches: buyer types and LinkedIn job titles
+ * for businesses, people asking in public for private buyers. Deterministic, so ten hours never run dry.
+ */
+export function placeQueries(profile: Profile, places: string[]): Array<{ text: string; angle: string }> {
+  profile = { ...profile, segments: profile.segments.map(short), roles: profile.roles.map(short) }
+  const out: Array<{ text: string; angle: string }> = []
+  for (const place of places) {
+    if (profile.buyerKind !== 'person') {
+      for (const seg of profile.segments.slice(0, 3)) out.push({ text: `${seg} ${place}`, angle: 'segment' })
+      for (const role of profile.roles.slice(0, 1)) out.push({ text: `site:linkedin.com/in "${role}" ${place}`, angle: 'linkedin' })
+    }
+    if (profile.buyerKind !== 'business') {
+      const town = place.split(',')[0].trim()
+      out.push({ text: `recommend ${needOf(profile, town.toLowerCase())} ${town} reddit`, angle: 'forum' })
+    }
   }
   return out
 }
