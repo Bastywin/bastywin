@@ -113,8 +113,10 @@ def grade(path: Path, url: str, key: str) -> dict:
     err_share = len(errors) / max(1, len(events))
     checks.append(("errors", err_share < 0.1, f"{len(errors)} errors in {len(events)} steps ({len(blocked)} pages did not open)"))
     checks.append(("duplicates", dups <= max(1, len(leads) // 10), f"{dups} repeated names"))
+    other = sum(1 for l in leads if l.get("differs"))
     if s.get("alertBelow"):
-        below = [l for l in leads if (p := price_of(l)) is not None and p < s["alertBelow"]]
+        # a fare for another date is shown, but is no alert for the date asked
+        below = [l for l in leads if not l.get("differs") and (p := price_of(l)) is not None and p < s["alertBelow"]]
         alert = run.get("alert")
         ok = bool(alert) == bool(below)
         checks.append(("price alert", ok, f"alert {alert.get('name') + ' ' + str(alert.get('value')) if alert else 'none'}; "
@@ -125,7 +127,7 @@ def grade(path: Path, url: str, key: str) -> dict:
         "checks": [{"name": n, "ok": ok, "detail": det} for n, ok, det in checks],
         "stats": run.get("stats"), "status": run.get("status"), "note": run.get("note"),
         "strong": strong, "weak": weak, "graded": len(top), "llm": d.get("llm"), "minutes": d.get("minutes"),
-        "summary": summary, "searches": len(searches),
+        "summary": summary, "searches": len(searches), "other_date": other,
         "top": [{"name": l.get("name"), "url": l.get("url"), "fit": l.get("fit"),
                  "price": price_of(l), "grade": grades.get(i, {}).get("grade"), "why": grades.get(i, {}).get("why")}
                 for i, l in enumerate(top[:8])],
@@ -152,7 +154,8 @@ def main() -> int:
     for r in reports:
         md += ["", f"## {r['id']} — {'PASS' if r['passed'] else 'FAIL'}", f"Request: {r['request']}", ""]
         md += [f"- {'✓' if c['ok'] else '✗'} {c['name']}: {c['detail']}" for c in r["checks"]]
-        md += [f"- searches {r['searches']}, model calls {(r['llm'] or {}).get('calls')}, status {r['status']} {r['note'] or ''}"]
+        md += [f"- searches {r['searches']}, model calls {(r['llm'] or {}).get('calls')}, status {r['status']} {r['note'] or ''}"
+               + (f", {r['other_date']} prices for another date" if r.get("other_date") else "")]
         if r["summary"]:
             md += ["", "Summary:", "", "> " + r["summary"].replace("\n", "\n> ")]
         md += ["", "Top results:"] + [f"{i + 1}. [{t['grade'] or '?'}] {t['name']} — {t['url']}"

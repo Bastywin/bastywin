@@ -511,8 +511,11 @@ function LeadsTable({ leads, compact, find, since }: { leads: Lead[]; compact?: 
                 })}
               </div>
             )}
-            {((l.meets?.length ?? 0) > 0 || (l.unknown?.length ?? 0) > 0) && (
+            {((l.meets?.length ?? 0) > 0 || (l.unknown?.length ?? 0) > 0 || (l.differs?.length ?? 0) > 0) && (
               <div className="mt-1 text-xs">
+                {(l.differs ?? []).map((m) => (
+                  <span key={`d-${m}`} className="mr-2 text-amber-700 dark:text-amber-400" title={t('bastywin:task.otherDate')}>≠ {m}</span>
+                ))}
                 {(l.meets ?? []).map((m) => (
                   <span key={m} className="mr-2 text-green-700 dark:text-green-400">✓ {m}</span>
                 ))}

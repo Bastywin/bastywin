@@ -15,7 +15,7 @@ import {
 } from '../leads/pipeline'
 import { searchPlaces } from '../leads/places'
 import type { Candidate, Contact, Hit, Lead, Profile, Run, RunEvent } from '../leads/types'
-import { anglesPrompt, asPlan, doubtfulNo, isRu, listPrompt, moneyIn, readFacts, placeQueries, planPrompt, priceOf, resultPrompt, seedQueries, summaryPrompt, triagePrompt, withPrice } from './prompts'
+import { anglesPrompt, asPlan, doubtfulNo, isDateCond, isRu, listPrompt, moneyIn, readFacts, placeQueries, planPrompt, priceOf, resultPrompt, seedQueries, summaryPrompt, triagePrompt, withPrice } from './prompts'
 import { nextDaily } from './schedule'
 
 /**
@@ -180,7 +180,7 @@ export class FindRunner {
     const since = run.schedule?.sessionStart ?? run.startedAt ?? 0
     let best: Run['alert']
     for (const l of await this.deps.store.leads(this.runId)) {
-      if ((l.seenAt ?? l.foundAt) < since) continue
+      if ((l.seenAt ?? l.foundAt) < since || l.differs?.length) continue
       const p = priceOf(l.facts)
       if (p && p.price < limit && (!best || p.price < best.price)) best = { at: this.deps.now(), name: l.name, value: p.value, price: p.price, url: l.url }
     }
@@ -452,7 +452,8 @@ export class FindRunner {
       return a === 'no' && doubtfulNo(m, text.slice(0, 1200)) ? 'unknown' : a
     })
     const fails = must.filter((_, i) => said[i] === 'no')
-    if (fails.length) {
+    const otherDate = this.otherDate(run, fails, text.slice(0, 1500))
+    if (fails.length && !otherDate) {
       await this.log('info', `skipped ${answer.name.trim()}: not ${fails.join(', ')}`)
       return
     }
@@ -467,7 +468,8 @@ export class FindRunner {
     const reach = contacts.some((x) => x.type === 'email' || x.type === 'phone')
     const fit = Math.min(
       100,
-      60 - Math.min(16, (type - 1) * 4) + meets.length * 8 + (inPlace ? 10 : 0) + (reach ? 8 : 0) + facts.filter((f) => f.value).length * 2
+      60 - Math.min(16, (type - 1) * 4) + meets.length * 8 + (inPlace ? 10 : 0) + (reach ? 8 : 0) + facts.filter((f) => f.value).length * 2 -
+        (otherDate ? 12 : 0)
     )
     if (fit < FIND_LIMITS.minFit) return
     await this.keep(run, c, {
@@ -482,6 +484,7 @@ export class FindRunner {
       facts,
       meets,
       unknown,
+      differs: otherDate ? fails : undefined,
       excerpt: text.replace(/\s+/g, ' ').trim().slice(0, 1200),
     })
   }
@@ -501,6 +504,24 @@ export class FindRunner {
       if (found.length) return { url: origin + paths[i], contacts: found }
     }
     return undefined
+  }
+
+  /**
+   * An offer whose only failed conditions are dates, and whose own text names every place of the task (New York and
+   * Miami: a Dallas to Miami fare on the same page is no fare of the route): kept as a price for another date.
+   */
+  private otherDate(run: Run, fails: string[], text: string): boolean {
+    if (run.profile!.resultKind !== 'offer' || !fails.length || !fails.every(isDateCond)) return false
+    const low = text.toLowerCase()
+    // word stems: "из Москвы в Казань" names Москва
+    return run.profile!.areas.every((a) =>
+      a
+        .toLowerCase()
+        .split(',')[0]
+        .split(/[^\p{L}\p{N}]+/u)
+        .filter((w) => w.length > 2)
+        .every((w) => low.includes(w.slice(0, 5)))
+    )
   }
 
   private inPlace(run: Run, text: string): boolean {
@@ -543,12 +564,13 @@ export class FindRunner {
         return a === 'no' && doubtfulNo(m, about) ? 'unknown' : a
       })
       const fails = must.filter((_, i) => said[i] === 'no')
-      if (fails.length) {
+      const otherDate = this.otherDate(run, fails, about)
+      if (fails.length && !otherDate) {
         await this.log('info', `skipped ${name} (listed on ${domainOf(c.url)}): not ${fails.join(', ')}`)
         continue
       }
       const site = (e.website ?? '').trim()
-      if (/^(https?:\/\/)?[a-z0-9-]+(\.[a-z0-9-]+)+/i.test(site) && !NEVER.test(domainOf(site))) {
+      if (!otherDate && /^(https?:\/\/)?[a-z0-9-]+(\.[a-z0-9-]+)+/i.test(site) && !NEVER.test(domainOf(site))) {
         const url = /^https?:\/\//.test(site) ? site : `https://${site}`
         if (await this.deps.store.hasSeen(this.runId, urlKey(url))) continue
         await this.deps.store.markSeen(this.runId, [urlKey(url)])
@@ -574,17 +596,18 @@ export class FindRunner {
           name,
           what: note.slice(0, 120),
           location,
-          fit: Math.min(64, 50 + (inPlace ? 6 : 0) + meets.length * 4),
+          fit: Math.min(64, 50 + (inPlace ? 6 : 0) + meets.length * 4) - (otherDate ? 8 : 0),
           why: note,
           contacts: contactsIn(note, c.url, 'page'),
           sources: [c.url],
           facts,
           meets,
           unknown: must.filter((_, i) => said[i] === 'unknown'),
+          differs: otherDate ? fails : undefined,
           excerpt: note,
         })
       }
-      if (isOffer && searches.length < 6) searches.push({ text: `${name} ${location}`.trim(), angle: 'list' })
+      if (isOffer && !otherDate && searches.length < 6) searches.push({ text: `${name} ${location}`.trim(), angle: 'list' })
     }
     await this.deps.store.pushCandidates(toRead)
     await this.addQueries(searches, run.rounds)
@@ -601,7 +624,7 @@ export class FindRunner {
   private async keep(
     run: Run,
     c: Candidate,
-    r: Pick<Lead, 'key' | 'name' | 'what' | 'location' | 'fit' | 'why' | 'contacts' | 'sources' | 'facts' | 'meets' | 'unknown' | 'excerpt'>
+    r: Pick<Lead, 'key' | 'name' | 'what' | 'location' | 'fit' | 'why' | 'contacts' | 'sources' | 'facts' | 'meets' | 'unknown' | 'differs' | 'excerpt'>
   ) {
     const existing = (await this.deps.store.getLead(this.runId, r.key)) ?? (await this.sameName(r.name, r.location))
     const best = existing && existing.fit > r.fit ? existing : undefined
@@ -631,6 +654,8 @@ export class FindRunner {
       facts: factsNow ?? existing?.facts,
       meets: [...new Set([...(existing?.meets ?? []), ...(r.meets ?? [])])],
       unknown: (r.unknown ?? []).filter((u) => !(existing?.meets ?? []).includes(u)),
+      // the date matches once any page shows it does
+      differs: r.differs?.length && (!existing || existing.differs?.length) ? r.differs : undefined,
       seenAt: now,
       history,
     }
@@ -644,8 +669,7 @@ export class FindRunner {
         await this.deps.store.putQuery(q)
       }
     }
-    await this.save(run)
-    await this.recount()
+    await this.recount(run)
   }
 
   private async sameName(name: string, location: string): Promise<Lead | undefined> {
@@ -660,8 +684,11 @@ export class FindRunner {
     return undefined
   }
 
-  private async recount() {
-    const run = await this.run()
+  /**
+   * The counts on the card, written into the run the caller holds: a batch of pages is read with one run object, and
+   * the next page's save put back the count from before (the task test set: a watch with 4 results showed "Leads: 0").
+   */
+  private async recount(run: Run) {
     const leads = await this.deps.store.leads(this.runId)
     run.stats.leads = leads.length
     run.stats.good = leads.filter((l) => l.fit >= GOOD_FIT).length

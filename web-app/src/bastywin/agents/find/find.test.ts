@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { MemoryStore } from '../leads/memoryStore'
-import { newRun, urlKey, type Deps } from '../leads/pipeline'
+import { looksLikeList, newRun, urlKey, type Deps } from '../leads/pipeline'
 import type { Prompt } from '../leads/prompts'
 import type { Hit } from '../leads/types'
 import { FindRunner } from './pipeline'
-import { asPlan, priceNumber, priceOf, seedQueries } from './prompts'
+import { asPlan, isDateCond, priceNumber, priceOf, seedQueries } from './prompts'
 import { nextDaily, parseAt } from './schedule'
 import { durationText, isTaskRequest, taskContext, taskHint, taskMessage, taskOf, taskReply } from '../../tasks'
 import { templateById, templatesFor } from '../../taskTemplates'
@@ -291,5 +291,84 @@ describe('ready-made tasks (owner 12-22: a buyer that watches prices, a searcher
     expect(isTaskRequest({ ...watch, alertBelow: -1 })).toBe(false)
     expect(isTaskRequest({ ...watch, kind: 'other' })).toBe(false)
     expect(isTaskRequest({ text: 'x', hours: 24, stopAt: 0, kind: 'leads' })).toBe(true)
+  })
+})
+
+describe('a price watch and dates (task test set: fare pages show prices for sample dates)', () => {
+  it('tells a date condition from the others', () => {
+    for (const d of ['January 10', 'Jan 10th', 'on 10 January', '10 января', '10.01', '10/01/2027']) expect(isDateCond(d), d).toBe(true)
+    for (const d of ['one-way', 'в одну сторону', 'under 2000 rub per hour', '2019 or newer', 'шириной 45 см', 'Bosch']) expect(isDateCond(d), d).toBe(false)
+    // a page about one route is no list of "new restaurants in"
+    expect(looksLikeList({ title: 'JetBlue New York to Miami', url: 'https://jetblue.example/', snippet: '' })).toBe(false)
+    expect(looksLikeList({ title: '12 new restaurants in Denver', url: 'https://eater.example/', snippet: '' })).toBe(true)
+  })
+
+  it('keeps a fare of the route for another date, marked and below the same-date ones, and never alerts on it', async () => {
+    let t = Date.UTC(2026, 11, 22, 20, 0)
+    const store = new MemoryStore()
+    const pages: Record<string, string> = {
+      'https://fares.example/nyc-mia':
+        'Cheap flights from New York to Miami. Frontier: New York (LGA) to Miami, one-way $89, Jan 9. ' +
+        'American Airlines: Dallas (DFW) to Miami, one-way $120, Jan 9. Delta: New York to Miami, round trip $140, Jan 9 - Jan 19. ' +
+        'Prices were found in the last 72 hours and may change. '.repeat(3),
+      'https://jetblue.example/nyc-mia': 'JetBlue one-way New York (JFK) to Miami on January 10 from $130.',
+    }
+    const llm = async (p: Prompt): Promise<unknown> => {
+      if (p.system.startsWith('You plan a long web search')) {
+        return { goal: 'a one-way flight New York to Miami on January 10', item: 'one-way flight', kinds: ['airline fare', 'fare site'], must: ['one-way', 'January 10'], places: ['New York', 'Miami'], fields: ['price', 'airline'], languages: ['en'], resultKind: 'offer' }
+      }
+      if (p.system.startsWith('You plan web searches for a long search')) return { queries: [] }
+      if (p.system.includes('For each web search result')) {
+        const lines = p.user.split('\n').filter((l) => /^\d+\. /.test(l))
+        return { kinds: lines.map((l) => (l.includes('Cheap flights') ? 'list' : 'one')), types: lines.map(() => 1) }
+      }
+      if (p.system.includes('The page lists, ranks or recommends')) {
+        return {
+          entries: [
+            { name: 'Frontier', website: 'flyfrontier.com', location: 'New York', note: 'New York (LGA) to Miami, one-way $89, Jan 9', facts: { price: '$89', airline: 'Frontier' }, must: ['yes', 'no'] },
+            { name: 'American Airlines', website: '', location: 'Dallas', note: 'Dallas (DFW) to Miami, one-way $120, Jan 9', facts: { price: '$120' }, must: ['yes', 'no'] },
+            { name: 'Delta', website: '', location: 'New York', note: 'New York to Miami, round trip $140, Jan 9 - Jan 19', facts: { price: '$140' }, must: ['no', 'no'] },
+          ],
+        }
+      }
+      if (p.system.includes('You read one web page and describe')) {
+        return { single: true, type: 1, name: 'JetBlue', what: 'one-way fare', location: 'New York', facts: { price: '$130', airline: 'JetBlue' }, must: ['yes', 'yes'], why: 'one-way New York to Miami on January 10' }
+      }
+      if (p.system.includes('You sum up a long search')) return '1. JetBlue $130.'
+      throw new Error('unexpected prompt ' + p.system.slice(0, 60))
+    }
+    const deps: Deps = {
+      llm,
+      search: async () => [
+        { title: 'Cheap flights New York to Miami', url: 'https://fares.example/nyc-mia', snippet: 'fares from $89' },
+        { title: 'JetBlue New York to Miami', url: 'https://jetblue.example/nyc-mia', snippet: 'book a flight' },
+      ],
+      fetch: async (url) => {
+        const k = Object.keys(pages).find((p) => urlKey(p) === urlKey(url))
+        if (!k) throw { message: 'HTTP 404' }
+        return { title: '', content: pages[k] }
+      },
+      engines: ['duckduckgo'],
+      store,
+      now: () => t,
+      sleep: async (ms) => {
+        t += ms
+      },
+    }
+    const run = newRun({ description: 'One-way flight from New York to Miami on January 10', hours: 0.25, maxLeads: 0, mode: 'find', watch: true, alertBelow: 150 }, t)
+    await store.putRun(run)
+    const r = new FindRunner(deps, run.id)
+    await r.plan()
+    const done = await r.loop(new AbortController().signal)
+    const leads = (await store.leads(run.id)).sort((a, b) => b.fit - a.fit)
+    expect(leads.map((l) => l.name)).toEqual(['JetBlue', 'Frontier'])
+    expect(leads[1].differs).toEqual(['January 10'])
+    expect(leads[0].differs).toBeUndefined()
+    // a cheaper fare for another date is no news for the 10th
+    expect(done.alert).toMatchObject({ name: 'JetBlue', price: 130 })
+    // the card counts what was kept (a batch of pages once wrote back the count from before)
+    expect(done.stats.leads).toBe(2)
+    expect(store.events.some((e) => e.text.includes('skipped American Airlines'))).toBe(true)
+    expect(store.events.some((e) => e.text.includes('skipped Delta'))).toBe(true)
   })
 })

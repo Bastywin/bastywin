@@ -91,6 +91,18 @@ export function offerMust(item: string, must: string[]): string[] {
   return named ? must : [item, ...must].slice(0, 5)
 }
 
+const DATE =
+  /\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2}(?:st|nd|rd|th)?\b|\b\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+)?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|\d{1,2}\s*(?:январ|феврал|март|апрел|ма[йяе]|июн|июл|август|сентябр|октябр|ноябр|декабр)|\b\d{1,2}[./]\d{1,2}(?:[./]\d{2,4})?\b/i
+
+/**
+ * A date condition ("January 10", "10 января", "10.01"). An offer that differs only in the date is kept, marked and
+ * ranked lower: fare pages a text reader can open show prices for sample dates (the task test set: 99 New York to
+ * Miami fares skipped as "not January 10", the watch kept 4), and a fare on another date still tells the price level.
+ */
+export function isDateCond(cond: string): boolean {
+  return DATE.test(cond)
+}
+
 /** A condition that only names one of the places ("Казань", "в Казани", "Moscow"). */
 export function placeOnly(cond: string, places: string[]): boolean {
   const have = new Set(places.flatMap(condWords).map(stem5))
@@ -308,6 +320,7 @@ export function summaryPrompt(
       `${i + 1}. ${r.name} | ${r.what}${r.location ? ` | ${r.location}` : ''}${facts ? ` | ${facts}` : ''}` +
       `${before ? ` | before: ${before}` : ''}${fresh}` +
       `${r.meets?.length ? ` | meets: ${r.meets.join(', ')}` : ''}${r.unknown?.length ? ` | not said: ${r.unknown.join(', ')}` : ''}` +
+      `${r.differs?.length ? ` | ${language === 'ru' ? 'цена на другую дату, не' : 'price for another date, not'} ${r.differs.join(', ')}` : ''}` +
       `${contact ? ` | ${contact.type}` : ''} | ${r.url}`
     )
   })

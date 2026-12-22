@@ -172,10 +172,11 @@ export function plausibleName(name: string, text: string): boolean {
 
 /**
  * Titles of pages that list many places or people ("12 best new restaurants in Denver", "member directory",
- * "топ-10 кафе"): mined for names without asking the model, which tends to call such pages noise.
+ * "топ-10 кафе"): mined for names without asking the model, which tends to call such pages noise. "New York to Miami"
+ * is a place, not "new restaurants in".
  */
 const LIST_TITLE =
-  /\b(?:top|best|list|lists|directory|directories|guide|members?|exhibitors?|rankings?|openings|new\s+\w+\s+(?:in|to)|where to|places to)\b|\b\d{1,3}\s+(?:best|top|new|great|popular|must)\b|(?:^|\s)(?:топ|лучшие|лучших|список|каталог|рейтинг|справочник|участники|новые)(?:\s|$|-)/i
+  /\b(?:top|best|list|lists|directory|directories|guide|members?|exhibitors?|rankings?|openings|new\s+(?!york|jersey|mexico|orleans|delhi|zealand|hampshire|england|haven|brunswick)\w+\s+(?:in|to)|where to|places to)\b|\b\d{1,3}\s+(?:best|top|new|great|popular|must)\b|(?:^|\s)(?:топ|лучшие|лучших|список|каталог|рейтинг|справочник|участники|новые)(?:\s|$|-)/i
 
 export function looksLikeList(hit: Hit): boolean {
   return LIST_TITLE.test(hit.title)

@@ -229,6 +229,8 @@ export type Lead = {
   /** find: the conditions it meets, and those its page does not say (ask them). */
   meets?: string[]
   unknown?: string[]
+  /** find, offers: the date conditions its page shows otherwise (a fare for other dates): ranked lower, never an alert. */
+  differs?: string[]
   /** find, daily: when it was last seen, and its facts on earlier days when they changed (a price that moved). */
   seenAt?: number
   history?: Array<{ at: number; facts: Array<{ label: string; value: string }> }>
