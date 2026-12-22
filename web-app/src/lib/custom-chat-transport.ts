@@ -82,6 +82,12 @@ import { paramsSettings } from '@/lib/predefinedParams'
 import { CHAT_SLOT_ID } from '@/constants/models'
 import { createStepMetadata } from '@/lib/stepMetadata'
 import { specialistContext, withReference } from '@/bastywin/retrieval'
+import { splitFollowups, withReplyTail } from '@/bastywin/followups'
+import { withLinkedPages } from '@/bastywin/siteReader'
+import { webFetch } from '@janhq/tauri-plugin-websearch-api'
+import { toast } from 'sonner'
+import { i18n } from '@/i18n/react-i18next-compat'
+import { isSalesThread, salesState, salesTurn } from '@/bastywin/sales/runtime'
 import { bastywinGeneralInstruction, bastywinReasoning, type Reasoning } from '@/bastywin/thinking'
 import { refreshWebSearchActive, webSearchActive } from '@/bastywin/online'
 
@@ -1464,12 +1470,56 @@ export class CustomChatTransport implements ChatTransport<UIMessage> {
       .getState()
       .setCurrentStreamThreadId(threadId, this.streamRoutesToCowork)
     try {
+      // Bastywin Sales specialist: a message that asks for a lead search or for messages to the leads starts that
+      // job in the background and is answered with a short line and a live card, without a model answer.
+      if (options.trigger === 'submit-message' && isSalesThread(threadId)) {
+        const reply = await this.salesReply(options).catch((e) => {
+          console.warn('[bastywin] sales router failed, answering normally', e)
+          return undefined
+        })
+        if (reply) return this.textOnlyStream(reply, threadId, myGeneration)
+      }
       return await this.openStream(options, threadId, myGeneration)
     } catch (error) {
       // No stream exists yet, so its onError/onFinish will never release this.
       this.releaseStream(threadId, myGeneration)
       throw error
     }
+  }
+
+  /** The Sales router's reply for this turn, or undefined when the chat model should answer. */
+  private async salesReply(options: Parameters<CustomChatTransport['sendMessages']>[0]): Promise<string | undefined> {
+    const threadId = this.threadId ?? options.chatId
+    const { selectedModel, selectedProvider } = this.resolveTurnModelSelection(options.messages, options.trigger)
+    const lines = options.messages
+      .filter((m) => m.role === 'user' || m.role === 'assistant')
+      .map((m) => ({
+        role: m.role as 'user' | 'assistant',
+        text: m.parts
+          .map((p) => (p.type === 'text' ? (p as { text: string }).text : ''))
+          .join('')
+          .trim(),
+      }))
+      .filter((l) => l.text)
+    return salesTurn(threadId, lines, selectedProvider === 'llamacpp' ? selectedModel?.id : undefined)
+  }
+
+  /** A finished assistant message made of one text, as a stream the chat can show and save like any answer. */
+  private textOnlyStream(text: string, threadId: string, generation: number): ReadableStream<UIMessageChunk> {
+    const id = `bw-${Date.now().toString(36)}`
+    return new ReadableStream<UIMessageChunk>({
+      start: (controller) => {
+        controller.enqueue({ type: 'start' } as UIMessageChunk)
+        controller.enqueue({ type: 'start-step' } as UIMessageChunk)
+        controller.enqueue({ type: 'text-start', id } as UIMessageChunk)
+        controller.enqueue({ type: 'text-delta', id, delta: text } as UIMessageChunk)
+        controller.enqueue({ type: 'text-end', id } as UIMessageChunk)
+        controller.enqueue({ type: 'finish-step' } as UIMessageChunk)
+        controller.enqueue({ type: 'finish', finishReason: 'stop' } as UIMessageChunk)
+        controller.close()
+        this.releaseStream(threadId, generation)
+      },
+    })
   }
 
   /**
@@ -1609,10 +1659,23 @@ export class CustomChatTransport implements ChatTransport<UIMessage> {
     // Bastywin: one search and one page per question (later tool steps of the same answer share the budget).
     startWebBudget(`${threadId}:${options.messages.filter((m) => m.role === 'user').length}`)
     // Bastywin: chats started from a specialist get the best passages of its offline library.
-    const messagesToConvert = withReference(
-      splitAssistantToolWaves(options.messages),
-      await specialistContext(threadId, this.lastUserMessage).catch(() => undefined)
-    )
+    // Bastywin Sales specialist: it knows how this chat's lead search and messages are going.
+    const salesLine = isSalesThread(threadId) ? await salesState(threadId).catch(() => undefined) : undefined
+    const libraryBlock = await specialistContext(threadId, this.lastUserMessage).catch(() => undefined)
+    // Bastywin: a website the person linked (or typed: "rioja.com") is read through Tor and goes in with their
+    // message, so "write an e-mail to this business" uses what the site says
+    const readingToast = `bw-reading-${threadId}`
+    const withPages = await withLinkedPages(splitAssistantToolWaves(options.messages), {
+      canRead: await refreshWebSearchActive().catch(() => false),
+      read: (u) => webFetch(u, undefined, 'private'),
+      onReading: (hosts) => toast.loading(i18n.t('bastywin:links.reading', { sites: hosts.join(', ') }), { id: readingToast }),
+      onDone: () => toast.dismiss(readingToast),
+    })
+    // Bastywin: one version and follow-up buttons; small models obey a reminder next to the question
+    const messagesToConvert = withReplyTail(withReference(
+      withPages,
+      [salesLine ? `STATE OF THIS CHAT (from the app): ${salesLine}` : '', libraryBlock ?? ''].filter(Boolean).join('\n\n') || undefined
+    ))
 
     const inferenceParams = this.getActiveInferenceParams()
 
@@ -1857,7 +1920,8 @@ export class CustomChatTransport implements ChatTransport<UIMessage> {
     // `this.tools`, so the SDK would reject it and end the turn. Hand it to the
     // tool loop instead, which answers it with a refusal the model can read.
     return routeRefusedToolCalls(
-      continuedStream,
+      // Bastywin: the answer's followups block becomes buttons (message metadata), never shown as text
+      splitFollowups(continuedStream),
       (toolName) =>
         !(toolName in this.tools) &&
         ((CHAT_AGENT_TOOL_NAMES.has(toolName) &&

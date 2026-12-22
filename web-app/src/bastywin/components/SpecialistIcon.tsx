@@ -8,6 +8,7 @@ import {
   IconSparkles,
   IconTent,
   IconTool,
+  IconTargetArrow,
 } from '@tabler/icons-react'
 
 /** The admin types an icon name for each specialist; unknown names fall back to a spark. */
@@ -26,6 +27,8 @@ const ICONS = {
   medic: IconFirstAidKit,
   firstaid: IconFirstAidKit,
   brain: IconBrain,
+  sales: IconTargetArrow,
+  target: IconTargetArrow,
 } as const
 
 export function SpecialistIcon({ name, className }: { name?: string; className?: string }) {

@@ -6,6 +6,7 @@ import { useGeneralSetting } from '@/hooks/useGeneralSetting'
 import { useWebSearchConfig, isPrivateSearch, ALL_PRIVATE_ENGINES } from '@/hooks/useWebSearchConfig'
 import { LLAMACPP } from '../../chat'
 import { localModelFor } from '../../comms'
+import { installedChatModels } from '../../chat'
 import { torReady } from '../../tor'
 import { IdbStore } from './idbStore'
 import { LeadRunner, newRun, type Deps } from './pipeline'
@@ -34,21 +35,43 @@ export const useLeadAgent = create<AgentState>(() => ({ runs: [], tick: 0 }))
 let controller: AbortController | null = null
 let refreshTimer: ReturnType<typeof setInterval> | undefined
 
+/** Re-reads the runs from storage (a chat card asks when its run is not loaded yet). */
+export async function refreshRuns() {
+  return refresh()
+}
+
 async function refresh() {
   const runs = await leadStore.allRuns()
   useLeadAgent.setState((s) => ({ runs, tick: s.tick + 1 }))
 }
 
-/** Asks the local model for a JSON answer in the given form (llama.cpp turns the schema into a grammar). */
-async function askModel(p: Prompt): Promise<unknown> {
-  const choice = localModelFor('*')
-  if (!choice) throw new Error('no_local_model')
+/** The local model to ask: the given one when it is installed (the chat's own model), else the default local one. */
+export function localModelId(preferred?: string): string | undefined {
+  if (preferred && installedChatModels().some((m) => m.id === preferred)) return preferred
+  return localModelFor('*')?.id
+}
+
+/**
+ * Asks the local model for a JSON answer in the given form (llama.cpp turns the schema into a grammar). Hidden
+ * thinking is off: these are short structured answers, and on a laptop thinking would cost minutes.
+ */
+export async function askModel(p: Prompt, modelId?: string, signal?: AbortSignal): Promise<unknown> {
+  const id = localModelId(modelId)
+  if (!id) throw new Error('no_local_model')
+  const choice = { id }
+  let ac: AbortController | undefined
+  if (signal) {
+    ac = new AbortController()
+    if (signal.aborted) ac.abort()
+    else signal.addEventListener('abort', () => ac!.abort(), { once: true })
+  }
   const { EngineManager } = await import('@janhq/core')
   const engine = EngineManager.instance().get(LLAMACPP) as unknown as {
-    chat(opts: Record<string, unknown>): Promise<{ choices: Array<{ message: { content: string } }> }>
+    chat(opts: Record<string, unknown>, ac?: AbortController): Promise<{ choices: Array<{ message: { content: string } }> }>
   }
   if (!engine) throw new Error('no_local_model')
-  const res = await engine.chat({
+  const res = await engine.chat(
+    {
     model: choice.id,
     stream: false,
     messages: [
@@ -56,22 +79,24 @@ async function askModel(p: Prompt): Promise<unknown> {
       { role: 'user', content: p.user },
     ],
     max_tokens: p.maxTokens,
-    temperature: 0.4,
+    temperature: p.temperature ?? 0.4,
     response_format: { type: 'json_schema', json_schema: { name: 'answer', schema: p.schema } },
     chat_template_kwargs: { enable_thinking: false },
     thinking_budget_tokens: 0,
-  })
+    },
+    ac
+  )
   const text = res.choices?.[0]?.message?.content ?? ''
   return JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1))
 }
 
-function makeDeps(): Deps {
+function makeDeps(modelId?: string): Deps {
   const cfg = useWebSearchConfig.getState()
   const priv = isPrivateSearch(cfg.searchProvider)
   const apiKey = cfg.apiKeys[cfg.searchProvider] || undefined
   const endpoint = cfg.endpoints[cfg.searchProvider] || undefined
   return {
-    llm: askModel,
+    llm: (p) => askModel(p, modelId),
     search: async (q, engine): Promise<Hit[]> => {
       const r = await webSearch(q, 10, apiKey, cfg.searchProvider, endpoint, false, priv ? [engine] : undefined)
       return r.map((x) => ({ title: x.title, url: x.url, snippet: x.snippet ?? '' }))
@@ -114,14 +139,28 @@ async function keepAppResident(on: boolean) {
 }
 
 /** Creates a run and writes its buyer profile; the person checks it before `startRun`. */
-export async function createRun(brief: Brief): Promise<Run> {
+export async function createRun(brief: Brief, from?: { threadId?: string; model?: string }): Promise<Run> {
+  const run = await addRun(brief, from)
+  return profileRun(run.id)
+}
+
+/** Stores a new run (status "profiling") and returns it at once, so a chat card can show it. */
+export async function addRun(brief: Brief, from?: { threadId?: string; model?: string }): Promise<Run> {
   const run = newRun(brief, Date.now())
+  run.threadId = from?.threadId
+  run.model = localModelId(from?.model)
   await leadStore.putRun(run)
   await refresh()
+  return run
+}
+
+/** Writes the buyer profile of a stored run (waits for private search to be ready first). */
+export async function profileRun(runId: string): Promise<Run> {
+  const run = (await leadStore.getRun(runId))!
   const ac = new AbortController()
   try {
     await webReady(ac.signal)
-    await new LeadRunner(makeDeps(), run.id).makeProfile(ac.signal)
+    await new LeadRunner(makeDeps(run.model), run.id).makeProfile(ac.signal)
   } catch (e) {
     const r = (await leadStore.getRun(run.id))!
     r.status = 'failed'
@@ -137,10 +176,10 @@ export async function startRun(runId: string, profile?: Profile): Promise<void> 
   if (useLeadAgent.getState().active && useLeadAgent.getState().active !== runId) {
     await pauseRun(useLeadAgent.getState().active!)
   }
-  const deps = makeDeps()
-  const runner = new LeadRunner(deps, runId)
   const run = await leadStore.getRun(runId)
   if (!run) return
+  const deps = makeDeps(run.model)
+  const runner = new LeadRunner(deps, runId)
   if (run.status === 'review' || profile) await runner.start(profile)
   else if (run.status === 'paused' || run.status === 'done' || run.status === 'stopped') {
     run.status = 'running'

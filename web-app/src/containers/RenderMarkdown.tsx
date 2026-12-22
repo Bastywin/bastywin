@@ -30,6 +30,9 @@ import { WebCitationChip } from '@/components/WebCitationChip'
 import { MarkdownTable } from '@/components/MarkdownTable'
 import { externalHref, openExternalUrl } from '@/lib/externalLink'
 import { openAnswerLink } from '@/bastywin/reader'
+import { stripFollowups } from '@/bastywin/followups'
+import { BastywinCard } from '@/bastywin/sales/cards'
+import { splitBastywinCards } from '@/bastywin/sales/cardBlocks'
 import {
   useRemoteImagesAllowed,
   withRemoteImages,
@@ -339,9 +342,10 @@ function RenderMarkdownComponent({
   const normalizedContent = useMemo(
     () =>
       linkifyWebCitations(
-        isStreaming ? effectiveContent : normalizeLatex(effectiveContent)
+        // Bastywin: an answer's followups block is buttons under it, never text (answers saved before the split)
+        isStreaming ? effectiveContent : normalizeLatex(isUser ? effectiveContent : stripFollowups(effectiveContent))
       ),
-    [effectiveContent, isStreaming]
+    [effectiveContent, isStreaming, isUser]
   )
 
   const mergedComponents = useMemo<Components>(() => {
@@ -408,6 +412,12 @@ function RenderMarkdownComponent({
       : null
   }, [normalizedContent, isStreaming, renderHtmlArtifacts])
 
+  // Bastywin Sales: lead search and messages cards live inside the answer as fenced blocks with a job id.
+  const cardSegments = useMemo(
+    () => (!isUser && normalizedContent.includes('```bastywin-') ? splitBastywinCards(normalizedContent) : null),
+    [normalizedContent, isUser]
+  )
+
   return withRemoteImages(
     !noRemoteImages,
     <div
@@ -418,7 +428,24 @@ function RenderMarkdownComponent({
         className
       )}
     >
-      {segments
+      {cardSegments ? (
+        cardSegments.map((seg, i) =>
+          seg.type === 'card' ? (
+            <BastywinCard key={i} kind={seg.kind} id={seg.id} />
+          ) : (
+            <StreamdownView
+              key={i}
+              content={seg.content}
+              isStreaming={isStreaming}
+              isAnimating={isAnimating}
+              messageId={messageId}
+              className={className}
+              components={mergedComponents}
+              noRemoteImages={noRemoteImages}
+            />
+          )
+        )
+      ) : segments
         ? segments.map((seg, i) =>
             seg.type === 'html' ? (
               <HtmlArtifact key={i} code={seg.content} />

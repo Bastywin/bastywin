@@ -67,6 +67,16 @@ pub struct FetchedPage {
     pub title: String,
     pub content: String,
     pub truncated: bool,
+    /// Links on the page to the same site, with their text (private reads only): lets a caller open the
+    /// "About" or "Services" page of a site it was given.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub links: Vec<PageLink>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct PageLink {
+    pub url: String,
+    pub text: String,
 }
 
 /// A pluggable web search backend. Implementors turn a query into normalized
@@ -508,6 +518,7 @@ fn parse_hosted_fetch_text(text: &str, requested_url: &str) -> FetchedPage {
         title,
         content,
         truncated,
+        links: Vec::new(),
     }
 }
 
@@ -578,6 +589,7 @@ fn normalize_exa_rest_fetch(body: &Value, requested_url: &str) -> Result<Fetched
         title,
         content,
         truncated,
+        links: Vec::new(),
     })
 }
 
@@ -692,6 +704,7 @@ fn normalize_tavily_extract(body: &Value, requested_url: &str) -> Result<Fetched
         title: String::new(),
         content,
         truncated,
+        links: Vec::new(),
     })
 }
 
@@ -935,6 +948,7 @@ fn normalize_youcom_contents(body: &Value, requested_url: &str) -> Result<Fetche
         title,
         content,
         truncated,
+        links: Vec::new(),
     })
 }
 
@@ -961,6 +975,7 @@ fn normalize_youcom_extract(body: &Value, requested_url: &str) -> Result<Fetched
             .to_string(),
         content,
         truncated,
+        links: Vec::new(),
     })
 }
 
@@ -1249,6 +1264,7 @@ async fn fetch_url_direct(url: &str, provider: &str) -> Result<FetchedPage, Stri
         title,
         content,
         truncated,
+        links: Vec::new(),
     })
 }
 
@@ -2061,6 +2077,7 @@ mod tests {
             title: "T".into(),
             content: "<html>body</html>".into(),
             truncated: false,
+            links: Vec::new(),
         };
         let noted = prefix_extract_note(page, "Out of free requests.");
         assert!(noted
@@ -2077,6 +2094,7 @@ mod tests {
             title: String::new(),
             content: "a".repeat(FETCH_MAX_CHARS),
             truncated: false,
+            links: Vec::new(),
         };
         let noted = prefix_extract_note(full, "Out of free requests.");
         assert_eq!(noted.content.chars().count(), FETCH_MAX_CHARS);

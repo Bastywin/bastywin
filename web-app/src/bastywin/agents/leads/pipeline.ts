@@ -1,6 +1,6 @@
 import { contactsIn, domainOf, mergeContacts, rankEmails } from './contacts'
-import { anglesPrompt, buyerOptions, leadPrompt, listPrompt, postsPrompt, postTriagePrompt, profilePrompt, seedQueries, triagePrompt, type Prompt } from './prompts'
-import type { Candidate, Contact, Hit, HitKind, Lead, Profile, Query, Run, RunEvent } from './types'
+import { anglesPrompt, buyerOptions, leadPrompt, listPrompt, groupTriagePrompt, postsPrompt, postTriagePrompt, profilePrompt, seedQueries, triagePrompt, type Prompt } from './prompts'
+import type { Candidate, Contact, Hit, HitKind, Lead, LeadKind, Profile, Query, Run, RunEvent } from './types'
 
 /**
  * The Lead Finder's work loop, free of the app: the model, search, page reading and storage come in as `Deps`,
@@ -95,6 +95,44 @@ const NOT_A_BUYER = [
 /** Forum threads, reddit, Q&A and community boards: where private buyers say in public what they need. */
 const POST_URL =
   /reddit\.com\/(?:r\/[^/]+\/)?comments\/|redditmedia\.com\/r\/[^/]+\/comments\/|quora\.com\/[^/]+-[^/]+|\/threads?\/[^/]*\w[^/]*\.\d+|\/threads?\/\d+|\/topic\/\d+|\/t\/[^/]+\/\d+|\/questions?\/\w+|stackexchange\.com\/questions\/|city-data\.com\/forum\/[^/]+\/\d+|nextdoor\.com\/p\/|craigslist\.[a-z.]+\/.+\/\d+\.html|pikabu\.ru\/story\/|otvet\.mail\.ru\/question\/|\/forum\/(?:[^/]+\/)+\d+[-.]|showthread|viewtopic/i
+
+/** Groups, communities and channels where buyers gather: places to post in, not one buyer. */
+const GROUP_URL =
+  /reddit\.com\/r\/[A-Za-z0-9_]+\/?(?:$|\?|about|top|hot|new)|facebook\.com\/groups\/[^/?#]+|linkedin\.com\/groups\/\d+|(?:^|\/\/)t\.me\/(?:s\/)?[A-Za-z0-9_]{4,}\/?$|vk\.com\/(?:club|public)\d+|ok\.ru\/group\/|meetup\.com\/[^/?#]+\/?$|discord\.(?:gg|com\/invite)\/|groups\.google\.com\/g\/|\/forums\/[^/]+\.\d+\/?$|viewforum\.php|city-data\.com\/forum\/[a-z-]+\/?$/i
+
+export function isGroup(url: string): boolean {
+  return GROUP_URL.test(url) && !/\/comments\//.test(url)
+}
+
+/** One key per group, whichever of its pages a search returned (r/Austin, r/Austin/top, a Facebook group's post). */
+export function groupKey(url: string): string {
+  const r = url.match(/reddit\.com\/r\/([A-Za-z0-9_]+)/i)
+  if (r) return `reddit:r/${r[1].toLowerCase()}`
+  const f = url.match(/facebook\.com\/groups\/([^/?#]+)/i)
+  if (f) return `facebook:${f[1].toLowerCase()}`
+  const t = url.match(/t\.me\/(?:s\/)?([A-Za-z0-9_]+)/i)
+  if (t) return `telegram:${t[1].toLowerCase()}`
+  return urlKey(url)
+}
+
+/** "12K members", "3 400 участников": a group's size as written. */
+export function membersIn(text: string): string | undefined {
+  const m = text.match(/(\d[\d.,\s]*\s?[KkMmкКтыс.]*)\s*(members|участник\S*|подписчик\S*|subscribers|readers|followers|weekly visitors)/i)
+  return m ? `${m[1].trim()} ${m[2]}` : undefined
+}
+
+/** What a person wrote, with the thread around it: the reply to them is written from this. */
+function postExcerpt(text: string, asker: string, need: string): string {
+  const flat = text.replace(/\s+/g, ' ')
+  const at = flat.toLowerCase().indexOf(asker.toLowerCase())
+  const around = at >= 0 ? flat.slice(Math.max(0, at - 300), at + 1200) : flat.slice(0, 1200)
+  return `${need}\n\n${around}`.trim().slice(0, 1600)
+}
+
+/** A page's text, squeezed, for the messages written to this lead later. */
+function excerptOf(text: string, max = 1500): string {
+  return text.replace(/\s+/g, ' ').trim().slice(0, max)
+}
 
 /** How strongly a post shows the need: asking for a seller beats weighing it beats only having the problem. */
 const INTENT_SCORE: Record<string, number> = { asks: 85, considering: 70, problem: 55, no: 0 }
@@ -387,9 +425,18 @@ export class LeadRunner {
     const fresh: Array<Hit & { engines: string[] }> = []
     const people = run.profile!.buyerKind !== 'business'
     const posts: Candidate[] = []
+    const groups: Candidate[] = []
     for (const h of merged.values()) {
       const k = urlKey(h.url)
       if (await this.deps.store.hasSeen(this.runId, k)) continue
+      // groups and communities: places to post in, judged by who their members are
+      if (isGroup(h.url)) {
+        const gk = groupKey(h.url)
+        if (await this.deps.store.hasSeen(this.runId, gk)) continue
+        await this.deps.store.markSeen(this.runId, [k, gk])
+        groups.push({ ...h, runId: this.runId, kind: 'group', guess: 0, query: q.text })
+        continue
+      }
       // private buyers: a forum thread goes straight to the post reader (reddit and Q&A sites included)
       if (people && isPost(h.url)) {
         const pk = postKey(h.url)
@@ -404,6 +451,7 @@ export class LeadRunner {
     }
     await this.deps.store.markSeen(this.runId, fresh.map((h) => urlKey(h.url)))
     if (posts.length) await this.deps.store.pushCandidates(await this.triagePosts(run, posts))
+    if (groups.length) await this.deps.store.pushCandidates(await this.triageGroups(run, groups))
     const onlyPeople = run.profile!.buyerKind === 'person'
     const lists = fresh.filter((h) => looksLikeList(h) || DIRECTORY.test(domainOf(h.url)))
     // lists name businesses: no use when only private people buy
@@ -464,6 +512,7 @@ export class LeadRunner {
       const c = batch[i]
       if (c.kind === 'list') await this.mineList(run, c, pages[i])
       else if (c.kind === 'post') await this.readPosts(run, c, pages[i])
+      else if (c.kind === 'group') await this.readGroup(run, c, pages[i])
       else await this.readLead(run, c, pages[i])
     }
     return true
@@ -593,6 +642,7 @@ export class LeadRunner {
       whyNow: answer.whyNow?.trim() || undefined,
       url: c.url,
       contacts: rankEmails(mergeContacts(existing?.contacts ?? [], contacts), snippetOnly ? '' : domain),
+      excerpt: excerptOf(text) || existing?.excerpt,
       people: (answer.people ?? []).filter((p) => p.name?.trim()).slice(0, 5),
       sources: [...new Set([...(existing?.sources ?? []), ...sources])],
       query: c.query,
@@ -612,7 +662,7 @@ export class LeadRunner {
     }
     await this.save(run)
     await this.recount()
-    if (fit >= LIMITS.contactSearchFit && !lead.contacts.some((x) => x.type === 'email')) {
+    if (lead.kind === 'business' && fit >= LIMITS.contactSearchFit && !lead.contacts.some((x) => x.type === 'email')) {
       const where = lead.location ? ` ${lead.location}` : ''
       await this.addQueries([{ text: `"${lead.name}"${where} email`, angle: 'contact', forLead: key }], run.rounds)
     }
@@ -634,6 +684,59 @@ export class LeadRunner {
     if (!words.length) return true
     const t = ` ${text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ')} `
     return words.some((w) => t.includes(` ${w.replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `))
+  }
+
+  /** Keeps groups whose members are our buyers; earlier buyer types score higher. */
+  private async triageGroups(run: Run, groups: Candidate[]): Promise<Candidate[]> {
+    const keep: Candidate[] = []
+    for (let i = 0; i < groups.length; i += LIMITS.triageBatch) {
+      const batch = groups.slice(i, i + LIMITS.triageBatch)
+      const answer = (await this.deps.llm(groupTriagePrompt(run.profile!, batch))) as { types?: number[] }
+      batch.forEach((g, j) => {
+        const type = Number(answer?.types?.[j] ?? 0)
+        if (type > 0) keep.push({ ...g, guess: 75 - Math.min(20, (type - 1) * 4) })
+      })
+    }
+    if (groups.length > keep.length) await this.log('info', `groups: ${keep.length} of ${groups.length} kept (members are buyers)`)
+    return keep
+  }
+
+  /** A group to post in: its name, size and description (from its page when it opens, else the search result). */
+  private async readGroup(run: Run, c: Candidate, page: Page | undefined) {
+    const key = groupKey(c.url)
+    if (await this.deps.store.getLead(this.runId, key)) return
+    if (page) run.stats.pages++
+    const text = page ? `${page.title}\n${page.content}` : `${c.title}\n${c.snippet}`
+    const sub = c.url.match(/reddit\.com\/r\/([A-Za-z0-9_]+)/i)
+    const name = sub
+      ? `r/${sub[1]}`
+      : c.title.replace(/\s*[|\-–—]\s*(Facebook|Reddit|LinkedIn|Telegram|Meetup|VK|ВКонтакте)\b.*$/i, '').replace(/^Reddit - Dive into anything$/i, '').trim() || c.title
+    const inArea = this.namesArea(run, `${c.title} ${c.snippet} ${c.url}`)
+    const fit = Math.min(100, c.guess + (inArea ? 10 : 0))
+    const lead: Lead = {
+      key,
+      runId: this.runId,
+      kind: 'group',
+      name,
+      what: c.snippet.replace(/\s+/g, ' ').trim().slice(0, 200),
+      location: inArea ? (run.brief.area ?? run.profile!.areas[0] ?? '') : '',
+      fit,
+      why: [buyerOptions(run.profile!)[0] ?? '', inArea ? run.brief.area ?? '' : ''].filter(Boolean).join(' · '),
+      url: c.url,
+      contacts: [],
+      people: [],
+      sources: [c.url],
+      query: c.query,
+      engine: c.engines[0],
+      foundAt: this.deps.now(),
+      excerpt: excerptOf(text),
+      members: membersIn(`${c.snippet} ${page?.content.slice(0, 3000) ?? ''}`),
+    }
+    await this.deps.store.putLead(lead)
+    await this.log('lead', `group ${name} (${fit})`)
+    for (const e of c.engines) run.stats.byEngine[e] = (run.stats.byEngine[e] ?? 0) + 1
+    await this.save(run)
+    await this.recount()
   }
 
   /** Keeps threads whose writer wants, weighs or needs what we sell, in the area; the score follows how clearly. */
@@ -686,9 +789,10 @@ export class LeadRunner {
     await this.deps.store.putLead({
       key,
       runId: this.runId,
-      kind: 'person',
+      kind: 'person' as LeadKind,
       name: asker,
       what: need.slice(0, 200),
+      excerpt: postExcerpt(text, asker, need),
       location: location.trim(),
       fit,
       why: [run.profile!.roles[0] ?? '', inArea ? location.trim() : ''].filter(Boolean).join(' · '),

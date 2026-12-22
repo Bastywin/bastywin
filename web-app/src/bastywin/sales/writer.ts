@@ -1,0 +1,376 @@
+import type { SiteRead } from '../siteReader'
+import type { Lead, Profile, Run } from '../agents/leads/types'
+import type { JsonSchema, Prompt } from '../agents/leads/prompts'
+import type { Channel, Draft, DraftJob, SalesCard, WriteSettings } from './types'
+
+/**
+ * Writes one message per lead (owner 12-22): thoughtful, individual, built on what that lead wrote, never reading
+ * like selling. One model call per lead with only that lead's facts (200 leads never share one context), then
+ * checks in code; a message that fails them is rewritten once with the exact problems named.
+ */
+
+export const SIGNATURE = '{{signature}}'
+
+const str = { type: 'string' }
+const obj = (properties: Record<string, unknown>): JsonSchema => ({
+  type: 'object',
+  properties,
+  required: Object.keys(properties),
+  additionalProperties: false,
+})
+
+/** The channel for a lead: groups get a post, people in a thread a reply, LinkedIn profiles a note, businesses an e-mail. */
+export function channelFor(lead: Lead, pref: WriteSettings['channel'] = 'auto'): Channel | undefined {
+  const natural: Channel =
+    lead.kind === 'group'
+      ? 'post'
+      : /linkedin\.com\/in\//.test(lead.url)
+        ? 'linkedin'
+        : lead.kind === 'person'
+          ? 'reply'
+          : lead.contacts.some((c) => c.type === 'email')
+            ? 'email'
+            : 'message'
+  if (pref === 'auto') return natural
+  if (pref === 'email') return natural === 'email' || natural === 'message' ? natural : undefined
+  return natural === pref ? natural : undefined
+}
+
+/** Which leads get a message, best first. */
+export function leadsToWrite(leads: Lead[], settings: WriteSettings): Lead[] {
+  const out = leads
+    .filter((l) => !settings.kinds.length || settings.kinds.includes(l.kind))
+    .filter((l) => channelFor(l, settings.channel))
+    .sort((a, b) => b.fit - a.fit || a.foundAt - b.foundAt)
+  return settings.count > 0 ? out.slice(0, settings.count) : out
+}
+
+const STOPWORDS: Array<[string, RegExp]> = [
+  ['German', /\b(und|der|die|das|nicht|mit|für|ist|wir|sie)\b/gi],
+  ['French', /\b(et|les|des|pour|avec|est|nous|vous|une|dans)\b/gi],
+  ['Spanish', /\b(y|los|las|para|con|está|nosotros|una|del|que)\b/gi],
+  ['Italian', /\b(e|gli|della|per|con|sono|noi|una|che|nel)\b/gi],
+  ['English', /\b(the|and|with|for|is|we|you|our|this|that)\b/gi],
+]
+
+/** The language to write to a lead in: theirs (from their own text), unless the person asked for another one. */
+export function languageOf(text: string, asked?: string): string {
+  if (asked?.trim()) return asked.trim()
+  const letters = text.replace(/[^\p{L}]/gu, '')
+  if (!letters) return 'English'
+  const cyr = (letters.match(/[Ѐ-ӿ]/g) ?? []).length
+  if (cyr / letters.length > 0.3) return /[іїєґ]/i.test(text) ? 'Ukrainian' : 'Russian'
+  let best = 'English'
+  let bestN = 0
+  for (const [lang, re] of STOPWORDS) {
+    const n = (text.match(re) ?? []).length
+    if (n > bestN) {
+      best = lang
+      bestN = n
+    }
+  }
+  return best
+}
+
+const CHANNEL_RULES: Record<Channel, string> = {
+  email:
+    'An e-mail. subject: 2-6 words, specific to them, in plain lowercase words (names keep their capitals), no ' +
+    'clickbait, never "quick question". body: 60-120 words, greeting with their name if their text names the ' +
+    `person, then the message, then ${SIGNATURE} alone on the last line. title: empty.`,
+  message:
+    'A short note for their contact form or a direct message. body: 50-90 words, then ' +
+    `${SIGNATURE} alone on the last line. subject and title: empty.`,
+  linkedin:
+    `A LinkedIn connection note: at most 280 characters in all, ending with ${SIGNATURE} on its own line. ` +
+    'subject and title: empty.',
+  reply:
+    'A public reply in their forum or Reddit thread. First answer their actual question or problem with real, ' +
+    'specific help (2-4 sentences, from what the sender knows). Then at most one honest sentence saying what the ' +
+    'sender does and that they are welcome to message if it helps. No link, no price, no pitch, no greeting like ' +
+    `"Dear", no signature. body: 60-130 words. subject and title: empty.`,
+  post:
+    "A post for the group, written to be welcome there: useful to its members on its own (a practical tip, a " +
+    'local observation, a short how-to, or a real question that starts a discussion), built on the group\'s topic ' +
+    'and members below. Near the end, one sentence on who the sender is and what they do, and an invitation to ask ' +
+    'or message, without pressure. title: a natural post title, 4-10 words, no clickbait. body: 90-180 words, no ' +
+    'signature, at most two hashtags and only if such groups use them. subject: empty.',
+}
+
+const BODY_WORDS: Record<Channel, [number, number]> = {
+  email: [45, 150],
+  message: [35, 120],
+  linkedin: [12, 70],
+  reply: [45, 170],
+  post: [70, 230],
+}
+
+function leadLine(lead: Lead): string {
+  if (lead.kind === 'group') return `a group to post in: ${lead.name}${lead.members ? ` (${lead.members})` : ''}`
+  if (lead.kind === 'person') return `a private person: ${lead.name}`
+  return `a business: ${lead.name}`
+}
+
+/** The prompt for one lead's message. Only this lead's facts go in, and only facts may come out. */
+export function writePrompt(card: SalesCard, profile: Profile | undefined, lead: Lead, channel: Channel, language: string, settings: WriteSettings, siteText?: string): Prompt {
+  const sender = [
+    `Sells: ${card.description || profile?.offer || ''}`,
+    profile?.offer && card.description ? `In one line: ${profile.offer}` : '',
+    card.difference ? `What makes them different / a result for a client: ${card.difference}` : '',
+    card.sender || card.company ? `Sender: ${[card.sender, card.company].filter(Boolean).join(', ')}` : '',
+    card.website ? `Website: ${card.website}` : '',
+    `What the sender would like the reader to do: ${card.goal || 'reply if it is useful to them'}`,
+    `Tone: ${card.tone || 'warm, plain, professional'}`,
+    settings.note ? `The sender also asks: ${settings.note}` : '',
+  ].filter(Boolean)
+  const person = lead.people[0]
+  const recipient = [
+    `Recipient: ${leadLine(lead)}`,
+    lead.what ? `Who they are: ${lead.what}` : '',
+    lead.location ? `Where: ${lead.location}` : '',
+    person ? `Person to address: ${person.name}${person.role ? `, ${person.role}` : ''}` : '',
+    lead.whyNow ? `A reason it may matter now: ${lead.whyNow}` : '',
+  ].filter(Boolean)
+  // their own website read just now (home, About, services or news) when there is one, else what the search kept
+  const theirs = siteText?.trim() ? siteText.slice(0, 3600) : (lead.excerpt || `${lead.what}\n${lead.whyNow ?? ''}`).slice(0, 1600)
+  return {
+    system:
+      'You write one message from a real person to one specific recipient. It must not read like selling: it ' +
+      'reads like a thoughtful note from someone who actually read what the recipient wrote and has something ' +
+      'useful to say.\n' +
+      '- Open with something specific from THEIR TEXT (a detail, the question they asked, a problem they ' +
+      'mentioned, their news), in your own words. Never generic praise ("great website", "love what you do").\n' +
+      '- Give one useful thing for their situation: an idea, an answer, an observation, from what the sender knows.\n' +
+      '- Say what the sender does in one plain sentence, only as it relates to them. No prices, no superlatives, ' +
+      'no hype words, no exclamation marks.\n' +
+      '- End with one easy, low-pressure question or invitation.\n' +
+      '- Use only facts from THEIR TEXT and ABOUT THE SENDER. Never invent names, numbers, events, clients or ' +
+      'results. Address a person by name only if the text names them.\n' +
+      `- Plain words, short sentences, the way a person writes. Write in ${language}.\n` +
+      '- hook: the specific detail from their text that the opening is built on, 3-12 words.\n' +
+      CHANNEL_RULES[channel],
+    user: `ABOUT THE SENDER\n${sender.join('\n')}\n\n${recipient.join('\n')}\n\nTHEIR TEXT (${siteText?.trim() ? 'their website' : lead.url}):\n${theirs}`,
+    schema: obj({ subject: str, title: str, body: str, hook: str }),
+    maxTokens: channel === 'post' ? 520 : channel === 'linkedin' ? 200 : 420,
+    // a little freedom, so two leads never get the same sentences
+    temperature: 0.7,
+  }
+}
+
+export function rewritePrompt(first: Prompt, previous: { subject: string; title: string; body: string; hook: string }, problems: string[]): Prompt {
+  return {
+    ...first,
+    user:
+      `${first.user}\n\nYOUR FIRST VERSION:\n${JSON.stringify(previous)}\n\nRewrite it and fix exactly these ` +
+      `problems, keeping what was good:\n- ${problems.join('\n- ')}`,
+  }
+}
+
+const BANNED: Array<[RegExp, string]> = [
+  [/i hope (this|my) (e-?mail|message|note) finds you/i, '"I hope this finds you well"'],
+  [/i (came|stumbled) across/i, '"I came across"'],
+  [/game[- ]?changer|revolutionar|cutting[- ]edge|world[- ]class|best[- ]in[- ]class|state[- ]of[- ]the[- ]art/i, 'hype words'],
+  [/\bsynergy|\bleverage\b|\bunlock\b|skyrocket|supercharge|next level/i, 'salesy buzzwords'],
+  [/don'?t miss|limited time|act now|hurry|exclusive offer|special offer|free trial|discount/i, 'pushy offer words'],
+  [/dear sir|to whom it may concern|valued customer/i, 'impersonal greeting'],
+  [/надеюсь,? (это|моё|мое) (письмо|сообщение)|уникальн\S* предложени|лучш\S* на рынке|не упустите|только сегодня|скидк/i, 'шаблонные рекламные слова'],
+]
+
+/** What is wrong with a message, in words the model can act on. Empty = good. */
+export function checkDraft(d: { subject: string; title: string; body: string; hook: string }, lead: Lead, channel: Channel, siteText = ''): string[] {
+  const problems: string[] = []
+  const body = d.body.replace(SIGNATURE, '').trim()
+  const words = body.split(/\s+/).filter(Boolean).length
+  const [min, max] = BODY_WORDS[channel]
+  if (words < min) problems.push(`too short (${words} words): say a little more that is useful to them`)
+  if (words > max) problems.push(`too long (${words} words): cut to the most useful sentences`)
+  if (channel === 'linkedin' && body.length > 280) problems.push(`too long for a LinkedIn note (${body.length} characters, limit 280)`)
+  for (const [re, what] of BANNED) if (re.test(`${d.subject} ${d.title} ${body}`)) problems.push(`uses ${what}`)
+  if ((body.match(/!/g) ?? []).length > 0 || /!/.test(d.subject + d.title)) problems.push('has exclamation marks')
+  if (/\[[\p{L} ]{2,30}\]|\{\{(?!signature)[^}]*\}\}|<[A-Z][a-z]+ ?[A-Za-z]*>/u.test(`${d.subject} ${body}`)) {
+    problems.push('has a placeholder like [Name]: write real words, or leave it out')
+  }
+  if (channel === 'email' && !d.subject.trim()) problems.push('the e-mail has no subject')
+  if (channel === 'email' && d.subject.split(/\s+/).length > 8) problems.push('the subject is too long: 2-6 words')
+  if (channel === 'post' && !d.title.trim()) problems.push('the post has no title')
+  // the one easy question at the end is what makes a reply likely (signature and sign-off may follow it)
+  if (['email', 'message', 'linkedin'].includes(channel) && body.trim()) {
+    const end = body.replace(/\{\{signature\}\}/g, '').trim().split(/\n\s*\n/).filter((p) => p.trim().length > 25).pop() ?? ''
+    if (!/[?？]/.test(end)) problems.push('it does not end with a question: end with one easy, low-pressure question')
+  }
+  const source = `${lead.excerpt ?? ''}\n${siteText}`.trim().toLowerCase()
+  if (source && d.hook.trim()) {
+    const stems = d.hook.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 4).map((w) => w.slice(0, 5))
+    if (stems.length && !stems.some((s) => source.includes(s))) {
+      problems.push('the opening detail is not in their text: build it on something they actually wrote')
+    }
+  } else if (source && !d.hook.trim()) problems.push('no hook: open with a specific detail from their text')
+  return problems
+}
+
+/** The finished message as the person sees it: signature in place (or left out), no trailing blank lines. */
+export function withSignature(body: string, signature: string): string {
+  const sig = signature.trim()
+  return body
+    .replace(new RegExp(`\\n*${SIGNATURE.replace(/[{}]/g, '\\$&')}\\s*$`), sig ? `\n\n${sig}` : '')
+    .replace(new RegExp(SIGNATURE.replace(/[{}]/g, '\\$&'), 'g'), sig)
+    .trim()
+}
+
+/** E-mails, notes and contact-form messages carry the signature line; replies and posts never do. */
+function settleSignature(body: string, channel: Channel): string {
+  const clean = body.replace(new RegExp(`\\s*${SIGNATURE.replace(/[{}]/g, '\\$&')}\\s*`, 'g'), '\n').trim()
+  return channel === 'reply' || channel === 'post' ? clean : `${clean}\n\n${SIGNATURE}`
+}
+
+function bestAddress(lead: Lead, channel: Channel): string {
+  if (channel === 'email') return lead.contacts.find((c) => c.type === 'email')?.value ?? ''
+  if (channel === 'message') {
+    const c = lead.contacts.find((x) => ['phone', 'whatsapp', 'telegram', 'facebook', 'instagram', 'linkedin'].includes(x.type))
+    return c?.value ?? lead.url
+  }
+  return lead.url
+}
+
+export interface DraftStore {
+  getJob(id: string): Promise<DraftJob | undefined>
+  putJob(job: DraftJob): Promise<void>
+  drafts(jobId: string): Promise<Draft[]>
+  putDraft(d: Draft): Promise<void>
+}
+
+export type WriterDeps = {
+  llm: (p: Prompt, signal?: AbortSignal) => Promise<unknown>
+  store: DraftStore
+  /** The run and its leads, as the lead search has them now (it may still be finding more). */
+  run: (runId: string) => Promise<Run | undefined>
+  leads: (runId: string) => Promise<Lead[]>
+  now: () => number
+  sleep: (ms: number, signal?: AbortSignal) => Promise<void>
+  busy?: () => boolean
+  /** Reads a business lead's website (through Tor) before its message is written. */
+  readSite?: (url: string) => Promise<SiteRead>
+}
+
+type Written = { subject: string; title: string; body: string; hook: string }
+
+function asWritten(x: unknown): Written {
+  const o = (x ?? {}) as Record<string, unknown>
+  return { subject: String(o.subject ?? '').trim(), title: String(o.title ?? '').trim(), body: String(o.body ?? '').trim(), hook: String(o.hook ?? '').trim() }
+}
+
+/** Writes one lead's message: write, check, rewrite once if needed, keep the better one. */
+export async function writeOne(deps: Pick<WriterDeps, 'llm' | 'now' | 'readSite'>, job: DraftJob, profile: Profile | undefined, lead: Lead, signal?: AbortSignal): Promise<Draft | undefined> {
+  const channel = channelFor(lead, job.settings.channel)
+  if (!channel) return undefined
+  // a business is written to from its own site (About, services, news), the way a person would read it first;
+  // people and groups from their own post or group page, which the search kept
+  const site = lead.kind === 'business' && deps.readSite && /^https?:/.test(lead.url) ? await deps.readSite(lead.url).catch(() => undefined) : undefined
+  const siteText = site?.text ?? ''
+  const language = languageOf(`${lead.excerpt ?? ''} ${lead.what}`, job.settings.language)
+  const prompt = writePrompt(job.card, profile, lead, channel, language, job.settings, siteText)
+  // a small model sometimes runs out of room mid-answer (broken JSON): once more, with more room
+  let best = asWritten(
+    await deps.llm(prompt, signal).catch((e) => {
+      if (signal?.aborted) throw e
+      return deps.llm({ ...prompt, maxTokens: prompt.maxTokens + 300 }, signal)
+    })
+  )
+  let problems = checkDraft(best, lead, channel, siteText)
+  if (problems.length) {
+    const second = asWritten(await deps.llm(rewritePrompt(prompt, best, problems), signal))
+    const again = checkDraft(second, lead, channel, siteText)
+    if (second.body && again.length <= problems.length) {
+      best = second
+      problems = again
+    }
+  }
+  if (!best.body) return undefined
+  return {
+    id: `${job.id}|${lead.key}`,
+    jobId: job.id,
+    runId: job.runId,
+    leadKey: lead.key,
+    leadName: lead.name,
+    leadKind: lead.kind,
+    channel,
+    to: bestAddress(lead, channel),
+    subject: channel === 'post' ? best.title : channel === 'email' ? best.subject : '',
+    body: settleSignature(best.body, channel),
+    hook: best.hook,
+    source: lead.url,
+    language,
+    createdAt: deps.now(),
+    problems: problems.length ? problems : undefined,
+  }
+}
+
+/**
+ * Works through a drafts job: one message per lead, best leads first. While the lead search is still running it
+ * waits for new leads and writes to them too; it ends when the search has ended and every lead has a message (or
+ * the count is reached). Pauses while the person is chatting (they share the model).
+ */
+export class DraftRunner {
+  constructor(
+    private deps: WriterDeps,
+    private jobId: string
+  ) {}
+
+  async loop(signal: AbortSignal): Promise<DraftJob | undefined> {
+    for (;;) {
+      if (signal.aborted) return this.deps.store.getJob(this.jobId)
+      const job = await this.deps.store.getJob(this.jobId)
+      if (!job || job.status === 'paused' || job.status === 'stopped' || job.status === 'done') return job
+      if (this.deps.busy?.()) {
+        await this.deps.sleep(2000, signal)
+        continue
+      }
+      const run = await this.deps.run(job.runId)
+      const done = new Set((await this.deps.store.drafts(job.id)).map((d) => d.leadKey))
+      const all = leadsToWrite(await this.deps.leads(job.runId), job.settings)
+      const target = job.settings.count > 0 ? Math.min(job.settings.count, all.length) : all.length
+      const next = all.find((l) => !done.has(l.key))
+      if (!next || done.size >= (job.settings.count || Infinity)) {
+        const searching = run && (run.status === 'running' || run.status === 'profiling' || run.status === 'review')
+        if (searching && (job.settings.count === 0 || done.size < job.settings.count)) {
+          if (job.status !== 'waiting') await this.deps.store.putJob({ ...job, status: 'waiting' })
+          await this.deps.sleep(20_000, signal)
+          continue
+        }
+        await this.deps.store.putJob({ ...job, status: 'done', written: done.size })
+        return this.deps.store.getJob(this.jobId)
+      }
+      if (job.status !== 'writing') await this.deps.store.putJob({ ...job, status: 'writing' })
+      try {
+        const d = await writeOne(this.deps, job, run?.profile, next, signal)
+        if (d) await this.deps.store.putDraft(d)
+        else await this.deps.store.putDraft(skipped(job, next, this.deps.now()))
+      } catch (e) {
+        if (signal.aborted) continue
+        await this.deps.store.putDraft({ ...skipped(job, next, this.deps.now()), problems: [`could not write: ${String(e).slice(0, 160)}`] })
+      }
+      const fresh = (await this.deps.store.getJob(this.jobId)) ?? job
+      await this.deps.store.putJob({ ...fresh, written: Math.min(target, done.size + 1) })
+    }
+  }
+}
+
+/** A lead the writer could not write to keeps a marker, so the job moves on instead of trying it forever. */
+function skipped(job: DraftJob, lead: Lead, now: number): Draft {
+  return {
+    id: `${job.id}|${lead.key}`,
+    jobId: job.id,
+    runId: job.runId,
+    leadKey: lead.key,
+    leadName: lead.name,
+    leadKind: lead.kind,
+    channel: channelFor(lead, 'auto') ?? 'message',
+    to: lead.url,
+    subject: '',
+    body: '',
+    hook: '',
+    source: lead.url,
+    language: '',
+    createdAt: now,
+    problems: ['skipped'],
+  }
+}

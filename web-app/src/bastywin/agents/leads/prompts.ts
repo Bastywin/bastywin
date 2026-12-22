@@ -7,7 +7,7 @@ import type { Brief, Hit, Profile } from './types'
  */
 
 export type JsonSchema = Record<string, unknown>
-export type Prompt = { system: string; user: string; schema: JsonSchema; maxTokens: number }
+export type Prompt = { system: string; user: string; schema: JsonSchema; maxTokens: number; temperature?: number }
 
 const str = { type: 'string' }
 const strs = (maxItems: number) => ({ type: 'array', items: str, maxItems })
@@ -96,7 +96,7 @@ export function anglesPrompt(opts: {
       queries: {
         type: 'array',
         maxItems: count,
-        items: obj({ text: str, angle: { type: 'string', enum: ['segment', 'role', 'linkedin', 'directory', 'trigger', 'forum', 'lookalike', 'other'] } }),
+        items: obj({ text: str, angle: { type: 'string', enum: ['segment', 'role', 'linkedin', 'directory', 'trigger', 'forum', 'group', 'lookalike', 'other'] } }),
       },
     }),
     maxTokens: 60 + count * 30,
@@ -110,8 +110,10 @@ const PERSON_ANGLES =
   '(3-8 words) and names the place by its town name. Write it the way such a person writes: asking for a ' +
   'recommendation ("recommend solar installer Austin reddit"), describing the problem ("electric bill too high ' +
   'Austin forum"), asking if it is worth it ("are solar panels worth it Austin"), or a buying moment ("just bought ' +
-  'a house Austin reddit"). Add reddit, forum or similar to most searches. No company lists, no "best of" lists, no ' +
-  'LinkedIn. Every search must be clearly different from the others.'
+  'a house Austin reddit"). Add reddit, forum or similar to most searches. About one search in four looks for ' +
+  'GROUPS where such people gather, to post in: local subreddits, Facebook groups, neighbourhood forums, Telegram ' +
+  'or VK chats, meetups ("Austin homeowners facebook group", "Round Rock neighbors group"). No company lists, no ' +
+  '"best of" lists, no LinkedIn. Every search must be clearly different from the others.'
 
 const BUSINESS_ANGLES =
       'You plan web searches that find the BUYERS themselves (not sellers) and their contact details. Each search is ' +
@@ -122,7 +124,10 @@ const BUSINESS_ANGLES =
       'uniforms Denver" (finds uniform sellers). Mix angles: ' +
       'segment + place; job title + place with site:linkedin.com/in; directories, associations, member lists, ' +
       'trade show exhibitors, ratings and "top 10" lists; buying moments (opening, hiring, moving, new rules, tenders); ' +
-      'forums and posts where people ask for this kind of product; lookalikes of good buyers. ' +
+      'forums and posts where people ask for this kind of product; lookalikes of good buyers; GROUPS where buyers ' +
+      'gather, to post in (about one search in five): associations, LinkedIn and Facebook groups, subreddits, ' +
+      'Telegram chats, professional forums, meetups ("restaurant owners Denver facebook group", "Colorado ' +
+      'restaurant association members"). ' +
       'For private persons search where they show the need: forums, local groups, classifieds, reviews. Only in ' +
       'these forum searches the need may be named the way a person asks for it, e.g. "recommend solar installer ' +
       'Austin reddit", "looking for a plumber Denver forum". ' +
@@ -197,6 +202,22 @@ export function leadPrompt(profile: Profile, url: string, text: string, kindHint
       need: str,
     }),
     maxTokens: 320,
+  }
+}
+
+/** Groups and communities by title and snippet: are their MEMBERS our buyers? The score is worked out in code. */
+export function groupTriagePrompt(profile: Profile, hits: Hit[]): Prompt {
+  const lines = hits.map((h, i) => `${i}. ${h.title}\n   ${h.url}\n   ${h.snippet.slice(0, 220)}`)
+  const n = hits.length
+  const m = buyerOptions(profile).length
+  return {
+    system:
+      'Each item below is a group, community, forum or channel. For each, in order, give the number of the type ' +
+      'below that most of its MEMBERS are (0 if none, if it is about something unrelated, or if its members mostly ' +
+      `sell "${profile.offer}" themselves).\n\nTypes:\n${optionLines(profile)}`,
+    user: `Groups:\n${lines.join('\n')}`,
+    schema: obj({ types: { type: 'array', minItems: n, maxItems: n, items: { type: 'integer', minimum: 0, maximum: m } } }),
+    maxTokens: 20 + n * 6,
   }
 }
 
@@ -279,6 +300,18 @@ export function seedQueries(profile: Profile, brief: Brief): Array<{ text: strin
       out.push({ text: `looking for ${need} ${t} forum`.trim(), angle: 'forum' })
       out.push({ text: `${need} worth it ${t}`.trim(), angle: 'forum' })
       for (const tr of profile.triggers.slice(0, 2)) out.push({ text: `${short(tr)} ${t} reddit`.trim(), angle: 'forum' })
+    }
+  }
+  // groups where buyers gather, to post in
+  for (const area of areas.slice(0, 1)) {
+    const t = area.split(',')[0].trim()
+    if (profile.buyerKind !== 'business') {
+      out.push({ text: `${t} reddit`.trim(), angle: 'group' })
+      for (const r of profile.roles.slice(0, 1)) out.push({ text: `${r} ${t} facebook group`.trim(), angle: 'group' })
+    }
+    if (profile.buyerKind !== 'person') {
+      for (const seg of profile.segments.slice(0, 2)) out.push({ text: `${seg} association ${t}`.trim(), angle: 'group' })
+      for (const r of profile.roles.slice(0, 1)) out.push({ text: `${r} group ${t}`.trim(), angle: 'group' })
     }
   }
   for (const ex of (brief.examples ?? '').split('\n').map((s) => s.trim()).filter(Boolean).slice(0, 3)) {

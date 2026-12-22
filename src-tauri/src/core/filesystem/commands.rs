@@ -334,6 +334,20 @@ pub async fn open_dialog<R: Runtime>(
 /// place in the system dialog, so the page never chooses a path itself. Returns the path, or None if cancelled.
 #[tauri::command]
 pub async fn bw_save_text_as(file_name: String, content: String) -> Result<Option<String>, String> {
+    bw_save_as(&file_name, content.as_bytes()).await
+}
+
+/// Bastywin: saves a binary export (an .xlsx spreadsheet) where the person chooses, sent as base64 text.
+#[tauri::command]
+pub async fn bw_save_bytes_as(file_name: String, data_base64: String) -> Result<Option<String>, String> {
+    use base64::Engine as _;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(data_base64.as_bytes())
+        .map_err(|e| e.to_string())?;
+    bw_save_as(&file_name, &bytes).await
+}
+
+async fn bw_save_as(file_name: &str, bytes: &[u8]) -> Result<Option<String>, String> {
     let safe: String = file_name
         .chars()
         .map(|c| if c.is_alphanumeric() || " ._-".contains(c) { c } else { '_' })
@@ -348,7 +362,7 @@ pub async fn bw_save_text_as(file_name: String, content: String) -> Result<Optio
     else {
         return Ok(None);
     };
-    fs::write(file.path(), content.as_bytes()).map_err(|e| e.to_string())?;
+    fs::write(file.path(), bytes).map_err(|e| e.to_string())?;
     Ok(Some(file.path().to_string_lossy().to_string()))
 }
 

@@ -10,4 +10,6 @@ export interface FetchedPage {
   title: string
   content: string
   truncated: boolean
+  /** Private reads: links to other pages of the same site, with their text. */
+  links?: Array<{ url: string; text: string }>
 }

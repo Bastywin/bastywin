@@ -71,8 +71,10 @@ export type Run = {
   stats: RunStats
   /** How many times the angle generator ran. */
   rounds: number
-  /** Model used, for the record. */
+  /** The local model the run asks (the chat's own model when started from a chat, so only one is loaded). */
   model?: string
+  /** The chat that started it (Sales specialist), if any. */
+  threadId?: string
 }
 
 export type QueryStatus = 'pending' | 'done' | 'failed'
@@ -92,7 +94,7 @@ export type Query = {
   forLead?: string
 }
 
-export type HitKind = 'business' | 'person' | 'post' | 'list' | 'news' | 'noise'
+export type HitKind = 'business' | 'person' | 'post' | 'group' | 'list' | 'news' | 'noise'
 
 export type Hit = {
   title: string
@@ -144,7 +146,8 @@ export type Lead = {
   /** Unique within a run: the site's domain for a business, the profile address for a person. */
   key: string
   runId: string
-  kind: 'business' | 'person'
+  /** A business, a private person (or a public post by one), or a group where buyers gather (to post in). */
+  kind: LeadKind
   name: string
   /** What they do or who they are, one line. */
   what: string
@@ -162,7 +165,13 @@ export type Lead = {
   query: string
   engine?: string
   foundAt: number
+  /** Their own words: page text, the post, or the group's description. Messages to them are written from it. */
+  excerpt?: string
+  /** A group's size as the page or snippet gives it ("12K members"). */
+  members?: string
 }
+
+export type LeadKind = 'business' | 'person' | 'group'
 
 export type EventKind = 'search' | 'read' | 'lead' | 'info' | 'error'
 

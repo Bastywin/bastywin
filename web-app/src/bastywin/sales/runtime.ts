@@ -1,0 +1,247 @@
+import { create } from 'zustand'
+import { useAppState } from '@/hooks/useAppState'
+import { useThreads } from '@/hooks/useThreads'
+import { addRun, askModel, leadStore, profileRun, startRun } from '../agents/leads/runtime'
+import type { Run } from '../agents/leads/types'
+import { specialistIdsOfThread } from '../retrieval'
+import { IdbDraftStore } from './draftStore'
+import { webFetch } from '@janhq/tauri-plugin-websearch-api'
+import { linksIn, readSite } from '../siteReader'
+import { actionPrompt, asAction, asDetails, detailsPrompt, settingsPrompt, type ChatLine } from './router'
+import { SALES_ID } from './specialist'
+import type { DraftJob, SalesCard } from './types'
+import { DraftRunner } from './writer'
+
+/**
+ * The Sales specialist inside the chat: decides what a message asks for (model, not keywords), starts the lead
+ * search or the message writing in the background, and answers with a short line plus a card that fills live.
+ * The chat stays usable; both jobs pause while the person is chatting (they share the local model) and continue
+ * after a restart.
+ */
+
+export const draftStore = new IdbDraftStore()
+
+type SalesMeta = { card?: SalesCard; runIds?: string[]; jobIds?: string[] }
+
+type DraftsState = { jobs: Record<string, DraftJob>; active?: string; tick: number }
+export const useDrafts = create<DraftsState>(() => ({ jobs: {}, tick: 0 }))
+
+let draftController: AbortController | null = null
+let draftTimer: ReturnType<typeof setInterval> | undefined
+
+async function refreshDrafts() {
+  const jobs = await draftStore.allJobs()
+  useDrafts.setState((s) => ({ jobs: Object.fromEntries(jobs.map((j) => [j.id, j])), tick: s.tick + 1 }))
+}
+
+/** Loads the drafts jobs from storage (a chat card asks when its job is not loaded yet). */
+export const loadDrafts = () => refreshDrafts()
+
+export function isSalesThread(threadId?: string): boolean {
+  return specialistIdsOfThread(threadId).includes(SALES_ID)
+}
+
+function salesMeta(threadId: string): SalesMeta {
+  const meta = useThreads.getState().threads[threadId]?.metadata as { bastywin?: { sales?: SalesMeta } } | undefined
+  return meta?.bastywin?.sales ?? {}
+}
+
+function setSalesMeta(threadId: string, patch: SalesMeta) {
+  const threads = useThreads.getState()
+  const thread = threads.threads[threadId]
+  if (!thread) return
+  const meta = (thread.metadata ?? {}) as Record<string, unknown> & { bastywin?: Record<string, unknown> }
+  const bw = meta.bastywin ?? {}
+  const sales = { ...((bw.sales as SalesMeta) ?? {}), ...patch }
+  threads.updateThread(threadId, { metadata: { ...meta, bastywin: { ...bw, sales } } })
+}
+
+/** The newest lead search started from this chat. */
+export async function latestRunOf(threadId: string): Promise<Run | undefined> {
+  const ids = salesMeta(threadId).runIds ?? []
+  for (let i = ids.length - 1; i >= 0; i--) {
+    const run = await leadStore.getRun(ids[i])
+    if (run) return run
+  }
+  return undefined
+}
+
+/** One or two lines about this chat's lead search and messages: the router and the answers both read it. */
+export async function salesState(threadId: string): Promise<string> {
+  const run = await latestRunOf(threadId)
+  if (!run) return 'No lead search has been started in this chat yet.'
+  const leads = await leadStore.leads(run.id)
+  const n = (k: string) => leads.filter((l) => l.kind === k).length
+  const parts = [
+    `A lead search in this chat is ${run.status} with ${leads.length} leads so far ` +
+      `(${n('business')} businesses, ${n('person')} people, ${n('group')} groups).`,
+  ]
+  const jobIds = salesMeta(threadId).jobIds ?? []
+  if (jobIds.length) {
+    const job = await draftStore.getJob(jobIds[jobIds.length - 1])
+    if (job) parts.push(`Messages written to leads: ${job.written} (${job.status}).`)
+  }
+  return parts.join(' ')
+}
+
+const REPLY = {
+  find: {
+    en: 'Starting the lead search. First I work out who buys from you: check the profile in the card and press Start (you can change anything). Leads then appear in the card as they are found, and you can keep chatting here.',
+    ru: 'Запускаю поиск клиентов. Сначала определю, кто у вас покупает: проверьте профиль в карточке и нажмите «Начать» (можно что угодно поправить). Клиенты будут появляться в карточке по мере поиска, а здесь можно продолжать разговор.',
+  },
+  write: {
+    en: 'Writing one message per lead, each built on what that lead wrote. They appear in the card as they are ready, best leads first. Put your signature in once at the top of the card. Nothing is sent: copy a message, or export them all.',
+    ru: 'Пишу по одному сообщению каждому клиенту — на основе того, что он сам написал. Они появляются в карточке по мере готовности, начиная с лучших клиентов. Один раз впишите подпись вверху карточки. Ничего не отправляется: скопируйте сообщение или выгрузите все.',
+  },
+  noLeads: {
+    en: 'There are no leads in this chat yet. Tell me what you sell and to whom, then write "find leads", and I will write the messages once leads come in.',
+    ru: 'В этом чате пока нет найденных клиентов. Расскажите, что и кому вы продаёте, затем напишите «найди клиентов» — и я напишу сообщения, когда они появятся.',
+  },
+  noBusiness: {
+    en: 'Before I search, tell me what you sell and to whom (and where your buyers should be).',
+    ru: 'Прежде чем искать, расскажите, что и кому вы продаёте (и где должны быть покупатели).',
+  },
+}
+
+const ru = (text: string) => /[А-Яа-яЁё]/.test(text)
+
+function card(kind: 'leads' | 'drafts', id: string): string {
+  return `\n\n\`\`\`bastywin-${kind}\n${id}\n\`\`\``
+}
+
+/**
+ * Handles a Sales chat message that asks for a job. Returns the reply to show (a short line and a card), or
+ * undefined when the message is for the chat model to answer.
+ */
+export async function salesTurn(threadId: string, lines: ChatLine[], modelId?: string): Promise<string | undefined> {
+  const last = [...lines].reverse().find((l) => l.role === 'user')?.text ?? ''
+  const lang = ru(last) ? 'ru' : 'en'
+  const state = await salesState(threadId)
+  const { action, request } = asAction(await askModel(actionPrompt(lines, state), modelId))
+  if (action === 'answer') return undefined
+  // "write an e-mail to this business: rioja.com" is one message, written in the answer from their site (the chat
+  // reads the link), not a job for the search's leads
+  if (action === 'write_messages' && linksIn(last).length) return undefined
+  const meta = salesMeta(threadId)
+  const known = meta.card ?? { description: '' }
+  const facts = await askModel(detailsPrompt(lines, known), modelId)
+  const settings = action === 'write_messages' ? await askModel(settingsPrompt(last || request), modelId) : undefined
+  const details = asDetails(facts, known, settings, last || request)
+  setSalesMeta(threadId, { card: details.card })
+
+  if (action === 'find_leads') {
+    if (!details.card.description.trim()) return REPLY.noBusiness[lang]
+    const brief = {
+      description: [details.card.description, details.card.difference ? `Different: ${details.card.difference}` : ''].filter(Boolean).join('\n'),
+      website: details.card.website,
+      examples: details.card.examples,
+      area: details.card.area,
+      exclude: details.card.exclude,
+      hours: details.hours || 24,
+      maxLeads: details.leads || 0,
+    }
+    // the card shows the run at once ("working out who buys"); the profile fills in when the model is done
+    const run = await addRun(brief, { threadId, model: modelId })
+    void profileRun(run.id)
+    setSalesMeta(threadId, { runIds: [...(salesMeta(threadId).runIds ?? []), run.id] })
+    return REPLY.find[lang] + card('leads', run.id)
+  }
+
+  const run = await latestRunOf(threadId)
+  if (!run || !(await leadStore.leads(run.id)).length) return REPLY.noLeads[lang]
+  const sig = details.card.signature || [details.card.sender, details.card.company].filter(Boolean).join('\n')
+  const job: DraftJob = {
+    id: `d${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+    threadId,
+    runId: run.id,
+    createdAt: Date.now(),
+    status: 'writing',
+    card: details.card,
+    settings: details.write,
+    signature: sig,
+    written: 0,
+  }
+  await draftStore.putJob(job)
+  setSalesMeta(threadId, { jobIds: [...(salesMeta(threadId).jobIds ?? []), job.id] })
+  void startDrafts(job.id, modelId)
+  return REPLY.write[lang] + card('drafts', job.id)
+}
+
+/** Starts (or continues) writing a drafts job; one job writes at a time. */
+export async function startDrafts(jobId: string, modelId?: string): Promise<void> {
+  const job = await draftStore.getJob(jobId)
+  if (!job) return
+  if (job.status === 'paused' || job.status === 'stopped' || job.status === 'done') {
+    await draftStore.putJob({ ...job, status: 'writing' })
+  }
+  draftController?.abort()
+  const ac = new AbortController()
+  draftController = ac
+  useDrafts.setState({ active: jobId })
+  clearInterval(draftTimer)
+  draftTimer = setInterval(() => void refreshDrafts(), 3000)
+  await refreshDrafts()
+  const run = await leadStore.getRun(job.runId)
+  const runner = new DraftRunner(
+    {
+      llm: (p, signal) => askModel(p, modelId ?? run?.model, signal),
+      store: draftStore,
+      run: (id) => leadStore.getRun(id),
+      leads: (id) => leadStore.leads(id),
+      // each business lead's own site, through Tor, before its message (cached a week)
+      readSite: (url) => readSite(url, (u) => webFetch(u, undefined, 'private'), { pages: 3, maxChars: 3600 }),
+      now: () => Date.now(),
+      sleep: (ms, signal) =>
+        new Promise((resolve) => {
+          const t = setTimeout(resolve, ms)
+          signal?.addEventListener('abort', () => (clearTimeout(t), resolve()), { once: true })
+        }),
+      busy: () => {
+        const s = useAppState.getState()
+        return Boolean(s.streamingContent) || Object.keys(s.streamingContents ?? {}).length > 0
+      },
+    },
+    jobId
+  )
+  try {
+    await runner.loop(ac.signal)
+  } catch (e) {
+    const j = await draftStore.getJob(jobId)
+    if (j) await draftStore.putJob({ ...j, status: 'failed', note: String(e instanceof Error ? e.message : e) })
+  } finally {
+    if (draftController === ac) {
+      draftController = null
+      clearInterval(draftTimer)
+      useDrafts.setState({ active: undefined })
+    }
+    await refreshDrafts()
+  }
+}
+
+async function setDraftStatus(jobId: string, status: DraftJob['status']) {
+  const job = await draftStore.getJob(jobId)
+  if (!job) return
+  await draftStore.putJob({ ...job, status })
+  if (useDrafts.getState().active === jobId) draftController?.abort()
+  await refreshDrafts()
+}
+
+export const pauseDrafts = (jobId: string) => setDraftStatus(jobId, 'paused')
+export const stopDrafts = (jobId: string) => setDraftStatus(jobId, 'stopped')
+
+export async function setDraftSignature(jobId: string, signature: string) {
+  const job = await draftStore.getJob(jobId)
+  if (!job) return
+  await draftStore.putJob({ ...job, signature })
+  await refreshDrafts()
+}
+
+/** At app start: continues a drafts job that was writing when the app closed. */
+export async function resumeDrafts(): Promise<void> {
+  await refreshDrafts()
+  const working = Object.values(useDrafts.getState().jobs).find((j) => j.status === 'writing' || j.status === 'waiting')
+  if (working && !useDrafts.getState().active) void startDrafts(working.id)
+}
+
+/** Starts the lead search shown in a card (after the person checked the profile). */
+export { startRun }

@@ -2007,8 +2007,18 @@ function ThreadDetail() {
       if (d?.threadId !== threadId) return
       void sendQueuedMessage(d.ru ? MORE_DETAIL.ru : MORE_DETAIL.en)
     }
+    // the follow-up buttons under an answer send their request as the next message
+    const onFollowup = (e: Event) => {
+      const d = (e as CustomEvent<{ threadId: string; text: string }>).detail
+      if (d?.threadId !== threadId || !d.text) return
+      void sendQueuedMessage(d.text)
+    }
     window.addEventListener('bw-more-detail', onMore)
-    return () => window.removeEventListener('bw-more-detail', onMore)
+    window.addEventListener('bw-followup', onFollowup)
+    return () => {
+      window.removeEventListener('bw-more-detail', onMore)
+      window.removeEventListener('bw-followup', onFollowup)
+    }
   }, [threadId, sendQueuedMessage])
 
   // Check for and send initial message from sessionStorage

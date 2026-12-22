@@ -40,10 +40,11 @@ describe('hidden reasoning default', () => {
 })
 
 describe('instruction for a normal chat', () => {
-  it('asks for the text itself, short, and leaves specialist chats alone', async () => {
+  it('asks for one version of the text, short, with follow-ups, and leaves specialist chats alone', async () => {
     const { bastywinGeneralInstruction } = await import('./thinking')
     h.spec = undefined
-    expect(bastywinGeneralInstruction('t1')).toMatch(/write that text itself/)
+    expect(bastywinGeneralInstruction('t1')).toMatch(/exactly ONE version/)
+    expect(bastywinGeneralInstruction('t1')).toContain('```followups')
     h.spec = 'survival'
     expect(bastywinGeneralInstruction('t1')).toBe('')
   })

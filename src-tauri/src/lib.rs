@@ -53,6 +53,7 @@ macro_rules! invoke_commands_with_extras {
         core::filesystem::commands::open_dialog,
         core::filesystem::commands::save_dialog,
         core::filesystem::commands::bw_save_text_as,
+        core::filesystem::commands::bw_save_bytes_as,
         core::filesystem::asset_scope::asset_scope_allow_folder,
         // App configuration commands
         core::app::commands::get_app_configurations,

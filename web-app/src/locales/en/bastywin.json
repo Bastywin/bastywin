@@ -306,7 +306,7 @@
     "openBrowser": "Open in browser (outside Tor)"
   },
   "agents": {
-    "title": "Agents",
+    "title": "Lead searches",
     "subtitle": "Agents work on the web for hours with your own model on this computer, and build a result for you. Only search words leave this computer, through Tor.",
     "leadFinder": "Lead Finder: find buyers and their contacts",
     "leadFinderHint": "Describe your business. The agent searches the web from many angles, reads the pages and lists possible buyers (companies or people) with contacts and the reason they fit.",
@@ -390,6 +390,54 @@
       "error": "error:"
     },
     "offer": "What you sell",
-    "sellerWords": "Words that mark competitors (results with them are skipped)"
+    "sellerWords": "Words that mark competitors (results with them are skipped)",
+    "exportCsv": "Save as CSV",
+    "exportXlsx": "Save as Excel",
+    "change": "Change",
+    "showAll": "Show all {{count}}",
+    "kinds": {
+      "all": "All",
+      "business": "Businesses",
+      "person": "People",
+      "group": "Groups"
+    }
+  },
+  "pick": {
+    "menu": "Specialists",
+    "needsLibrary": "download in Specialists",
+    "leads": "leads",
+    "remove": "Remove",
+    "risk_small_model": "Several specialists at once lower answer quality with a small model like this one: one specialist gives the best answers.",
+    "risk_weak_computer": "Several specialists at once make answers slower and less precise on a computer without a graphics card: one specialist works best here."
+  },
+  "sales": {
+    "leadCard": "Lead search",
+    "draftsCard": "Messages to the leads",
+    "allSearches": "All lead searches",
+    "cardGone": "This card's job is no longer on this computer.",
+    "status": {
+      "writing": "Writing… {{count}} ready, best leads first.",
+      "waiting": "{{count}} ready. Waiting for new leads from the search, then writing to them too.",
+      "paused": "Paused, {{count}} ready.",
+      "done": "Done: {{count}} messages.",
+      "stopped": "Stopped, {{count}} ready.",
+      "failed": "Stopped by an error, {{count}} ready."
+    },
+    "signature": "Your signature (added to e-mails and notes)",
+    "signatureHint": "Name, company, phone or website",
+    "nothingSent": "Nothing is sent from here: copy a message, or save them all as CSV or Excel for your mail tool.",
+    "to": "To",
+    "builtOn": "Built on",
+    "check": "Check",
+    "channel": {
+      "email": "e-mail",
+      "message": "contact form / DM",
+      "linkedin": "LinkedIn note",
+      "reply": "reply in thread",
+      "post": "group post"
+    }
+  },
+  "links": {
+    "reading": "Reading {{sites}} privately…"
   }
 }

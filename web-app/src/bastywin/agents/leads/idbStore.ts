@@ -7,21 +7,28 @@ import type { Candidate, Lead, Query, Run, RunEvent } from './types'
  */
 
 const DB = 'bastywin-agents'
-const VERSION = 1
+const VERSION = 2
 
 let opening: Promise<IDBDatabase> | null = null
 
-function open(): Promise<IDBDatabase> {
+export function openAgentsDb(): Promise<IDBDatabase> {
   opening ??= new Promise((resolve, reject) => {
     const req = indexedDB.open(DB, VERSION)
-    req.onupgradeneeded = () => {
+    req.onupgradeneeded = (ev) => {
       const db = req.result
-      db.createObjectStore('runs', { keyPath: 'id' })
-      db.createObjectStore('queries', { keyPath: 'id' }).createIndex('runId', 'runId')
-      db.createObjectStore('candidates', { autoIncrement: true }).createIndex('runId', 'runId')
-      db.createObjectStore('seen')
-      db.createObjectStore('leads', { keyPath: ['runId', 'key'] }).createIndex('runId', 'runId')
-      db.createObjectStore('events', { autoIncrement: true }).createIndex('runId', 'runId')
+      if (ev.oldVersion < 1) {
+        db.createObjectStore('runs', { keyPath: 'id' })
+        db.createObjectStore('queries', { keyPath: 'id' }).createIndex('runId', 'runId')
+        db.createObjectStore('candidates', { autoIncrement: true }).createIndex('runId', 'runId')
+        db.createObjectStore('seen')
+        db.createObjectStore('leads', { keyPath: ['runId', 'key'] }).createIndex('runId', 'runId')
+        db.createObjectStore('events', { autoIncrement: true }).createIndex('runId', 'runId')
+      }
+      if (ev.oldVersion < 2) {
+        // Sales specialist (12-22): messages written to the leads
+        db.createObjectStore('draftJobs', { keyPath: 'id' }).createIndex('threadId', 'threadId')
+        db.createObjectStore('drafts', { keyPath: 'id' }).createIndex('jobId', 'jobId')
+      }
     }
     req.onsuccess = () => resolve(req.result)
     req.onerror = () => {
@@ -40,7 +47,7 @@ function done<T>(r: IDBRequest<T>): Promise<T> {
 }
 
 async function store(name: string, mode: IDBTransactionMode = 'readonly'): Promise<IDBObjectStore> {
-  return (await open()).transaction(name, mode).objectStore(name)
+  return (await openAgentsDb()).transaction(name, mode).objectStore(name)
 }
 
 async function byRun<T>(name: string, runId: string): Promise<T[]> {
@@ -87,7 +94,7 @@ export class IdbStore implements LeadStore {
   }
   async pushCandidates(list: Candidate[]) {
     if (!list.length) return
-    const tx = (await open()).transaction('candidates', 'readwrite')
+    const tx = (await openAgentsDb()).transaction('candidates', 'readwrite')
     for (const c of list) tx.objectStore('candidates').add(c)
     await new Promise<void>((resolve, reject) => {
       tx.oncomplete = () => resolve()
@@ -102,7 +109,7 @@ export class IdbStore implements LeadStore {
   }
   async markSeen(runId: string, keys: string[]) {
     if (!keys.length) return
-    const tx = (await open()).transaction('seen', 'readwrite')
+    const tx = (await openAgentsDb()).transaction('seen', 'readwrite')
     for (const k of keys) tx.objectStore('seen').put(1, `${runId}|${k}`)
     await new Promise<void>((resolve, reject) => {
       tx.oncomplete = () => resolve()
@@ -126,7 +133,7 @@ export class IdbStore implements LeadStore {
   }
   /** Removes a run and everything it found. */
   async deleteRun(runId: string) {
-    const db = await open()
+    const db = await openAgentsDb()
     const tx = db.transaction(['runs', 'queries', 'candidates', 'leads', 'events', 'seen'], 'readwrite')
     tx.objectStore('runs').delete(runId)
     for (const name of ['queries', 'candidates', 'leads', 'events']) {

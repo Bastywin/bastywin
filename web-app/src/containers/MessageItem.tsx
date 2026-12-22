@@ -1,6 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { memo, useState, useCallback, useEffect, useMemo } from 'react'
-import { specialistIdOfThread } from '@/bastywin/retrieval'
 import type { UIMessage, ChatStatus } from 'ai'
 import { RenderMarkdown } from './RenderMarkdown'
 import { cn } from '@/lib/utils'
@@ -56,6 +55,7 @@ import { useWebCitationStore } from '@/stores/web-citation-store'
 import { WebSourcesRow } from '@/components/WebSourcesRow'
 import { injectCitationMarkers } from '@/lib/grounding'
 import { ContributedOverflowMenu } from '@/containers/extensions/ContributedMenuItems'
+import { followupsOf, stripFollowups } from '@/bastywin/followups'
 
 
 /** http(s) to a real host. The app's own local-file origins do not count. */
@@ -336,15 +336,19 @@ export const MessageItem = memo(
     }, [message.parts, message.role])
 
     // Get full text content for copy button
-    const getFullTextContent = useCallback(() => {
-      return message.parts
-        .filter(
-          (part): part is { type: 'text'; text: string } =>
-            part.type === CONTENT_TYPE.TEXT
-        )
-        .map((part) => part.text)
-        .join('\n')
-    }, [message.parts])
+    const rawTextContent = useMemo(
+      () =>
+        message.parts
+          .filter(
+            (part): part is { type: 'text'; text: string } =>
+              part.type === CONTENT_TYPE.TEXT
+          )
+          .map((part) => part.text)
+          .join('\n'),
+      [message.parts]
+    )
+    // Bastywin: a followups block (answers saved before it was split off) is buttons, not text to copy
+    const getFullTextContent = useCallback(() => stripFollowups(rawTextContent), [rawTextContent])
 
     // Copy stays visible on the last message, the one most often copied, and
     // on any message with versions, where it anchors the always-visible
@@ -943,17 +947,15 @@ export const MessageItem = memo(
                 )}
               </div>
             </div>
-            {/* Bastywin: specialist answers are short by default; this asks for the longer version. Outside the
-                icon group, whose buttons are all forced to 28px squares (the label spilled under the icons). */}
-            {message.role === 'assistant' &&
-              isLastMessage &&
-              !isStreaming &&
-              threadId &&
-              specialistIdOfThread(threadId) && (
+            {/* Bastywin: answers are short; "More detail" asks for the longer version, then the follow-ups the
+                model offered (owner 12-22, like Perplexity). Outside the icon group, whose buttons are all forced
+                to 28px squares (the label spilled under the icons). */}
+            {message.role === 'assistant' && isLastMessage && !isStreaming && threadId && (
+              <div className="flex flex-wrap items-center gap-1.5 py-1" data-testid="bw-followups">
                 <Button
-                  variant="ghost"
+                  variant="outline"
                   size="xs"
-                  className="text-xs"
+                  className="text-xs rounded-full"
                   data-testid="bw-more-detail"
                   onClick={() =>
                     window.dispatchEvent(
@@ -965,7 +967,20 @@ export const MessageItem = memo(
                 >
                   {t('bastywin:spec.moreDetail')}
                 </Button>
-              )}
+                {followupsOf(metadata, rawTextContent).map((f) => (
+                  <Button
+                    key={f}
+                    variant="outline"
+                    size="xs"
+                    className="text-xs rounded-full max-w-full truncate"
+                    data-testid="bw-followup"
+                    onClick={() => window.dispatchEvent(new CustomEvent('bw-followup', { detail: { threadId, text: f } }))}
+                  >
+                    {f}
+                  </Button>
+                ))}
+              </div>
+            )}
             <div
               className={cn(
                 'flex items-center gap-4',

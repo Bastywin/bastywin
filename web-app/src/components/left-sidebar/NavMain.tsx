@@ -29,7 +29,7 @@ import {
   type SettingsIconHandle,
 } from '@/components/animated-icon/settings'
 import { type BlocksIconHandle } from '../animated-icon/blocks'
-import { IconBrain, IconMessages, IconSparkles, IconTargetArrow, IconUser } from '@tabler/icons-react'
+import { IconBrain, IconMessages, IconSparkles, IconUser } from '@tabler/icons-react'
 import {
   BotIcon,
   type BotIconHandle,
@@ -133,12 +133,6 @@ const getNavMainItems = (
     url: route.bastywin.specialists,
     icon: IconSparkles,
     testId: 'bw-nav-specialists',
-  },
-  {
-    title: 'bastywin:nav.agents',
-    url: route.bastywin.agents,
-    icon: IconTargetArrow,
-    testId: 'bw-nav-agents',
   },
   {
     title: 'bastywin:nav.comms',

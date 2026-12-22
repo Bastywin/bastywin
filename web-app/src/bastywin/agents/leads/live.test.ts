@@ -36,7 +36,7 @@ describe.skipIf(!live)('Lead Finder live', () => {
                 { role: 'user', content: p.user },
               ],
               max_tokens: p.maxTokens,
-              temperature: 0.4,
+              temperature: p.temperature ?? 0.4,
               response_format: { type: 'json_schema', json_schema: { name: 'answer', schema: p.schema } },
               chat_template_kwargs: { enable_thinking: false },
               thinking_budget_tokens: 0,
