@@ -388,8 +388,16 @@ def phase_chat(a: App, sid: str, question: str, library: bool = True):
 
 def check_reader(a: App):
     """A web link in the answer opens in the in-app reader (through Tor), not in the browser."""
-    href = a.js("var l=[...document.querySelectorAll('a[data-bw-answer-link][href^=\"http\"]')].pop();"
-                "if(!l) return ''; l.click(); return l.href")
+    link = "var l=[...document.querySelectorAll('a[data-bw-answer-link][href^=\"http\"]')].pop();" \
+           "if(!l) return ''; l.click(); return l.href"
+    href = a.js(link)
+    if not href:
+        # no link in the text (the model may not cite inline): the answer's sources list, which opens the same way
+        a.js("var b=[...document.querySelectorAll('[data-testid=\"bw-web-sources\"]')].pop(); if(b) b.click()")
+        time.sleep(1)
+        href = a.js(link)
+        if href:
+            log("no link in the answer text; opened one from its sources list")
     if not href:
         raise AssertionError("the web answer has no link to open (sources should be links)")
     # visible=False: WebDriver's "displayed" check says no for the dialog while it animates in (12-21 run, page shown)

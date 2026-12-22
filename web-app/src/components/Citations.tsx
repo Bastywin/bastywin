@@ -118,6 +118,8 @@ const WebCitationItem = memo(({ c }: { c: WebCitation }) => {
         )}
         <ExternalAnchor
           href={c.url}
+          // like a link in the answer: opens in the in-app reader (through Tor with private search), not the browser
+          answerLink
           className="truncate font-medium hover:underline"
           title={c.url}
         >
