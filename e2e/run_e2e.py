@@ -489,8 +489,10 @@ def phase_sales(a: App, arg: str):
     status = ""
     while time.time() - start < hours * 3600:
         try:
-            status = a.js("var s=document.querySelector('[data-testid=\"bw-run-status\"]'), l=document.querySelector('[data-testid=\"bw-run-leads\"]');"
-                          "return (s ? s.innerText : '?') + ' | leads ' + (l ? l.innerText : '?')") or ""
+            # status first (the end check reads it), then the whole stats row: leads, contacts, searches, pages, engines
+            status = a.js("var s=document.querySelector('[data-testid=\"bw-run-status\"]');"
+                          "var row=s ? s.closest('div.flex') : null; var box=row ? row.parentElement : null;"
+                          "return (s ? s.innerText : '?') + ' | ' + (box ? box.innerText.split('\\n').slice(0,12).join(' · ') : 'no stats shown')") or ""
         except Exception as e:
             status = f"(page not readable: {e})"
         if time.time() - last_log >= 900:
