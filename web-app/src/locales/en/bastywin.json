@@ -439,5 +439,25 @@
   },
   "links": {
     "reading": "Reading {{sites}} privately…"
+  },
+  "translate": {
+    "subtitlesCard": "Subtitles",
+    "transcriptCard": "Transcript",
+    "stage": {
+      "needs_file": "Choose the video or recording to work on.",
+      "speech_model": "Getting the speech model ready…",
+      "audio": "Reading the sound from the file…",
+      "transcribe": "Writing down what is said: part {{done}} of {{total}}, {{lines}} lines.",
+      "translate": "Translating into {{to}}: {{translated}} of {{lines}} lines.",
+      "done": "Done: {{lines}} lines.",
+      "paused": "Paused: {{lines}} lines so far.",
+      "stopped": "Stopped: {{lines}} lines.",
+      "failed": "Something went wrong."
+    },
+    "left": "about {{min}} min left",
+    "choose": "Choose a file",
+    "bilingual": "Bilingual SRT",
+    "private": "Everything runs on this computer: the recording and its text never leave it.",
+    "glossary": "Glossary (write \"translate X as Y\" to add)"
   }
 }

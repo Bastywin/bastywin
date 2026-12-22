@@ -88,6 +88,7 @@ import { webFetch } from '@janhq/tauri-plugin-websearch-api'
 import { toast } from 'sonner'
 import { i18n } from '@/i18n/react-i18next-compat'
 import { isSalesThread, salesState, salesTurn } from '@/bastywin/sales/runtime'
+import { isTranslateThread, translateState, translateTurn } from '@/bastywin/translate/runtime'
 import { bastywinGeneralInstruction, bastywinReasoning, type Reasoning } from '@/bastywin/thinking'
 import { refreshWebSearchActive, webSearchActive } from '@/bastywin/online'
 
@@ -1472,9 +1473,10 @@ export class CustomChatTransport implements ChatTransport<UIMessage> {
     try {
       // Bastywin Sales specialist: a message that asks for a lead search or for messages to the leads starts that
       // job in the background and is answered with a short line and a live card, without a model answer.
-      if (options.trigger === 'submit-message' && isSalesThread(threadId)) {
-        const reply = await this.salesReply(options).catch((e) => {
-          console.warn('[bastywin] sales router failed, answering normally', e)
+      // Translation specialist: "transcribe this video" / "translate it into Russian" starts a media job the same way.
+      if (options.trigger === 'submit-message' && (isSalesThread(threadId) || isTranslateThread(threadId))) {
+        const reply = await this.specialistReply(options).catch((e) => {
+          console.warn('[bastywin] specialist router failed, answering normally', e)
           return undefined
         })
         if (reply) return this.textOnlyStream(reply, threadId, myGeneration)
@@ -1487,8 +1489,8 @@ export class CustomChatTransport implements ChatTransport<UIMessage> {
     }
   }
 
-  /** The Sales router's reply for this turn, or undefined when the chat model should answer. */
-  private async salesReply(options: Parameters<CustomChatTransport['sendMessages']>[0]): Promise<string | undefined> {
+  /** The Sales or Translation router's reply for this turn, or undefined when the chat model should answer. */
+  private async specialistReply(options: Parameters<CustomChatTransport['sendMessages']>[0]): Promise<string | undefined> {
     const threadId = this.threadId ?? options.chatId
     const { selectedModel, selectedProvider } = this.resolveTurnModelSelection(options.messages, options.trigger)
     const lines = options.messages
@@ -1501,7 +1503,10 @@ export class CustomChatTransport implements ChatTransport<UIMessage> {
           .trim(),
       }))
       .filter((l) => l.text)
-    return salesTurn(threadId, lines, selectedProvider === 'llamacpp' ? selectedModel?.id : undefined)
+    const model = selectedProvider === 'llamacpp' ? selectedModel?.id : undefined
+    const sales = isSalesThread(threadId) ? await salesTurn(threadId, lines, model) : undefined
+    if (sales || !isTranslateThread(threadId)) return sales
+    return translateTurn(threadId, lines, model)
   }
 
   /** A finished assistant message made of one text, as a stream the chat can show and save like any answer. */
@@ -1661,6 +1666,8 @@ export class CustomChatTransport implements ChatTransport<UIMessage> {
     // Bastywin: chats started from a specialist get the best passages of its offline library.
     // Bastywin Sales specialist: it knows how this chat's lead search and messages are going.
     const salesLine = isSalesThread(threadId) ? await salesState(threadId).catch(() => undefined) : undefined
+    // Bastywin Translation specialist: the latest transcript of this chat, so "what is said at 02:15" can be answered.
+    const mediaLine = isTranslateThread(threadId) ? await translateState(threadId, 6000, false).catch(() => undefined) : undefined
     const libraryBlock = await specialistContext(threadId, this.lastUserMessage).catch(() => undefined)
     // Bastywin: a website the person linked (or typed: "rioja.com") is read through Tor and goes in with their
     // message, so "write an e-mail to this business" uses what the site says
@@ -1674,7 +1681,11 @@ export class CustomChatTransport implements ChatTransport<UIMessage> {
     // Bastywin: one version and follow-up buttons; small models obey a reminder next to the question
     const messagesToConvert = withReplyTail(withReference(
       withPages,
-      [salesLine ? `STATE OF THIS CHAT (from the app): ${salesLine}` : '', libraryBlock ?? ''].filter(Boolean).join('\n\n') || undefined
+      [
+        salesLine ? `STATE OF THIS CHAT (from the app): ${salesLine}` : '',
+        mediaLine ? `VIDEOS AND RECORDINGS IN THIS CHAT (from the app): ${mediaLine}` : '',
+        libraryBlock ?? '',
+      ].filter(Boolean).join('\n\n') || undefined
     ))
 
     const inferenceParams = this.getActiveInferenceParams()

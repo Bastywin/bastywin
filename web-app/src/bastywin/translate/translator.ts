@@ -1,0 +1,152 @@
+import type { Prompt } from '../agents/leads/prompts'
+import type { GlossaryEntry, Segment } from './types'
+
+/**
+ * Translation of a transcript, a minute or two at a time. The lines go in numbered and come back numbered, so each
+ * translation stays on its own timestamps; the previous lines and the glossary go in too, so names and terms stay
+ * the same across the whole video. Code checks every line; a line with a problem is written again once, with the
+ * problem named.
+ */
+
+export const LANGS: Record<string, string> = {
+  en: 'English', ru: 'Russian', el: 'Greek', ro: 'Romanian', uk: 'Ukrainian', de: 'German', fr: 'French',
+  es: 'Spanish', it: 'Italian', pt: 'Portuguese', pl: 'Polish', tr: 'Turkish', ar: 'Arabic', zh: 'Chinese',
+  ja: 'Japanese', ko: 'Korean', nl: 'Dutch', cs: 'Czech', bg: 'Bulgarian', sr: 'Serbian', he: 'Hebrew',
+  hi: 'Hindi', fa: 'Persian', kk: 'Kazakh', be: 'Belarusian', hy: 'Armenian', ka: 'Georgian', sv: 'Swedish',
+}
+
+export const langName = (code?: string) => (code ? (LANGS[code] ?? code) : 'the original language')
+
+/** Consecutive segments in groups of about `maxChars` (one to two minutes of speech). */
+export function batchesOf(segs: Segment[], maxChars = 1400, maxLines = 24): Segment[][] {
+  const out: Segment[][] = []
+  let cur: Segment[] = []
+  let n = 0
+  for (const s of segs) {
+    if (cur.length && (n + s.text.length > maxChars || cur.length >= maxLines)) {
+      out.push(cur)
+      cur = []
+      n = 0
+    }
+    cur.push(s)
+    n += s.text.length
+  }
+  if (cur.length) out.push(cur)
+  return out
+}
+
+const obj = (properties: Record<string, unknown>) => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false })
+
+export type TranslateContext = {
+  source?: string
+  target: string
+  glossary: GlossaryEntry[]
+  /** The lines just before this batch, with their translations. */
+  previous: Array<{ text: string; translation: string }>
+}
+
+export function translatePrompt(batch: Segment[], ctx: TranslateContext): Prompt {
+  const src = langName(ctx.source)
+  const gloss = ctx.glossary.length ? `\nGLOSSARY (always use these):\n${ctx.glossary.map((g) => `${g.term} = ${g.translation}`).join('\n')}\n` : ''
+  const prev = ctx.previous.length
+    ? `\nJUST BEFORE (for context, do not translate again):\n${ctx.previous.map((p) => `${p.text}\n=> ${p.translation}`).join('\n')}\n`
+    : ''
+  return {
+    system:
+      `You are a professional subtitle translator from ${src} into ${ctx.target}. The lines are speech from a video, ` +
+      'transcribed by a machine, so a word may be misheard: translate what the speaker most likely said.\n' +
+      `- Translate every line into natural spoken ${ctx.target}, one output line per input line, same numbers.\n` +
+      '- Do not summarize, shorten, explain, merge or add anything. Keep names, numbers, dates and units exactly.\n' +
+      '- Keep the register of the speaker (formal, casual, rude words stay rude).\n' +
+      '- Use the glossary terms exactly as given.\n' +
+      '- Answer with the translated lines only, each on its own line starting with its number and a dot, as in the input. No other text.',
+    user: `${gloss}${prev}\nTRANSLATE (${src} -> ${ctx.target}):\n${batch.map((s, i) => `${i + 1}. ${s.text}`).join('\n')}`,
+    // plain numbered lines, not JSON: under a JSON grammar a small model sometimes writes only blank space until
+    // its token limit (Gemma E2B, 12-22: 6 of 16 batches), and the lines cost fewer tokens without it
+    maxTokens: Math.min(3000, 120 + Math.round(batch.reduce((n, s) => n + s.text.length, 0) * 0.9)),
+    temperature: 0.2,
+  }
+}
+
+/** "1. text" lines of a plain answer; a line without a number continues the one before. */
+function numbered(text: string): Array<{ n: number; text: string }> {
+  const out: Array<{ n: number; text: string }> = []
+  for (const raw of text.split('\n')) {
+    const m = raw.match(/^\s*(?:[-*]\s*)?\**(\d{1,3})\**\s*[.):]\**\s*(.*)$/)
+    if (m) out.push({ n: Number(m[1]), text: m[2] })
+    else if (out.length && raw.trim() && !raw.trim().startsWith('```')) out[out.length - 1].text += ` ${raw.trim()}`
+  }
+  return out.map((l) => ({ n: l.n, text: l.text.replace(/^\*\*|\*\*$/g, '').trim().replace(/^["«“](.*)["»”]$/, '$1').trim() }))
+}
+
+/** The translated lines by number (1-based), whatever order or gaps the model returned. */
+export function linesOf(x: unknown, count: number): string[] {
+  if (typeof x === 'string') return linesOf({ lines: numbered(x) }, count)
+  const out = Array<string>(count).fill('')
+  const lines = (x as { lines?: Array<{ n?: unknown; text?: unknown }> } | undefined)?.lines ?? []
+  lines.forEach((l, i) => {
+    const n = Number(l.n)
+    const at = Number.isInteger(n) && n >= 1 && n <= count ? n - 1 : i
+    if (at < count && !out[at]) out[at] = String(l.text ?? '').trim()
+  })
+  return out
+}
+
+const SCRIPTS: Array<[RegExp, string[]]> = [
+  [/[Ѐ-ӿ]/g, ['Russian', 'Ukrainian', 'Bulgarian', 'Serbian', 'Kazakh', 'Belarusian']],
+  [/[Ͱ-Ͽἀ-῿]/g, ['Greek']],
+  [/[A-Za-zÀ-ɏ]/g, ['English', 'German', 'French', 'Spanish', 'Italian', 'Portuguese', 'Polish', 'Turkish', 'Dutch', 'Czech', 'Romanian', 'Swedish']],
+]
+
+function letters(text: string, re: RegExp): number {
+  return (text.match(re) ?? []).length
+}
+
+/** Whether `text` has every word of `phrase`, allowing changed endings ("ярмарка" -> "ярмарке"). */
+export function hasPhrase(text: string, phrase: string): boolean {
+  const t = text.toLowerCase()
+  return phrase
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean)
+    .every((w) => t.includes(w.length > 5 ? w.slice(0, Math.max(4, w.length - 3)) : w))
+}
+
+/** What is wrong with one translated line, in words the model can act on. */
+export function checkLine(src: string, out: string, target: string, glossary: GlossaryEntry[] = []): string[] {
+  const p: string[] = []
+  const s = src.trim()
+  const o = out.trim()
+  if (!o) return s ? ['the line is missing'] : []
+  for (const g of glossary) {
+    if (hasPhrase(s, g.term) && !hasPhrase(o, g.translation)) p.push(`translate "${g.term}" as "${g.translation}" (glossary)`)
+  }
+  if (o.toLowerCase() === s.toLowerCase() && /\p{L}{3}/u.test(s) && s.split(' ').length > 2) p.push('it is not translated')
+  // most letters must be in the target's script (a Greek or Latin leftover in Russian, for example)
+  const script = SCRIPTS.find(([, langs]) => langs.includes(target))
+  if (script) {
+    const all = letters(o, /\p{L}/gu)
+    // a word left in the original non-Latin script (Greek in Russian) is always a leftover; Latin may be a brand name
+    const from = SCRIPTS.slice(0, 2).find(([re]) => letters(s, re) > letters(s, /\p{L}/gu) / 2)
+    const leftover = from && from !== script && letters(o, from[0]) >= 3
+    if (leftover || (all > 8 && letters(o, script[0]) / all < 0.6)) p.push(`part of it is not in ${target}`)
+  }
+  // "5 000", "5.000" and "5000" are the same number; "2,5" and "2.5" too (only the digits are compared)
+  const nums = (t: string) =>
+    (t.match(/\d{1,3}(?:[ .,\u00a0\u202f]\d{3})+(?!\d)|\d+(?:[.,]\d+)?/g) ?? []).map((n) => n.replace(/\D/g, '')).sort().join(' ')
+  if (nums(s) !== nums(o)) p.push('the numbers differ from the original')
+  if (s.length > 25 && (o.length / s.length > 2.8 || o.length / s.length < 0.35)) p.push('its length is far from the original: translate all of it and nothing more')
+  // (\b knows only Latin letters in JavaScript, so word edges are written out)
+  if (/(?<!\p{L})(\p{L}+)(?:[\s,]+\1(?!\p{L})){3,}/iu.test(o)) p.push('it repeats a word over and over')
+  return p
+}
+
+export function fixPrompt(first: Prompt, batch: Segment[], got: string[], problems: Array<string[]>): Prompt {
+  const bad = batch
+    .map((s, i) => (problems[i].length ? `${i + 1}. ${s.text}\n   your line: ${got[i] || '(missing)'}\n   problem: ${problems[i].join('; ')}` : ''))
+    .filter(Boolean)
+  return {
+    ...first,
+    user: `${first.user}\n\nSOME LINES NEED ANOTHER TRY. Return ALL lines again, fixing these:\n${bad.join('\n')}`,
+  }
+}

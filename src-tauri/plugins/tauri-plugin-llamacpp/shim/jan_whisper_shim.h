@@ -26,6 +26,16 @@ jan_whisper *jan_whisper_load(const char *model_path, bool use_gpu);
 char *jan_whisper_transcribe(jan_whisper *w, const float *pcm, int n_samples, int n_threads,
                              const char *language, const char *vad_model_path, char *lang_out);
 
+// Transcribes 16 kHz mono float PCM in any language, with timestamps (videos, recordings).
+//   language: a whisper language code ("el", "ro", "ru", ...) or "auto".
+//   translate: whisper's own translation into English instead of a transcript.
+//   prompt: words the speech may contain (names, terms), or NULL/"".
+// Returns malloc'd JSON (free with jan_whisper_free_text), or NULL on failure:
+//   {"language":"el","segments":[{"t0":1230,"t1":4560,"text":"..."}]}   (t0/t1 in milliseconds)
+char *jan_whisper_transcribe_segments(jan_whisper *w, const float *pcm, int n_samples, int n_threads,
+                                      const char *language, const char *vad_model_path, bool translate,
+                                      const char *prompt);
+
 void jan_whisper_free_text(char *text);
 void jan_whisper_free(jan_whisper *w);
 

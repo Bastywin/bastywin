@@ -173,12 +173,12 @@ describe.skipIf(!live)('Sales specialist live', () => {
       card: {
         description: desc,
         difference: process.env.LF_DIFF ?? 'small embroidered runs delivered in 10 days; we match what your team already wears',
-        sender: 'Anna',
-        company: 'Mile High Workwear',
+        sender: process.env.LF_SENDER ?? 'Anna',
+        company: process.env.LF_COMPANY ?? 'Mile High Workwear',
         goal: process.env.LF_GOAL ?? 'book a free fitting',
       },
       settings: { channel: 'auto', count: Number(process.env.LF_WRITE ?? 8), kinds: [] },
-      signature: 'Anna\nMile High Workwear',
+      signature: `${process.env.LF_SENDER ?? 'Anna'}\n${process.env.LF_COMPANY ?? 'Mile High Workwear'}`,
       written: 0,
     }
     await drafts.putJob(job)

@@ -80,13 +80,14 @@ export async function askModel(p: Prompt, modelId?: string, signal?: AbortSignal
     ],
     max_tokens: p.maxTokens,
     temperature: p.temperature ?? 0.4,
-    response_format: { type: 'json_schema', json_schema: { name: 'answer', schema: p.schema } },
+    ...(p.schema ? { response_format: { type: 'json_schema', json_schema: { name: 'answer', schema: p.schema } } } : {}),
     chat_template_kwargs: { enable_thinking: false },
     thinking_budget_tokens: 0,
     },
     ac
   )
   const text = res.choices?.[0]?.message?.content ?? ''
+  if (!p.schema) return text
   return JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1))
 }
 

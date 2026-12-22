@@ -11,6 +11,9 @@ pub mod cli;
 pub mod downloads;
 #[cfg(not(feature = "cli"))]
 pub mod filesystem;
+// Bastywin Translation specialist: decoding the sound of videos for transcription (desktop only).
+#[cfg(not(feature = "cli"))]
+pub mod media;
 pub mod mcp;
 // Desktop-only: the webview navigation guard.
 #[cfg(not(feature = "cli"))]

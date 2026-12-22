@@ -7,7 +7,8 @@ import type { Brief, Hit, Profile } from './types'
  */
 
 export type JsonSchema = Record<string, unknown>
-export type Prompt = { system: string; user: string; schema: JsonSchema; maxTokens: number; temperature?: number }
+/** A model request; without a schema the answer is plain text (returned as a string). */
+export type Prompt = { system: string; user: string; schema?: JsonSchema; maxTokens: number; temperature?: number }
 
 const str = { type: 'string' }
 const strs = (maxItems: number) => ({ type: 'array', items: str, maxItems })

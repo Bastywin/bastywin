@@ -1,7 +1,8 @@
-/** A chat answer split into markdown and Sales cards (```bastywin-leads <id>``` / ```bastywin-drafts <id>```). */
-export type CardSegment = { type: 'md'; content: string } | { type: 'card'; kind: 'leads' | 'drafts'; id: string }
+/** A chat answer split into markdown and job cards (```bastywin-leads|drafts|media <id>```). */
+export type CardKind = 'leads' | 'drafts' | 'media'
+export type CardSegment = { type: 'md'; content: string } | { type: 'card'; kind: CardKind; id: string }
 
-const CARD = /```bastywin-(leads|drafts)\s*\n\s*([A-Za-z0-9_-]{4,64})\s*\n?```/g
+const CARD = /```bastywin-(leads|drafts|media)\s*\n\s*([A-Za-z0-9_-]{4,64})\s*\n?```/g
 
 export function splitBastywinCards(content: string): CardSegment[] {
   const out: CardSegment[] = []
@@ -10,7 +11,7 @@ export function splitBastywinCards(content: string): CardSegment[] {
     const at = m.index ?? 0
     const before = content.slice(last, at)
     if (before.trim()) out.push({ type: 'md', content: before })
-    out.push({ type: 'card', kind: m[1] as 'leads' | 'drafts', id: m[2] })
+    out.push({ type: 'card', kind: m[1] as CardKind, id: m[2] })
     last = at + m[0].length
   }
   const rest = content.slice(last)

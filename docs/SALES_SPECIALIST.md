@@ -8,8 +8,10 @@ on contacting people are the person's responsibility. The app never refuses.
 
 ## Specialists in a chat
 
-- A specialist = instructions (`system_prompt`) + an optional library (`pack`, RAG). Sales has no library
-  (`pack: null`): writing to a lead is helped by that lead's own words, not by retrieval.
+- A specialist = instructions (`system_prompt`) + an optional library (`pack`, RAG) + optional jobs started from
+  the chat and shown as live cards (Sales: leads and messages; Translation: transcripts and subtitles, see
+  `TRANSLATION_SPECIALIST.md`). Sales has no library (`pack: null`): writing to a lead is helped by that lead's
+  own words, not by retrieval.
 - **"+" menu** (`containers/ChatInput.tsx`, submenu "Specialists"): checkboxes, new chat only. A specialist
   whose library is not downloaded is greyed with a hint. The picks show as chips above the box. The first chip
   leads (its instructions come first).

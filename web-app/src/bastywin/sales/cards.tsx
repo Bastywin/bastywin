@@ -12,6 +12,8 @@ import { leadStore, refreshRuns, useLeadAgent } from '../agents/leads/runtime'
 import { RunView } from '../agents/leads/RunView'
 import type { Lead } from '../agents/leads/types'
 import { exportDrafts } from './exports'
+import type { CardKind } from './cardBlocks'
+import { MediaCard } from '../translate/MediaCard'
 import { draftStore, loadDrafts, pauseDrafts, setDraftSignature, startDrafts, stopDrafts, useDrafts } from './runtime'
 import type { Draft, DraftJob } from './types'
 import { withSignature } from './writer'
@@ -22,10 +24,10 @@ import { withSignature } from './writer'
  * job from storage, so it stays live while the job works and after a restart.
  */
 
-export function BastywinCard({ kind, id }: { kind: 'leads' | 'drafts'; id: string }) {
+export function BastywinCard({ kind, id }: { kind: CardKind; id: string }) {
   return (
     <div className="not-prose my-3 rounded-xl border bg-card p-4" data-testid={`bw-card-${kind}`}>
-      {kind === 'leads' ? <LeadCard runId={id} /> : <DraftsCard jobId={id} />}
+      {kind === 'leads' ? <LeadCard runId={id} /> : kind === 'drafts' ? <DraftsCard jobId={id} /> : <MediaCard jobId={id} />}
     </div>
   )
 }

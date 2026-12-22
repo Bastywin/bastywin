@@ -3181,6 +3181,55 @@ export default class llamacpp_extension extends AIEngine implements EmbeddingEng
   }
  }
 
+ /**
+  * Bastywin Translation specialist: up to 300 seconds of 16 kHz mono float audio in any language, with
+  * timestamps (milliseconds from the start of this piece). `prompt` names words the speech may contain;
+  * `unload` frees the speech model right after (the last piece of a long recording).
+  */
+ async transcribeSegments(
+  pcm: Float32Array,
+  opts: { model: string; vad?: string; language?: string; translate?: boolean; prompt?: string; unload?: boolean }
+ ): Promise<{
+  language: string
+  segments: Array<{ t0: number; t1: number; text: string }>
+  ms: number
+  audio_seconds: number
+ }> {
+  let engine = await this.getEngineInfo()
+  if (!engine) {
+   await this.startEngine()
+   engine = await this.getEngineInfo()
+  }
+  if (!engine) throw new Error('The local engine is not running')
+  // encodeURIComponent, not URLSearchParams: the engine reads %20 (and, since 12-22, + too) as a space
+  const q = [
+   ['model', opts.model],
+   ['language', opts.language || 'auto'],
+   ['segments', '1'],
+   ...(opts.vad ? [['vad', opts.vad]] : []),
+   ...(opts.translate ? [['translate', '1']] : []),
+   ...(opts.prompt ? [['prompt', opts.prompt.slice(0, 600)]] : []),
+   ...(opts.unload ? [['unload', '1']] : []),
+  ]
+   .map(([k, v]) => `${k}=${encodeURIComponent(v)}`)
+   .join('&')
+  const body = new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength).slice()
+  const res = await this.loopbackFetch(`http://127.0.0.1:${engine.port}/v1/audio/transcriptions?${q}`, {
+   method: 'POST',
+   headers: { 'Authorization': `Bearer ${engine.apiKey}`, 'Content-Type': 'application/octet-stream' },
+   body,
+  })
+  const json = (await res.json().catch(() => ({}))) as {
+   language?: string
+   segments?: Array<{ t0: number; t1: number; text: string }>
+   ms?: number
+   audio_seconds?: number
+   error?: { message?: string }
+  }
+  if (!res.ok) throw new Error(json.error?.message || `transcription failed (${res.status})`)
+  return { language: json.language ?? '', segments: json.segments ?? [], ms: json.ms ?? 0, audio_seconds: json.audio_seconds ?? 0 }
+ }
+
  async embed(text: string[]): Promise<EmbeddingResponse> {
   // Held for every batch: the session's port and key are resolved once, so a
   // restart between batches would fail the rest of them. Taken before the
