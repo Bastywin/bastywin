@@ -15,7 +15,7 @@ import {
 } from '../leads/pipeline'
 import { searchPlaces } from '../leads/places'
 import type { Candidate, Contact, Hit, Lead, Profile, Run, RunEvent } from '../leads/types'
-import { anglesPrompt, asPlan, doubtfulNo, isDateCond, isRu, listPrompt, moneyIn, readFacts, placeQueries, planPrompt, priceOf, resultPrompt, seedQueries, summaryPrompt, triagePrompt, withPrice } from './prompts'
+import { anglesPrompt, asPlan, doubtfulNo, isDateCond, isRu, offerMust, wantsToBuy, listPrompt, moneyIn, readFacts, placeQueries, planPrompt, priceOf, resultPrompt, seedQueries, summaryPrompt, triagePrompt, withPrice } from './prompts'
 import { nextDaily } from './schedule'
 
 /**
@@ -87,8 +87,10 @@ export class FindRunner {
     const plan = asPlan(await this.deps.llm(planPrompt(run.brief)), run.brief)
     if (signal?.aborted) return run
     if (!plan.areas.length && run.brief.area?.trim()) plan.areas = [run.brief.area.trim()]
-    if (run.brief.watch) {
-      // a price watch looks for offers, and every offer's price is noted
+    if (run.brief.watch || wantsToBuy(run.brief.description)) {
+      // a price watch or a purchase looks for offers, and every offer's price is noted; the thing itself is the first
+      // condition (a list of cars passed other models as "a used Toyota RAV4")
+      if (plan.resultKind !== 'offer') plan.must = offerMust(plan.item ?? '', plan.must ?? [])
       plan.resultKind = 'offer'
       if (!(plan.fields ?? []).some((f) => /price|cost|fare|rate|цен|стоимост|тариф/i.test(f))) {
         plan.fields = [this.ru(run) ? 'цена' : 'price', ...(plan.fields ?? [])].slice(0, 4)

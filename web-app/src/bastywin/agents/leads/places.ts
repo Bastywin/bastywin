@@ -148,6 +148,26 @@ export function partnerSegments(ru: boolean): string[] {
     : ['employers: staff perks and gift cards', 'wedding and event agencies', 'hotels', 'fitness clubs', 'schools and daycares']
 }
 
+/** Buyers named as private people by their need ("клиенты, ищущие уход за лицом", "patients looking for a dentist"). */
+const PEOPLE_SEGMENT = /клиент|ищущ|люди|жител|пациент|покупател|people|clients?|customers?|patients?|looking for|seeking|residents|locals/i
+
+/**
+ * A business that serves private people (a salon, a clinic, a tutor) whose profile names only those people (or its
+ * rivals): searched as such, the smallest model looked for "клиенты Казань". Those who send it clients are added.
+ */
+export function onlyPeopleBuyers(profile: Profile): boolean {
+  return (
+    profile.buyerKind !== 'business' &&
+    (profile.sellerKinds ?? []).length > 0 &&
+    profile.segments.length > 0 &&
+    profile.segments.every((s) => PEOPLE_SEGMENT.test(s) || competitorText(s, profile.sellerKinds))
+  )
+}
+
+export function partnerRoles(ru: boolean): string[] {
+  return ru ? ['HR-менеджер', 'менеджер по персоналу', 'организатор свадеб'] : ['HR manager', 'office manager', 'event planner']
+}
+
 export function demographicSegment(s: string): boolean {
   return DEMOGRAPHIC.test(s)
 }

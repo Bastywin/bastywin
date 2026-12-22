@@ -1,6 +1,6 @@
 import { contactsIn, domainOf, mergeContacts, rankEmails } from './contacts'
 import { anglesPrompt, buyerOptions, leadPrompt, listPrompt, groupTriagePrompt, placeQueries, postsPrompt, postTriagePrompt, profilePrompt, seedQueries, triagePrompt, type Prompt } from './prompts'
-import { cleanProfile, competitorText, onlyRivals, partnerSegments, searchPlaces, vendorLead } from './places'
+import { cleanProfile, competitorText, onlyPeopleBuyers, onlyRivals, partnerRoles, partnerSegments, searchPlaces, vendorLead } from './places'
 import type { Candidate, Contact, Hit, HitKind, Lead, LeadKind, Profile, Query, Run, RunEvent } from './types'
 
 /**
@@ -321,21 +321,22 @@ export class LeadRunner {
       const again = cleanProfile(asProfile(await this.deps.llm(profilePrompt(run.brief, siteText, true))), run.brief)
       if (again.segments.length && cyr(again.segments) > cyr(profile.segments)) profile = again
     }
+    const ru = /[А-Яа-яЁё]/.test(run.brief.description || siteText || '')
     if (onlyRivals(profile)) {
       // a salon's "buyers" came back as salon owners: asked again, told which ones were its rivals
       await this.log('info', `the buyers named are businesses like this one (${profile.segments.slice(0, 3).join('; ')}): asked again`)
       const again = cleanProfile(asProfile(await this.deps.llm(profilePrompt(run.brief, siteText, false, profile.segments.slice(0, 4)))), run.brief)
       if (again.segments.length && !onlyRivals(again)) profile = again
       else {
-        const ru = /[А-Яа-яЁё]/.test(run.brief.description || siteText || '')
         await this.log('info', 'the buyers came back as rivals again: looking for those who send clients to such a business')
-        profile = {
-          ...profile,
-          segments: partnerSegments(ru),
-          roles: ru ? ['HR-менеджер', 'менеджер по персоналу', 'организатор свадеб'] : ['HR manager', 'office manager', 'event planner'],
-          buyerKind: 'both',
-        }
+        profile = { ...profile, segments: partnerSegments(ru), roles: partnerRoles(ru), buyerKind: 'both' }
       }
+    }
+    if (onlyPeopleBuyers(profile)) {
+      // private people are found where they ask (forums, groups); those who send clients are businesses to reach
+      await this.log('info', 'a business that serves private people: also looking for those who send it clients')
+      const people = profile.segments.filter((x) => !competitorText(x, profile.sellerKinds))
+      profile = { ...profile, segments: [...people, ...partnerSegments(ru)].slice(0, 8), roles: partnerRoles(ru), buyerKind: 'both' }
     }
     if (!profile.segments.length) throw new Error('the model gave no buyer segments')
     if (!profile.areas.length && run.brief.area) profile.areas = [run.brief.area]
@@ -778,8 +779,7 @@ export class LeadRunner {
         await this.deps.store.putQuery(q)
       }
     }
-    await this.save(run)
-    await this.recount()
+    await this.recount(run)
     if (lead.kind === 'business' && fit >= LIMITS.contactSearchFit && !lead.contacts.some((x) => x.type === 'email')) {
       const where = lead.location ? ` ${lead.location}` : ''
       await this.addQueries([{ text: `"${lead.name}"${where} email`, angle: 'contact', forLead: key }], run.rounds)
@@ -853,8 +853,7 @@ export class LeadRunner {
     await this.deps.store.putLead(lead)
     await this.log('lead', `group ${name} (${fit})`)
     for (const e of c.engines) run.stats.byEngine[e] = (run.stats.byEngine[e] ?? 0) + 1
-    await this.save(run)
-    await this.recount()
+    await this.recount(run)
   }
 
   /** Keeps threads whose writer wants, weighs or needs what we sell, in the area; the score follows how clearly. */
@@ -925,8 +924,7 @@ export class LeadRunner {
     })
     await this.log('lead', `${asker} (${fit}): ${need.slice(0, 80)}`)
     for (const e of c.engines) run.stats.byEngine[e] = (run.stats.byEngine[e] ?? 0) + 1
-    await this.save(run)
-    await this.recount()
+    await this.recount(run)
   }
 
   private socialType(domain: string): Contact['type'] {
@@ -971,8 +969,12 @@ export class LeadRunner {
     await this.log('info', `list ${c.url}: ${withSite.length} sites, ${searches.length} names to look up`)
   }
 
-  private async recount() {
-    const run = await this.run()
+  /**
+   * The counts on the card. With the run the caller holds, they are written into it: a batch of pages is read with
+   * one run object, and the next page's save put back the count from before (the task test set: 2 leads, "Leads: 0").
+   */
+  private async recount(held?: Run) {
+    const run = held ?? (await this.run())
     const leads = await this.deps.store.leads(this.runId)
     run.stats.leads = leads.length
     run.stats.contacts = leads.reduce((n, l) => n + l.contacts.length, 0)

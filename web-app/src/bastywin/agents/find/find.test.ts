@@ -4,7 +4,7 @@ import { looksLikeList, newRun, urlKey, type Deps } from '../leads/pipeline'
 import type { Prompt } from '../leads/prompts'
 import type { Hit } from '../leads/types'
 import { FindRunner } from './pipeline'
-import { asPlan, doubtfulNo, isDateCond, isPreference, latinNames, priceNumber, priceOf, seedQueries } from './prompts'
+import { asPlan, doubtfulNo, isDateCond, isPreference, latinNames, priceNumber, priceOf, seedQueries, wantsToBuy } from './prompts'
 import { nextDaily, parseAt } from './schedule'
 import { durationText, isTaskRequest, taskContext, taskHint, taskMessage, taskOf, taskReply } from '../../tasks'
 import { templateById, templatesFor } from '../../taskTemplates'
@@ -411,6 +411,8 @@ describe('conditions a small model writes (task test set: a Bosch dishwasher sea
     expect(doubtfulNo('с доставкой', 'Midea MID45S130i 32 990 ₽, только самовывоз')).toBe(false)
     expect(doubtfulNo('free delivery', 'Bosch SPV2HKX42E $499, no delivery to your area')).toBe(false)
     expect(doubtfulNo('2019 or newer', '2016 Toyota RAV4 2019 model year review')).toBe(false)
+    for (const r of ['Find me a used Toyota RAV4, 2019 or newer, under $22,000 near Denver', 'Хочу купить посудомоечную машину Bosch', 'Нужно купить билет на самолёт', 'iPhone 15 for sale in Austin']) expect(wantsToBuy(r), r).toBe(true)
+    for (const r of ['Найди репетитора по математике до 2000 рублей в час', 'Find a licensed plumber in Denver', 'Найди поставщиков профессиональной косметики оптом', 'Каждый день ищи, как дешевле всего добраться из Москвы в Казань']) expect(wantsToBuy(r), r).toBe(false)
     expect(doubtfulNo('в одну сторону', 'Победа летают ежедневно от 1 195 ₽')).toBe(true)
     expect(doubtfulNo('one-way', 'Delta: New York to Miami, round trip $140')).toBe(false)
     expect(doubtfulNo('в одну сторону', 'Аэрофлот туда и обратно от 9 800 ₽')).toBe(false)

@@ -229,6 +229,13 @@ describe('a business that serves private people (task test set: a Kazan salon\'s
     expect(made.profile!.segments).toEqual(['свадебные агентства', 'фитнес-клубы'])
   })
 
+  it('adds those who send clients when only private people are named', async () => {
+    const { made } = await runWith([salon(['клиенты, ищущие услуги по уходу за лицом'])])
+    expect(made.profile!.segments[0]).toBe('клиенты, ищущие услуги по уходу за лицом')
+    expect(made.profile!.segments).toContain('гостиницы')
+    expect(made.profile!.roles).toContain('HR-менеджер')
+  })
+
   it('looks for those who send clients when the model names rivals twice', async () => {
     const { made } = await runWith([salon(['владельцы салонов красоты']), salon(['салоны красоты Казани'])])
     expect(made.profile!.segments).toContain('свадебные и event-агентства')

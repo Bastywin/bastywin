@@ -138,6 +138,15 @@ export function latinNames(description: string, plan: string): string[] {
   return [...new Set(text.match(/\b[A-Za-z][A-Za-z0-9-]*[A-Za-z0-9]\b/g) ?? [])].filter((w) => !low.includes(w.toLowerCase())).slice(0, 3)
 }
 
+/**
+ * The person wants to buy something: results are offers with prices, whatever the plan says (the task test set: "a
+ * used Toyota RAV4 under $22,000" was planned as "any result" and searched for car dealerships).
+ */
+const BUY = /\b(?:buy|buying|purchase|for sale)\b|\b(?:under|below|up to)\s*[$€£]\s?\d|[$€£]\s?\d[\d,.]*\s*(?:or less|max)|(?:^|[^а-яё])(?:куп(?:ить|лю|им|ит)|покупк|продаж|билет)/i
+export function wantsToBuy(description: string): boolean {
+  return BUY.test(description)
+}
+
 /** A condition that only names one of the places ("Казань", "в Казани", "Moscow"). */
 export function placeOnly(cond: string, places: string[]): boolean {
   const have = new Set(places.flatMap(condWords).map(stem5))
@@ -398,10 +407,11 @@ export function seedQueries(p: Profile, brief: Brief): Array<{ text: string; ang
   const where = places.length ? places.slice(0, 3) : ['']
   const item = short(p.item ?? p.segments[0])
   const out: Array<{ text: string; angle: string }> = []
-  // tickets, flats, products: the request itself is the best first search
+  // tickets, flats, products: the request itself is the best first search, then the thing on sale in each place
   if (p.resultKind === 'offer') out.push({ text: brief.description.trim().slice(0, 120), angle: 'request' })
   for (const place of where) {
     const town = place.split(',')[0].trim()
+    if (p.resultKind === 'offer') out.push({ text: `${ru ? 'купить' : ''} ${item} ${ru ? '' : 'for sale'} ${town}`.replace(/\s+/g, ' ').trim(), angle: 'offer' })
     for (const k of p.segments.slice(0, 3)) out.push({ text: `${short(k)} ${place}`.trim(), angle: 'kind' })
     out.push({ text: `${ru ? 'лучшие' : 'best'} ${item} ${town}`.trim(), angle: 'rating' })
     out.push({ text: `${item} ${town} ${ru ? 'отзывы' : 'reviews'}`.trim(), angle: 'reviews' })
