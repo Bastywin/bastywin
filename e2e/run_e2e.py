@@ -445,12 +445,29 @@ def phase_sales(a: App, model: str):
     time.sleep(0.5)
     a.click('[data-testid="send-message-button"]', 30)
     log("asked:", msg)
-    end = time.time() + 3 * 3600
+    card = '[data-testid="bw-run-profiling"], [data-testid="bw-agents-review"], [data-testid="bw-agents-run"]'
+    end = time.time() + 30 * 60
+    while time.time() < end and not a.exists(card):
+        time.sleep(10)
+
+    def chat_text():
+        body = a.js("return document.body.innerText") or ""
+        return (body[body.find(msg):] if msg in body else body[-3000:])[:3000].replace("\n", " ⏎ ")
+
+    if not a.exists(card):
+        a.shot("60-sales-no-search")
+        log("sales chat:", chat_text())
+        raise RuntimeError("the Sales specialist did not start a lead search")
+    log("search card shown; working out who buys")
+    end = time.time() + 2 * 3600
     while time.time() < end and not (a.exists('[data-testid="bw-agents-start"]') or a.exists('[data-testid="bw-run-status"]')):
+        if "Could not write the buyer profile" in (a.js("return document.body.innerText") or ""):
+            break
         time.sleep(15)
     a.shot("60-sales-asked")
-    body = a.js("return document.body.innerText") or ""
-    log("sales chat:", body[body.find(msg):][:3000].replace("\n", " ⏎ ") if msg in body else body[-3000:].replace("\n", " ⏎ "))
+    log("sales chat:", chat_text())
+    if not (a.exists('[data-testid="bw-agents-start"]') or a.exists('[data-testid="bw-run-status"]')):
+        raise RuntimeError("no buyer profile was made")
     if a.exists('[data-testid="bw-agents-start"]'):
         log("search profile:", a.text('[data-testid="bw-agents-review"]').replace("\n", " ⏎ ")[:4000])
         # the longest choice above the time asked (the harness stops it then); no lead limit
