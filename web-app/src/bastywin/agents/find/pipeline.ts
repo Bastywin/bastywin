@@ -15,7 +15,7 @@ import {
 } from '../leads/pipeline'
 import { searchPlaces } from '../leads/places'
 import type { Candidate, Contact, Hit, Lead, Profile, Run, RunEvent } from '../leads/types'
-import { anglesPrompt, asPlan, doubtfulNo, focusText, isDateCond, isRu, offerMust, planWords, wantsToBuy, listPrompt, moneyIn, readFacts, placeQueries, planPrompt, priceOf, resultPrompt, seedQueries, summaryPrompt, triagePrompt, withPrice } from './prompts'
+import { aboutPlan, anglesPrompt, asPlan, doubtfulNo, focusText, isRoute, isDateCond, isRu, offerMust, planWords, wantsToBuy, listPrompt, moneyIn, readFacts, placeQueries, planPrompt, priceOf, resultPrompt, seedQueries, summaryPrompt, triagePrompt, withPrice } from './prompts'
 import { nextDaily } from './schedule'
 
 /**
@@ -562,7 +562,23 @@ export class FindRunner {
       // the url as it is
     }
     const pageAbout = `${c.title} ${page?.title ?? ''} ${path.replace(/[-_/.]+/g, ' ')}`
-    for (const e of answer?.entries ?? []) {
+    // a list about what we look for may name its entries only ("Анна С."); any other list's entries must say it
+    // themselves (the task test set: 8 "cosmetics suppliers" were a franchise catalogue's delivery and CRM firms)
+    const onTopic = aboutPlan(pageAbout, p)
+    // a trip: an entry that names one end of it and not the other is another route (Москва — Сочи for Moscow-Kazan)
+    const ends = p.areas.map((a) =>
+      a
+        .toLowerCase()
+        .split(',')[0]
+        .split(/[^\p{L}\p{N}]+/u)
+        .filter((w) => w.length > 2)
+        .map((w) => w.slice(0, 5))
+    )
+    const route = ends.length >= 2 && isRoute(run.brief.description)
+    let offTopic = 0
+    let otherRoute = 0
+    const entries = answer?.entries ?? []
+    for (const e of entries) {
       const name = e.name?.trim() ?? ''
       if (!name || places.has(name.toLowerCase()) || (host.length > 3 && name.toLowerCase() === host)) continue
       if (!plausibleName(name, text)) continue
@@ -571,6 +587,18 @@ export class FindRunner {
       // checked like a page of its own: a condition it fails drops it (and the search for it)
       // the entry's own words only: the rest of the list names other entries (Kuppersberg is no Bosch)
       const about = `${name} ${e.note ?? ''} ${e.location ?? ''}`
+      if (!onTopic && !aboutPlan(about, p)) {
+        offTopic++
+        continue
+      }
+      if (route) {
+        const low = about.toLowerCase()
+        const named = ends.filter((ws) => ws.length > 0 && ws.every((w) => low.includes(w))).length
+        if (named > 0 && named < ends.length) {
+          otherRoute++
+          continue
+        }
+      }
       const said = must.map((m, i) => {
         const a = e.must?.[i] ?? 'unknown'
         // a size or a year the page itself is about counts for its entries ("посудомоечные машины 45 см")
@@ -624,6 +652,9 @@ export class FindRunner {
     }
     await this.deps.store.pushCandidates(toRead)
     await this.addQueries(searches, run.rounds)
+    if (offTopic || otherRoute) {
+      await this.log('info', `list ${domainOf(c.url)}: ${entries.length} entries${offTopic ? `, ${offTopic} not about what we look for` : ''}${otherRoute ? `, ${otherRoute} other routes` : ''}`)
+    }
   }
 
   /** A name that is only the kind of thing looked for ("репетитор по математике"), not one of them. */

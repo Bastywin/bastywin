@@ -47,7 +47,7 @@ function scriptedWeb(s: Scenario, list?: ListEntry[]) {
     { title: 'Alpha', url: 'https://alpha.example/', snippet: s.request },
     { title: 'Beta', url: 'https://beta.example/', snippet: s.request },
     { title: 'Wikipedia', url: 'https://en.wikipedia.org/wiki/Thing', snippet: '' },
-    ...(list ? [{ title: 'Лучшие модели 2026: рейтинг', url: 'https://review.example/best', snippet: 'рейтинг и цены' }] : []),
+    ...(list ? [{ title: `Лучшие модели 2026: рейтинг — ${s.request.slice(0, 60)}`, url: 'https://review.example/best', snippet: 'рейтинг и цены' }] : []),
   ]
   if (list) pages['https://review.example/best'] = `Рейтинг. ${list.map((e) => `${e.name}: ${e.note}`).join('. ')}. `.repeat(3)
   const sent: string[] = []

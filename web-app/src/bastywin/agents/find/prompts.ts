@@ -181,6 +181,21 @@ export function planWords(p: Profile): string[] {
   return [p.item ?? '', ...p.segments, ...(p.must ?? []).filter((m) => !LIMIT.test(m)), ...p.keywords.slice(0, 3)]
 }
 
+/** Some word of the text is a word of the plan: what we look for, its kinds, conditions or words. */
+export function aboutPlan(text: string, p: Profile): boolean {
+  const have = new Set(condWords(text).map(stem5))
+  return planWords(p)
+    .flatMap(condWords)
+    .map(stem5)
+    .some((w) => w.length >= 4 && !/^\d+$/.test(w) && have.has(w))
+}
+
+/** A trip from one place to another: "из Москвы в Казань", "Москва — Казань", "from New York to Miami". */
+const ROUTE = /\bfrom\b.+\bto\b|(?:^|\s)из\s.+\s(?:в|до)\s|\s[—–-]\s|→/i
+export function isRoute(description: string): boolean {
+  return ROUTE.test(description)
+}
+
 /** A condition that only names one of the places ("Казань", "в Казани", "Moscow"). */
 export function placeOnly(cond: string, places: string[]): boolean {
   const have = new Set(places.flatMap(condWords).map(stem5))

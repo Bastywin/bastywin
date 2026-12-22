@@ -90,7 +90,10 @@ def grade(path: Path, url: str, key: str) -> dict:
     # a page that does not open over Tor is expected (big shops block it; the search snippet is read instead)
     blocked = [e for e in events if e.get("kind") == "error" and e.get("text", "").startswith("could not read")]
     errors = [e for e in events if e.get("kind") == "error" and not e.get("text", "").startswith("could not read")]
-    names = Counter(re.sub(r"[^a-z0-9а-яё]+", " ", (l.get("name") or "").lower()).strip() for l in leads)
+    # an offer is the seller and its price: one airline at two prices on two sites is two offers, not a repeat
+    offers = bool(exp.get("priceShare"))
+    names = Counter(re.sub(r"[^a-z0-9а-яё]+", " ", (l.get("name") or "").lower()).strip()
+                    + (f"|{price_of(l)}" if offers else "") for l in leads)
     dups = sum(v - 1 for k, v in names.items() if k and v > 1)
     priced = [l for l in leads if price_of(l) is not None]
     summary = run.get("summary") or ""

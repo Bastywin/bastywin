@@ -4,7 +4,7 @@ import { looksLikeList, newRun, urlKey, type Deps } from '../leads/pipeline'
 import type { Prompt } from '../leads/prompts'
 import type { Hit } from '../leads/types'
 import { FindRunner } from './pipeline'
-import { asPlan, doubtfulNo, focusText, isDateCond, isPreference, latinNames, priceNumber, priceOf, seedQueries, wantsToBuy } from './prompts'
+import { aboutPlan, asPlan, doubtfulNo, focusText, isDateCond, isRoute, isPreference, latinNames, priceNumber, priceOf, seedQueries, wantsToBuy } from './prompts'
 import { nextDaily, parseAt } from './schedule'
 import { durationText, isTaskRequest, taskContext, taskHint, taskMessage, taskOf, taskReply } from '../../tasks'
 import { templateById, templatesFor } from '../../taskTemplates'
@@ -385,8 +385,25 @@ describe('a price watch and dates (task test set: fare pages show prices for sam
     expect(done.alert).toMatchObject({ name: 'JetBlue', price: 130 })
     // the card counts what was kept (a batch of pages once wrote back the count from before)
     expect(done.stats.leads).toBe(2)
-    expect(store.events.some((e) => e.text.includes('skipped American Airlines'))).toBe(true)
+    // Dallas to Miami is another route
+    expect(store.events.some((e) => e.text.includes('1 other routes'))).toBe(true)
     expect(store.events.some((e) => e.text.includes('skipped Delta'))).toBe(true)
+  })
+})
+
+describe('list pages (task test set: a franchise catalogue gave "cosmetics suppliers", a station timetable gave Moscow-Sochi)', () => {
+  it('keeps entries about what we look for, and on a trip only the route asked', () => {
+    const plan = asPlan(
+      { item: 'поставщики профессиональной косметики', kinds: ['дистрибьюторы косметики для салонов'], places: ['Россия'], resultKind: 'business' },
+      { description: 'Найди поставщиков профессиональной косметики для салонов красоты оптом по России', hours: 1, maxLeads: 0, mode: 'find' }
+    )
+    expect(aboutPlan('Логистика и доставка крупногабаритных товаров', plan)).toBe(false)
+    expect(aboutPlan('Estel Professional — косметика для салонов оптом', plan)).toBe(true)
+    expect(aboutPlan('Каталог: дистрибьюторы профессиональной косметики', plan)).toBe(true)
+    expect(isRoute('Каждый день ищи, как дешевле всего добраться из Москвы в Казань')).toBe(true)
+    expect(isRoute('Нужно купить билет на самолёт Москва — Казань на 10 января')).toBe(true)
+    expect(isRoute('One-way flight from New York to Miami on January 10')).toBe(true)
+    expect(isRoute('Find a licensed plumber in Denver or Boulder')).toBe(false)
   })
 })
 
