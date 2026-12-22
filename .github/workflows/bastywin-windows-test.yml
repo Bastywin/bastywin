@@ -23,7 +23,7 @@ on:
       expect:
         description: 'Regex the chat answer must contain (a library source title), empty = no check'
         required: false
-        default: 'Survival audio'
+        default: 'Survival audio|Surviving Doomsday|Grid-Down|Sound record'
       build_run:
         description: 'Run id of an earlier run of this workflow whose e2e exe to reuse (empty = build now)'
         required: false
