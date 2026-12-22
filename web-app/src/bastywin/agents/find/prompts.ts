@@ -27,7 +27,12 @@ const MUST_RULE =
 
 export function planPrompt(brief: Brief): Prompt {
   const parts = [`Request: ${brief.description.trim()}`]
-  if (brief.context?.trim()) parts.push(`Said before in the chat:\n${brief.context.trim().slice(0, 1500)}`)
+  if (brief.context?.trim()) {
+    parts.push(
+      `Said before in the chat (only to fill in a place, budget or date the request leaves out, and only when it is ` +
+        `about the same thing; the request decides what to look for):\n${brief.context.trim().slice(0, 1500)}`
+    )
+  }
   if (brief.area?.trim()) parts.push(`Place: ${brief.area.trim()}`)
   return {
     system:

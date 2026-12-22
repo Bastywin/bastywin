@@ -325,3 +325,20 @@ describe('conditions a small model wrongly says "no" to (the live suite: Pobeda\
     expect(doubtfulNo('Bosch', 'Kuppersberg GLM 4575 узкая 45 см')).toBe(false)
   })
 })
+
+describe('the chat before a task (the Windows test: a flight watch from "+" was planned as the tutor task before it)', () => {
+  it('leaves earlier tasks out of the background, and says the request decides', async () => {
+    const { taskContext } = await import('../tasks')
+    const { planPrompt } = await import('./find/prompts')
+    expect(
+      taskContext([
+        { role: 'user', text: 'I live in Kazan' },
+        { role: 'user', text: 'Task: Find a math tutor in Kazan · 15 min' },
+        { role: 'assistant', text: 'Task started' },
+        { role: 'user', text: 'Watch prices: a flight Moscow to Kazan · every day at 09:00 for 7 days (15 min each)' },
+      ])
+    ).toBe('I live in Kazan')
+    const p = planPrompt({ description: 'a flight Moscow to Kazan', context: 'I live in Kazan', hours: 1, maxLeads: 0, mode: 'find' })
+    expect(p.user).toContain('the request decides what to look for')
+  })
+})

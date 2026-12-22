@@ -7,7 +7,9 @@ import { invoke } from '@tauri-apps/api/core'
  */
 const BY_TASKS = 'bw-autostart-by-tasks'
 
-export const autostartOffered = (): boolean => typeof IS_WINDOWS !== 'undefined' && IS_WINDOWS
+// IS_WINDOWS is set only when the Tauri CLI builds the page (a release); the test build reads the WebView itself
+export const autostartOffered = (): boolean =>
+  (typeof IS_WINDOWS !== 'undefined' && IS_WINDOWS) || (typeof navigator !== 'undefined' && /Windows NT/i.test(navigator.userAgent))
 
 export async function autostartOn(): Promise<boolean> {
   try {

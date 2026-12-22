@@ -1528,7 +1528,7 @@ export class CustomChatTransport implements ChatTransport<UIMessage> {
       void profileRun(run.id)
       return `${leadsTaskReply(task)}\n\n\`\`\`bastywin-leads\n${run.id}\n\`\`\``
     }
-    const run = await addTask({ ...task, context: taskContext(lines) }, { threadId, model })
+    const run = await addTask({ ...task, context: task.fromMenu ? undefined : taskContext(lines) }, { threadId, model })
     return `${taskReply(task)}\n\n\`\`\`bastywin-leads\n${run.id}\n\`\`\``
   }
 

@@ -58,6 +58,8 @@ export type TaskRequest = {
   watch?: boolean
   /** A price watch: tell the person when an offer is below this (in the currency the pages use). */
   alertBelow?: number
+  /** Typed whole in the "+" form: the chat before it is about something else, so it is not used. */
+  fromMenu?: boolean
 }
 
 const ru = (s: string) => /[А-Яа-яЁё]/.test(s)
@@ -118,10 +120,14 @@ export function leadsTaskReply(t: TaskRequest): string {
 }
 
 /** What the chat said before the request (place, budget, dates), a few lines, for the task's plan. */
+const TASK_LINE = /^(Task|Задача|Watch prices|Следить за ценой|Find leads|Найди клиентов):/
+
 export function taskContext(lines: Array<{ role: 'user' | 'assistant'; text: string }>): string {
   return lines
     .slice(-6, -1)
-    .filter((l) => l.role === 'user')
+    // an earlier task is its own search, not background for this one (the e2e: a tutor task turned a flight watch
+    // into a tutor search)
+    .filter((l) => l.role === 'user' && !TASK_LINE.test(l.text.trim()))
     .map((l) => l.text.replace(/```[\s\S]*?```/g, '').replace(/\s+/g, ' ').trim())
     .filter(Boolean)
     .join('\n')

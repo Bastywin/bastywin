@@ -2094,8 +2094,10 @@ const ChatInput = memo(function ChatInput({
   const isStreaming = chatStatus === 'submitted' || chatStatus === 'streaming'
 
   /** A task from the "+" menu: in an open chat the page posts it; in a new chat it goes with the first message. */
-  const startMenuTask = (task: TaskRequest) => {
+  const startMenuTask = (picked: TaskRequest) => {
     setTaskTemplate(null)
+    // typed whole in the form: the chat before it is about something else
+    const task = { ...picked, fromMenu: true }
     if (onSubmit && currentThreadId) {
       startTaskIn(currentThreadId, task)
       setPrompt('')

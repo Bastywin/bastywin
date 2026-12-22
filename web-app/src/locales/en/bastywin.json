@@ -427,7 +427,7 @@
   "sales": {
     "leadCard": "Lead search",
     "draftsCard": "Messages to the leads",
-    "allSearches": "All lead searches",
+    "allSearches": "All tasks",
     "cardGone": "This card's job is no longer on this computer.",
     "status": {
       "writing": "Writing… {{count}} ready, best leads first.",
