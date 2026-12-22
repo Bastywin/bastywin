@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest'
 import type { Prompt } from '../agents/leads/prompts'
 import { splitBastywinCards } from '../sales/cardBlocks'
 import { PIECE, planChunks, quietestPoint, SR } from './chunks'
-import { asMediaDetails, asTranslateAction, fileName, mediaPathIn, mergeGlossary } from './router'
+import { asMediaDetails, asTextDetails, asTranslateAction, fileName, keyLines, looksLikeTextToTranslate, mediaPathIn, mergeGlossary, textToTranslate } from './router'
 import { isCredit, MediaRunner, speechPrompt, timeLeft, type MediaDeps } from './runner'
 import { MemoryMediaStore } from './store'
 import { clock, cuesOf, stamp, toMd, toSrt, toTxt, toVtt, wrap } from './subtitles'
-import { batchesOf, checkLine, linesOf, mtPrompt, oneLine, strictLines, translatePrompt, withGlossary } from './translator'
+import { batchesOf, checkLine, guessCode, linesOf, mtPrompt, oneLine, strictLines, textPieces, translatePrompt, translateText, withGlossary } from './translator'
 import type { MediaJob, Segment } from './types'
 
 const seg = (n: number, t0: number, t1: number, text: string, translation?: string): Segment => ({
@@ -528,5 +528,104 @@ describe('a translation model (TranslateGemma)', () => {
     const segs = (await store.segments('m1')).sort((a, b) => a.idx - b.idx)
     expect(segs[0].translation).toBe('Первая строка')
     expect(segs[0].problems).toBeUndefined()
+  })
+})
+
+describe('text in the chat with a translation model', () => {
+  it('takes a pasted text alone as a text to translate', () => {
+    expect(asTranslateAction({ action: 'translate_text', request: '' }).action).toBe('translate_text')
+    expect(asTranslateAction({ action: 'transcribe', request: '' }).action).toBe('answer')
+  })
+
+  it('cuts the text out of the chat by the quoted first and last words, never rewritten by the model', () => {
+    const lines = [
+      { role: 'user' as const, text: 'Переведи на русский, пожалуйста:\n\nΚαλημέρα σας.  Σήμερα   είναι Τρίτη!\n\nΕυχαριστώ.' },
+    ]
+    const d = asTextDetails({ text_in: 'this', starts_with: 'Καλημέρα σας. Σήμερα', ends_with: 'Ευχαριστώ', source_language: 'el', target_language: 'Russian' })
+    expect(textToTranslate(lines, d, 'Переведи на русский')).toBe('Καλημέρα σας.  Σήμερα   είναι Τρίτη!\n\nΕυχαριστώ.')
+    // quotes the model got wrong: the message without the request words
+    const bad = asTextDetails({ text_in: 'this', starts_with: 'Good morning', ends_with: 'thanks', source_language: 'el', target_language: '' })
+    expect(textToTranslate(lines, bad, 'Переведи на русский, пожалуйста')).toBe('Καλημέρα σας.  Σήμερα   είναι Τρίτη!\n\nΕυχαριστώ.')
+    expect(bad.target).toBeUndefined()
+  })
+
+  it("finds a text in the person's message before, or in the last answer without its buttons", () => {
+    const lines = [
+      { role: 'user' as const, text: 'Bună ziua, ce mai faceți?' },
+      { role: 'assistant' as const, text: 'Здравствуйте, как поживаете?\n\n```followups\nЕщё вариант\n```' },
+      { role: 'user' as const, text: 'translate this into English' },
+    ]
+    expect(textToTranslate(lines, asTextDetails({ text_in: 'my_previous', starts_with: '', ends_with: '' }), 'translate this into English')).toBe(
+      'Bună ziua, ce mai faceți?'
+    )
+    expect(textToTranslate(lines, asTextDetails({ text_in: 'your_previous', starts_with: 'Здравствуйте', ends_with: 'поживаете' }), '')).toBe(
+      'Здравствуйте, как поживаете?'
+    )
+    // the request is the whole message and no text is in it: the chat model answers instead
+    expect(textToTranslate(lines, asTextDetails({ text_in: 'this', starts_with: '', ends_with: '' }), 'translate this into English')).toBe('')
+  })
+
+  it('cuts a long text between paragraphs and keeps the layout in the translation', async () => {
+    const para = (n: number) => `Παράγραφος ${n}. ` + 'Λέξη '.repeat(60).trim() + '.'
+    const text = [para(1), para(2), para(3), para(4), para(5)].join('\n\n')
+    const pieces = textPieces(text, 800)
+    expect(pieces.length).toBeGreaterThan(1)
+    expect(pieces.map((p) => p.text + p.sep).join('')).toBe(text)
+    const long = 'Πρόταση μία. '.repeat(150).trim()
+    expect(textPieces(long, 500).every((p) => p.text.length <= 500)).toBe(true)
+    const asked: string[] = []
+    const out = await translateText('Η ΔΕΘ άνοιξε.\n\nΚαλή συνέχεια.', 'el', 'Russian', [{ term: 'ΔΕΘ', translation: 'Салоникская ярмарка' }], async (prompt) => {
+      asked.push(prompt)
+      return 'Салоникская ярмарка открылась.\n\nВсего доброго.'
+    })
+    expect(asked).toHaveLength(1)
+    expect(asked[0]).toContain('Η Салоникская ярмарка άνοιξε.')
+    expect(out).toBe('Салоникская ярмарка открылась.\n\nВсего доброго.')
+  })
+
+  it('reads plain "key: value" answers (no JSON: a small model sometimes writes only blank space under a grammar)', () => {
+    expect(asTranslateAction('action: Translate_Text\nrequest: «переведи»')).toEqual({ action: 'translate_text', request: 'переведи' })
+    expect(asTranslateAction('**action:** transcribe\n**request:** transcribe this video')).toEqual({ action: 'transcribe', request: 'transcribe this video' })
+    expect(asTranslateAction('blank')).toEqual({ action: 'answer', request: '' })
+    expect(keyLines('```\ntext_in: your_previous\nstarts_with: Καλημέρα\n```')).toEqual({ text_in: 'your_previous', starts_with: 'Καλημέρα' })
+    const d = asTextDetails('text_in: this (the text is in the last message)\nstarts_with: Bună\nends_with: ziua\nsource_language: ro\ntarget_language: ru')
+    expect(d).toEqual({ textIn: 'this', startsWith: 'Bună', endsWith: 'ziua', source: 'ro', target: 'Russian' })
+  })
+
+  it('finds the quoted words in another message when the model names the wrong one', () => {
+    const lines = [
+      { role: 'user' as const, text: 'Как сказать «спасибо» по-гречески?' },
+      { role: 'assistant' as const, text: 'По-гречески «спасибо» — «ευχαριστώ».' },
+      { role: 'user' as const, text: 'translate your answer into English' },
+    ]
+    const d = asTextDetails({ text_in: 'this', starts_with: 'По-гречески «спасибо»', ends_with: '«ευχαριστώ»' })
+    expect(textToTranslate(lines, d, 'translate your answer into English')).toBe('По-гречески «спасибо» — «ευχαριστώ».')
+  })
+
+  it('takes a message that is only a text in another language for a text to translate, never a question', () => {
+    const one = (text: string) => [{ role: 'user' as const, text }]
+    expect(looksLikeTextToTranslate(one('Η κυβέρνηση ανακοίνωσε νέα μέτρα για τους συνταξιούχους.'), 'ru')).toBe(true)
+    expect(looksLikeTextToTranslate(one('Τι σημαίνει αυτή η λέξη;'), 'ru')).toBe(true) // the Greek question mark is ";"
+    expect(looksLikeTextToTranslate(one('Что значит слово «φιλότιμο»?'), 'ru')).toBe(false)
+    expect(looksLikeTextToTranslate(one('Добрый день всем друзьям'), 'ru')).toBe(false)
+    expect(looksLikeTextToTranslate(one('Καλημέρα'), 'ru')).toBe(false)
+    // a person who writes Greek all along is talking, not pasting
+    expect(
+      looksLikeTextToTranslate(
+        [
+          { role: 'user', text: 'Γεια σας, έχω μια ερώτηση' },
+          { role: 'assistant', text: 'Ναι;' },
+          { role: 'user', text: 'Πώς λέγεται αυτό στα ρωσικά' },
+        ],
+        'en'
+      )
+    ).toBe(false)
+  })
+
+  it('guesses the language by its letters when the model did not say', () => {
+    expect(guessCode('Καλημέρα σας')).toBe('el')
+    expect(guessCode('Добрый день')).toBe('ru')
+    expect(guessCode('Добрий день, як справи? Їжак')).toBe('uk')
+    expect(guessCode('Bună ziua')).toBe('en')
   })
 })

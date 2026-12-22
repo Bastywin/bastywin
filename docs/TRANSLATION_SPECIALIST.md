@@ -49,7 +49,7 @@ flowchart TD
 | 1–2 minute segments | 285 s pieces for whisper (its 30 s windows run inside), 24-line batches for translation | fewer cuts in the middle of a sentence; each piece and batch saved, so a restart loses at most one |
 | RAG over earlier translations | glossary first (from the chat: "translate X as Y"; also given to the speech model so names are spelled right) | most of the gain for little cost; RAG later if needed |
 | QC: leftovers, numbers, length, loops + reviewer pass + 5% back-translation | the same code checks, one fix pass with the problems named; no back-translation | back-translation doubles the model time on a laptop for little signal |
-| TranslateGemma 4B/12B presets, pivot/compare modes | TranslateGemma 4B and 12B as optional downloads ("For translation" on the Models page); when one is installed it translates videos and recordings, otherwise the chat model does; no pivot/compare modes | owner 12-22: the person decides what to download; each card says what the model is for and whether it is worth it on that computer |
+| TranslateGemma 4B/12B presets, pivot/compare modes | TranslateGemma 4B and 12B as optional downloads ("For translation" on the Models page); when one is installed it translates everything (text in the chat, videos, recordings; owner 12-22), otherwise the chat model does; no pivot/compare modes | owner 12-22: the person decides what to download; each card says what the model is for and whether it is worth it on that computer |
 | download links with yt-dlp | links download directly (yt-dlp + Deno, a one-time download of the official builds, checksums checked); the card says the site sees the internet address | owner 12-22: direct, with a clear note (YouTube over Tor is mostly blocked) |
 
 ## Translation models (TranslateGemma)
@@ -67,6 +67,16 @@ weights from Hugging Face, checksums in the catalog. Their chat template accepts
 - a glossary cannot be asked for: its terms are written into the original as their translation first, and the model
   keeps and declines them ("ΔΕΘ" -> "На Салоникской ярмарке");
 - lines with a problem are translated again on their own, the version with fewer problems kept.
+
+Text in the chat (owner 12-22: "if downloaded, it should translate all"): the router (chat model, plain
+`key: value` lines, not JSON) says `translate_text`; a second request names where the text is (this message, the
+person's message before, the last answer) and quotes its first and last words; code cuts the text out between them
+(a small model never rewrites a long text), with fallbacks: the message without the request words, the part after
+the first colon. A message that is only a text in another language (no question) counts too. The target is the one
+named, else the person's language (the app's when they only pasted a text). The text goes to TranslateGemma in
+pieces of up to 1200 characters between paragraphs, layout kept, the chat's glossary written in first; the answer
+ends with the model's name. Live 12-22 (Gemma E2B router, TranslateGemma 4B): 5 of 5 chat messages right, each
+translation 0.3-0.4 s on the graphics card.
 
 The Models page verdict per computer: too big ("don't download it"), slow ("not recommended here"), not needed (the
 chat model in use translates as well: catalog `better_than_rank`, 4B beats ranks 1-2, 12B ranks 1-3), or good.
@@ -123,7 +133,6 @@ Windows laptops without a graphics card still need measuring; the card shows the
 2. **Editor**: edit a line in the card; a corrected name goes to the glossary.
 3. **Burned-in subtitles** and dubbing (the TTS engine exists).
 4. **Documents** (DOCX/PDF translation keeping layout).
-5. **Text in the chat with TranslateGemma**: pasted text is still translated by the chat model.
 
 ## Tests
 

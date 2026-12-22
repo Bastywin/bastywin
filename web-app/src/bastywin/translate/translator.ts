@@ -196,3 +196,63 @@ export function oneLine(text: string, src: string): string {
   const flat = text.replace(/\s+/g, ' ').trim()
   return /^\s*\d/.test(src) ? flat : flat.replace(/^\**\d{1,3}\**\s*[.)]\**\s+/, '').trim()
 }
+
+/** The language of a text by its letters, when the model did not say: Greek, Cyrillic (Ukrainian letters), else English. */
+export function guessCode(text: string): string {
+  const all = letters(text, /\p{L}/gu) || 1
+  if (letters(text, /[Ͱ-Ͽἀ-῿]/g) / all > 0.4) return 'el'
+  if (letters(text, /[Ѐ-ӿ]/g) / all > 0.4) return /[іїєґ]/i.test(text) ? 'uk' : 'ru'
+  return 'en'
+}
+
+/**
+ * Pieces of a text for a translation model, cut between paragraphs (a long paragraph between sentences), each
+ * with the separator that followed it, so the translation keeps the layout.
+ */
+export function textPieces(text: string, max = 1200): Array<{ text: string; sep: string }> {
+  const parts = text.split(/(\n+)/)
+  const units: Array<{ text: string; sep: string }> = []
+  for (let i = 0; i < parts.length; i += 2) {
+    const para = parts[i]
+    const sep = parts[i + 1] ?? ''
+    if (para.length <= max) {
+      units.push({ text: para, sep })
+      continue
+    }
+    const sentences = para.split(/(?<=[.!?…;])\s+/)
+    let cur = ''
+    sentences.forEach((s, k) => {
+      if (cur && cur.length + s.length + 1 > max) {
+        units.push({ text: cur, sep: ' ' })
+        cur = ''
+      }
+      cur = cur ? `${cur} ${s}` : s
+      if (k === sentences.length - 1) units.push({ text: cur, sep })
+    })
+  }
+  const out: Array<{ text: string; sep: string }> = []
+  for (const u of units) {
+    const prev = out[out.length - 1]
+    if (prev && prev.text.length + prev.sep.length + u.text.length <= max && prev.sep !== ' ') {
+      prev.text += prev.sep + u.text
+      prev.sep = u.sep
+    } else out.push({ ...u })
+  }
+  return out
+}
+
+/** A whole text through a translation model, piece by piece; blank pieces and layout kept as they were. */
+export async function translateText(
+  text: string,
+  sourceCode: string,
+  target: string,
+  glossary: GlossaryEntry[],
+  complete: (prompt: string, maxTokens: number) => Promise<string>
+): Promise<string> {
+  let out = ''
+  for (const p of textPieces(text)) {
+    const src = withGlossary(p.text, glossary)
+    out += (src.trim() ? (await complete(mtPrompt(src, sourceCode, target), Math.min(4000, 80 + Math.round(src.length * 1.3)))).trim() : p.text) + p.sep
+  }
+  return out.trim()
+}

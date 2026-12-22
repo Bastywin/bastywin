@@ -138,13 +138,13 @@
     "source": "Source",
     "translation": {
       "title": "For translation (optional)",
-      "intro": "These models only translate: they cannot chat or follow instructions. When one is downloaded, the Translation specialist uses it to translate videos and recordings; without one, your chat model translates. Text you paste into the chat is still translated by the chat model.",
+      "intro": "These models only translate: they cannot chat or follow instructions. When one is downloaded, the Translation specialist translates everything with it: text in the chat, videos and recordings. Without one, your chat model translates.",
       "no": "Too big for this computer: it would not run here. Don't download it.",
       "slow": "This computer would run it slowly (part of it on the processor), so translating a video would take a long time. Not recommended here.",
       "notNeeded": "Not needed: your chat model {{name}} already translates as well or better. Download it only to compare.",
-      "good": "Runs well here, and translates videos more accurately than {{name}}.",
+      "good": "Runs well here, and translates more accurately than {{name}}.",
       "goodNoChat": "Runs well here.",
-      "inUse": "The Translation specialist uses it for videos and recordings."
+      "inUse": "The Translation specialist translates everything with it: text, videos and recordings."
     }
   },
   "account": {

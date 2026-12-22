@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { invoke } from '@tauri-apps/api/core'
 import { EngineManager } from '@janhq/core'
 import { useAppState } from '@/hooks/useAppState'
+import { useGeneralSetting } from '@/hooks/useGeneralSetting'
 import { getServiceHub } from '@/hooks/useServiceHub'
 import { askModel } from '../agents/leads/runtime'
 import { installedTranslationModel, LLAMACPP } from '../chat'
@@ -9,12 +10,12 @@ import { installVoiceModel, voiceModelInstalled, voicePath, VOICE_FILES } from '
 import { specialistIdsOfThread } from '../retrieval'
 import { linksIn } from '../siteReader'
 import type { ChatLine } from '../sales/router'
-import { asMediaDetails, asTranslateAction, fileName, mediaDetailsPrompt, mediaPathIn, mergeGlossary, translateActionPrompt } from './router'
+import { asMediaDetails, asTextDetails, asTranslateAction, fileName, looksLikeTextToTranslate, mediaDetailsPrompt, mediaPathIn, mergeGlossary, textDetailsPrompt, textToTranslate, translateActionPrompt } from './router'
 import { hostOf, MediaRunner, type Transcribed } from './runner'
 import { TRANSLATE_ID } from './specialist'
 import { IdbMediaStore } from './store'
 import { stamp } from './subtitles'
-import { langName } from './translator'
+import { guessCode, langName, LANGS, translateText } from './translator'
 import type { MediaJob } from './types'
 
 /** The Translation specialist in the app: jobs, their cards, and what a chat turn starts. */
@@ -229,7 +230,10 @@ export async function translateTurn(threadId: string, lines: ChatLine[], modelId
   const last = [...lines].reverse().find((l) => l.role === 'user')?.text ?? ''
   const lang = ru(last) ? 'ru' : 'en'
   const state = await translateState(threadId, 400) // the router needs the state, not the whole transcript
-  const { action } = asTranslateAction(await askModel(translateActionPrompt(lines, state), modelId))
+  const { action, request } = asTranslateAction(await askModel(translateActionPrompt(lines, state), modelId))
+  const appLang = useGeneralSetting.getState().currentLanguage === 'ru' ? 'ru' : 'en'
+  if (action === 'translate_text' || (action === 'answer' && looksLikeTextToTranslate(lines, appLang)))
+    return textTurn(threadId, lines, lang, request, modelId)
   if (action === 'answer') return undefined
   if (action === 'glossary') return glossaryTurn(threadId, lines, lang, modelId)
   const details = asMediaDetails(await askModel(mediaDetailsPrompt(lines), modelId))
@@ -256,6 +260,30 @@ export async function translateTurn(threadId: string, lines: ChatLine[], modelId
   if (path || link) void startMedia(job.id, modelId)
   const text = path || link ? REPLY.start[lang] : REPLY.choose[lang]
   return `${text}\n\n\`\`\`bastywin-media\n${job.id}\n\`\`\``
+}
+
+/**
+ * A text written in the chat, translated by the translation model the person downloaded (owner 12-22: "if
+ * downloaded, it should translate all"). Without one the chat model answers as before (undefined).
+ */
+async function textTurn(threadId: string, lines: ChatLine[], lang: 'en' | 'ru', request: string, modelId?: string): Promise<string | undefined> {
+  const tm = installedTranslationModel()
+  if (!tm) return undefined
+  const d = asTextDetails(await askModel(textDetailsPrompt(lines), modelId))
+  const text = textToTranslate(lines, d, request)
+  if (!text) return undefined
+  const source = d.source ?? guessCode(text)
+  // the person's language: of their request, or of the app when they only pasted the text
+  const me = request ? lang : useGeneralSetting.getState().currentLanguage === 'ru' ? 'ru' : 'en'
+  const mine = me === 'ru' ? 'Russian' : 'English'
+  // not said (a pasted text alone says nothing, whatever the model guessed): into the person's language, or out of
+  // it when the text is already in it
+  const target = (request ? d.target : undefined) ?? (LANGS[source] === mine ? (me === 'ru' ? 'English' : 'Russian') : mine)
+  if (LANGS[source] === target) return undefined
+  const id = jobIdsOf(threadId)[0]
+  const glossary = (id ? useMedia.getState().jobs[id]?.glossary : undefined) ?? pendingGlossary(threadId)
+  const out = await translateText(text, source, target, glossary, (prompt, maxTokens) => completeOnEngine(tm.id, prompt, maxTokens))
+  return out ? `${out}\n\n_${tm.name}_` : undefined
 }
 
 const PENDING = 'bw-translate-glossary-v1'

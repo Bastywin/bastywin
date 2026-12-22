@@ -4,7 +4,8 @@ import type { Prompt } from '../agents/leads/prompts'
 import { MediaRunner, type MediaDeps, type Transcribed } from './runner'
 import { MemoryMediaStore } from './store'
 import { toSrt, toTxt } from './subtitles'
-import { hasPhrase } from './translator'
+import { guessCode, hasPhrase, LANGS, translateText } from './translator'
+import { asTextDetails, asTranslateAction, looksLikeTextToTranslate, textDetailsPrompt, textToTranslate, translateActionPrompt } from './router'
 import type { MediaJob, Segment } from './types'
 
 /**
@@ -253,5 +254,52 @@ describe.skipIf(!live)('Translation specialist, live', () => {
       expect(hasPhrase(glossed.translation ?? '', g.translation)).toBe(true)
     },
     5 * 60_000
+  )
+
+  it.skipIf(process.env.TR_TEXT !== '1' || !mtModel)(
+    'translates text written in the chat with the translation model',
+    async () => {
+      type L = { role: 'user' | 'assistant'; text: string }
+      const cases: Array<{ lines: L[]; want: 'translate_text' | 'answer'; has?: string }> = [
+        { lines: [{ role: 'user', text: 'Переведи на английский: Καλημέρα σας, σήμερα είναι μια όμορφη μέρα στη Ρόδο.' }], want: 'translate_text', has: 'Rhodes' },
+        {
+          lines: [{ role: 'user', text: 'Η κυβέρνηση ανακοίνωσε νέα μέτρα για τους συνταξιούχους.\n\nΟι αλλαγές θα ισχύσουν από τον Ιανουάριο.' }],
+          want: 'translate_text',
+          has: 'January',
+        },
+        {
+          lines: [
+            { role: 'user', text: 'Как сказать по-гречески «спасибо»?' },
+            { role: 'assistant', text: 'По-гречески «спасибо» — «ευχαριστώ» (эфхаристо́).' },
+            { role: 'user', text: 'translate your answer into English' },
+          ],
+          want: 'translate_text',
+          has: 'Greek',
+        },
+        { lines: [{ role: 'user', text: 'Что значит греческое слово «φιλότιμο»?' }], want: 'answer' },
+        { lines: [{ role: 'user', text: 'Bună ziua! Vă rog să traduceți în rusă: Mâine plecăm la mare cu toată familia.' }], want: 'translate_text', has: 'мор' },
+      ]
+      let right = 0
+      for (const c of cases) {
+        const routed = asTranslateAction(await llm(translateActionPrompt(c.lines, 'No video or recording has been transcribed in this chat yet.')))
+        const request = routed.request
+        // as the app does it, with its language set to Russian
+        const action = routed.action === 'answer' && looksLikeTextToTranslate(c.lines, 'ru') ? 'translate_text' : routed.action
+        let out = ''
+        if (action === 'translate_text') {
+          const d = asTextDetails(await llm(textDetailsPrompt(c.lines)))
+          const text = textToTranslate(c.lines, d, request)
+          const source = d.source ?? guessCode(text)
+          const target = d.target ?? (LANGS[source] === 'Russian' ? 'English' : 'Russian')
+          const t = Date.now()
+          out = text ? await translateText(text, source, target, [], (p, n) => mt(p, n)) : ''
+          console.log(`> ${c.lines[c.lines.length - 1].text}\n  action ${action} (request "${request}") ${JSON.stringify(d)} ${source} -> ${target}\n  TEXT: ${text}\n  OUT (${Date.now() - t} ms): ${out}`)
+        } else console.log(`> ${c.lines[c.lines.length - 1].text}\n  action ${action}`)
+        if (action === c.want && (!c.has || out.includes(c.has))) right++
+      }
+      console.log(`right ${right} of ${cases.length}`)
+      expect(right).toBeGreaterThanOrEqual(cases.length - 1)
+    },
+    10 * 60_000
   )
 })
