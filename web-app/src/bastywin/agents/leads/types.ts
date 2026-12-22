@@ -61,7 +61,28 @@ export type Profile = {
   resultKind?: 'business' | 'person' | 'offer' | 'any'
 }
 
-export type RunStatus = 'profiling' | 'review' | 'running' | 'paused' | 'done' | 'stopped' | 'failed'
+/** scheduled: a daily task waiting for its next day's run. */
+export type RunStatus = 'profiling' | 'review' | 'running' | 'scheduled' | 'paused' | 'done' | 'stopped' | 'failed'
+
+/**
+ * A task that runs every day (owner 12-22: "a task that has certain periodicity: for the next week, every day,
+ * look for a way to get from city X to city Y"). The first run starts at once, then every day at `at`; each run
+ * searches again (prices and offers change) and ends with that day's summary, compared with the days before.
+ */
+export type Schedule = {
+  /** Local time of day, "HH:MM". */
+  at: string
+  /** How many days in all (the first run counts as day 1). */
+  days: number
+  /** How long each day's run searches, in hours. */
+  sessionHours: number
+  /** Runs finished so far. */
+  done: number
+  /** When the next run starts (ms since epoch); 0 while a run works. */
+  nextAt: number
+  /** When the current run started. */
+  sessionStart?: number
+}
 
 export type RunStats = {
   queries: number
@@ -97,6 +118,10 @@ export type Run = {
   threadId?: string
   /** find: the short answer written when the task ends: the best few results, why, and what is still unknown. */
   summary?: string
+  /** find: runs every day instead of once. */
+  schedule?: Schedule
+  /** find, daily: each day's summary, oldest first. */
+  summaries?: Array<{ at: number; text: string }>
 }
 
 export type QueryStatus = 'pending' | 'done' | 'failed'
@@ -196,6 +221,9 @@ export type Lead = {
   /** find: the conditions it meets, and those its page does not say (ask them). */
   meets?: string[]
   unknown?: string[]
+  /** find, daily: when it was last seen, and its facts on earlier days when they changed (a price that moved). */
+  seenAt?: number
+  history?: Array<{ at: number; facts: Array<{ label: string; value: string }> }>
 }
 
 export type LeadKind = 'business' | 'person' | 'group'

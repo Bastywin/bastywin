@@ -185,7 +185,18 @@ export async function startRun(runId: string, profile?: Profile): Promise<void> 
   // a Long search task (brief.mode 'find') shares storage, card and controls, with its own pipeline
   const runner = run.brief.mode === 'find' ? new FindRunner(deps, runId) : new LeadRunner(deps, runId)
   if (runner instanceof LeadRunner && (run.status === 'review' || profile)) await runner.start(profile)
-  else if (run.status === 'paused' || run.status === 'done' || run.status === 'stopped') {
+  else if (runner instanceof FindRunner && run.schedule && run.status === 'paused' && !run.deadline) {
+    // a daily task paused while it waited: Continue means wait for the next day again
+    run.status = 'scheduled'
+    await leadStore.putRun(run)
+    await refresh()
+    return
+  } else if (runner instanceof FindRunner && run.schedule && (run.status === 'scheduled' || ((run.status === 'done' || run.status === 'stopped') && !run.deadline))) {
+    // the next day's run (by the clock, or "Run now"); after the last day, Continue gives one more day
+    if (run.status !== 'scheduled' && run.schedule.done >= run.schedule.days) run.schedule.days = run.schedule.done + 1
+    await leadStore.putRun(run)
+    await runner.startDay()
+  } else if (run.status === 'paused' || run.status === 'done' || run.status === 'stopped') {
     run.status = 'running'
     await leadStore.putRun(run)
   }
@@ -208,10 +219,51 @@ export async function startRun(runId: string, profile?: Profile): Promise<void> 
       controller = null
       clearInterval(refreshTimer)
       useLeadAgent.setState({ active: undefined })
-      await keepAppResident(false)
+      await keepAppResident(await hasDailyTasks())
     }
     await refresh()
+    // a task that a daily run paused for its turn goes on by itself
+    if (interrupted && interrupted.by === runId && !useLeadAgent.getState().active) {
+      const id = interrupted.id
+      interrupted = undefined
+      const r = await leadStore.getRun(id)
+      if (r?.status === 'paused') void startRun(id)
+    }
   }
+}
+
+/** The run a daily task paused to take its turn: continued when that day's run is over. */
+let interrupted: { id: string; by: string } | undefined
+
+async function hasDailyTasks(): Promise<boolean> {
+  return (await leadStore.allRuns()).some((r) => r.status === 'scheduled')
+}
+
+/**
+ * Daily tasks (owner 12-22): every minute, a task whose next run is due starts it. Another working run is paused
+ * for that time and continued afterwards. A run missed because the app was closed starts when the app opens.
+ */
+async function tickSchedules() {
+  const now = Date.now()
+  const due = (await leadStore.allRuns()).find((r) => r.status === 'scheduled' && r.schedule && r.schedule.nextAt > 0 && r.schedule.nextAt <= now)
+  if (!due) return
+  const active = useLeadAgent.getState().active
+  if (active === due.id) return
+  if (active) {
+    // only one run uses the model at a time
+    const other = await leadStore.getRun(active)
+    if (other?.schedule) return
+    interrupted = { id: active, by: due.id }
+    await pauseRun(active)
+  }
+  void startRun(due.id)
+}
+
+let scheduleTimer: ReturnType<typeof setInterval> | undefined
+
+function watchSchedules() {
+  if (scheduleTimer) return
+  scheduleTimer = setInterval(() => void tickSchedules().catch(() => undefined), 60_000)
 }
 
 async function setStatus(runId: string, status: Run['status'], note?: string) {
@@ -248,6 +300,8 @@ export async function deleteRun(runId: string) {
 /** At app start: lists runs and continues the one that was working when the app closed. */
 export async function resumeAgents(): Promise<void> {
   await refresh()
+  watchSchedules()
+  if (await hasDailyTasks()) await keepAppResident(true)
   const working = useLeadAgent.getState().runs.find((r) => r.status === 'running')
   if (working && !useLeadAgent.getState().active) void startRun(working.id)
   // a task closed while its plan was being written: plan it again (it starts by itself)
@@ -263,13 +317,26 @@ export async function resumeAgents(): Promise<void> {
  * without a review step. The person stops, pauses or changes the time in the card.
  */
 export async function addTask(
-  request: { text: string; context?: string; hours: number; stopAt: number },
+  request: { text: string; context?: string; hours: number; stopAt: number; daily?: { at: string; days: number; sessionHours: number } },
   from?: { threadId?: string; model?: string }
 ): Promise<Run> {
-  const run = await addRun(
-    { description: request.text.trim(), context: request.context, hours: request.hours, maxLeads: request.stopAt, mode: 'find' },
-    from
+  const d = request.daily
+  const run = newRun(
+    {
+      description: request.text.trim(),
+      context: request.context,
+      hours: d ? d.sessionHours : request.hours,
+      maxLeads: d ? 0 : request.stopAt,
+      mode: 'find',
+    },
+    Date.now()
   )
+  run.threadId = from?.threadId
+  run.model = localModelId(from?.model)
+  if (d) run.schedule = { at: d.at, days: Math.max(1, d.days), sessionHours: d.sessionHours, done: 0, nextAt: 0 }
+  await leadStore.putRun(run)
+  await refresh()
+  watchSchedules()
   void planTask(run.id)
   return run
 }
@@ -294,13 +361,13 @@ async function planTask(runId: string): Promise<void> {
 /** When a task ends: the short summary if the person stopped it (a finished one has it), and a notification. */
 async function afterTask(runner: FindRunner, runId: string) {
   let run = await leadStore.getRun(runId)
-  if (!run || (run.status !== 'done' && run.status !== 'stopped')) return
-  if (!run.summary && run.stats.leads > 0) {
+  if (!run || (run.status !== 'done' && run.status !== 'stopped' && run.status !== 'scheduled')) return
+  if (!run.summary && run.stats.leads > 0 && !run.schedule) {
     await runner.summarize().catch(() => undefined)
     run = (await leadStore.getRun(runId)) ?? run
   }
   await refresh()
-  if (run.status === 'done') await notifyTaskDone(run)
+  if (run.status === 'done' || run.status === 'scheduled') await notifyTaskDone(run)
 }
 
 async function notifyTaskDone(run: Run) {
@@ -309,10 +376,20 @@ async function notifyTaskDone(run: Run) {
     if (!(await isPermissionGranted()) && (await requestPermission()) !== 'granted') return
     const ru = /[А-Яа-яЁё]/.test(run.brief.description)
     const item = run.profile?.item ?? run.brief.description.slice(0, 60)
-    sendNotification({
-      title: ru ? 'Задача готова' : 'Task finished',
-      body: ru ? `${item}: найдено ${run.stats.leads}` : `${item}: ${run.stats.leads} found`,
-    })
+    const s = run.schedule
+    // a daily run: the first line of today's summary (what is new or cheaper)
+    const first = (run.summary ?? '').split('\n').find((l) => l.trim())?.slice(0, 160)
+    sendNotification(
+      s
+        ? {
+            title: ru ? `Ежедневная задача: день ${s.done} из ${s.days}` : `Daily task: day ${s.done} of ${s.days}`,
+            body: first || (ru ? `${item}: найдено ${run.stats.leads}` : `${item}: ${run.stats.leads} found`),
+          }
+        : {
+            title: ru ? 'Задача готова' : 'Task finished',
+            body: ru ? `${item}: найдено ${run.stats.leads}` : `${item}: ${run.stats.leads} found`,
+          }
+    )
   } catch {
     /* not in the desktop app, or notifications are off */
   }

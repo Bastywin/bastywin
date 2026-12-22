@@ -197,6 +197,7 @@ export function RunView({ run, onDeleted, compact }: { run: Run; onDeleted?: () 
       <div className={cn('space-y-3', !compact && 'rounded-xl border p-4')}>
         {!compact && <div className="font-medium">{runTitle(run)}</div>}
         {find && run.profile && <TaskPlan profile={run.profile} />}
+        {find && run.schedule && <ScheduleLine run={run} />}
         <div className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
           <Stat
             label={t('bastywin:agents.statusLabel')}
@@ -239,6 +240,15 @@ export function RunView({ run, onDeleted, compact }: { run: Run; onDeleted?: () 
                 {t('bastywin:agents.pause')}
               </Button>
             </>
+          ) : run.status === 'scheduled' ? (
+            <>
+              <Button onClick={() => void startRun(run.id)} data-testid="bw-run-now">
+                {t('bastywin:task.runNow')}
+              </Button>
+              <Button variant="destructive" onClick={() => void stopRun(run.id)} data-testid="bw-run-stop">
+                {t('bastywin:task.stopDaily')}
+              </Button>
+            </>
           ) : (
             run.status !== 'failed' && (
               <Button onClick={() => void startRun(run.id)} data-testid="bw-run-continue">
@@ -262,7 +272,7 @@ export function RunView({ run, onDeleted, compact }: { run: Run; onDeleted?: () 
           </Button>
         </div>
         {find ? (
-          <TaskLimits run={run} />
+          !run.schedule && <TaskLimits run={run} />
         ) : (
           <Limits hours={run.brief.hours} maxLeads={run.brief.maxLeads} onChange={(h, m) => void changeLimits(run.id, h, m)} />
         )}
@@ -271,9 +281,27 @@ export function RunView({ run, onDeleted, compact }: { run: Run; onDeleted?: () 
 
       {find && run.summary && (
         <div className="rounded-lg border border-primary/30 bg-primary/5 p-3 text-sm whitespace-pre-wrap" data-testid="bw-task-summary">
-          <div className="font-medium mb-1">{t('bastywin:task.summary')}</div>
+          <div className="font-medium mb-1">
+            {run.schedule && run.summaries?.length
+              ? t('bastywin:task.dayCheck', { day: run.summaries.length, date: new Date(run.summaries[run.summaries.length - 1].at).toLocaleDateString() })
+              : t('bastywin:task.summary')}
+          </div>
           {run.summary}
         </div>
+      )}
+      {find && run.schedule && (run.summaries?.length ?? 0) > 1 && (
+        <details className="text-sm" data-testid="bw-task-earlier">
+          <summary className="cursor-pointer text-muted-foreground">{t('bastywin:task.earlier')}</summary>
+          {run.summaries!
+            .slice(0, -1)
+            .reverse()
+            .map((d, i) => (
+              <div key={d.at} className="mt-2 rounded-lg border p-2 whitespace-pre-wrap">
+                <div className="text-xs text-muted-foreground mb-1">{t('bastywin:task.dayCheck', { day: run.summaries!.length - 1 - i, date: new Date(d.at).toLocaleDateString() })}</div>
+                {d.text}
+              </div>
+            ))}
+        </details>
       )}
       <div className="flex gap-2 border-b">
         {(['leads', 'log'] as const).map((k) => (
@@ -282,7 +310,7 @@ export function RunView({ run, onDeleted, compact }: { run: Run; onDeleted?: () 
           </button>
         ))}
       </div>
-      {tab === 'leads' ? <LeadsTable leads={leads} compact={compact} find={find} /> : <Log events={events} />}
+      {tab === 'leads' ? <LeadsTable leads={leads} compact={compact} find={find} since={run.schedule && run.schedule.done > 0 ? run.schedule.sessionStart : undefined} /> : <Log events={events} />}
     </div>
   )
 }
@@ -326,6 +354,19 @@ function TaskPlan({ profile: p }: { profile: Profile }) {
   )
 }
 
+/** A daily task: when it runs, which day it is on, when the next run starts. */
+function ScheduleLine({ run }: { run: Run }) {
+  const { t } = useTranslation()
+  const s = run.schedule!
+  const next = s.nextAt > 0 ? new Date(s.nextAt).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : ''
+  return (
+    <div className="text-sm" data-testid="bw-task-schedule">
+      {t('bastywin:task.scheduleLine', { at: s.at, done: Math.min(s.days, s.done + (run.status === 'running' ? 1 : 0)), days: s.days })}
+      {run.status === 'scheduled' && next && <span className="text-muted-foreground"> · {t('bastywin:task.next', { when: next })}</span>}
+    </div>
+  )
+}
+
 const TASK_TIME = [0.25, 1, 4, 8, 24]
 const TASK_ENOUGH = [10, 25, 50, 0]
 
@@ -358,7 +399,7 @@ function TaskLimits({ run }: { run: Run }) {
   )
 }
 
-function LeadsTable({ leads, compact, find }: { leads: Lead[]; compact?: boolean; find?: boolean }) {
+function LeadsTable({ leads, compact, find, since }: { leads: Lead[]; compact?: boolean; find?: boolean; since?: number }) {
   const { t } = useTranslation()
   const [q, setQ] = useState('')
   const [kind, setKind] = useState<LeadKind | 'all'>('all')
@@ -411,13 +452,20 @@ function LeadsTable({ leads, compact, find }: { leads: Lead[]; compact?: boolean
               <span className={cn('shrink-0 rounded px-1.5 py-0.5 text-xs font-semibold', l.fit >= 75 ? 'bg-green-500/15 text-green-700 dark:text-green-400' : 'bg-secondary')}>{l.fit}</span>
             </div>
             {l.why && <div className="text-muted-foreground mt-1">{l.why}</div>}
+            {since !== undefined && l.foundAt >= since && (
+              <span className="mt-1 inline-block rounded bg-green-500/15 px-1.5 py-0.5 text-[10px] uppercase text-green-700 dark:text-green-400">{t('bastywin:task.new')}</span>
+            )}
             {(l.facts ?? []).some((f) => f.value) && (
               <div className="mt-1 flex flex-wrap gap-x-3">
-                {l.facts!.filter((f) => f.value).map((f) => (
-                  <span key={f.label}>
-                    <span className="text-muted-foreground">{f.label}:</span> {f.value}
-                  </span>
-                ))}
+                {l.facts!.filter((f) => f.value).map((f) => {
+                  const before = l.history?.length ? l.history[l.history.length - 1].facts.find((o) => o.label === f.label && o.value && o.value !== f.value) : undefined
+                  return (
+                    <span key={f.label}>
+                      <span className="text-muted-foreground">{f.label}:</span> {f.value}
+                      {before && <span className="text-muted-foreground"> ({t('bastywin:task.was', { value: before.value })})</span>}
+                    </span>
+                  )
+                })}
               </div>
             )}
             {((l.meets?.length ?? 0) > 0 || (l.unknown?.length ?? 0) > 0) && (

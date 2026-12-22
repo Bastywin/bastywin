@@ -187,28 +187,48 @@ export function anglesPrompt(opts: { plan: Profile; recent: string[]; good: stri
   }
 }
 
-/** The answer when the task ends: the best few, why, and what to ask them. Plain text, short. */
-export function summaryPrompt(p: Profile, results: Lead[], language: 'en' | 'ru'): Prompt {
+/**
+ * The answer when the task ends: the best few, why, and what to ask them. Plain text, short. A daily task's run
+ * (`daily`) also says what is new or changed since the day before, and compares with that day's summary.
+ */
+export function summaryPrompt(
+  p: Profile,
+  results: Lead[],
+  language: 'en' | 'ru',
+  daily?: { since: number; earlier?: string }
+): Prompt {
+  const factText = (fs: Array<{ label: string; value: string }> | undefined) =>
+    (fs ?? []).filter((f) => f.value).map((f) => `${f.label}: ${f.value}`).join('; ')
   const lines = results.map((r, i) => {
-    const facts = (r.facts ?? []).filter((f) => f.value).map((f) => `${f.label}: ${f.value}`).join('; ')
+    const facts = factText(r.facts)
     const contact = r.contacts.find((c) => c.type === 'email' || c.type === 'phone')
+    const before = r.history?.length ? factText(r.history[r.history.length - 1].facts) : ''
+    const fresh = daily && r.foundAt >= daily.since ? (language === 'ru' ? ' | НОВОЕ сегодня' : ' | NEW today') : ''
     return (
       `${i + 1}. ${r.name} | ${r.what}${r.location ? ` | ${r.location}` : ''}${facts ? ` | ${facts}` : ''}` +
+      `${before ? ` | before: ${before}` : ''}${fresh}` +
       `${r.meets?.length ? ` | meets: ${r.meets.join(', ')}` : ''}${r.unknown?.length ? ` | not said: ${r.unknown.join(', ')}` : ''}` +
       `${contact ? ` | ${contact.type}` : ''} | ${r.url}`
     )
   })
+  const dailyRule = daily
+    ? language === 'ru'
+      ? ' Это ежедневная проверка: сначала одной строкой скажи, что нового или что изменилось (цена) по сравнению с прошлым разом.'
+      : ' This is a daily check: first say in one line what is new or changed (a price) since the last check.'
+    : ''
   return {
     system:
-      language === 'ru'
+      (language === 'ru'
         ? 'Ты подводишь итог долгого поиска. Из найденного выбери 3 лучших варианта для того, что ищет человек. ' +
           'Для каждого: название, одна строка — почему он подходит (только по данным ниже), и что у него ещё нужно ' +
           'спросить. В конце одна строка: как выбрать. Не больше 120 слов. Ничего не выдумывай.'
         : 'You sum up a long search. From the results below pick the 3 best for what the person is looking for. For ' +
           'each: its name, one line on why it fits (only from the data below), and what is still to ask them. End with ' +
-          'one line on how to choose. At most 120 words. Never invent anything.',
-    user: `${planLines(p)}\n\nResults:\n${lines.join('\n')}`,
-    maxTokens: 400,
+          'one line on how to choose. At most 120 words. Never invent anything.') + dailyRule,
+    user:
+      `${planLines(p)}\n\nResults:\n${lines.join('\n')}` +
+      (daily?.earlier ? `\n\n${language === 'ru' ? 'Итог прошлой проверки' : 'Last check'}:\n${daily.earlier.slice(0, 900)}` : ''),
+    maxTokens: 450,
     temperature: 0.3,
   }
 }

@@ -369,13 +369,15 @@
       "paused": "paused",
       "done": "finished",
       "stopped": "stopped",
-      "failed": "failed"
+      "failed": "failed",
+      "scheduled": "waiting for the next run"
     },
     "note": {
       "time": "time is up",
       "leads": "lead limit reached",
       "exhausted": "nothing new left to search",
-      "by_you": "by you"
+      "by_you": "by you",
+      "schedule": "all days done"
     },
     "stop": "Stop: that's enough",
     "pause": "Pause",
@@ -504,6 +506,22 @@
     "noneYet": "No results yet: the first ones usually appear within a few minutes.",
     "summary": "Best options",
     "enough": "enough good results",
-    "askThem": "not said on their page: ask them"
+    "askThem": "not said on their page: ask them",
+    "once": "Once",
+    "daily": "Every day",
+    "at": "At",
+    "forDays": "For",
+    "nDays_one": "{{count}} day",
+    "nDays_other": "{{count}} days",
+    "eachRun": "Each run searches for",
+    "dailyHint": "The first run starts now, then every day at this time. Each run searches again and says what is new or cheaper. The app must be open (the tray is enough).",
+    "runNow": "Run now",
+    "stopDaily": "Stop the daily task",
+    "scheduleLine": "Every day at {{at}} · day {{done}} of {{days}}",
+    "next": "next run {{when}}",
+    "dayCheck": "Day {{day}} · {{date}}",
+    "earlier": "Earlier days",
+    "new": "new",
+    "was": "was {{value}}"
   }
 }

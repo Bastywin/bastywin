@@ -40,6 +40,9 @@ export class MemoryStore implements LeadStore {
   async hasSeen(runId: string, key: string) {
     return this.seen.has(`${runId}|${key}`)
   }
+  async clearSeen(runId: string) {
+    for (const k of [...this.seen]) if (k.startsWith(`${runId}|`)) this.seen.delete(k)
+  }
   async markSeen(runId: string, keys: string[]) {
     for (const k of keys) this.seen.add(`${runId}|${k}`)
   }

@@ -25,6 +25,8 @@ export interface LeadStore {
   /** URL keys and domains already looked at in this run. */
   hasSeen(runId: string, key: string): Promise<boolean>
   markSeen(runId: string, keys: string[]): Promise<void>
+  /** Forgets every page a run has seen (a daily task reads them again the next day). */
+  clearSeen(runId: string): Promise<void>
   getLead(runId: string, key: string): Promise<Lead | undefined>
   putLead(lead: Lead): Promise<void>
   leads(runId: string): Promise<Lead[]>

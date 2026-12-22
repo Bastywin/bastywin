@@ -36,7 +36,18 @@ export const TASK_DEFAULT_HOURS = 1
 export const TASK_STOP_AT = [10, 25, 50, 0]
 export const TASK_DEFAULT_STOP_AT = 25
 
-export type TaskRequest = { text: string; hours: number; stopAt: number }
+/** Every day: at what time, for how many days, how long each day's run searches. */
+export type DailyPlan = { at: string; days: number; sessionHours: number }
+export const TASK_DAYS = [3, 7, 14, 30]
+export const TASK_DEFAULT_DAYS = 7
+export const TASK_SESSION_HOURS = [0.25, 0.5, 1]
+export const TASK_DEFAULT_SESSION_HOURS = 0.5
+
+/**
+ * A task runs once for a time ("one day to find me leads"), or every day at a set time for some days ("every day
+ * this week, look for a way to get from X to Y"; owner 12-22). The first daily run starts at once.
+ */
+export type TaskRequest = { text: string; hours: number; stopAt: number; daily?: DailyPlan }
 
 const ru = (s: string) => /[А-Яа-яЁё]/.test(s)
 
@@ -45,9 +56,16 @@ export function durationText(hours: number, lang: 'en' | 'ru'): string {
   return lang === 'ru' ? `${hours} ч` : `${hours} h`
 }
 
+function dailyText(d: DailyPlan, lang: 'en' | 'ru'): string {
+  return lang === 'ru'
+    ? `каждый день в ${d.at}, ${d.days} дн. (по ${durationText(d.sessionHours, 'ru')})`
+    : `every day at ${d.at} for ${d.days} days (${durationText(d.sessionHours, 'en')} each)`
+}
+
 /** The person's message that starts a task, as the chat shows and keeps it. */
 export function taskMessage(t: TaskRequest): string {
   const lang = ru(t.text) ? 'ru' : 'en'
+  if (t.daily) return `${lang === 'ru' ? 'Задача' : 'Task'}: ${t.text.trim()} · ${dailyText(t.daily, lang)}`
   const stop =
     t.stopAt > 0
       ? lang === 'ru'
@@ -59,6 +77,12 @@ export function taskMessage(t: TaskRequest): string {
 
 /** The short reply above the task's card. */
 export function taskReply(t: TaskRequest): string {
+  if (t.daily) {
+    const d = t.daily
+    return ru(t.text)
+      ? `Ежедневная задача запущена: первый поиск идёт сейчас, дальше каждый день в ${d.at} в течение ${d.days} дн. Каждый раз ищу заново (цены и предложения меняются) и пишу, что нового. Приложение должно быть открыто (можно свернуть в трей); пропущенный поиск запустится, когда вы его откроете.`
+      : `Daily task started: the first search runs now, then every day at ${d.at} for ${d.days} days. Each time I search again (prices and offers change) and write what is new. The app needs to be open (it can sit in the tray); a missed run starts when you open it.`
+  }
   const d = durationText(t.hours, ru(t.text) ? 'ru' : 'en')
   return ru(t.text)
     ? `Задача запущена: ищу в интернете до ${d} и собираю результаты в карточке ниже. Первые появятся через несколько минут. Можно продолжать разговор, остановить задачу или изменить время в любой момент; в конце напишу лучшие варианты.`
@@ -78,7 +102,9 @@ export function taskContext(lines: Array<{ role: 'user' | 'assistant'; text: str
 
 export function isTaskRequest(x: unknown): x is TaskRequest {
   const t = x as TaskRequest | undefined
-  return Boolean(t && typeof t.text === 'string' && t.text.trim() && typeof t.hours === 'number' && t.hours > 0 && typeof t.stopAt === 'number')
+  const d = t?.daily
+  const dailyOk = d === undefined || (/^\d{1,2}:\d{2}$/.test(String(d.at)) && d.days >= 1 && d.days <= 60 && d.sessionHours > 0 && d.sessionHours <= 24)
+  return Boolean(t && typeof t.text === 'string' && t.text.trim() && typeof t.hours === 'number' && t.hours > 0 && typeof t.stopAt === 'number' && dailyOk)
 }
 
 /** The task request carried by the person's last message (set by the "Create a task" form), if any. */

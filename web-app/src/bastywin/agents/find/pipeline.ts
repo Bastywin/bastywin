@@ -16,6 +16,7 @@ import {
 import { searchPlaces } from '../leads/places'
 import type { Candidate, Contact, Hit, Lead, Run, RunEvent } from '../leads/types'
 import { anglesPrompt, asPlan, isRu, listPrompt, placeQueries, planPrompt, resultPrompt, seedQueries, summaryPrompt, triagePrompt } from './prompts'
+import { nextDaily } from './schedule'
 
 /**
  * Long search: a task started from a chat answer ("Create a task", owner 12-22) that searches the web for a
@@ -95,11 +96,35 @@ export class FindRunner {
     if (!run.profile) throw new Error('no plan yet')
     const now = this.deps.now()
     run.startedAt = run.startedAt ?? now
-    run.deadline = run.deadline ?? now + run.brief.hours * 3600_000
+    if (run.schedule) {
+      // a daily task: today's run searches for its own time, then waits for tomorrow
+      run.schedule.sessionStart = now
+      run.schedule.nextAt = 0
+      run.deadline = now + run.schedule.sessionHours * 3600_000
+    } else run.deadline = run.deadline ?? now + run.brief.hours * 3600_000
     run.status = 'running'
     await this.save(run)
     if ((await this.deps.store.queries(this.runId)).length === 0) await this.addQueries(seedQueries(run.profile, run.brief), 0)
     return run
+  }
+
+  /**
+   * A daily task's next day: the same searches again and every page read again (offers and prices change), plus
+   * new searches if time is left. What was found before stays; a result seen again updates its facts.
+   */
+  async startDay(): Promise<Run> {
+    const run = await this.run()
+    if (!run.schedule || !run.profile) return this.start()
+    await this.deps.store.clearSeen(this.runId)
+    for (const q of await this.deps.store.queries(this.runId)) {
+      if (q.status !== 'pending') await this.deps.store.putQuery({ ...q, status: 'pending' })
+    }
+    while (await this.deps.store.takeCandidate(this.runId)) {
+      // yesterday's queue is stale: today's searches fill it again
+    }
+    const late = run.schedule.nextAt > 0 && this.deps.now() - run.schedule.nextAt > 30 * 60_000
+    await this.log('info', `day ${run.schedule.done + 1} of ${run.schedule.days}${late ? ' (late: the app was not running at the set time)' : ''}`)
+    return this.start()
   }
 
   async loop(signal: AbortSignal): Promise<Run> {
@@ -108,15 +133,15 @@ export class FindRunner {
       if (signal.aborted) return this.run()
       const run = await this.run()
       if (run.status !== 'running') return run
-      if (run.deadline && this.deps.now() >= run.deadline) return this.finish(run, 'time')
-      if (run.brief.maxLeads > 0 && (run.stats.good ?? 0) >= run.brief.maxLeads) return this.finish(run, 'leads')
+      if (run.deadline && this.deps.now() >= run.deadline) return run.schedule ? this.endDay(run) : this.finish(run, 'time')
+      if (!run.schedule && run.brief.maxLeads > 0 && (run.stats.good ?? 0) >= run.brief.maxLeads) return this.finish(run, 'leads')
       while (this.deps.busy?.() && !signal.aborted) await this.deps.sleep(5000, signal)
       try {
         if (await this.readNext(run)) continue
         if (await this.runNextQuery(run, signal)) continue
         const added = await this.planRound(run)
         emptyRounds = added > 0 ? 0 : emptyRounds + 1
-        if (emptyRounds >= FIND_LIMITS.emptyRounds) return this.finish(run, 'exhausted')
+        if (emptyRounds >= FIND_LIMITS.emptyRounds) return run.schedule ? this.endDay(run) : this.finish(run, 'exhausted')
       } catch (e) {
         if (signal.aborted) return this.run()
         await this.log('error', errText(e).slice(0, 200))
@@ -134,15 +159,43 @@ export class FindRunner {
     return this.run()
   }
 
-  /** The short answer at the end: the best three, why, and what is still to ask. */
+  /** A daily task's run is over: today's summary, then wait for tomorrow (or end after the last day). */
+  private async endDay(run: Run): Promise<Run> {
+    const s = run.schedule!
+    await this.summarize().catch((e) => this.log('error', `summary: ${errText(e).slice(0, 160)}`))
+    const fresh = await this.run()
+    const sch = fresh.schedule!
+    sch.done = s.done + 1
+    fresh.deadline = undefined
+    if (sch.done >= sch.days) {
+      fresh.status = 'done'
+      fresh.note = 'schedule'
+      sch.nextAt = 0
+    } else {
+      fresh.status = 'scheduled'
+      sch.nextAt = nextDaily(sch.at, sch.sessionStart ?? this.deps.now())
+    }
+    await this.save(fresh)
+    await this.log('info', fresh.status === 'done' ? `finished: day ${sch.done} of ${sch.days}` : `day ${sch.done} of ${sch.days} done; next run ${new Date(sch.nextAt).toISOString()}`)
+    return fresh
+  }
+
+  /** The short answer at the end: the best three, why, and what is still to ask (a daily run: what changed). */
   async summarize(): Promise<string | undefined> {
     const run = await this.run()
-    const results = (await this.deps.store.leads(this.runId)).sort((a, b) => b.fit - a.fit).slice(0, FIND_LIMITS.summaryOf)
+    const all = await this.deps.store.leads(this.runId)
+    const since = run.schedule?.sessionStart ?? 0
+    // a daily run sums up what it saw today
+    const today = run.schedule ? all.filter((l) => (l.seenAt ?? l.foundAt) >= since) : all
+    const results = today.sort((a, b) => b.fit - a.fit).slice(0, FIND_LIMITS.summaryOf)
     if (!results.length || !run.profile) return undefined
-    const text = String(await this.deps.llm(summaryPrompt(run.profile, results, this.ru(run) ? 'ru' : 'en'))).trim()
+    const earlier = run.summaries?.length ? run.summaries[run.summaries.length - 1].text : undefined
+    const prompt = summaryPrompt(run.profile, results, this.ru(run) ? 'ru' : 'en', run.schedule ? { since, earlier } : undefined)
+    const text = String(await this.deps.llm(prompt)).trim()
     if (!text) return undefined
     const fresh = await this.run()
     fresh.summary = text
+    if (fresh.schedule) fresh.summaries = [...(fresh.summaries ?? []), { at: this.deps.now(), text }]
     await this.save(fresh)
     return text
   }
@@ -475,6 +528,12 @@ export class FindRunner {
   ) {
     const existing = (await this.deps.store.getLead(this.runId, r.key)) ?? (await this.sameName(r.name, r.location))
     const best = existing && existing.fit > r.fit ? existing : undefined
+    const now = this.deps.now()
+    // a daily task sees the same offer again: a fact that changed (a price) keeps its earlier value
+    const factsNow = (r.facts ?? []).some((f) => f.value) ? r.facts : undefined
+    const changed =
+      existing?.facts && factsNow && factsNow.some((f) => f.value && existing.facts!.some((o) => o.label === f.label && o.value && o.value !== f.value))
+    const history = changed ? [...(existing!.history ?? []), { at: existing!.seenAt ?? existing!.foundAt, facts: existing!.facts! }].slice(-14) : existing?.history
     const lead: Lead = {
       key: existing?.key ?? r.key,
       runId: this.runId,
@@ -490,11 +549,13 @@ export class FindRunner {
       sources: [...new Set([...(existing?.sources ?? []), ...r.sources])],
       query: existing?.query ?? c.query,
       engine: existing?.engine ?? c.engines[0],
-      foundAt: existing?.foundAt ?? this.deps.now(),
+      foundAt: existing?.foundAt ?? now,
       excerpt: best?.excerpt ?? r.excerpt,
-      facts: (r.facts ?? []).some((f) => f.value) ? r.facts : existing?.facts,
+      facts: factsNow ?? existing?.facts,
       meets: [...new Set([...(existing?.meets ?? []), ...(r.meets ?? [])])],
       unknown: (r.unknown ?? []).filter((u) => !(existing?.meets ?? []).includes(u)),
+      seenAt: now,
+      history,
     }
     await this.deps.store.putLead(lead)
     if (!existing) {

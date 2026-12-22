@@ -5,10 +5,11 @@ import type { Prompt } from '../leads/prompts'
 import type { Hit } from '../leads/types'
 import { FindRunner } from './pipeline'
 import { asPlan, seedQueries } from './prompts'
+import { nextDaily, parseAt } from './schedule'
 import { durationText, isTaskRequest, taskContext, taskHint, taskMessage, taskOf } from '../../tasks'
 
 /** A fake web: a "top tutors" list, a tutor's own site, a tutor who is too expensive, an encyclopedia. */
-function fakeDeps(store = new MemoryStore()) {
+function fakeDeps(store = new MemoryStore(), price = { value: '1500' }) {
   let t = 0
   const pages: Record<string, string> = {
     'https://profi.example/kazan-math':
@@ -57,9 +58,11 @@ function fakeDeps(store = new MemoryStore()) {
       if (p.user.includes('elite.example')) {
         return { single: true, type: 1, name: 'Elite math tutor', what: 'math tutor', location: 'Kazan', facts: ['5000 rub'], must: ['yes', 'no'], why: 'olympiad preparation' }
       }
-      return { single: true, type: 1, name: 'Anna Ivanova', what: 'math tutor', location: 'Kazan', facts: ['1500 rub'], must: ['yes', 'yes'], why: 'prepares for olympiads, 1500 rub per hour' }
+      return { single: true, type: 1, name: 'Anna Ivanova', what: 'math tutor', location: 'Kazan', facts: [`${price.value} rub`], must: ['yes', 'yes'], why: 'prepares for olympiads' }
     }
-    if (p.system.includes('You sum up a long search')) return '1. Anna Ivanova: olympiad preparation, 1500 rub per hour. Ask about free slots.'
+    if (p.system.includes('You sum up a long search')) {
+      return p.system.includes('daily check') ? `Anna Ivanova now ${p.user.includes('before:') ? 'changed her price' : 'found'}.` : '1. Anna Ivanova: olympiad preparation, 1500 rub per hour. Ask about free slots.'
+    }
     throw new Error('unexpected prompt ' + p.system.slice(0, 60))
   }
   const sent: string[] = []
@@ -81,7 +84,7 @@ function fakeDeps(store = new MemoryStore()) {
       t += ms
     },
   }
-  return { deps, store, sent, prompts }
+  return { deps, store, sent, prompts, setTime: (ms: number) => (t = ms), time: () => t }
 }
 
 describe('Long search tasks (owner 12-22: chat at once, plus "Create a task" with a duration)', () => {
@@ -154,6 +157,49 @@ describe('Long search tasks (owner 12-22: chat at once, plus "Create a task" wit
   })
 })
 
+describe('daily tasks (owner 12-22: "every day for the next week, look for a way to get from X to Y")', () => {
+  it('starts the next run at the set time, at least 6 hours after the last one', () => {
+    expect(parseAt('7:05')).toEqual([7, 5])
+    expect(parseAt('nonsense')).toEqual([9, 0])
+    // container clock is UTC: a task set at 19:10 for 19:30 runs again tomorrow, not in twenty minutes
+    const start = Date.UTC(2026, 11, 22, 19, 10)
+    expect(new Date(nextDaily('19:30', start)).toISOString()).toBe('2026-12-23T19:30:00.000Z')
+    expect(new Date(nextDaily('09:00', start)).toISOString()).toBe('2026-12-23T09:00:00.000Z')
+    expect(new Date(nextDaily('09:00', Date.UTC(2026, 11, 22, 2, 0))).toISOString()).toBe('2026-12-22T09:00:00.000Z')
+  })
+
+  it('searches again each day, notes a changed price, sums up each day, and ends after the last day', async () => {
+    const price = { value: '1500' }
+    const { deps, store, setTime, time } = fakeDeps(new MemoryStore(), price)
+    setTime(Date.UTC(2026, 11, 22, 19, 10))
+    const run = newRun({ description: 'Find a math tutor in Kazan for olympiad preparation, under 2000 rub per hour', hours: 0.5, maxLeads: 0, mode: 'find' }, time())
+    run.schedule = { at: '09:00', days: 2, sessionHours: 0.5, done: 0, nextAt: 0 }
+    await store.putRun(run)
+    const r = new FindRunner(deps, run.id)
+    await r.plan()
+    const day1 = await r.loop(new AbortController().signal)
+    expect(day1.status).toBe('scheduled')
+    expect(day1.schedule!.done).toBe(1)
+    expect(new Date(day1.schedule!.nextAt).toISOString()).toBe('2026-12-23T09:00:00.000Z')
+    expect(day1.summaries).toHaveLength(1)
+    expect((await store.leads(run.id)).find((l) => l.name === 'Anna Ivanova')!.facts![0].value).toBe('1500 rub')
+    // the next morning her page shows another price
+    price.value = '1700'
+    setTime(day1.schedule!.nextAt)
+    const started = await r.startDay()
+    expect(started.status).toBe('running')
+    const day2 = await r.loop(new AbortController().signal)
+    expect(day2.status).toBe('done')
+    expect(day2.note).toBe('schedule')
+    expect(day2.summaries).toHaveLength(2)
+    expect(day2.summary).toContain('changed her price')
+    const anna = (await store.leads(run.id)).find((l) => l.name === 'Anna Ivanova')!
+    expect(anna.facts![0].value).toBe('1700 rub')
+    expect(anna.history![0].facts[0].value).toBe('1500 rub')
+    expect((await store.leads(run.id)).filter((l) => l.name === 'Anna Ivanova')).toHaveLength(1)
+  })
+})
+
 describe('the "Create a task" chip and message', () => {
   it('is offered for questions that ask to find or compare, not for chat', () => {
     expect(taskHint('Find me the best math teachers in Kazan')).toBe(true)
@@ -174,6 +220,10 @@ describe('the "Create a task" chip and message', () => {
     expect(isTaskRequest({ text: ' ', hours: 1, stopAt: 0 })).toBe(false)
     expect(taskOf({ bastywinTask: { text: 'Find plumbers', hours: 4, stopAt: 10 } })).toEqual({ text: 'Find plumbers', hours: 4, stopAt: 10 })
     expect(taskOf({})).toBeUndefined()
+    const daily = { text: 'Find flights from Moscow to Kazan', hours: 1, stopAt: 0, daily: { at: '09:00', days: 7, sessionHours: 0.5 } }
+    expect(taskMessage(daily)).toBe('Task: Find flights from Moscow to Kazan · every day at 09:00 for 7 days (30 min each)')
+    expect(isTaskRequest(daily)).toBe(true)
+    expect(isTaskRequest({ ...daily, daily: { at: 'soon', days: 7, sessionHours: 0.5 } })).toBe(false)
     expect(
       taskContext([
         { role: 'user', text: 'I live in Kazan, budget 2000 rub' },

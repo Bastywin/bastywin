@@ -116,6 +116,9 @@ export class IdbStore implements LeadStore {
       tx.onerror = () => reject(tx.error)
     })
   }
+  async clearSeen(runId: string) {
+    await done((await store('seen', 'readwrite')).delete(IDBKeyRange.bound(`${runId}|`, `${runId}|\uffff`)))
+  }
   async getLead(runId: string, key: string) {
     return (await done((await store('leads')).get([runId, key]))) as Lead | undefined
   }
