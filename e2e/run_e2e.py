@@ -648,11 +648,20 @@ def phase_task(a: App, arg: str):
 WATCH_MSG = os.environ.get("BW_E2E_WATCH_MSG") or "билет на самолёт Москва — Казань на 10 января, в одну сторону"
 
 
+def open_menu(a: App, css: str):
+    """Opens a Radix menu: its trigger opens on pointer-down (or a key), and this driver's click sends a click only.
+    Sub-menus and items take clicks."""
+    a.find(css, 30)
+    a.js("var b=document.querySelector(arguments[0]); b.focus();"
+         "b.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,cancelable:true,button:0,pointerType:'mouse'}));", css)
+    time.sleep(1)
+
+
 def task_from_plus_menu(a: App):
     """Ready-made tasks in "+" (owner 12-22: tasks both after the answer and in the plus menu): the menu lists
     them, "Watch prices" opens its form in a dialog (every day, alert price), and the started watch plans and
     shows its daily schedule. The daily cycle itself is covered by the unit tests; the watch is stopped here."""
-    a.click('[data-testid="bw-composer-plus"]', 30)
+    open_menu(a, '[data-testid="bw-composer-plus"]')
     a.click('[data-testid="bw-task-menu"]', 30)
     time.sleep(1)
     shown = [t for t in ("search", "searcher", "daily", "watch", "leads") if a.exists(f'[data-testid="bw-task-tpl-{t}"]')]
