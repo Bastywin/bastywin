@@ -114,7 +114,7 @@ export function brandWords(brief: Brief, profile: Profile): string[] {
 export function cleanProfile(profile: Profile, brief: Brief): Profile {
   const brands = brandWords(brief, profile)
   const free = (s: string) => !brands.some((b) => s.toLowerCase().includes(b))
-  return {
+  const buyer = {
     ...profile,
     areas: profile.areas.filter(isPlace),
     segments: profile.segments.filter(free),
@@ -122,6 +122,33 @@ export function cleanProfile(profile: Profile, brief: Brief): Profile {
     keywords: profile.keywords.filter(free),
     triggers: profile.triggers.filter(free),
   }
+  return { ...buyer, sellerWords: sellerOnly(buyer, brands) }
+}
+
+const stem = (w: string) => w.toLowerCase().replace(/(ies|es|s)$/, '')
+
+/**
+ * Seller words that the buyers also use are no sign of a seller. A small model gave "retirement plans" as a seller
+ * word for a 401(k) prospecting tool, and advisers who write "retirement plans" on every page were skipped as
+ * competitors (12-22 test: Beacon Pointe, Cammack Retirement). A word stays only if the buyer side does not use it.
+ */
+export function sellerOnly(profile: Profile, brands: string[] = []): string[] {
+  const buyer = [...profile.segments, ...profile.roles, ...profile.keywords, ...profile.triggers, profile.summary].join(' ')
+  const words = new Set(buyer.split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3).map(stem))
+  return profile.sellerWords.filter((sw) => {
+    // the business's own name always marks the seller
+    if (brands.some((b) => sw.toLowerCase().includes(b))) return true
+    const own = sw.split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3).map(stem)
+    return own.length > 0 && !own.every((w) => words.has(w))
+  })
+}
+
+/** Makers of software, platforms and apps: vendors to the buyers, not buyers, unless the buyers are such firms. */
+const VENDOR = /platform|software|\bsaas\b|technolog|\bapps?\b|платформ|программн|софт|приложени/i
+
+/** A found business that is a vendor (Zendesk, PensionPro, "Schwab Retirement Technologies"), not a buyer. */
+export function vendorLead(nameAndWhat: string, profile: Profile): boolean {
+  return VENDOR.test(nameAndWhat) && !VENDOR.test([...profile.segments, ...profile.roles].join(' '))
 }
 
 /** Every place a long search can go through, in order: the given areas, then the cities of whole countries. */

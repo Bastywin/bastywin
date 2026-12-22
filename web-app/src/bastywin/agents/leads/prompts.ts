@@ -37,7 +37,8 @@ export function profilePrompt(brief: Brief, siteText?: string): Prompt {
       'Be concrete: "dental clinics with 3+ chairs", not "healthcare". ' +
       'offer: what this business sells, one short line. sellerWords: 3-8 short words or phrases that appear in the ' +
       'names or pages of businesses that SELL the same thing (competitors), e.g. for a uniform maker "uniform supplier", ' +
-      '"workwear", "uniforms". segments and roles describe BUYERS only, never sellers. ' +
+      '"workwear", "uniforms": words only such sellers use, never words of the buyers\' own field. ' +
+      'segments and roles describe BUYERS only, never sellers. ' +
       'roles: job titles of the people who decide to buy, as they write them on LinkedIn ("retirement plan advisor", ' +
       '"practice owner", "office manager"), never groups or descriptions. ' +
       'areas: PLACES only (cities, regions or countries where the buyers are), never industries or markets; when the ' +

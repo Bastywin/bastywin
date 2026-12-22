@@ -1,6 +1,6 @@
 import { contactsIn, domainOf, mergeContacts, rankEmails } from './contacts'
 import { anglesPrompt, buyerOptions, leadPrompt, listPrompt, groupTriagePrompt, placeQueries, postsPrompt, postTriagePrompt, profilePrompt, seedQueries, triagePrompt, type Prompt } from './prompts'
-import { cleanProfile, searchPlaces } from './places'
+import { cleanProfile, searchPlaces, vendorLead } from './places'
 import type { Candidate, Contact, Hit, HitKind, Lead, LeadKind, Profile, Query, Run, RunEvent } from './types'
 
 /**
@@ -184,6 +184,23 @@ export function looksLikeList(hit: Hit): boolean {
 export const PERSON_WORDS =
   /(?:home ?owners?|private (?:person|people|individuals?|clients?|customers?)|individuals?|consumers?|families|parents|patients|tourists|residents|households?|частн\S*|домовлад\S*|семь\S*|родител\S*|privatkunden|hausbesitzer|particulares|particuliers)/i
 
+/** An error as words: the app's page reader rejects with plain objects ("[object Object]" in the 12-22 log). */
+export function errText(e: unknown): string {
+  if (e instanceof Error) return e.message
+  if (typeof e === 'string') return e
+  if (e && typeof e === 'object') {
+    const o = e as Record<string, unknown>
+    const m = o.message ?? o.error ?? o.reason
+    if (m !== undefined) return typeof m === 'string' ? m : JSON.stringify(m)
+    try {
+      return JSON.stringify(e)
+    } catch {
+      return 'unknown error'
+    }
+  }
+  return String(e)
+}
+
 /** A page that keeps repeating what we sell is a seller's page, whatever the model said. */
 export function sellerPage(text: string, sellerWords: string[]): boolean {
   const t = text.toLowerCase()
@@ -285,7 +302,7 @@ export class LeadRunner {
         siteText = (await this.deps.fetch(url)).content
         await this.log('read', url)
       } catch (e) {
-        await this.log('error', `website: ${String(e).slice(0, 160)}`)
+        await this.log('error', `website: ${errText(e).slice(0, 160)}`)
       }
     }
     if (signal?.aborted) return run
@@ -578,7 +595,7 @@ export class LeadRunner {
       await this.log('read', url)
       return page
     } catch (e) {
-      if (!quietIfMissing) await this.log('error', `could not read ${url}: ${String(e).slice(0, 120)}`)
+      if (!quietIfMissing) await this.log('error', `could not read ${url}: ${errText(e).slice(0, 120)}`)
       return undefined
     }
   }
@@ -682,6 +699,10 @@ export class LeadRunner {
     if (fit < LIMITS.minFit) return
     if (!plausibleName(answer.name, `${c.title} ${c.url} ${text}`)) return
     if (looksLikeSeller({ title: `${answer.name} ${answer.what ?? ''}`, url: c.url, snippet: '' }, run.profile!.sellerWords)) return
+    if (vendorLead(`${answer.name} ${answer.what ?? ''}`, run.profile!)) {
+      await this.log('info', `skipped ${c.url}: a vendor (${(answer.what ?? '').slice(0, 60)})`)
+      return
+    }
     if (snippetOnly) contacts = mergeContacts(contacts, [{ type: domain.includes('linkedin') ? 'linkedin' : this.socialType(domain), value: c.url, source: c.url, confidence: 'snippet' }])
     const existing = (await this.deps.store.getLead(this.runId, key)) ?? (await this.sameFirm(answer.name, answer.location ?? ''))
     if (run.profile!.buyerKind === 'person' && answer.kind !== 'person') {
@@ -902,6 +923,7 @@ export class LeadRunner {
       // entries that are only a place ("Golden", "Denver") or a seller are not buyers
       if (places.has(nm) || nm === (e.location ?? '').trim().toLowerCase()) continue
       if (looksLikeSeller({ title: e.name, url: e.website ?? '', snippet: '' }, run.profile!.sellerWords)) continue
+      if (vendorLead(e.name, run.profile!)) continue
       const site = (e.website ?? '').trim()
       if (/^(https?:\/\/)?[a-z0-9-]+(\.[a-z0-9-]+)+/i.test(site)) {
         const url = /^https?:\/\//.test(site) ? site : `https://${site}`

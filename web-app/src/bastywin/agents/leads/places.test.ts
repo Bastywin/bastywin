@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { brandWords, citiesOf, cleanProfile, isPlace, searchPlaces } from './places'
+import { brandWords, citiesOf, cleanProfile, isPlace, searchPlaces, sellerOnly, vendorLead } from './places'
 import { placeQueries, seedQueries } from './prompts'
-import { firmName } from './pipeline'
+import { errText, firmName } from './pipeline'
 import type { Brief, Profile } from './types'
 
 const profile = (over: Partial<Profile> = {}): Profile => ({
@@ -74,4 +74,36 @@ describe('where and what the lead search looks for (search v2, owner 12-22)', ()
     expect(firmName('Parametric Portfolio Associates, LLC')).toBe(firmName('parametric portfolio associates'))
     expect(firmName('ООО «Ромашка»')).not.toBe('')
   })
+
+  it('drops seller words the buyers also use (12-22: advisers skipped as competitors)', () => {
+    const p = profile({ sellerWords: ['401kai', 'retirement plans', 'form 5500', 'executive contacts', 'plan sponsors'] })
+    // "retirement plans" is in a buyer segment, "plan sponsors" in a keyword ("plan sponsor leads")
+    expect(sellerOnly(p, ['401kai'])).toEqual(['401kai', 'form 5500', 'executive contacts'])
+    expect(sellerOnly(p)).toEqual(['form 5500', 'executive contacts'])
+    expect(cleanProfile(p, brief).sellerWords).toEqual(['401kai', 'form 5500', 'executive contacts'])
+    // a uniform maker's seller words share nothing with restaurants: all kept
+    const u = profile({ sellerWords: ['uniform supplier', 'workwear'], segments: ['restaurants', 'hotels'], roles: ['general manager'], keywords: ['staff clothing'], triggers: [] })
+    expect(sellerOnly(u)).toEqual(['uniform supplier', 'workwear'])
+  })
+
+  it('tells software vendors from buyers (12-22: Zendesk, PensionPro kept as leads)', () => {
+    const p = profile()
+    expect(vendorLead('Zendesk AI-Powered Customer Service Platform', p)).toBe(true)
+    expect(vendorLead('PensionPro Retirement plan administration software', p)).toBe(true)
+    expect(vendorLead('Schwab Retirement Technologies Platform for recordkeeping', p)).toBe(true)
+    expect(vendorLead('Cortburg Retirement Advisors full-service, boutique financial planning firm', p)).toBe(false)
+    expect(vendorLead('WPAS, Inc. third party administration (TPA) firm', p)).toBe(false)
+    expect(vendorLead('Retirement Solutions Group wealth management', p)).toBe(false)
+    expect(vendorLead('ООО Ромашка платформа для бухгалтеров', p)).toBe(true)
+    // when the buyers ARE software firms, a software firm is a buyer
+    expect(vendorLead('Acme SaaS platform for clinics', profile({ segments: ['B2B software companies'], roles: ['CTO'] }))).toBe(false)
+  })
+
+  it('writes page-reader errors as words, not [object Object]', () => {
+    expect(errText(new Error('timed out'))).toBe('timed out')
+    expect(errText('blocked')).toBe('blocked')
+    expect(errText({ message: 'HTTP 403' })).toBe('HTTP 403')
+    expect(errText({ code: 7 })).toBe('{"code":7}')
+  })
 })
+
