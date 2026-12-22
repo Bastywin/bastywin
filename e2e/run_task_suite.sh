@@ -13,7 +13,7 @@ OUT=${1:?outdir}
 SRC=${2:-$HOME/projects/bastywin}
 mkdir -p "$OUT"
 # shellcheck disable=SC2086
-docker run --rm --name bw-suite --network host -v "$SRC:/src" ${BW_DOCKER_ARGS:-} -v "$OUT:/out" \
+docker run --rm --name "bw-suite-${SUITE_TAG:-run}" --network host -v "$SRC:/src" ${BW_DOCKER_ARGS:-} -v "$OUT:/out" \
   -v "$HOME/projects/bastywin-build/cache:/cache" -e HOME=/cache/home -w /src/web-app \
   -e SUITE_LIVE=1 -e SUITE_LLM="${SUITE_LLM:-http://127.0.0.1:18081}" -e SUITE_WEB="${SUITE_WEB:-http://127.0.0.1:18099}" \
   -e SUITE_MINUTES="${SUITE_MINUTES:-20}" -e SUITE_PARALLEL="${SUITE_PARALLEL:-4}" -e SUITE_ONLY="${SUITE_ONLY:-}" -e SUITE_OUT=/out \
