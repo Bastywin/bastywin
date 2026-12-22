@@ -1,0 +1,135 @@
+import type { Contact, ContactType } from './types'
+
+/**
+ * Contacts read from page text with plain patterns, before (and instead of) asking the model: e-mails, phones,
+ * social profiles. Cheap, exact, and works the same on a weak computer.
+ */
+
+const EMAIL = /(?:mailto:)?([a-z0-9][a-z0-9._%+-]{0,63}@[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?)*\.[a-z]{2,24})/gi
+/** Obfuscated forms people use against spam: name [at] site [dot] com, name(at)site.com, имя собака site.ru */
+const EMAIL_OBFUSCATED =
+  /([a-z0-9][a-z0-9._%+-]{0,63})\s*(?:\[at\]|\(at\)|\{at\}|\sat\s|\[собака\]|\(собака\)|\sсобака\s)\s*([a-z0-9-]{1,63}(?:\s*(?:\[dot\]|\(dot\)|\{dot\}|\sdot\s|\.)\s*[a-z0-9-]{1,63})*\s*(?:\[dot\]|\(dot\)|\{dot\}|\sdot\s|\.)\s*[a-z]{2,24})\b/gi
+const PHONE = /(?:tel:|\+|\b00)?\(?\d[\d\s().-]{6,18}\d/g
+const PHONE_CONTEXT = /(tel|phone|fon|телефон|тел|call|mobile|моб|whatsapp|позвон|ruf|téléphone|teléfono|\+)/i
+
+const IGNORED_EMAIL_PARTS = [
+  'example.com',
+  'example.org',
+  'domain.com',
+  'email.com',
+  'yourdomain',
+  'sentry.io',
+  'wixpress.com',
+  'sentry-next',
+  '@2x',
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.gif',
+  '.webp',
+  '.svg',
+  // sample addresses in forms and templates
+  'jane.doe',
+  'john.doe',
+  'janedoe',
+  'johndoe',
+  'yourname',
+  'your.name',
+  'firstname',
+  'first.last',
+]
+
+/** "you@", "name@", "e@gmail.com": placeholders, not a real person's mailbox. */
+const PLACEHOLDER_LOCAL = /^(?:.|you|your|name|user|test|email|mail|someone|username)@/
+
+const SOCIAL: Array<[ContactType, RegExp]> = [
+  ['linkedin', /https?:\/\/(?:[a-z]{2,3}\.)?linkedin\.com\/(?:in|company|school)\/[A-Za-z0-9_%.-]+\/?/gi],
+  ['facebook', /https?:\/\/(?:www\.|m\.)?facebook\.com\/(?!sharer|share|dialog|plugins|tr\b|login)[A-Za-z0-9_.-]{3,}\/?/gi],
+  ['instagram', /https?:\/\/(?:www\.)?instagram\.com\/(?!p\/|explore|accounts)[A-Za-z0-9_.]{2,}\/?/gi],
+  ['x', /https?:\/\/(?:www\.)?(?:twitter|x)\.com\/(?!intent|share|home|search|hashtag|i\/)[A-Za-z0-9_]{2,15}\/?/gi],
+  ['telegram', /https?:\/\/(?:t\.me|telegram\.me)\/(?!share|joinchat\/?$)[A-Za-z0-9_+]{3,}\/?/gi],
+  ['vk', /https?:\/\/(?:www\.|m\.)?vk\.com\/(?!share|away)[A-Za-z0-9_.]{2,}\/?/gi],
+  ['whatsapp', /https?:\/\/(?:wa\.me|api\.whatsapp\.com\/send\?phone=)\+?\d{7,15}/gi],
+  ['youtube', /https?:\/\/(?:www\.)?youtube\.com\/(?:@|c\/|channel\/|user\/)[A-Za-z0-9_.-]{2,}\/?/gi],
+  ['tiktok', /https?:\/\/(?:www\.)?tiktok\.com\/@[A-Za-z0-9_.]{2,}\/?/gi],
+]
+
+export function emails(text: string): string[] {
+  const out = new Set<string>()
+  for (const m of text.matchAll(EMAIL)) out.add(m[1].toLowerCase().replace(/\.$/, ''))
+  for (const m of text.matchAll(EMAIL_OBFUSCATED)) {
+    const domain = m[2].replace(/\s*(?:\[dot\]|\(dot\)|\{dot\}|\sdot\s)\s*/gi, '.').replace(/\s+/g, '')
+    out.add(`${m[1]}@${domain}`.toLowerCase())
+  }
+  return [...out].filter((e) => !IGNORED_EMAIL_PARTS.some((p) => e.includes(p)) && !/^\d+@/.test(e) && !PLACEHOLDER_LOCAL.test(e))
+}
+
+/** Phone numbers that stand next to a phone word or start with + / 00 / tel:, normalised to digits and +. */
+export function phones(text: string): string[] {
+  const out = new Set<string>()
+  for (const m of text.matchAll(PHONE)) {
+    const raw = m[0]
+    const at = m.index ?? 0
+    const before = text.slice(Math.max(0, at - 30), at)
+    const explicit = /^(tel:|\+|00)/.test(raw)
+    if (!explicit && !PHONE_CONTEXT.test(before)) continue
+    const digits = raw.replace(/^tel:/, '').replace(/[^\d+]/g, '')
+    const n = digits.replace(/\D/g, '').length
+    if (n < 7 || n > 15) continue
+    // dates, years and ranges look like numbers too
+    if (/^(19|20)\d{2}[-.](19|20)?\d{2}/.test(raw.trim())) continue
+    out.add(digits.startsWith('00') ? '+' + digits.slice(2) : digits)
+  }
+  return [...out]
+}
+
+export function socials(text: string): Array<{ type: ContactType; value: string }> {
+  const out: Array<{ type: ContactType; value: string }> = []
+  const seen = new Set<string>()
+  for (const [type, re] of SOCIAL) {
+    for (const m of text.matchAll(re)) {
+      const value = m[0].replace(/[).,;]+$/, '').replace(/\/$/, '')
+      const key = value.toLowerCase().replace(/^https?:\/\/(www\.|m\.|[a-z]{2}\.)?/, '')
+      if (seen.has(key)) continue
+      seen.add(key)
+      out.push({ type, value })
+    }
+  }
+  return out
+}
+
+/** Every contact the patterns find in a page or snippet, with where it was seen. */
+export function contactsIn(text: string, source: string, confidence: Contact['confidence']): Contact[] {
+  return [
+    ...emails(text).map((value) => ({ type: 'email' as const, value, source, confidence })),
+    ...phones(text).map((value) => ({ type: 'phone' as const, value, source, confidence })),
+    ...socials(text).map((s) => ({ ...s, source, confidence })),
+  ]
+}
+
+/** Adds contacts that are not there yet (same type and value); a contact read on a page beats a snippet. */
+export function mergeContacts(into: Contact[], more: Contact[]): Contact[] {
+  const rank = { page: 0, snippet: 1, guess: 2 }
+  const out = [...into]
+  for (const c of more) {
+    const i = out.findIndex((x) => x.type === c.type && x.value.toLowerCase() === c.value.toLowerCase())
+    if (i < 0) out.push(c)
+    else if (rank[c.confidence] < rank[out[i].confidence]) out[i] = { ...out[i], ...c, name: c.name ?? out[i].name, role: c.role ?? out[i].role }
+  }
+  return out
+}
+
+/** The site's own domain ("www." and ports left out), used to recognise the same business across pages. */
+export function domainOf(url: string): string {
+  try {
+    return new URL(url).hostname.toLowerCase().replace(/^www\./, '')
+  } catch {
+    return ''
+  }
+}
+
+/** E-mails on the business's own domain first: those reach the business, not its web designer. */
+export function rankEmails(list: Contact[], domain: string): Contact[] {
+  const own = (c: Contact) => (c.type === 'email' && domain && c.value.endsWith('@' + domain) ? 0 : 1)
+  return [...list].sort((a, b) => own(a) - own(b))
+}

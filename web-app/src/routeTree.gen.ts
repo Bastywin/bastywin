@@ -19,6 +19,7 @@ import { Route as SpecialistsIndexRouteImport } from './routes/specialists/index
 import { Route as HubIndexRouteImport } from './routes/hub/index'
 import { Route as CoworkIndexRouteImport } from './routes/cowork/index'
 import { Route as CommsIndexRouteImport } from './routes/comms/index'
+import { Route as AgentsIndexRouteImport } from './routes/agents/index'
 import { Route as ThreadsThreadIdRouteImport } from './routes/threads/$threadId'
 import { Route as SpecialistsSpecialistIdRouteImport } from './routes/specialists/$specialistId'
 import { Route as SettingsWebSearchRouteImport } from './routes/settings/web-search'
@@ -92,6 +93,11 @@ const CoworkIndexRoute = CoworkIndexRouteImport.update({
 const CommsIndexRoute = CommsIndexRouteImport.update({
   id: '/comms/',
   path: '/comms/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AgentsIndexRoute = AgentsIndexRouteImport.update({
+  id: '/agents/',
+  path: '/agents/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ThreadsThreadIdRoute = ThreadsThreadIdRouteImport.update({
@@ -244,6 +250,7 @@ export interface FileRoutesByFullPath {
   '/settings/web-search': typeof SettingsWebSearchRoute
   '/specialists/$specialistId': typeof SpecialistsSpecialistIdRoute
   '/threads/$threadId': typeof ThreadsThreadIdRoute
+  '/agents/': typeof AgentsIndexRoute
   '/comms/': typeof CommsIndexRoute
   '/cowork/': typeof CoworkIndexRoute
   '/hub/': typeof HubIndexRoute
@@ -280,6 +287,7 @@ export interface FileRoutesByTo {
   '/settings/web-search': typeof SettingsWebSearchRoute
   '/specialists/$specialistId': typeof SpecialistsSpecialistIdRoute
   '/threads/$threadId': typeof ThreadsThreadIdRoute
+  '/agents': typeof AgentsIndexRoute
   '/comms': typeof CommsIndexRoute
   '/cowork': typeof CoworkIndexRoute
   '/hub': typeof HubIndexRoute
@@ -317,6 +325,7 @@ export interface FileRoutesById {
   '/settings/web-search': typeof SettingsWebSearchRoute
   '/specialists/$specialistId': typeof SpecialistsSpecialistIdRoute
   '/threads/$threadId': typeof ThreadsThreadIdRoute
+  '/agents/': typeof AgentsIndexRoute
   '/comms/': typeof CommsIndexRoute
   '/cowork/': typeof CoworkIndexRoute
   '/hub/': typeof HubIndexRoute
@@ -355,6 +364,7 @@ export interface FileRouteTypes {
     | '/settings/web-search'
     | '/specialists/$specialistId'
     | '/threads/$threadId'
+    | '/agents/'
     | '/comms/'
     | '/cowork/'
     | '/hub/'
@@ -391,6 +401,7 @@ export interface FileRouteTypes {
     | '/settings/web-search'
     | '/specialists/$specialistId'
     | '/threads/$threadId'
+    | '/agents'
     | '/comms'
     | '/cowork'
     | '/hub'
@@ -427,6 +438,7 @@ export interface FileRouteTypes {
     | '/settings/web-search'
     | '/specialists/$specialistId'
     | '/threads/$threadId'
+    | '/agents/'
     | '/comms/'
     | '/cowork/'
     | '/hub/'
@@ -464,6 +476,7 @@ export interface RootRouteChildren {
   SettingsWebSearchRoute: typeof SettingsWebSearchRoute
   SpecialistsSpecialistIdRoute: typeof SpecialistsSpecialistIdRoute
   ThreadsThreadIdRoute: typeof ThreadsThreadIdRoute
+  AgentsIndexRoute: typeof AgentsIndexRoute
   CommsIndexRoute: typeof CommsIndexRoute
   CoworkIndexRoute: typeof CoworkIndexRoute
   HubIndexRoute: typeof HubIndexRoute
@@ -544,6 +557,13 @@ declare module '@tanstack/react-router' {
       path: '/comms'
       fullPath: '/comms/'
       preLoaderRoute: typeof CommsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/agents/': {
+      id: '/agents/'
+      path: '/agents'
+      fullPath: '/agents/'
+      preLoaderRoute: typeof AgentsIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/threads/$threadId': {
@@ -744,6 +764,7 @@ const rootRouteChildren: RootRouteChildren = {
   SettingsWebSearchRoute: SettingsWebSearchRoute,
   SpecialistsSpecialistIdRoute: SpecialistsSpecialistIdRoute,
   ThreadsThreadIdRoute: ThreadsThreadIdRoute,
+  AgentsIndexRoute: AgentsIndexRoute,
   CommsIndexRoute: CommsIndexRoute,
   CoworkIndexRoute: CoworkIndexRoute,
   HubIndexRoute: HubIndexRoute,

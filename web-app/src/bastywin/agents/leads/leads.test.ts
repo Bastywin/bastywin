@@ -1,0 +1,174 @@
+import { describe, expect, it } from 'vitest'
+import { contactsIn, emails, mergeContacts, phones, rankEmails, socials } from './contacts'
+import { leadsCsv } from './csv'
+import { MemoryStore } from './memoryStore'
+import { LeadRunner, LIMITS, isPost, newRun, postKey, PERSON_WORDS, sellerPage, urlKey, type Deps } from './pipeline'
+import type { Prompt } from './prompts'
+import type { Hit } from './types'
+
+describe('contacts from page text', () => {
+  it('finds e-mails, also written against spam, and skips image names and placeholders', () => {
+    const t = 'Write to info@bakery.de or sales [at] bakery [dot] de, mailto:Boss@Bakery.de. logo@2x.png you@example.com имя собака почта.рф'
+    expect(emails(t)).toEqual(expect.arrayContaining(['info@bakery.de', 'sales@bakery.de', 'boss@bakery.de']))
+    expect(emails(t).some((e) => e.includes('png') || e.includes('example.com'))).toBe(false)
+    expect(emails('Write to jane.doe@uchidenver.com or e@gmail.com or you@site.com; real: lou@lerougarou.com')).toEqual(['lou@lerougarou.com'])
+  })
+
+  it('takes phone numbers only next to a phone word or with +, not years or prices', () => {
+    const t = 'Tel: (030) 123 45 67. Call +7 916 555-12-34. Founded 1998-2004. Price 1 250 000 rub. Mobile 0049 171 2345678'
+    const p = phones(t)
+    expect(p).toEqual(expect.arrayContaining(['0301234567', '+79165551234', '+491712345678']))
+    expect(p.some((x) => x.includes('1998'))).toBe(false)
+    expect(p.some((x) => x.includes('1250000'))).toBe(false)
+  })
+
+  it('finds social profiles but not share buttons', () => {
+    const s = socials('https://www.linkedin.com/in/jane-doe-123/ https://facebook.com/sharer/sharer.php?u=x https://t.me/bakery_ru https://vk.com/bakery https://x.com/intent/tweet')
+    expect(s.map((x) => x.type)).toEqual(['linkedin', 'telegram', 'vk'])
+  })
+
+  it('a contact read on the page beats the same one from a snippet; own-domain e-mails come first', () => {
+    const a = contactsIn('mail info@acme.com', 's', 'snippet')
+    const merged = mergeContacts(a, contactsIn('info@acme.com webdesigner@agency.io', 'p', 'page'))
+    expect(merged.find((c) => c.value === 'info@acme.com')?.confidence).toBe('page')
+    expect(rankEmails(merged.reverse(), 'acme.com')[0].value).toBe('info@acme.com')
+  })
+})
+
+describe('private buyers and seller pages', () => {
+  it('sees private buyers in the profile words, and a page full of our product words as a seller', () => {
+    expect(PERSON_WORDS.test('homeowners with high energy bills')).toBe(true)
+    expect(PERSON_WORDS.test('частные клиенты в Москве')).toBe(true)
+    expect(PERSON_WORDS.test('dental clinics with 3+ chairs')).toBe(false)
+    const words = ['solar panels', 'solar installation']
+    expect(sellerPage('Solar installation Austin. Our solar panels... solar panels, solar installation done right', words)).toBe(true)
+    expect(sellerPage('Custom homes in Austin, solar panels optional', words)).toBe(false)
+    expect(isPost('https://www.reddit.com/r/Austin/comments/abc/solar_worth_it/')).toBe(true)
+    expect(isPost('https://www.city-data.com/forum/austin/3339285-solar-worth-anyone.html')).toBe(true)
+    expect(isPost('https://diysolarforum.com/threads/help-with-the-electric-bill-in-austin.100364')).toBe(true)
+    expect(isPost('https://512solar.com/about')).toBe(false)
+  })
+})
+
+describe('the run', () => {
+  /** A fake web: one directory, two businesses (one a competitor), a LinkedIn profile. */
+  function fakeDeps(store = new MemoryStore()) {
+    let t = 0
+    const pages: Record<string, string> = {
+      'https://dir.example.net/bakeries': 'Top bakeries in Berlin: 1. Brot & Co, brotundco.de, Berlin 2. Kuchenhaus (no site), Berlin',
+      'https://brotundco.de/': 'Brot & Co bakery Berlin. Owner Anna Schmidt.',
+      'https://brotundco.de/kontakt': 'Kontakt: info@brotundco.de Tel: 030 1234567',
+      'https://ovenseller.de/': 'We sell ovens to bakeries.',
+    }
+    const results: Record<string, Hit[]> = {
+      default: [
+        { title: 'Top bakeries Berlin', url: 'https://dir.example.net/bakeries', snippet: 'list' },
+        { title: 'Oven Seller', url: 'https://ovenseller.de/', snippet: 'ovens' },
+        { title: 'Anna Schmidt - Owner - Brot & Co | LinkedIn', url: 'https://de.linkedin.com/in/anna-schmidt', snippet: 'Owner of Brot & Co, Berlin' },
+        { title: 'Wikipedia: Bakery', url: 'https://en.wikipedia.org/wiki/Bakery', snippet: '' },
+      ],
+    }
+    const asked: string[] = []
+    const llm = async (p: Prompt): Promise<unknown> => {
+      asked.push(p.system.slice(0, 30))
+      if (p.system.startsWith('You are a sales research')) {
+        return { summary: 'bakeries', buyerKind: 'business', segments: ['bakeries'], roles: ['bakery owner'], triggers: [], areas: ['Berlin'], languages: ['de'], keywords: [], exclude: [] }
+      }
+      if (p.system.startsWith('You plan web searches')) return { queries: [{ text: 'Bäckerei Berlin neu eröffnet', angle: 'trigger' }] }
+      if (p.system.startsWith('For each web search result')) {
+        const lines = p.user.split('\n').filter((l) => /^\d+\. /.test(l))
+        return {
+          kinds: lines.map((l) => (l.includes('LinkedIn') ? 'person' : l.includes('Oven') ? 'business' : 'noise')),
+          types: lines.map(() => 1),
+        }
+      }
+      if (p.system.startsWith('The page lists')) return { entries: [{ name: 'Brot & Co', website: 'brotundco.de', location: 'Berlin' }, { name: 'Kuchenhaus', website: '', location: 'Berlin' }] }
+      if (p.system.startsWith('You read one web page')) {
+        if (p.user.includes('ovenseller')) return { type: 0, competitor: true, single: true, kind: 'business', name: 'Oven Seller', what: '', location: '', people: [], whyNow: '' }
+        if (p.user.includes('linkedin')) return { type: 1, competitor: false, single: true, kind: 'person', name: 'Anna Schmidt', what: 'bakery owner', location: 'Berlin', people: [], whyNow: '' }
+        return { type: 1, competitor: false, single: true, kind: 'business', name: 'Brot & Co', what: 'bakery', location: 'Berlin', people: [{ name: 'Anna Schmidt', role: 'Owner' }], whyNow: '' }
+      }
+      throw new Error('unexpected prompt ' + p.system.slice(0, 40))
+    }
+    const sent: string[] = []
+    const deps: Deps = {
+      llm,
+      search: async (q, engine) => {
+        sent.push(`${engine}:${q}`)
+        return engine === 'bing' ? results.default.slice(0, 2) : results.default
+      },
+      fetch: async (url) => {
+        const k = Object.keys(pages).find((p) => urlKey(p) === urlKey(url))
+        if (!k) throw new Error('404')
+        return { title: '', content: pages[k] }
+      },
+      engines: ['duckduckgo', 'bing'],
+      store,
+      now: () => t,
+      sleep: async (ms) => {
+        t += ms
+      },
+    }
+    return { deps, store, sent, asked, tick: (ms: number) => (t += ms) }
+  }
+
+  it('goes from brief to leads with contacts, skipping competitors and encyclopedias', async () => {
+    const { deps, store, sent } = fakeDeps()
+    const run = newRun({ description: 'We sell flour to bakeries', area: 'Berlin', hours: 1, maxLeads: 0 }, 0)
+    await store.putRun(run)
+    const r = new LeadRunner(deps, run.id)
+    expect((await r.makeProfile()).status).toBe('review')
+    await r.start()
+    const ac = new AbortController()
+    // stop after the lead limit
+    const s = await store.getRun(run.id)
+    s!.brief.maxLeads = 2
+    await store.putRun(s!)
+    const done = await r.loop(ac.signal)
+    expect(done.status).toBe('done')
+    const leads = await store.leads(run.id)
+    const names = leads.map((l) => l.name).sort()
+    expect(names).toEqual(['Anna Schmidt', 'Brot & Co'])
+    const bakery = leads.find((l) => l.name === 'Brot & Co')!
+    expect(bakery.contacts.map((c) => c.value)).toEqual(expect.arrayContaining(['info@brotundco.de', '0301234567']))
+    expect(bakery.people[0].name).toBe('Anna Schmidt')
+    const anna = leads.find((l) => l.kind === 'person')!
+    expect(anna.contacts[0]).toMatchObject({ type: 'linkedin', confidence: 'snippet' })
+    // every engine was asked the same words; the encyclopedia was never read
+    expect(sent.filter((x) => x.startsWith('duckduckgo:')).length).toBe(sent.filter((x) => x.startsWith('bing:')).length)
+    expect(store.events.some((e) => e.text.includes('wikipedia'))).toBe(false)
+    expect(done.stats.byEngine.duckduckgo).toBeGreaterThan(0)
+    const csv = leadsCsv(leads)
+    expect(csv.startsWith('﻿Fit,Name')).toBe(true)
+    expect(csv).toContain('info@brotundco.de')
+  })
+
+  it('ends at the deadline and resumes where it stopped', async () => {
+    const { deps, store, tick } = fakeDeps()
+    const run = newRun({ description: 'flour', hours: 1, maxLeads: 0 }, 0)
+    await store.putRun(run)
+    const r = new LeadRunner(deps, run.id)
+    await r.makeProfile()
+    await r.start()
+    const ac = new AbortController()
+    ac.abort()
+    expect((await r.loop(ac.signal)).status).toBe('running')
+    tick(2 * 3600_000)
+    const done = await new LeadRunner(deps, run.id).loop(new AbortController().signal)
+    expect(done).toMatchObject({ status: 'done', note: 'time' })
+  })
+
+  it('waits while the person is chatting', async () => {
+    const { deps, store } = fakeDeps()
+    let busyChecks = 0
+    deps.busy = () => ++busyChecks < 3
+    const run = newRun({ description: 'flour', hours: 1, maxLeads: 1 }, 0)
+    await store.putRun(run)
+    const r = new LeadRunner(deps, run.id)
+    await r.makeProfile()
+    await r.start()
+    await r.loop(new AbortController().signal)
+    expect(busyChecks).toBeGreaterThanOrEqual(3)
+    expect(LIMITS.minFit).toBeLessThan(LIMITS.contactSearchFit)
+  })
+})

@@ -102,6 +102,90 @@ extern "C" char *jan_whisper_transcribe(jan_whisper *w, const float *pcm, int n_
     return out;
 }
 
+static void json_string(std::string &out, const char *s) {
+    out += '"';
+    for (const unsigned char *c = reinterpret_cast<const unsigned char *>(s ? s : ""); *c; ++c) {
+        switch (*c) {
+            case '"': out += "\\\""; break;
+            case '\\': out += "\\\\"; break;
+            case '\n': out += "\\n"; break;
+            case '\r': out += "\\r"; break;
+            case '\t': out += "\\t"; break;
+            default:
+                if (*c < 0x20) {
+                    char buf[8];
+                    snprintf(buf, sizeof buf, "\\u%04x", *c);
+                    out += buf;
+                } else {
+                    out += static_cast<char>(*c);
+                }
+        }
+    }
+    out += '"';
+}
+
+extern "C" char *jan_whisper_transcribe_segments(jan_whisper *w, const float *pcm, int n_samples, int n_threads,
+                                                 const char *language, const char *vad_model_path, bool translate,
+                                                 const char *prompt) {
+    if (!w || !w->ctx || !pcm || n_samples <= 0) return nullptr;
+    if (n_threads < 1) n_threads = 4;
+
+    whisper_full_params p = whisper_full_default_params(WHISPER_SAMPLING_BEAM_SEARCH);
+    p.n_threads = n_threads;
+    p.language = (language && *language && strcmp(language, "auto") != 0 && whisper_lang_id(language) >= 0) ? language : "auto";
+    p.detect_language = false;
+    p.translate = translate;
+    p.no_context = true;
+    p.no_timestamps = false;
+    p.single_segment = false;
+    p.print_special = false;
+    p.print_progress = false;
+    p.print_realtime = false;
+    p.print_timestamps = false;
+    p.suppress_blank = true;
+    p.suppress_nst = true;
+    if (prompt && *prompt) p.initial_prompt = prompt;
+    if (vad_model_path && *vad_model_path) {
+        p.vad = true;
+        p.vad_model_path = vad_model_path;
+        p.vad_params = whisper_vad_default_params();
+        p.vad_params.speech_pad_ms = 200;
+    }
+
+    if (whisper_full(w->ctx, p, pcm, n_samples) != 0) return nullptr;
+
+    std::string out = "{\"language\":";
+    json_string(out, whisper_lang_str(whisper_full_lang_id(w->ctx)));
+    out += ",\"segments\":[";
+    const int n = whisper_full_n_segments(w->ctx);
+    bool first = true;
+    for (int i = 0; i < n; ++i) {
+        const char *seg = whisper_full_get_segment_text(w->ctx, i);
+        if (!seg) continue;
+        std::string text(seg);
+        const size_t a = text.find_first_not_of(" \t\n");
+        if (a == std::string::npos) continue;
+        text = text.substr(a);
+        while (!text.empty() && (text.back() == ' ' || text.back() == '\n')) text.pop_back();
+        char nums[64];
+        // whisper counts time in 10 ms steps
+        snprintf(nums, sizeof nums, "{\"t0\":%lld,\"t1\":%lld,\"text\":",
+                 (long long)whisper_full_get_segment_t0(w->ctx, i) * 10,
+                 (long long)whisper_full_get_segment_t1(w->ctx, i) * 10);
+        if (!first) out += ',';
+        first = false;
+        out += nums;
+        json_string(out, text.c_str());
+        out += '}';
+    }
+    out += "]}";
+
+    char *res = static_cast<char *>(malloc(out.size() + 1));
+    if (!res) return nullptr;
+    memcpy(res, out.c_str(), out.size() + 1);
+    return res;
+}
+
 extern "C" void jan_whisper_free_text(char *text) { free(text); }
 
 extern "C" void jan_whisper_free(jan_whisper *w) {

@@ -8,26 +8,36 @@ import { answerLanguageLine } from './answerLang'
 import { webSearchActive } from './online'
 import { specialistById, useBastywin } from './store'
 
-/** The specialist a chat belongs to, if it was started from a specialist. */
+/** The specialist a chat belongs to (the leading one when several were chosen), if it has any. */
 export function specialistIdOfThread(threadId?: string): string | undefined {
-  if (!threadId) return undefined
-  const meta = useThreads.getState().threads[threadId]?.metadata as
-    | { bastywin?: { specialistId?: string } }
-    | undefined
-  return meta?.bastywin?.specialistId
+  return specialistIdsOfThread(threadId)[0]
 }
 
 /**
- * Looks up the specialist's knowledge pack for the latest question and returns a system-prompt block with
- * the best passages. Works with every model (no tool calling needed). Returns undefined when the chat is not
- * a specialist chat, the pack is missing, or nothing relevant is found.
+ * All specialists chosen for a chat, the leading one first. Chosen before the first message and fixed for the
+ * chat (owner 12-22). Chats from before 12-22 have one `specialistId`.
+ */
+export function specialistIdsOfThread(threadId?: string): string[] {
+  if (!threadId) return []
+  return specialistIdsOfMeta(useThreads.getState().threads[threadId]?.metadata)
+}
+
+export function specialistIdsOfMeta(metadata: unknown): string[] {
+  const meta = metadata as { bastywin?: { specialistId?: string; specialistIds?: string[] } } | undefined
+  const ids = meta?.bastywin?.specialistIds
+  if (Array.isArray(ids) && ids.length) return ids
+  return meta?.bastywin?.specialistId ? [meta.bastywin.specialistId] : []
+}
+
+/**
+ * Looks up the knowledge packs of the chat's specialists for the latest question and returns a system-prompt
+ * block with the best passages. With several specialists every library is searched, but the passages share one
+ * budget (the best ones win), so a small model does not get three times as much to read. Works with every model
+ * (no tool calling needed). Returns undefined when no chosen specialist has a library, or nothing relevant is found.
  */
 export async function specialistContext(threadId: string | undefined, question: string): Promise<string | undefined> {
-  const sid = specialistIdOfThread(threadId)
-  if (!sid || !question.trim()) return undefined
-  const inst = useBastywin.getState().installed[sid]
-  if (!inst) return undefined
-  const spec = specialistById(sid)
+  const withPacks = specialistIdsOfThread(threadId).filter((id) => useBastywin.getState().installed[id])
+  if (!withPacks.length || !question.trim()) return undefined
   let vectors: number[][]
   try {
     vectors = await embedTexts([searchText(threadId, question).slice(0, 2000)])
@@ -35,16 +45,25 @@ export async function specialistContext(threadId: string | undefined, question: 
     console.warn('[bastywin] embedding failed, answering without the knowledge pack', e)
     return undefined
   }
-  const found = await searchCollection(inst.collection, vectors[0], RAG_CANDIDATES, RAG_MIN_SCORE, 'linear').catch((e) => {
-    console.warn('[bastywin] pack search failed', e)
-    return []
-  })
+  const found = (
+    await Promise.all(
+      withPacks.map((sid) =>
+        searchCollection(useBastywin.getState().installed[sid].collection, vectors[0], RAG_CANDIDATES, RAG_MIN_SCORE, 'linear').catch((e) => {
+          console.warn('[bastywin] pack search failed', sid, e)
+          return []
+        })
+      )
+    )
+  ).flat()
   const hits = sharpest(found)
   if (!hits.length) return undefined
-  const name = spec ? `${spec.name.en} / ${spec.name.ru}` : sid
+  const name = withPacks
+    .map((sid) => specialistById(sid))
+    .map((spec, i) => (spec ? `${spec.name.en} / ${spec.name.ru}` : withPacks[i]))
+    .join('", "')
   const passages = hits.map((h) => passageBlock(h.text)).join('\n\n---\n\n')
   return [
-    `REFERENCE MATERIAL from the "${name}" knowledge pack (offline library). Each passage starts with a "Source:" line naming where it comes from.`,
+    `REFERENCE MATERIAL from the "${name}" knowledge ${withPacks.length > 1 ? 'packs' : 'pack'} (offline library). Each passage starts with a "Source:" line naming where it comes from.`,
     ...(webSearchActive()
       ? ['This library is your main source. Use web search only for what these passages do not cover or for current information (news, prices, laws, weather); never instead of the library.']
       : []),

@@ -32,6 +32,7 @@ import {
   IconPaperclip,
   IconLoader2,
   IconWorldSearch,
+  IconUsersGroup,
   IconTerminal2,
   IconBrandChrome,
 } from '@tabler/icons-react'
@@ -48,6 +49,12 @@ import { useTranslation } from '@/i18n/react-i18next-compat'
 import { checkOnline, startOnlineWatch, useOnline } from '@/bastywin/online'
 import { torProgress, useTor } from '@/bastywin/tor'
 import { MicButton } from '@/bastywin/components/MicButton'
+import { SpecialistIcon } from '@/bastywin/components/SpecialistIcon'
+import { useBastywin, specialistById } from '@/bastywin/store'
+import { pick as bwPick, useBwLang } from '@/bastywin/lang'
+import { multiSpecialistRisk, usePickedSpecialists } from '@/bastywin/specialistPick'
+import { assistantForSpecialists, setThreadSpecialists } from '@/bastywin/chat'
+import { specialistIdsOfMeta } from '@/bastywin/retrieval'
 import { appendDictation } from '@/bastywin/dictation'
 import { useGeneralSetting } from '@/hooks/useGeneralSetting'
 import { useModelProvider } from '@/hooks/useModelProvider'
@@ -244,6 +251,14 @@ const ChatInput = memo(function ChatInput({
     (state) => state.updateCurrentThreadAssistant
   )
   const { t } = useTranslation()
+  // Bastywin: specialists picked with "+" before the first message (fixed for the chat afterwards)
+  const bwLang = useBwLang()
+  const bwSpecialists = useBastywin((st) => st.specialists)
+  const bwInstalled = useBastywin((st) => st.installed)
+  const pickedIds = usePickedSpecialists((st) => st.ids)
+  const togglePicked = usePickedSpecialists((st) => st.toggle)
+  const isNewChat = !onSubmit
+  const shownSpecialistIds = isNewChat ? pickedIds : specialistIdsOfMeta(currentThread?.metadata)
   const spellCheckChatInput = useGeneralSetting(
     (state) => state.spellCheckChatInput
   )
@@ -798,9 +813,15 @@ const ChatInput = memo(function ChatInput({
           }
         }
 
-        const assistant = supportsAssistants
-          ? assistants.find((a) => a.id === selectedAssistantId)
-          : undefined
+        const picked = usePickedSpecialists
+          .getState()
+          .ids.map((id) => specialistById(id))
+          .filter((x): x is NonNullable<typeof x> => Boolean(x))
+        const assistant = picked.length
+          ? assistantForSpecialists(picked, bwLang, selectedProvider === 'llamacpp')
+          : supportsAssistants
+            ? assistants.find((a) => a.id === selectedAssistantId)
+            : undefined
 
         setCurrentAssistant(assistant)
 
@@ -816,6 +837,10 @@ const ChatInput = memo(function ChatInput({
           draftFolder ?? undefined
         )
         if (draftFolder) onDraftFolderUsed?.()
+        if (picked.length) {
+          setThreadSpecialists(newThread.id, picked.map((x) => x.id))
+          usePickedSpecialists.getState().clear()
+        }
 
         // Transfer agent mode from home screen to the new thread
         if (isAgentMode) {
@@ -2227,6 +2252,31 @@ const ChatInput = memo(function ChatInput({
                 ))}
               </div>
             )}
+            {shownSpecialistIds.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 px-3 pt-3" data-testid="bw-picked">
+                {shownSpecialistIds.map((id, i) => {
+                  const sp = bwSpecialists.find((x) => x.id === id)
+                  if (!sp) return null
+                  return (
+                    <span key={id} className="inline-flex items-center gap-1 rounded-full bg-primary/10 text-primary text-xs px-2 py-0.5" data-testid={`bw-picked-${id}`}>
+                      <SpecialistIcon name={sp.icon} className="size-3.5" />
+                      {bwPick(sp.name, bwLang)}
+                      {i === 0 && shownSpecialistIds.length > 1 && <span className="opacity-60">· {t('bastywin:pick.leads')}</span>}
+                      {isNewChat && (
+                        <button type="button" aria-label={t('bastywin:pick.remove')} className="opacity-60 hover:opacity-100" onClick={() => togglePicked(id)}>
+                          <IconX size={12} />
+                        </button>
+                      )}
+                    </span>
+                  )
+                })}
+                {isNewChat && pickedIds.length > 1 && multiSpecialistRisk(selectedModel?.id) && (
+                  <span className="w-full text-xs text-amber-600 dark:text-amber-400" data-testid="bw-pick-risk">
+                    {t(`bastywin:pick.risk_${multiSpecialistRisk(selectedModel?.id)}`)}
+                  </span>
+                )}
+              </div>
+            )}
             <div className="relative">
               {highlightedPrefix && prompt.startsWith(highlightedPrefix) && (
                 <div
@@ -2501,6 +2551,36 @@ const ChatInput = memo(function ChatInput({
                                   updateCurrentThreadAssistant
                                 }
                               />
+                            </DropdownMenuSubContent>
+                          </DropdownMenuSub>
+                        )}
+                        {isNewChat && bwSpecialists.length > 0 && (
+                          <DropdownMenuSub>
+                            <DropdownMenuSubTrigger disabled={isStreaming} data-testid="bw-pick-menu">
+                              <IconUsersGroup size={18} className="text-muted-foreground" />
+                              {t('bastywin:pick.menu')}
+                            </DropdownMenuSubTrigger>
+                            <DropdownMenuSubContent className="min-w-0 w-[min(320px,calc(100vw-16px),var(--radix-dropdown-menu-content-available-width))] max-h-80 overflow-y-auto">
+                              {bwSpecialists.map((sp) => {
+                                const needsLibrary = Boolean(sp.pack) && !bwInstalled[sp.id]
+                                return (
+                                  <DropdownMenuCheckboxItem
+                                    key={sp.id}
+                                    indicatorAlign="right"
+                                    checked={pickedIds.includes(sp.id)}
+                                    disabled={needsLibrary}
+                                    onSelect={(event) => event.preventDefault()}
+                                    onCheckedChange={() => togglePicked(sp.id)}
+                                    data-testid={`bw-pick-${sp.id}`}
+                                  >
+                                    <SpecialistIcon name={sp.icon} className="size-4" />
+                                    <span className="truncate">{bwPick(sp.name, bwLang)}</span>
+                                    {needsLibrary && (
+                                      <span className="ml-auto text-[10px] text-muted-foreground">{t('bastywin:pick.needsLibrary')}</span>
+                                    )}
+                                  </DropdownMenuCheckboxItem>
+                                )
+                              })}
                             </DropdownMenuSubContent>
                           </DropdownMenuSub>
                         )}

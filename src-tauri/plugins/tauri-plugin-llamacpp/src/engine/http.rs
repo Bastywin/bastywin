@@ -595,6 +595,41 @@ impl EngineServer {
             Ok(p) => p,
             Err(e) => return json_error(StatusCode::BAD_REQUEST, &e),
         };
+        // segments=1: any language, with timestamps (videos); translate=1: whisper's own English;
+        // prompt: names and terms to expect; unload=1: free the memory right after (the last piece)
+        let flag = |k: &str| query_param(query, k).map(|v| v == "1" || v == "true").unwrap_or(false);
+        if flag("segments") {
+            let (translate, unload) = (flag("translate"), flag("unload"));
+            let prompt = query_param(query, "prompt").unwrap_or_default();
+            let dictation = self.dictation.clone();
+            let result = tokio::task::spawn_blocking(move || {
+                let r = dictation.segments(
+                    std::path::Path::new(&model),
+                    vad.as_deref().map(std::path::Path::new),
+                    &pcm,
+                    &language,
+                    translate,
+                    &prompt,
+                );
+                if unload {
+                    dictation.unload();
+                }
+                r
+            })
+            .await;
+            if !unload {
+                let later = self.dictation.clone();
+                tokio::spawn(async move {
+                    tokio::time::sleep(IDLE_UNLOAD + Duration::from_secs(1)).await;
+                    later.unload_if_idle(IDLE_UNLOAD);
+                });
+            }
+            return match result {
+                Ok(Ok(v)) => json_ok(&v),
+                Ok(Err(e)) => json_error(StatusCode::UNPROCESSABLE_ENTITY, &e),
+                Err(_) => json_error(StatusCode::INTERNAL_SERVER_ERROR, "transcription crashed"),
+            };
+        }
         let dictation = self.dictation.clone();
         let result = tokio::task::spawn_blocking(move || {
             dictation.transcribe(
@@ -1026,6 +1061,10 @@ fn percent_decode(raw: &str) -> Option<String> {
             let hex = bytes.get(i + 1..i + 3)?;
             out.push(u8::from_str_radix(std::str::from_utf8(hex).ok()?, 16).ok()?);
             i += 3;
+        } else if bytes[i] == b'+' {
+            // a form-encoded space (URLSearchParams writes one for a model path like C:\Users\Anna Smith\...)
+            out.push(b' ');
+            i += 1;
         } else {
             out.push(bytes[i]);
             i += 1;
@@ -1053,6 +1092,15 @@ fn json_error(status: StatusCode, message: &str) -> HttpResponse<Body> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn reads_a_form_encoded_model_path_with_spaces() {
+        let q = "model=C%3A%5CUsers%5CAnna+Smith%5Cvoice%5Cm.bin&language=el&segments=1";
+        assert_eq!(query_param(q, "model").as_deref(), Some("C:\\Users\\Anna Smith\\voice\\m.bin"));
+        assert_eq!(query_param(q, "language").as_deref(), Some("el"));
+        assert_eq!(query_param("prompt=Mile%20High%2BCo", "prompt").as_deref(), Some("Mile High+Co"));
+    }
+
     use super::*;
 
     #[test]

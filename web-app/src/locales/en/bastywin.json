@@ -3,7 +3,8 @@
     "specialists": "Specialists",
     "models": "Models",
     "account": "Account",
-    "comms": "Communications"
+    "comms": "Communications",
+    "agents": "Agents"
   },
   "auth": {
     "title": "Welcome to Bastywin",
@@ -303,5 +304,160 @@
     "browserNote": "Your browser opens the page outside Tor: the site will see your address.",
     "onionNote": ".onion pages open only through Tor, so they are read here (or in Tor Browser).",
     "openBrowser": "Open in browser (outside Tor)"
+  },
+  "agents": {
+    "title": "Lead searches",
+    "subtitle": "Agents work on the web for hours with your own model on this computer, and build a result for you. Only search words leave this computer, through Tor.",
+    "leadFinder": "Lead Finder: find buyers and their contacts",
+    "leadFinderHint": "Describe your business. The agent searches the web from many angles, reads the pages and lists possible buyers (companies or people) with contacts and the reason they fit.",
+    "back": "Back",
+    "description": "What do you sell, and to whom?",
+    "descriptionHint": "The only required field. The more you tell (products, prices, best clients, what makes you different), the better the leads.",
+    "area": "Where?",
+    "areaHint": "City, region, country, several places, or \"worldwide\".",
+    "website": "Your website (optional)",
+    "examples": "Good clients you already have (optional)",
+    "examplesHint": "One per line: names or websites. The agent looks for more like them.",
+    "exclude": "Leave out (optional)",
+    "runFor": "Run for",
+    "hours_one": "{{count}} hour",
+    "hours_other": "{{count}} hours",
+    "stopAfter": "Stop after",
+    "noLimit": "no lead limit",
+    "nLeads_one": "{{count}} lead",
+    "nLeads_other": "{{count}} leads",
+    "privacy": "Your description and the leads stay on this computer. The searches the agent sends are shown in its log, exactly as sent.",
+    "thinking": "Working out who your buyers are…",
+    "next": "Next: check who the agent will look for",
+    "profileFailed": "Could not write the buyer profile: {{error}}",
+    "reviewHint": "This is who the agent will look for. Change anything that is wrong, then start. One item per line.",
+    "whoBuys": "Who buys",
+    "buyerKind": "Buyers are",
+    "kind": {
+      "business": "businesses and organisations",
+      "person": "private persons",
+      "both": "both"
+    },
+    "segments": "Kinds of buyers",
+    "roles": "Who decides (job titles or kinds of people)",
+    "triggers": "Moments that make them buy",
+    "areas": "Places to search",
+    "start": "Start searching",
+    "leads": "Leads",
+    "contacts": "Contacts",
+    "searches": "Searches",
+    "pages": "Pages read",
+    "timeLeft": "Time left",
+    "statusLabel": "Status",
+    "byEngine": "Leads by search engine",
+    "status": {
+      "profiling": "thinking",
+      "review": "waiting for you to check",
+      "running": "searching",
+      "paused": "paused",
+      "done": "finished",
+      "stopped": "stopped",
+      "failed": "failed"
+    },
+    "note": {
+      "time": "time is up",
+      "leads": "lead limit reached",
+      "exhausted": "nothing new left to search",
+      "by_you": "by you"
+    },
+    "stop": "Stop: that's enough",
+    "pause": "Pause",
+    "continue": "Continue",
+    "export": "Save as CSV (Excel)",
+    "delete": "Delete",
+    "deleteConfirm": "Delete this search and all its leads?",
+    "saved": "Saved to {{path}}",
+    "keepsRunning": "It keeps working when you close the window (look for the tray icon) and continues after a restart. It pauses while you chat.",
+    "log": "Log",
+    "logHint": "Everything the agent did, newest first. Search lines show the exact words sent through Tor.",
+    "noLeadsYet": "No leads yet: the first ones usually appear within a few minutes.",
+    "filter": "Filter leads",
+    "conf": {
+      "page": "on their page",
+      "snippet": "from a search result",
+      "guess": "guessed"
+    },
+    "ev": {
+      "search": "search:",
+      "read": "read:",
+      "lead": "lead:",
+      "info": "·",
+      "error": "error:"
+    },
+    "offer": "What you sell",
+    "sellerWords": "Words that mark competitors (results with them are skipped)",
+    "exportCsv": "Save as CSV",
+    "exportXlsx": "Save as Excel",
+    "change": "Change",
+    "showAll": "Show all {{count}}",
+    "kinds": {
+      "all": "All",
+      "business": "Businesses",
+      "person": "People",
+      "group": "Groups"
+    }
+  },
+  "pick": {
+    "menu": "Specialists",
+    "needsLibrary": "download in Specialists",
+    "leads": "leads",
+    "remove": "Remove",
+    "risk_small_model": "Several specialists at once lower answer quality with a small model like this one: one specialist gives the best answers.",
+    "risk_weak_computer": "Several specialists at once make answers slower and less precise on a computer without a graphics card: one specialist works best here."
+  },
+  "sales": {
+    "leadCard": "Lead search",
+    "draftsCard": "Messages to the leads",
+    "allSearches": "All lead searches",
+    "cardGone": "This card's job is no longer on this computer.",
+    "status": {
+      "writing": "Writing… {{count}} ready, best leads first.",
+      "waiting": "{{count}} ready. Waiting for new leads from the search, then writing to them too.",
+      "paused": "Paused, {{count}} ready.",
+      "done": "Done: {{count}} messages.",
+      "stopped": "Stopped, {{count}} ready.",
+      "failed": "Stopped by an error, {{count}} ready."
+    },
+    "signature": "Your signature (added to e-mails and notes)",
+    "signatureHint": "Name, company, phone or website",
+    "nothingSent": "Nothing is sent from here: copy a message, or save them all as CSV or Excel for your mail tool.",
+    "to": "To",
+    "builtOn": "Built on",
+    "check": "Check",
+    "channel": {
+      "email": "e-mail",
+      "message": "contact form / DM",
+      "linkedin": "LinkedIn note",
+      "reply": "reply in thread",
+      "post": "group post"
+    }
+  },
+  "links": {
+    "reading": "Reading {{sites}} privately…"
+  },
+  "translate": {
+    "subtitlesCard": "Subtitles",
+    "transcriptCard": "Transcript",
+    "stage": {
+      "needs_file": "Choose the video or recording to work on.",
+      "speech_model": "Getting the speech model ready…",
+      "audio": "Reading the sound from the file…",
+      "transcribe": "Writing down what is said: part {{done}} of {{total}}, {{lines}} lines.",
+      "translate": "Translating into {{to}}: {{translated}} of {{lines}} lines.",
+      "done": "Done: {{lines}} lines.",
+      "paused": "Paused: {{lines}} lines so far.",
+      "stopped": "Stopped: {{lines}} lines.",
+      "failed": "Something went wrong."
+    },
+    "left": "about {{min}} min left",
+    "choose": "Choose a file",
+    "bilingual": "Bilingual SRT",
+    "private": "Everything runs on this computer: the recording and its text never leave it.",
+    "glossary": "Glossary (write \"translate X as Y\" to add)"
   }
 }

@@ -35,6 +35,7 @@ export const route = {
   threadsDetail: '/threads/$threadId',
   bastywin: {
     specialists: '/specialists/',
+    agents: '/agents/',
     specialist: '/specialists/$specialistId',
     comms: '/comms/',
     commsAccount: '/comms/$accountId',

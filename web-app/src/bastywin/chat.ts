@@ -1,4 +1,5 @@
 import { useModelProvider } from '@/hooks/useModelProvider'
+import { FOLLOWUPS_RULE, ONE_VERSION } from './followups'
 import { providerHasRemoteApiKeys } from '@/lib/provider-api-keys'
 import { getProviderTitle } from '@/lib/utils'
 import { useThreads } from '@/hooks/useThreads'
@@ -82,12 +83,16 @@ export const MORE_DETAIL = { en: 'Tell me more detail.', ru: 'Расскажи �
 
 function instructions(spec: Specialist, lang: Lang, local: boolean): string {
   const base = pick(spec.system_prompt, lang)
+  // the Sales specialist works on the web (its lead search), so it never says it is offline
+  const offline = local && spec.pack !== null
   const ru =
-    'Отвечай на языке вопроса. ' + ANSWER_LENGTH.ru + (local ? ' Ты работаешь полностью офлайн на компьютере пользователя.' : '')
+    'Отвечай на языке вопроса. ' + ONE_VERSION.ru + ' ' + ANSWER_LENGTH.ru +
+    (offline ? ' Ты работаешь полностью офлайн на компьютере пользователя.' : '')
   const en =
-    'Answer in the language of the question. ' + ANSWER_LENGTH.en + (local ? " You run fully offline on the user's computer." : '')
+    'Answer in the language of the question. ' + ONE_VERSION.en + ' ' + ANSWER_LENGTH.en +
+    (offline ? " You run fully offline on the user's computer." : '')
   const tail = lang === 'ru' ? ru : en
-  return [base, tail].filter(Boolean).join('\n\n')
+  return [base, tail, FOLLOWUPS_RULE[lang === 'ru' ? 'ru' : 'en']].filter(Boolean).join('\n\n')
 }
 
 /** Creates a chat bound to the specialist (its instructions + model; the pack is added per message). */
@@ -106,9 +111,42 @@ export async function startSpecialistChat(spec: Specialist, lang: Lang): Promise
   }
   const threads = useThreads.getState()
   const thread = await threads.createThread({ id: choice.id, provider: choice.provider }, name, assistant)
-  const metadata = { ...(thread.metadata ?? {}), bastywin: { specialistId: spec.id } }
+  const metadata = { ...(thread.metadata ?? {}), bastywin: { specialistId: spec.id, specialistIds: [spec.id] } }
   threads.updateThread(thread.id, { metadata })
   return thread.id
+}
+
+/**
+ * The assistant for a chat with one or more specialists picked with "+": the first one leads (its full
+ * instructions); each other one adds its library, named so the model knows where the passages come from.
+ */
+export function assistantForSpecialists(specs: Specialist[], lang: Lang, local: boolean): Assistant {
+  const [lead, ...more] = specs
+  const extra = more.map((s) =>
+    lang === 'ru'
+      ? `Ты также можешь опираться на знания специалиста «${pick(s.name, lang)}»: ${pick(s.description, lang)} Если в вопросе есть его материалы, используй их.`
+      : `You can also draw on the "${pick(s.name, lang)}" specialist: ${pick(s.description, lang)} When the question comes with its material, use it.`
+  )
+  return {
+    id: `bastywin-${specs.map((s) => s.id).join('+')}`,
+    name: specs.map((s) => pick(s.name, lang)).join(' + '),
+    avatar: '',
+    created_at: Math.floor(Date.now() / 1000),
+    description: pick(lead.description, lang),
+    instructions: [instructions(lead, lang, local), ...extra].join('\n\n'),
+    parameters: {},
+  }
+}
+
+/** Marks a new chat with the specialists picked for it (fixed from now on). */
+export function setThreadSpecialists(threadId: string, ids: string[]) {
+  const threads = useThreads.getState()
+  const thread = threads.threads[threadId]
+  if (!thread || !ids.length) return
+  const meta = (thread.metadata ?? {}) as Record<string, unknown> & { bastywin?: Record<string, unknown> }
+  threads.updateThread(threadId, {
+    metadata: { ...meta, bastywin: { ...(meta.bastywin ?? {}), specialistId: ids[0], specialistIds: ids } },
+  })
 }
 
 export function threadsOfSpecialist(specId: string): Thread[] {

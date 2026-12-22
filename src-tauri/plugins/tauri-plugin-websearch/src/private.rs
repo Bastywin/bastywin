@@ -28,7 +28,7 @@ use async_trait::async_trait;
 use regex::Regex;
 use std::sync::OnceLock;
 
-use crate::provider::{bound_text, ExaProvider, FetchedPage, SearchProvider, SearchResult};
+use crate::provider::{bound_text, ExaProvider, FetchedPage, PageLink, SearchProvider, SearchResult};
 use crate::tor;
 
 const DDG_ONION: &str = "https://duckduckgogg42xjoc72x3sjasowoarfbgcmvfimaftt6twagswzczad.onion/html/";
@@ -82,7 +82,7 @@ impl PrivateProvider {
     }
 
     /// Every engine at once through Tor's SOCKS port `port`, merged.
-    pub(crate) async fn search_with_port(&self, port: u16, query: &str, count: u32) -> Result<Vec<SearchResult>, String> {
+    pub async fn search_with_port(&self, port: u16, query: &str, count: u32) -> Result<Vec<SearchResult>, String> {
         use tokio::time::timeout;
         // an engine that is not chosen is never contacted
         macro_rules! when {
@@ -265,7 +265,7 @@ fn refuse_local(url: &reqwest::Url) -> Result<(), String> {
     Ok(())
 }
 
-async fn fetch_through_tor(port: u16, url: reqwest::Url) -> Result<FetchedPage, String> {
+pub async fn fetch_through_tor(port: u16, url: reqwest::Url) -> Result<FetchedPage, String> {
     let client = tor_client(port, FETCH_TIMEOUT)?;
     let mut resp = client
         .get(url.clone())
@@ -292,7 +292,11 @@ async fn fetch_through_tor(port: u16, url: reqwest::Url) -> Result<FetchedPage, 
         }
     }
     let body = String::from_utf8_lossy(&bytes);
-    let (title, text) = if kind.contains("html") || kind.contains("xml") {
+    // some sites label their HTML as a binary file (application/octet-stream): the page itself says what it is
+    let head: String = body.trim_start().chars().take(64).collect::<String>().to_ascii_lowercase();
+    let html = kind.contains("html") || head.starts_with("<!doctype html") || head.starts_with("<html");
+    let links = if html { site_links(&body, &url) } else { vec![] };
+    let (title, text) = if html || kind.contains("xml") {
         (html_title(&body), readable_text(&body))
     } else if kind.starts_with("text/") || kind.contains("json") {
         (String::new(), body.to_string())
@@ -303,7 +307,33 @@ async fn fetch_through_tor(port: u16, url: reqwest::Url) -> Result<FetchedPage, 
         return Err("the page has no readable text".into());
     }
     let (content, truncated) = bound_text(&text);
-    Ok(FetchedPage { url: url.to_string(), title, content, truncated })
+    Ok(FetchedPage { url: url.to_string(), title, content, truncated, links })
+}
+
+/// Links to other pages of the same site, with their visible text: at most 80, each once.
+pub fn site_links(html: &str, base: &reqwest::Url) -> Vec<PageLink> {
+    let host = |u: &reqwest::Url| u.host_str().unwrap_or_default().trim_start_matches("www.").to_ascii_lowercase();
+    let home = host(base);
+    let mut seen = std::collections::HashSet::new();
+    let mut out = vec![];
+    for c in re(r#"(?is)<a\b[^>]*?href\s*=\s*["']([^"'#]+)[^"']*["'][^>]*>(.*?)</a>"#).captures_iter(&drop_invisible(html)) {
+        let Ok(mut link) = base.join(decode_entities(&c[1]).trim()) else { continue };
+        if !matches!(link.scheme(), "http" | "https") || host(&link) != home {
+            continue;
+        }
+        link.set_fragment(None);
+        let text = clean(&c[2]);
+        // one entry per page: www. or not, trailing slash or not
+        let key = |u: &reqwest::Url| format!("{}{}?{}", host(u), u.path().trim_end_matches('/'), u.query().unwrap_or(""));
+        if key(&link) == key(base) || !seen.insert(key(&link)) {
+            continue;
+        }
+        out.push(PageLink { url: link.to_string(), text: text.chars().take(80).collect() });
+        if out.len() >= 80 {
+            break;
+        }
+    }
+    out
 }
 
 /// The text a person would read on the page: no scripts, styles or markup.
@@ -641,6 +671,17 @@ mod tests {
         // the same page given in both layouts is listed once
         let keys: std::collections::HashSet<_> = clev.iter().map(|r| url_key(&r.url)).collect();
         assert_eq!(keys.len(), clev.len());
+    }
+
+    #[test]
+    fn keeps_same_site_links_with_their_text() {
+        let base = reqwest::Url::parse("https://www.rioja.com/").unwrap();
+        let html = r#"<nav><a href="/about-us">About <b>us</b></a> <a href="https://rioja.com/menu#top">Menu</a>
+            <a href="https://facebook.com/rioja">FB</a> <a href="mailto:x@rioja.com">Mail</a> <a href="/">Home</a>
+            <a href="/menu">Menu again</a></nav><script>var a='<a href="/secret">x</a>'</script>"#;
+        let links = site_links(html, &base);
+        let got: Vec<(&str, &str)> = links.iter().map(|l| (l.url.as_str(), l.text.as_str())).collect();
+        assert_eq!(got, vec![("https://www.rioja.com/about-us", "About us"), ("https://rioja.com/menu", "Menu")]);
     }
 
     #[test]

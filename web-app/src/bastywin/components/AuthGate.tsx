@@ -44,6 +44,18 @@ export function AuthGate({ children }: { children: ReactNode }) {
   // Load the chat model into memory ahead of the first question (signed-in app only).
   useEffect(() => (token ? startModelWarmup() : undefined), [token])
 
+  // Lead searches, message writing and transcriptions that were working when the app closed continue by themselves (after the
+  // model warm-up has had its turn).
+  useEffect(() => {
+    if (!token) return
+    const h = setTimeout(() => {
+      void import('../agents/leads/runtime').then((m) => m.resumeAgents())
+      void import('../sales/runtime').then((m) => m.resumeDrafts())
+      void import('../translate/runtime').then((m) => m.resumeMedia())
+    }, 20_000)
+    return () => clearTimeout(h)
+  }, [token])
+
   if (!token) return <SignIn />
   return <>{children}</>
 }

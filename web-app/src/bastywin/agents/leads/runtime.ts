@@ -1,0 +1,249 @@
+import { create } from 'zustand'
+import { invoke } from '@tauri-apps/api/core'
+import { webFetch, webSearch } from '@janhq/tauri-plugin-websearch-api'
+import { useAppState } from '@/hooks/useAppState'
+import { useGeneralSetting } from '@/hooks/useGeneralSetting'
+import { useWebSearchConfig, isPrivateSearch, ALL_PRIVATE_ENGINES } from '@/hooks/useWebSearchConfig'
+import { LLAMACPP } from '../../chat'
+import { localModelFor } from '../../comms'
+import { installedChatModels } from '../../chat'
+import { torReady } from '../../tor'
+import { IdbStore } from './idbStore'
+import { LeadRunner, newRun, type Deps } from './pipeline'
+import type { Prompt } from './prompts'
+import type { Brief, Hit, Profile, Run } from './types'
+
+/**
+ * Runs Lead Finder searches inside the app: the person's local model, private search through Tor, storage on
+ * this computer. One run works at a time (they share the model); a run marked "running" when the app starts
+ * again continues by itself. While a run works, closing the window hides it to the tray instead of quitting.
+ */
+
+export const leadStore = new IdbStore()
+
+type AgentState = {
+  runs: Run[]
+  /** The run whose loop is working now. */
+  active?: string
+  /** Bumped after every change, so open pages re-read leads and the log. */
+  tick: number
+  error?: string
+}
+
+export const useLeadAgent = create<AgentState>(() => ({ runs: [], tick: 0 }))
+
+let controller: AbortController | null = null
+let refreshTimer: ReturnType<typeof setInterval> | undefined
+
+/** Re-reads the runs from storage (a chat card asks when its run is not loaded yet). */
+export async function refreshRuns() {
+  return refresh()
+}
+
+async function refresh() {
+  const runs = await leadStore.allRuns()
+  useLeadAgent.setState((s) => ({ runs, tick: s.tick + 1 }))
+}
+
+/** The local model to ask: the given one when it is installed (the chat's own model), else the default local one. */
+export function localModelId(preferred?: string): string | undefined {
+  if (preferred && installedChatModels().some((m) => m.id === preferred)) return preferred
+  return localModelFor('*')?.id
+}
+
+/**
+ * Asks the local model for a JSON answer in the given form (llama.cpp turns the schema into a grammar). Hidden
+ * thinking is off: these are short structured answers, and on a laptop thinking would cost minutes.
+ */
+export async function askModel(p: Prompt, modelId?: string, signal?: AbortSignal): Promise<unknown> {
+  const id = localModelId(modelId)
+  if (!id) throw new Error('no_local_model')
+  const choice = { id }
+  let ac: AbortController | undefined
+  if (signal) {
+    ac = new AbortController()
+    if (signal.aborted) ac.abort()
+    else signal.addEventListener('abort', () => ac!.abort(), { once: true })
+  }
+  const { EngineManager } = await import('@janhq/core')
+  const engine = EngineManager.instance().get(LLAMACPP) as unknown as {
+    chat(opts: Record<string, unknown>, ac?: AbortController): Promise<{ choices: Array<{ message: { content: string } }> }>
+  }
+  if (!engine) throw new Error('no_local_model')
+  const res = await engine.chat(
+    {
+    model: choice.id,
+    stream: false,
+    messages: [
+      { role: 'system', content: p.system },
+      { role: 'user', content: p.user },
+    ],
+    max_tokens: p.maxTokens,
+    temperature: p.temperature ?? 0.4,
+    ...(p.schema ? { response_format: { type: 'json_schema', json_schema: { name: 'answer', schema: p.schema } } } : {}),
+    chat_template_kwargs: { enable_thinking: false },
+    thinking_budget_tokens: 0,
+    },
+    ac
+  )
+  const text = res.choices?.[0]?.message?.content ?? ''
+  if (!p.schema) return text
+  return JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1))
+}
+
+function makeDeps(modelId?: string): Deps {
+  const cfg = useWebSearchConfig.getState()
+  const priv = isPrivateSearch(cfg.searchProvider)
+  const apiKey = cfg.apiKeys[cfg.searchProvider] || undefined
+  const endpoint = cfg.endpoints[cfg.searchProvider] || undefined
+  return {
+    llm: (p) => askModel(p, modelId),
+    search: async (q, engine): Promise<Hit[]> => {
+      const r = await webSearch(q, 10, apiKey, cfg.searchProvider, endpoint, false, priv ? [engine] : undefined)
+      return r.map((x) => ({ title: x.title, url: x.url, snippet: x.snippet ?? '' }))
+    },
+    fetch: async (url) => {
+      const p = await webFetch(url, apiKey, cfg.searchProvider, endpoint)
+      return { title: p.title ?? '', content: p.content ?? '' }
+    },
+    // private search: each chosen engine asked on its own, so every lead shows which engine found it
+    engines: priv ? (cfg.searchEngines?.length ? cfg.searchEngines : ALL_PRIVATE_ENGINES) : [cfg.searchProvider],
+    store: leadStore,
+    now: () => Date.now(),
+    sleep: (ms, signal) =>
+      new Promise((resolve) => {
+        const t = setTimeout(resolve, ms)
+        signal?.addEventListener('abort', () => (clearTimeout(t), resolve()), { once: true })
+      }),
+    busy: () => {
+      const s = useAppState.getState()
+      return Boolean(s.streamingContent) || Object.keys(s.streamingContents ?? {}).length > 0
+    },
+  }
+}
+
+/** Waits for private search to be ready (starts Tor if needed); other providers need no wait. */
+async function webReady(signal: AbortSignal): Promise<void> {
+  if (!isPrivateSearch(useWebSearchConfig.getState().searchProvider)) return
+  while (!signal.aborted) {
+    if (await torReady(() => undefined)) return
+    await new Promise((r) => setTimeout(r, 3000))
+  }
+}
+
+async function keepAppResident(on: boolean) {
+  try {
+    await invoke('set_close_to_tray', { enabled: on || useGeneralSetting.getState().closeToTray })
+  } catch {
+    /* not in the desktop app (tests) */
+  }
+}
+
+/** Creates a run and writes its buyer profile; the person checks it before `startRun`. */
+export async function createRun(brief: Brief, from?: { threadId?: string; model?: string }): Promise<Run> {
+  const run = await addRun(brief, from)
+  return profileRun(run.id)
+}
+
+/** Stores a new run (status "profiling") and returns it at once, so a chat card can show it. */
+export async function addRun(brief: Brief, from?: { threadId?: string; model?: string }): Promise<Run> {
+  const run = newRun(brief, Date.now())
+  run.threadId = from?.threadId
+  run.model = localModelId(from?.model)
+  await leadStore.putRun(run)
+  await refresh()
+  return run
+}
+
+/** Writes the buyer profile of a stored run (waits for private search to be ready first). */
+export async function profileRun(runId: string): Promise<Run> {
+  const run = (await leadStore.getRun(runId))!
+  const ac = new AbortController()
+  try {
+    await webReady(ac.signal)
+    await new LeadRunner(makeDeps(run.model), run.id).makeProfile(ac.signal)
+  } catch (e) {
+    const r = (await leadStore.getRun(run.id))!
+    r.status = 'failed'
+    r.note = String(e instanceof Error ? e.message : e)
+    await leadStore.putRun(r)
+  }
+  await refresh()
+  return (await leadStore.getRun(run.id))!
+}
+
+/** Starts (or continues) a run's work; another working run is paused first. */
+export async function startRun(runId: string, profile?: Profile): Promise<void> {
+  if (useLeadAgent.getState().active && useLeadAgent.getState().active !== runId) {
+    await pauseRun(useLeadAgent.getState().active!)
+  }
+  const run = await leadStore.getRun(runId)
+  if (!run) return
+  const deps = makeDeps(run.model)
+  const runner = new LeadRunner(deps, runId)
+  if (run.status === 'review' || profile) await runner.start(profile)
+  else if (run.status === 'paused' || run.status === 'done' || run.status === 'stopped') {
+    run.status = 'running'
+    await leadStore.putRun(run)
+  }
+  controller?.abort()
+  const ac = new AbortController()
+  controller = ac
+  useLeadAgent.setState({ active: runId, error: undefined })
+  await keepAppResident(true)
+  clearInterval(refreshTimer)
+  refreshTimer = setInterval(() => void refresh(), 4000)
+  await refresh()
+  try {
+    await webReady(ac.signal)
+    await runner.loop(ac.signal)
+  } catch (e) {
+    useLeadAgent.setState({ error: String(e instanceof Error ? e.message : e) })
+  } finally {
+    if (controller === ac) {
+      controller = null
+      clearInterval(refreshTimer)
+      useLeadAgent.setState({ active: undefined })
+      await keepAppResident(false)
+    }
+    await refresh()
+  }
+}
+
+async function setStatus(runId: string, status: Run['status'], note?: string) {
+  const run = await leadStore.getRun(runId)
+  if (!run) return
+  run.status = status
+  if (note) run.note = note
+  await leadStore.putRun(run)
+  if (useLeadAgent.getState().active === runId) controller?.abort()
+  await refresh()
+}
+
+/** Pause: keeps everything, continues later from the same place. */
+export const pauseRun = (runId: string) => setStatus(runId, 'paused')
+/** Stop: "that's enough"; the leads found so far stay. */
+export const stopRun = (runId: string) => setStatus(runId, 'stopped', 'by_you')
+
+/** More time or another lead limit for a run, also while it works or after it finished. */
+export async function changeLimits(runId: string, hours: number, maxLeads: number) {
+  const run = await leadStore.getRun(runId)
+  if (!run) return
+  run.brief = { ...run.brief, hours, maxLeads }
+  if (run.startedAt) run.deadline = run.startedAt + hours * 3600_000
+  await leadStore.putRun(run)
+  await refresh()
+}
+
+export async function deleteRun(runId: string) {
+  if (useLeadAgent.getState().active === runId) controller?.abort()
+  await leadStore.deleteRun(runId)
+  await refresh()
+}
+
+/** At app start: lists runs and continues the one that was working when the app closed. */
+export async function resumeAgents(): Promise<void> {
+  await refresh()
+  const working = useLeadAgent.getState().runs.find((r) => r.status === 'running')
+  if (working && !useLeadAgent.getState().active) void startRun(working.id)
+}

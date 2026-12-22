@@ -6,6 +6,7 @@ import { pick, useBwLang } from '@/bastywin/lang'
 import { usePackJobs, percent } from '@/bastywin/jobs'
 import { SpecialistIcon } from '@/bastywin/components/SpecialistIcon'
 import { cn } from '@/lib/utils'
+import { BUILT_IN_SPECIALISTS } from '@/bastywin/sales/specialist'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const Route = createFileRoute(route.bastywin.specialists as any)({
@@ -25,8 +26,8 @@ function SpecialistsPage() {
       <h1 className="text-xl font-bold">{t('bastywin:spec.title')}</h1>
       <p className="text-muted-foreground mt-1 mb-6">{t('bastywin:spec.subtitle')}</p>
 
-      {specialists.length === 0 && (
-        <div className="rounded-lg bg-secondary/50 p-6 text-muted-foreground" data-testid="bw-specialists-empty">
+      {specialists.length <= BUILT_IN_SPECIALISTS.length && (
+        <div className="rounded-lg bg-secondary/50 p-6 mb-4 text-muted-foreground" data-testid="bw-specialists-empty">
           {t(loadedOnce ? 'bastywin:spec.emptyOnline' : 'bastywin:spec.empty')}
         </div>
       )}

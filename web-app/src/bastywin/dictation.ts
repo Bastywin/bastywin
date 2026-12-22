@@ -51,7 +51,7 @@ export const useDictation = create<DictationState>()(() => ({ status: 'idle', pr
 
 const set = (p: Partial<DictationState>) => useDictation.setState(p)
 
-async function voicePath(name: string): Promise<string> {
+export async function voicePath(name: string): Promise<string> {
   return joinPath([await getJanDataFolderPath(), VOICE_DIR, name])
 }
 

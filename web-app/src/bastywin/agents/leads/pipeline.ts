@@ -1,0 +1,873 @@
+import { contactsIn, domainOf, mergeContacts, rankEmails } from './contacts'
+import { anglesPrompt, buyerOptions, leadPrompt, listPrompt, groupTriagePrompt, postsPrompt, postTriagePrompt, profilePrompt, seedQueries, triagePrompt, type Prompt } from './prompts'
+import type { Candidate, Contact, Hit, HitKind, Lead, LeadKind, Profile, Query, Run, RunEvent } from './types'
+
+/**
+ * The Lead Finder's work loop, free of the app: the model, search, page reading and storage come in as `Deps`,
+ * so the same code runs in the app, in unit tests and in a live test against a real model and Tor.
+ *
+ * Every step saves its result before the next one starts, so a run that stops (app closed, computer asleep,
+ * crash) continues where it was. Priority each turn: read a waiting candidate > run a waiting search > plan new
+ * searches. The model is the slow part on a weak computer, so plain patterns do what they can first (contacts,
+ * dedupe, junk sites) and the model gets one short job at a time.
+ */
+
+export interface LeadStore {
+  getRun(id: string): Promise<Run | undefined>
+  putRun(run: Run): Promise<void>
+  queries(runId: string): Promise<Query[]>
+  putQuery(q: Query): Promise<void>
+  /** The next candidate to read, best guess first; removed from the queue. */
+  takeCandidate(runId: string): Promise<Candidate | undefined>
+  pushCandidates(list: Candidate[]): Promise<void>
+  pendingCandidates(runId: string): Promise<number>
+  /** URL keys and domains already looked at in this run. */
+  hasSeen(runId: string, key: string): Promise<boolean>
+  markSeen(runId: string, keys: string[]): Promise<void>
+  getLead(runId: string, key: string): Promise<Lead | undefined>
+  putLead(lead: Lead): Promise<void>
+  leads(runId: string): Promise<Lead[]>
+  addEvent(ev: RunEvent): Promise<void>
+}
+
+export type Page = { title: string; content: string }
+
+export interface Deps {
+  /** Asks the local model; resolves with the parsed JSON answer. */
+  llm(prompt: Prompt): Promise<unknown>
+  /** Searches one engine (results of several engines are merged here, so each lead knows its engine). */
+  search(query: string, engine: string): Promise<Hit[]>
+  /** Reads a page (through Tor in the app). */
+  fetch(url: string): Promise<Page>
+  engines: string[]
+  store: LeadStore
+  now(): number
+  sleep(ms: number, signal?: AbortSignal): Promise<void>
+  /** True while the person is chatting: the agent leaves the model to them. */
+  busy?(): boolean
+}
+
+/** Tunables; the defaults suit a weak laptop and polite use of the search engines through Tor. */
+export const LIMITS = {
+  /** Pause between two requests to search engines. */
+  searchGapMs: 3000,
+  /** A candidate must reach this first guess to be read. */
+  minGuess: 40,
+  /** A lead is kept from this fit up. */
+  minFit: 45,
+  /** Leads from this fit get a contact search when they have no e-mail. */
+  contactSearchFit: 60,
+  triageBatch: 10,
+  /** Pages read at the same time through Tor (the model still does one job at a time). */
+  readParallel: 4,
+  queriesPerRound: 10,
+  /** Text given to the model per page (characters). */
+  pageChars: 2600,
+  listChars: 6000,
+  /** Rounds in a row that bring no new search before the run ends early (everything is searched). */
+  emptyRounds: 3,
+  /** Pages tried for contacts on a business site besides the page found: at most `contactReads` that exist,
+   *  out of at most `contactAttempts` addresses (a missing page costs a Tor round trip, not model time). */
+  contactPaths: ['/contact', '/kontakt', '/contacts', '/impressum', '/contact-us', '/kontakty', '/about'],
+  contactReads: 2,
+  contactAttempts: 5,
+}
+
+/** Sites that are never a buyer's own page (encyclopedias, giant platforms, search engines). */
+const NOT_A_BUYER = [
+  'wikipedia.org',
+  'wikimedia.org',
+  'youtube.com',
+  'google.com',
+  'bing.com',
+  'duckduckgo.com',
+  'amazon.',
+  'ebay.',
+  'aliexpress.',
+  'pinterest.',
+  'reddit.com/r/',
+  'quora.com',
+  'apple.com',
+  'microsoft.com',
+  'tiktok.com',
+]
+
+/** Forum threads, reddit, Q&A and community boards: where private buyers say in public what they need. */
+const POST_URL =
+  /reddit\.com\/(?:r\/[^/]+\/)?comments\/|redditmedia\.com\/r\/[^/]+\/comments\/|quora\.com\/[^/]+-[^/]+|\/threads?\/[^/]*\w[^/]*\.\d+|\/threads?\/\d+|\/topic\/\d+|\/t\/[^/]+\/\d+|\/questions?\/\w+|stackexchange\.com\/questions\/|city-data\.com\/forum\/[^/]+\/\d+|nextdoor\.com\/p\/|craigslist\.[a-z.]+\/.+\/\d+\.html|pikabu\.ru\/story\/|otvet\.mail\.ru\/question\/|\/forum\/(?:[^/]+\/)+\d+[-.]|showthread|viewtopic/i
+
+/** Groups, communities and channels where buyers gather: places to post in, not one buyer. */
+const GROUP_URL =
+  /reddit\.com\/r\/[A-Za-z0-9_]+\/?(?:$|\?|about|top|hot|new)|facebook\.com\/groups\/[^/?#]+|linkedin\.com\/groups\/\d+|(?:^|\/\/)t\.me\/(?:s\/)?[A-Za-z0-9_]{4,}\/?$|vk\.com\/(?:club|public)\d+|ok\.ru\/group\/|meetup\.com\/[^/?#]+\/?$|discord\.(?:gg|com\/invite)\/|groups\.google\.com\/g\/|\/forums\/[^/]+\.\d+\/?$|viewforum\.php|city-data\.com\/forum\/[a-z-]+\/?$/i
+
+export function isGroup(url: string): boolean {
+  return GROUP_URL.test(url) && !/\/comments\//.test(url)
+}
+
+/** One key per group, whichever of its pages a search returned (r/Austin, r/Austin/top, a Facebook group's post). */
+export function groupKey(url: string): string {
+  const r = url.match(/reddit\.com\/r\/([A-Za-z0-9_]+)/i)
+  if (r) return `reddit:r/${r[1].toLowerCase()}`
+  const f = url.match(/facebook\.com\/groups\/([^/?#]+)/i)
+  if (f) return `facebook:${f[1].toLowerCase()}`
+  const t = url.match(/t\.me\/(?:s\/)?([A-Za-z0-9_]+)/i)
+  if (t) return `telegram:${t[1].toLowerCase()}`
+  return urlKey(url)
+}
+
+/** "12K members", "3 400 участников": a group's size as written. */
+export function membersIn(text: string): string | undefined {
+  const m = text.match(/(\d[\d.,\s]*\s?[KkMmкКтыс.]*)\s*(members|участник\S*|подписчик\S*|subscribers|readers|followers|weekly visitors)/i)
+  return m ? `${m[1].trim()} ${m[2]}` : undefined
+}
+
+/** What a person wrote, with the thread around it: the reply to them is written from this. */
+function postExcerpt(text: string, asker: string, need: string): string {
+  const flat = text.replace(/\s+/g, ' ')
+  const at = flat.toLowerCase().indexOf(asker.toLowerCase())
+  const around = at >= 0 ? flat.slice(Math.max(0, at - 300), at + 1200) : flat.slice(0, 1200)
+  return `${need}\n\n${around}`.trim().slice(0, 1600)
+}
+
+/** A page's text, squeezed, for the messages written to this lead later. */
+function excerptOf(text: string, max = 1500): string {
+  return text.replace(/\s+/g, ' ').trim().slice(0, max)
+}
+
+/** How strongly a post shows the need: asking for a seller beats weighing it beats only having the problem. */
+const INTENT_SCORE: Record<string, number> = { asks: 85, considering: 70, problem: 55, no: 0 }
+
+/** Where people talk, kept by the post's own id so reddit.com, old.reddit and redditmedia copies are one thread. */
+export function postKey(url: string): string {
+  const m = url.match(/(?:reddit|redditmedia)\.com\/.*?comments\/([a-z0-9]+)/i)
+  return m ? `reddit:${m[1].toLowerCase()}` : urlKey(url)
+}
+
+export function isPost(url: string): boolean {
+  return POST_URL.test(url)
+}
+
+/** Directories, review and booking sites: they name buyers (a list to mine) but are never a buyer themselves. */
+const DIRECTORY = /(?:^|\.)(?:yelp\.[a-z.]+|tripadvisor\.[a-z.]+|opentable\.com|yellowpages\.[a-z.]+|bbb\.org|angi\.com|thumbtack\.com|houzz\.com|foursquare\.com|eater\.com|timeout\.com|zomato\.com|booking\.com|expedia\.com|hotels\.com|indeed\.com|glassdoor\.com|bidnetdirect\.com|2gis\.ru|zoon\.ru|yell\.ru)$/
+
+/** A name the model made up from the profile instead of reading it: too long, a sentence, or not on the page. */
+export function plausibleName(name: string, text: string): boolean {
+  const n = name.trim()
+  if (n.length < 2 || n.length > 70 || n.split(/\s+/).length > 9) return false
+  if (/[,;]\s.*[,;]\s/.test(n)) return false
+  const words = n.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3)
+  const low = text.toLowerCase()
+  return words.length === 0 || words.some((w) => low.includes(w))
+}
+
+/**
+ * Titles of pages that list many places or people ("12 best new restaurants in Denver", "member directory",
+ * "топ-10 кафе"): mined for names without asking the model, which tends to call such pages noise.
+ */
+const LIST_TITLE =
+  /\b(?:top|best|list|lists|directory|directories|guide|members?|exhibitors?|rankings?|openings|new\s+\w+\s+(?:in|to)|where to|places to)\b|\b\d{1,3}\s+(?:best|top|new|great|popular|must)\b|(?:^|\s)(?:топ|лучшие|лучших|список|каталог|рейтинг|справочник|участники|новые)(?:\s|$|-)/i
+
+export function looksLikeList(hit: Hit): boolean {
+  return LIST_TITLE.test(hit.title)
+}
+
+/** Results whose title says they sell what we sell. */
+/** Words that say the buyers are private people (English, Russian, German, Spanish, French). */
+export const PERSON_WORDS =
+  /(?:home ?owners?|private (?:person|people|individuals?|clients?|customers?)|individuals?|consumers?|families|parents|patients|tourists|residents|households?|частн\S*|домовлад\S*|семь\S*|родител\S*|privatkunden|hausbesitzer|particulares|particuliers)/i
+
+/** A page that keeps repeating what we sell is a seller's page, whatever the model said. */
+export function sellerPage(text: string, sellerWords: string[]): boolean {
+  const t = text.toLowerCase()
+  let n = 0
+  for (const w of sellerWords) if (w.length >= 4) n += t.split(w).length - 1
+  return n >= 4
+}
+
+export function looksLikeSeller(hit: Hit, sellerWords: string[]): boolean {
+  const t = `${hit.title} ${hit.url}`.toLowerCase()
+  return sellerWords.some((w) => w.length >= 4 && t.includes(w))
+}
+
+/** Profile pages behind a login: read from the search snippet, never fetched. */
+const SNIPPET_ONLY = /(?:^|\.)(?:linkedin\.com|facebook\.com|instagram\.com|x\.com|twitter\.com|vk\.com|ok\.ru)$/
+
+export function urlKey(url: string): string {
+  try {
+    const u = new URL(url)
+    const params = [...u.searchParams].filter(([k]) => !/^utm_|^fbclid$|^gclid$|^ref$/.test(k))
+    const q = params.map(([k, v]) => `${k}=${v}`).join('&')
+    return `${u.hostname.replace(/^www\./, '').toLowerCase()}${u.pathname.replace(/\/+$/, '')}${q ? '?' + q : ''}`
+  } catch {
+    return url.trim().toLowerCase()
+  }
+}
+
+function normQuery(q: string): string {
+  return q.toLowerCase().replace(/["'«»]/g, '').replace(/\s+/g, ' ').trim()
+}
+
+function id(): string {
+  return Math.random().toString(36).slice(2, 10) + Date.now().toString(36)
+}
+
+function asProfile(x: unknown): Profile {
+  const o = (x ?? {}) as Record<string, unknown>
+  const list = (v: unknown) => (Array.isArray(v) ? v.map(String).map((s) => s.trim()).filter(Boolean) : [])
+  let kind: Profile['buyerKind'] = o.buyerKind === 'person' || o.buyerKind === 'both' ? o.buyerKind : 'business'
+  // small models answer "business" for "homeowners": the buyers' own words decide
+  const said = [o.summary, ...(Array.isArray(o.segments) ? o.segments : []), ...(Array.isArray(o.roles) ? o.roles : [])].join(' ')
+  if (kind === 'business' && PERSON_WORDS.test(said)) kind = 'both'
+  return {
+    offer: String(o.offer ?? '').trim(),
+    sellerWords: list(o.sellerWords).map((w) => w.toLowerCase()),
+    summary: String(o.summary ?? '').trim(),
+    buyerKind: kind,
+    segments: list(o.segments),
+    roles: list(o.roles),
+    triggers: list(o.triggers),
+    areas: list(o.areas),
+    languages: list(o.languages),
+    keywords: list(o.keywords),
+    exclude: list(o.exclude),
+  }
+}
+
+export class LeadRunner {
+  private lastSearch = 0
+  constructor(
+    private deps: Deps,
+    readonly runId: string
+  ) {}
+
+  private async log(kind: RunEvent['kind'], text: string) {
+    await this.deps.store.addEvent({ runId: this.runId, at: this.deps.now(), kind, text })
+  }
+
+  private async run(): Promise<Run> {
+    const run = await this.deps.store.getRun(this.runId)
+    if (!run) throw new Error(`no run ${this.runId}`)
+    return run
+  }
+
+  private async save(run: Run) {
+    await this.deps.store.putRun(run)
+  }
+
+  /** Step 1: the profile of who buys, from the brief (and the website when given). Leaves the run for review. */
+  async makeProfile(signal?: AbortSignal): Promise<Run> {
+    const run = await this.run()
+    let siteText: string | undefined
+    if (run.brief.website) {
+      try {
+        const url = /^https?:\/\//.test(run.brief.website) ? run.brief.website : `https://${run.brief.website}`
+        siteText = (await this.deps.fetch(url)).content
+        await this.log('read', url)
+      } catch (e) {
+        await this.log('error', `website: ${String(e).slice(0, 160)}`)
+      }
+    }
+    if (signal?.aborted) return run
+    const profile = asProfile(await this.deps.llm(profilePrompt(run.brief, siteText)))
+    if (!profile.segments.length) throw new Error('the model gave no buyer segments')
+    if (!profile.areas.length && run.brief.area) profile.areas = [run.brief.area]
+    run.profile = profile
+    run.status = 'review'
+    await this.save(run)
+    return run
+  }
+
+  /** Step 2 (after the person checked the profile): the run starts, with its deadline. */
+  async start(profile?: Profile): Promise<Run> {
+    const run = await this.run()
+    if (profile) run.profile = profile
+    if (!run.profile) throw new Error('no profile yet')
+    const now = this.deps.now()
+    run.startedAt = run.startedAt ?? now
+    run.deadline = run.deadline ?? now + run.brief.hours * 3600_000
+    run.status = 'running'
+    await this.save(run)
+    if ((await this.deps.store.queries(this.runId)).length === 0) {
+      await this.addQueries(seedQueries(run.profile, run.brief), 0)
+    }
+    return run
+  }
+
+  /** Works until the deadline, the lead limit, a stop or a pause (the signal), or nothing is left to search. */
+  async loop(signal: AbortSignal): Promise<Run> {
+    let emptyRounds = 0
+    for (;;) {
+      if (signal.aborted) return this.run()
+      const run = await this.run()
+      if (run.status !== 'running') return run
+      if (run.deadline && this.deps.now() >= run.deadline) return this.finish(run, 'time')
+      if (run.brief.maxLeads > 0 && run.stats.leads >= run.brief.maxLeads) return this.finish(run, 'leads')
+      while (this.deps.busy?.() && !signal.aborted) await this.deps.sleep(5000, signal)
+      try {
+        if (await this.readNextCandidate(run)) continue
+        if (await this.runNextQuery(run, signal)) continue
+        const added = await this.planRound(run)
+        emptyRounds = added > 0 ? 0 : emptyRounds + 1
+        if (emptyRounds >= LIMITS.emptyRounds) return this.finish(run, 'exhausted')
+      } catch (e) {
+        if (signal.aborted) return this.run()
+        await this.log('error', String(e instanceof Error ? e.message : e).slice(0, 200))
+        await this.deps.sleep(10_000, signal)
+      }
+    }
+  }
+
+  private async finish(run: Run, why: 'time' | 'leads' | 'exhausted'): Promise<Run> {
+    run.status = 'done'
+    run.note = why
+    await this.save(run)
+    await this.log('info', `finished: ${why}`)
+    return run
+  }
+
+  private async addQueries(list: Array<{ text: string; angle: string; forLead?: string }>, round: number): Promise<number> {
+    const existing = new Set((await this.deps.store.queries(this.runId)).map((q) => normQuery(q.text)))
+    let added = 0
+    for (const q of list) {
+      const text = q.text.trim().slice(0, 160)
+      const key = normQuery(text)
+      if (!text || existing.has(key)) continue
+      existing.add(key)
+      await this.deps.store.putQuery({
+        id: id(),
+        runId: this.runId,
+        text,
+        angle: q.angle,
+        round,
+        status: 'pending',
+        results: 0,
+        leads: 0,
+        createdAt: this.deps.now(),
+        forLead: q.forLead,
+      })
+      added++
+    }
+    return added
+  }
+
+  /** New searches from the model, steered by what found buyers so far. */
+  private async planRound(run: Run): Promise<number> {
+    const queries = await this.deps.store.queries(this.runId)
+    const leads = (await this.deps.store.leads(this.runId)).sort((a, b) => b.fit - a.fit)
+    const answer = (await this.deps.llm(
+      anglesPrompt({
+        profile: run.profile!,
+        examples: run.brief.examples,
+        recent: queries.filter((q) => !q.forLead).map((q) => q.text),
+        goodAngles: queries.filter((q) => q.leads > 0).sort((a, b) => b.leads - a.leads).map((q) => q.text),
+        goodLeads: leads.slice(0, 8).map((l) => `${l.name} (${l.what}, ${l.location})`),
+        round: run.rounds,
+        count: LIMITS.queriesPerRound,
+      })
+    )) as { queries?: Array<{ text?: string; angle?: string }> }
+    run.rounds++
+    await this.save(run)
+    const list = (answer?.queries ?? []).filter((q) => q.text).map((q) => ({ text: String(q.text), angle: String(q.angle ?? 'other') }))
+    const added = await this.addQueries(list, run.rounds)
+    await this.log('info', `planned ${added} new searches (round ${run.rounds})`)
+    return added
+  }
+
+  private async paceSearch(signal?: AbortSignal) {
+    const wait = this.lastSearch + LIMITS.searchGapMs - this.deps.now()
+    if (wait > 0) await this.deps.sleep(wait, signal)
+    this.lastSearch = this.deps.now()
+  }
+
+  /** One search on every chosen engine, merged; new results are sorted by the model and the good ones queued. */
+  private async runNextQuery(run: Run, signal: AbortSignal): Promise<boolean> {
+    const queries = await this.deps.store.queries(this.runId)
+    // contact searches for found leads go first: they finish a lead
+    const q = queries.find((x) => x.status === 'pending' && x.forLead) ?? queries.find((x) => x.status === 'pending')
+    if (!q) return false
+    const merged = new Map<string, Hit & { engines: string[] }>()
+    const failed: string[] = []
+    await this.paceSearch(signal)
+    if (signal.aborted) return true
+    // every engine at once: each is a different site on its own Tor circuit, so this is still one search each
+    const answers = await Promise.all(
+      this.deps.engines.map(async (engine) => {
+        try {
+          return { engine, hits: await this.deps.search(q.text, engine) }
+        } catch {
+          return { engine, hits: null }
+        }
+      })
+    )
+    for (const { engine, hits } of answers) {
+      if (!hits) {
+        failed.push(engine)
+        continue
+      }
+      for (const h of hits) {
+        const k = urlKey(h.url)
+        const m = merged.get(k)
+        if (m) m.engines.push(engine)
+        else merged.set(k, { ...h, engines: [engine] })
+      }
+    }
+    await this.log('search', `${q.text}${failed.length ? `  (no answer: ${failed.join(', ')})` : ''}`)
+    q.results = merged.size
+    q.status = merged.size === 0 && failed.length === this.deps.engines.length ? 'failed' : 'done'
+    await this.deps.store.putQuery(q)
+    run.stats.queries++
+    run.stats.results += merged.size
+    await this.save(run)
+    if (q.forLead) {
+      await this.contactsFromSnippets(q, [...merged.values()])
+      return true
+    }
+    const fresh: Array<Hit & { engines: string[] }> = []
+    const people = run.profile!.buyerKind !== 'business'
+    const posts: Candidate[] = []
+    const groups: Candidate[] = []
+    for (const h of merged.values()) {
+      const k = urlKey(h.url)
+      if (await this.deps.store.hasSeen(this.runId, k)) continue
+      // groups and communities: places to post in, judged by who their members are
+      if (isGroup(h.url)) {
+        const gk = groupKey(h.url)
+        if (await this.deps.store.hasSeen(this.runId, gk)) continue
+        await this.deps.store.markSeen(this.runId, [k, gk])
+        groups.push({ ...h, runId: this.runId, kind: 'group', guess: 0, query: q.text })
+        continue
+      }
+      // private buyers: a forum thread goes straight to the post reader (reddit and Q&A sites included)
+      if (people && isPost(h.url)) {
+        const pk = postKey(h.url)
+        if (await this.deps.store.hasSeen(this.runId, pk)) continue
+        await this.deps.store.markSeen(this.runId, [k, pk])
+        posts.push({ ...h, runId: this.runId, kind: 'post', guess: 0, query: q.text })
+        continue
+      }
+      if (NOT_A_BUYER.some((d) => h.url.includes(d))) continue
+      if (looksLikeSeller(h, run.profile!.sellerWords)) continue
+      fresh.push(h)
+    }
+    await this.deps.store.markSeen(this.runId, fresh.map((h) => urlKey(h.url)))
+    if (posts.length) await this.deps.store.pushCandidates(await this.triagePosts(run, posts))
+    if (groups.length) await this.deps.store.pushCandidates(await this.triageGroups(run, groups))
+    const onlyPeople = run.profile!.buyerKind === 'person'
+    const lists = fresh.filter((h) => looksLikeList(h) || DIRECTORY.test(domainOf(h.url)))
+    // lists name businesses: no use when only private people buy
+    if (!onlyPeople) await this.deps.store.pushCandidates(lists.map((h) => ({ ...h, runId: this.runId, kind: 'list' as const, guess: 60, query: q.text })))
+    const single = fresh.filter((h) => !lists.includes(h))
+    for (let i = 0; i < single.length; i += LIMITS.triageBatch) {
+      const batch = single.slice(i, i + LIMITS.triageBatch)
+      const answer = (await this.deps.llm(triagePrompt(run.profile!, batch))) as { kinds?: HitKind[]; types?: number[] }
+      const keep: Candidate[] = []
+      batch.forEach((h, i) => {
+        const kind = answer?.kinds?.[i]
+        const type = Number(answer?.types?.[i] ?? 0)
+        // earlier types are the more promising ones (the profile lists them best first)
+        const score = type > 0 ? 80 - Math.min(30, (type - 1) * 5) : 0
+        if (!kind || kind === 'noise' || kind === 'news' || score < LIMITS.minGuess) return
+        if (onlyPeople && kind !== 'person') return
+        // a directory page is a list to mine, whatever the model called it
+        const k: HitKind = DIRECTORY.test(domainOf(h.url)) ? 'list' : kind
+        keep.push({ ...h, runId: this.runId, kind: k, guess: score, query: q.text })
+      })
+      await this.deps.store.pushCandidates(keep)
+    }
+    return true
+  }
+
+  /** A contact search for one lead: e-mails and phones in the snippets that name the lead or its domain. */
+  private async contactsFromSnippets(q: Query, hits: Hit[]) {
+    const lead = await this.deps.store.getLead(this.runId, q.forLead!)
+    if (!lead) return
+    const domain = lead.kind === 'business' ? domainOf(lead.url) : ''
+    const nameWords = lead.name.toLowerCase().split(/\s+/).filter((w) => w.length > 2)
+    let found: Contact[] = []
+    for (const h of hits) {
+      const text = `${h.title} ${h.snippet}`
+      const low = text.toLowerCase()
+      const aboutLead = (domain && low.includes(domain)) || (nameWords.length > 0 && nameWords.every((w) => low.includes(w)))
+      if (!aboutLead) continue
+      found = mergeContacts(found, contactsIn(text, h.url, 'snippet').filter((c) => c.type === 'email' || c.type === 'phone' || c.type === 'linkedin'))
+    }
+    if (found.length) {
+      lead.contacts = rankEmails(mergeContacts(lead.contacts, found), domain)
+      await this.deps.store.putLead(lead)
+      await this.recount()
+    }
+  }
+
+  /** Takes a few candidates, reads their pages at the same time, then lets the model look at them one by one. */
+  private async readNextCandidate(run: Run): Promise<boolean> {
+    const batch: Candidate[] = []
+    while (batch.length < LIMITS.readParallel) {
+      const c = await this.deps.store.takeCandidate(this.runId)
+      if (!c) break
+      batch.push(c)
+    }
+    if (!batch.length) return false
+    const pages = await Promise.all(batch.map((c) => (SNIPPET_ONLY.test(domainOf(c.url)) ? Promise.resolve(undefined) : this.readPage(c.url))))
+    for (let i = 0; i < batch.length; i++) {
+      const c = batch[i]
+      if (c.kind === 'list') await this.mineList(run, c, pages[i])
+      else if (c.kind === 'post') await this.readPosts(run, c, pages[i])
+      else if (c.kind === 'group') await this.readGroup(run, c, pages[i])
+      else await this.readLead(run, c, pages[i])
+    }
+    return true
+  }
+
+  private async readPage(url: string, quietIfMissing = false): Promise<Page | undefined> {
+    try {
+      const page = await this.deps.fetch(url)
+      await this.log('read', url)
+      return page
+    } catch (e) {
+      if (!quietIfMissing) await this.log('error', `could not read ${url}: ${String(e).slice(0, 120)}`)
+      return undefined
+    }
+  }
+
+  private async readLead(run: Run, c: Candidate, page: Page | undefined) {
+    const domain = domainOf(c.url)
+    const snippetOnly = SNIPPET_ONLY.test(domain)
+    const key = snippetOnly || c.kind === 'person' ? urlKey(c.url) : domain
+    if (!key) return
+    if (!snippetOnly && c.kind === 'business') {
+      if (await this.deps.store.hasSeen(this.runId, `domain:${domain}`)) return
+      await this.deps.store.markSeen(this.runId, [`domain:${domain}`])
+    }
+    let text = `${c.title}\n${c.snippet}`
+    let contacts: Contact[] = contactsIn(`${c.url} ${text}`, c.url, snippetOnly ? 'snippet' : 'snippet')
+    const sources = [c.url]
+    if (!page && c.fromList) {
+      // a site copied from a list that does not open: look the business up by name instead of guessing
+      await this.addQueries([{ text: `${c.title} ${c.snippet}`.trim(), angle: 'list' }], run.rounds)
+      return
+    }
+    // many sites turn Tor away (403): the search result is still enough to judge the lead
+    if (page) {
+      run.stats.pages++
+      text = `${page.title}\n${page.content}`
+      contacts = mergeContacts(contacts, contactsIn(page.content, c.url, 'page'))
+      if (c.kind === 'business' && !contacts.some((x) => x.type === 'email' || x.type === 'phone')) {
+        let origin = ''
+        try {
+          origin = new URL(c.url).origin
+        } catch {
+          /* keep empty */
+        }
+        // the likely contact pages at the same time; missing ones cost a Tor round trip, not model time
+        const paths = origin ? LIMITS.contactPaths.filter((path) => urlKey(origin + path) !== urlKey(c.url)).slice(0, LIMITS.contactAttempts) : []
+        const more = await Promise.all(paths.map((path) => this.readPage(origin + path, true)))
+        let reads = 0
+        for (let i = 0; i < paths.length && reads < LIMITS.contactReads; i++) {
+          const m = more[i]
+          if (!m) continue
+          run.stats.pages++
+          const found = contactsIn(m.content, origin + paths[i], 'page')
+          if (!found.length) continue
+          reads++
+          contacts = mergeContacts(contacts, found)
+          sources.push(origin + paths[i])
+          text += `\n\n[${paths[i]}]\n${m.content.slice(0, 600)}`
+        }
+      }
+      await this.save(run)
+    }
+    const hint = page ? c.kind : 'search snippet only'
+    const answer = (await this.deps.llm(leadPrompt(run.profile!, c.url, text.slice(0, LIMITS.pageChars), hint))) as {
+      type?: number
+      competitor?: boolean
+      single?: boolean
+      kind?: 'business' | 'person'
+      name?: string
+      what?: string
+      location?: string
+      people?: Array<{ name: string; role: string }>
+      whyNow?: string
+      asker?: string
+      need?: string
+    }
+    if (answer?.asker?.trim() && answer.need?.trim() && run.profile!.buyerKind !== 'business' && !answer.competitor) {
+      await this.savePost(run, c, answer.asker.trim(), answer.need.trim(), answer.location ?? '', contacts, sources, text)
+      return
+    }
+    if (page && sellerPage(text, run.profile!.sellerWords)) {
+      await this.log('info', `skipped ${c.url}: competitor`)
+      return
+    }
+    const options = buyerOptions(run.profile!)
+    const type = Number(answer?.type ?? 0)
+    if (!answer || type < 1 || type > options.length || answer.competitor || answer.single === false || !answer.name?.trim()) {
+      await this.log('info', `skipped ${c.url}: ${!answer || type < 1 ? 'not a buyer type' : answer.competitor ? 'competitor' : 'not one business'}`)
+      return
+    }
+    const segment = options[type - 1]
+    const place = `${answer.location ?? ''} ${text.slice(0, 1500)}`.toLowerCase()
+    const inArea = [...run.profile!.areas, run.brief.area ?? ''].some((a) => {
+      const w = a.toLowerCase().split(',')[0].trim()
+      return w.length > 2 && place.includes(w)
+    })
+    const reachable = contacts.some((x) => x.type === 'email' || x.type === 'phone')
+    // the score: matches a buyer type (earlier types weigh more), in the area, reachable, a reason to call now
+    const fit = Math.min(100, 55 - Math.min(15, (type - 1) * 3) + (inArea ? 20 : 0) + (reachable ? 10 : 0) + (answer.whyNow?.trim() ? 10 : 0))
+    if (fit < LIMITS.minFit) return
+    if (!plausibleName(answer.name, `${c.title} ${c.url} ${text}`)) return
+    if (looksLikeSeller({ title: `${answer.name} ${answer.what ?? ''}`, url: c.url, snippet: '' }, run.profile!.sellerWords)) return
+    if (snippetOnly) contacts = mergeContacts(contacts, [{ type: domain.includes('linkedin') ? 'linkedin' : this.socialType(domain), value: c.url, source: c.url, confidence: 'snippet' }])
+    const existing = await this.deps.store.getLead(this.runId, key)
+    if (run.profile!.buyerKind === 'person' && answer.kind !== 'person') {
+      await this.log('info', `skipped ${c.url}: a business, but private people buy`)
+      return
+    }
+    const lead: Lead = {
+      key,
+      runId: this.runId,
+      // the matched type decides: a segment when only businesses buy is a business, a kind of person is a person
+      // (a personal profile such as linkedin.com/in/ is a decision maker: a person even when businesses buy)
+      kind: /linkedin\.com\/in\//.test(c.url)
+        ? 'person'
+        : run.profile!.buyerKind === 'business'
+          ? 'business'
+          : type > run.profile!.segments.length || run.profile!.buyerKind === 'person'
+            ? 'person'
+            : answer.kind === 'person' || c.kind === 'person' ? 'person' : 'business',
+      name: answer.name.trim(),
+      what: (answer.what ?? '').trim(),
+      location: (answer.location ?? '').trim(),
+      fit,
+      why: [segment, inArea ? answer.location?.trim() : ''].filter(Boolean).join(' · '),
+      whyNow: answer.whyNow?.trim() || undefined,
+      url: c.url,
+      contacts: rankEmails(mergeContacts(existing?.contacts ?? [], contacts), snippetOnly ? '' : domain),
+      excerpt: excerptOf(text) || existing?.excerpt,
+      people: (answer.people ?? []).filter((p) => p.name?.trim()).slice(0, 5),
+      sources: [...new Set([...(existing?.sources ?? []), ...sources])],
+      query: c.query,
+      engine: c.engines[0],
+      foundAt: existing?.foundAt ?? this.deps.now(),
+    }
+    await this.deps.store.putLead(lead)
+    if (!existing) {
+      await this.log('lead', `${lead.name} (${lead.fit})`)
+      for (const e of c.engines) run.stats.byEngine[e] = (run.stats.byEngine[e] ?? 0) + 1
+      const queries = await this.deps.store.queries(this.runId)
+      const q = queries.find((x) => x.text === c.query)
+      if (q) {
+        q.leads++
+        await this.deps.store.putQuery(q)
+      }
+    }
+    await this.save(run)
+    await this.recount()
+    if (lead.kind === 'business' && fit >= LIMITS.contactSearchFit && !lead.contacts.some((x) => x.type === 'email')) {
+      const where = lead.location ? ` ${lead.location}` : ''
+      await this.addQueries([{ text: `"${lead.name}"${where} email`, angle: 'contact', forLead: key }], run.rounds)
+    }
+  }
+
+  /** A private person who wrote in public that they need what we sell: the post is the lead and the way to reach them. */
+  /** The area words a post must name: the town, and the region after it ("Austin, Texas" -> austin, texas, tx). */
+  private areaWords(run: Run): string[] {
+    const words = new Set<string>()
+    for (const a of [...run.profile!.areas, run.brief.area ?? '']) {
+      for (const part of a.toLowerCase().split(',').map((x) => x.trim())) if (part.length > 1) words.add(part)
+    }
+    if (words.has('texas')) words.add('tx')
+    return [...words].filter((w) => !/^(worldwide|global|anywhere|everywhere|весь мир)$/.test(w))
+  }
+
+  private namesArea(run: Run, text: string): boolean {
+    const words = this.areaWords(run)
+    if (!words.length) return true
+    const t = ` ${text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ')} `
+    return words.some((w) => t.includes(` ${w.replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `))
+  }
+
+  /** Keeps groups whose members are our buyers; earlier buyer types score higher. */
+  private async triageGroups(run: Run, groups: Candidate[]): Promise<Candidate[]> {
+    const keep: Candidate[] = []
+    for (let i = 0; i < groups.length; i += LIMITS.triageBatch) {
+      const batch = groups.slice(i, i + LIMITS.triageBatch)
+      const answer = (await this.deps.llm(groupTriagePrompt(run.profile!, batch))) as { types?: number[] }
+      batch.forEach((g, j) => {
+        const type = Number(answer?.types?.[j] ?? 0)
+        if (type > 0) keep.push({ ...g, guess: 75 - Math.min(20, (type - 1) * 4) })
+      })
+    }
+    if (groups.length > keep.length) await this.log('info', `groups: ${keep.length} of ${groups.length} kept (members are buyers)`)
+    return keep
+  }
+
+  /** A group to post in: its name, size and description (from its page when it opens, else the search result). */
+  private async readGroup(run: Run, c: Candidate, page: Page | undefined) {
+    const key = groupKey(c.url)
+    if (await this.deps.store.getLead(this.runId, key)) return
+    if (page) run.stats.pages++
+    const text = page ? `${page.title}\n${page.content}` : `${c.title}\n${c.snippet}`
+    const sub = c.url.match(/reddit\.com\/r\/([A-Za-z0-9_]+)/i)
+    const name = sub
+      ? `r/${sub[1]}`
+      : c.title.replace(/\s*[|\-–—]\s*(Facebook|Reddit|LinkedIn|Telegram|Meetup|VK|ВКонтакте)\b.*$/i, '').replace(/^Reddit - Dive into anything$/i, '').trim() || c.title
+    const inArea = this.namesArea(run, `${c.title} ${c.snippet} ${c.url}`)
+    const fit = Math.min(100, c.guess + (inArea ? 10 : 0))
+    const lead: Lead = {
+      key,
+      runId: this.runId,
+      kind: 'group',
+      name,
+      what: c.snippet.replace(/\s+/g, ' ').trim().slice(0, 200),
+      location: inArea ? (run.brief.area ?? run.profile!.areas[0] ?? '') : '',
+      fit,
+      why: [buyerOptions(run.profile!)[0] ?? '', inArea ? run.brief.area ?? '' : ''].filter(Boolean).join(' · '),
+      url: c.url,
+      contacts: [],
+      people: [],
+      sources: [c.url],
+      query: c.query,
+      engine: c.engines[0],
+      foundAt: this.deps.now(),
+      excerpt: excerptOf(text),
+      members: membersIn(`${c.snippet} ${page?.content.slice(0, 3000) ?? ''}`),
+    }
+    await this.deps.store.putLead(lead)
+    await this.log('lead', `group ${name} (${fit})`)
+    for (const e of c.engines) run.stats.byEngine[e] = (run.stats.byEngine[e] ?? 0) + 1
+    await this.save(run)
+    await this.recount()
+  }
+
+  /** Keeps threads whose writer wants, weighs or needs what we sell, in the area; the score follows how clearly. */
+  private async triagePosts(run: Run, posts: Candidate[]): Promise<Candidate[]> {
+    const keep: Candidate[] = []
+    const local = posts.filter((p) => this.namesArea(run, `${p.title} ${p.snippet} ${p.url}`))
+    for (let i = 0; i < local.length; i += LIMITS.triageBatch) {
+      const batch = local.slice(i, i + LIMITS.triageBatch)
+      const answer = (await this.deps.llm(postTriagePrompt(run.profile!, batch))) as { intents?: string[] }
+      batch.forEach((p, j) => {
+        const guess = INTENT_SCORE[answer?.intents?.[j] ?? 'no'] ?? 0
+        if (guess > 0) keep.push({ ...p, guess })
+      })
+    }
+    if (posts.length > keep.length) await this.log('info', `threads: ${keep.length} of ${posts.length} kept (in the area and about it)`)
+    return keep
+  }
+
+  private async readPosts(run: Run, c: Candidate, page: Page | undefined) {
+    if (!page) {
+      // reddit and many forums turn Tor away: the thread itself, as the search showed it, is the lead
+      if (c.snippet.trim()) await this.savePost(run, c, c.title.trim(), c.snippet.trim(), '', [], [c.url], `${c.title}\n${c.snippet}`, false, c.guess)
+      return
+    }
+    run.stats.pages++
+    const text = `${page.title}\n${page.content}`.slice(0, LIMITS.listChars)
+    const answer = (await this.deps.llm(postsPrompt(run.profile!, c.url, text))) as { people?: Array<{ name?: string; words?: string; place?: string; intent?: string }> }
+    const found = (answer?.people ?? []).filter((p) => p.name?.trim() && p.words?.trim())
+    if (!found.length) await this.log('info', `no one on ${c.url} asks for it`)
+    for (const p of found) {
+      // a person from another town in a local thread is not a lead for this area
+      if (p.place?.trim() && !this.namesArea(run, p.place)) continue
+      await this.savePost(run, c, p.name!.trim(), p.words!.trim(), p.place ?? '', [], [c.url], text, true, INTENT_SCORE[p.intent ?? ''] ?? c.guess)
+    }
+  }
+
+  private async savePost(run: Run, c: Candidate, asker: string, need: string, location: string, contacts: Contact[], sources: string[], text: string, checkName = true, intentScore = INTENT_SCORE.asks) {
+    // a name the page does not show is invented
+    if (checkName && !text.toLowerCase().includes(asker.toLowerCase().slice(0, 12))) return
+    const key = `${postKey(c.url)}#${asker.toLowerCase()}`
+    if (await this.deps.store.getLead(this.runId, key)) return
+    const place = `${location} ${text.slice(0, 2000)}`.toLowerCase()
+    const inArea = [...run.profile!.areas, run.brief.area ?? ''].some((a) => {
+      const w = a.toLowerCase().split(',')[0].trim()
+      return w.length > 2 && place.includes(w)
+    })
+    const reachable = contacts.some((x) => x.type === 'email' || x.type === 'phone')
+    // they said they need it: that is the reason to write now
+    const fit = Math.min(100, intentScore + (inArea ? 10 : 0) + (reachable ? 5 : 0))
+    await this.deps.store.putLead({
+      key,
+      runId: this.runId,
+      kind: 'person' as LeadKind,
+      name: asker,
+      what: need.slice(0, 200),
+      excerpt: postExcerpt(text, asker, need),
+      location: location.trim(),
+      fit,
+      why: [run.profile!.roles[0] ?? '', inArea ? location.trim() : ''].filter(Boolean).join(' · '),
+      whyNow: need.slice(0, 200),
+      url: c.url,
+      contacts,
+      people: [],
+      sources,
+      query: c.query,
+      engine: c.engines[0],
+      foundAt: this.deps.now(),
+    })
+    await this.log('lead', `${asker} (${fit}): ${need.slice(0, 80)}`)
+    for (const e of c.engines) run.stats.byEngine[e] = (run.stats.byEngine[e] ?? 0) + 1
+    await this.save(run)
+    await this.recount()
+  }
+
+  private socialType(domain: string): Contact['type'] {
+    if (domain.includes('facebook')) return 'facebook'
+    if (domain.includes('instagram')) return 'instagram'
+    if (domain.includes('vk.com')) return 'vk'
+    if (domain.includes('x.com') || domain.includes('twitter')) return 'x'
+    return 'website'
+  }
+
+  /** A directory or list page: every entry becomes a candidate (with a site) or a search (without one). */
+  private async mineList(run: Run, c: Candidate, page: Page | undefined) {
+    if (!page) return
+    run.stats.pages++
+    await this.save(run)
+    const answer = (await this.deps.llm(listPrompt(run.profile!, c.url, page.content.slice(0, LIMITS.listChars)))) as {
+      entries?: Array<{ name: string; website: string; location: string }>
+    }
+    const withSite: Candidate[] = []
+    const searches: Array<{ text: string; angle: string }> = []
+    const places = new Set([...run.profile!.areas, run.brief.area ?? ''].map((a) => a.toLowerCase().split(',')[0].trim()))
+    for (const e of answer?.entries ?? []) {
+      if (!e.name?.trim()) continue
+      const nm = e.name.trim().toLowerCase()
+      // entries that are only a place ("Golden", "Denver") or a seller are not buyers
+      if (places.has(nm) || nm === (e.location ?? '').trim().toLowerCase()) continue
+      if (looksLikeSeller({ title: e.name, url: e.website ?? '', snippet: '' }, run.profile!.sellerWords)) continue
+      const site = (e.website ?? '').trim()
+      if (/^(https?:\/\/)?[a-z0-9-]+(\.[a-z0-9-]+)+/i.test(site)) {
+        const url = /^https?:\/\//.test(site) ? site : `https://${site}`
+        if (await this.deps.store.hasSeen(this.runId, urlKey(url))) continue
+        withSite.push({ title: e.name, url, snippet: e.location ?? '', runId: this.runId, kind: 'business', guess: c.guess, query: c.query, engines: c.engines, fromList: true })
+      } else if (searches.length < 10) {
+        searches.push({ text: `${e.name} ${e.location ?? ''}`.trim(), angle: 'list' })
+      }
+    }
+    await this.deps.store.markSeen(this.runId, withSite.map((x) => urlKey(x.url)))
+    await this.deps.store.pushCandidates(withSite)
+    await this.addQueries(searches, run.rounds)
+    await this.log('info', `list ${c.url}: ${withSite.length} sites, ${searches.length} names to look up`)
+  }
+
+  private async recount() {
+    const run = await this.run()
+    const leads = await this.deps.store.leads(this.runId)
+    run.stats.leads = leads.length
+    run.stats.contacts = leads.reduce((n, l) => n + l.contacts.length, 0)
+    await this.save(run)
+  }
+}
+
+/** A new run in the store, ready for `makeProfile`. */
+export function newRun(brief: Run['brief'], now: number): Run {
+  return {
+    id: id(),
+    createdAt: now,
+    brief,
+    status: 'profiling',
+    stats: { queries: 0, results: 0, pages: 0, leads: 0, contacts: 0, byEngine: {} },
+    rounds: 0,
+  }
+}

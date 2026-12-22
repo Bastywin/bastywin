@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { persist, createJSONStorage } from 'zustand/middleware'
 import type { Banner, Catalog, InstalledPack, Specialist, User } from './types'
+import { withBuiltIns } from './sales/specialist'
 
 /**
  * Everything Bastywin remembers between launches. Lists from the server are cached here so the app
@@ -40,7 +41,7 @@ type BastywinState = {
 export const useBastywin = create<BastywinState>()(
   persist(
     (set) => ({
-      specialists: [],
+      specialists: withBuiltIns([]),
       specialistsAt: 0,
       catalogAt: 0,
       banners: [],
@@ -54,7 +55,7 @@ export const useBastywin = create<BastywinState>()(
       setSession: (token, user) => set({ token, user }),
       setUser: (user) => set({ user }),
       signOutLocal: () => set({ token: undefined, user: undefined }),
-      setSpecialists: (specialists) => set({ specialists, specialistsAt: Date.now() }),
+      setSpecialists: (specialists) => set({ specialists: withBuiltIns(specialists), specialistsAt: Date.now() }),
       setCatalog: (catalog) => set({ catalog, catalogAt: Date.now() }),
       setBanners: (banners, rotateSeconds) =>
         set({ banners, bannersAt: Date.now(), rotateSeconds: Math.max(5, rotateSeconds || 20) }),
@@ -75,7 +76,16 @@ export const useBastywin = create<BastywinState>()(
           return { pendingReports }
         }),
     }),
-    { name: 'bastywin-state', version: 1, storage: createJSONStorage(() => localStorage) }
+    {
+      name: 'bastywin-state',
+      version: 1,
+      storage: createJSONStorage(() => localStorage),
+      // built-in specialists come from the app, not from the saved copy of the server list
+      merge: (saved, current) => {
+        const s = (saved ?? {}) as Partial<BastywinState>
+        return { ...current, ...s, specialists: withBuiltIns(s.specialists ?? []) }
+      },
+    }
   )
 )
 

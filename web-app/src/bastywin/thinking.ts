@@ -1,6 +1,7 @@
 import { useHardware } from '@/hooks/useHardware'
 import { isCpuOnly } from './recommend'
 import { specialistIdOfThread } from './retrieval'
+import { FOLLOWUPS_RULE, ONE_VERSION } from './followups'
 
 export type Reasoning = 'auto' | 'on' | 'off' | undefined
 
@@ -28,10 +29,10 @@ export function bastywinReasoning(chosen: Reasoning, threadId?: string): Reasoni
  */
 export function bastywinGeneralInstruction(threadId?: string): string {
   if (specialistIdOfThread(threadId)) return ''
-  return (
-    'Answer in the language of the question. Give the person exactly what they asked for, right away: if they ask ' +
-    'for a text (a letter, a post, a message), write that text itself, with no introduction, no plan and no ' +
-    'explanation of your approach. Keep answers short (about 150 words; a requested text about 200-250 words) ' +
-    'unless the person asks for more.'
-  )
+  // owner 12-22: an e-mail request got three variants and a page of tips: one version, then follow-up buttons
+  return [
+    'Answer in the language of the question. ' + ONE_VERSION.en,
+    'Keep answers short (about 150 words; a requested text about 100-160 words) unless the person asks for more.',
+    FOLLOWUPS_RULE.en,
+  ].join(' ')
 }

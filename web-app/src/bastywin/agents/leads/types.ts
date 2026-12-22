@@ -1,0 +1,184 @@
+/**
+ * Lead Finder: the first Bastywin agent. Types shared by the pipeline (pure, testable), its storage and the UI.
+ * Design: docs/LEAD_AGENT_DESIGN.md. Owner decisions 12-21: leads can be businesses or private persons,
+ * LinkedIn through search snippets is fine, runs only on the person's computer, free.
+ */
+
+export type Brief = {
+  /** The only required field: what the business sells, to whom, anything the person knows. */
+  description: string
+  website?: string
+  /** Known good clients, one per line (names or sites): the agent looks for more like them. */
+  examples?: string
+  /** City, region, country, several of them, or "worldwide". */
+  area?: string
+  /** Who to leave out (competitors, existing clients, kinds of buyers). */
+  exclude?: string
+  /** How long to run, in hours. */
+  hours: number
+  /** Stop early after this many leads (0 = no limit). */
+  maxLeads: number
+}
+
+export type BuyerKind = 'business' | 'person' | 'both'
+
+/** What the agent understood about who buys; the person checks it before the run starts. */
+export type Profile = {
+  /** What our business sells, one line: lets every later step tell buyers from competitors. */
+  offer: string
+  /** Words that describe sellers of the same thing (competitors): results with them are not buyers. */
+  sellerWords: string[]
+  summary: string
+  buyerKind: BuyerKind
+  /** Kinds of buyers (segments), most promising first. */
+  segments: string[]
+  /** Who decides or uses it (job titles, or kinds of people). */
+  roles: string[]
+  /** Moments that make someone buy now (moving, hiring, a new law, ...). */
+  triggers: string[]
+  /** Places to search. */
+  areas: string[]
+  /** Languages to search in (ISO codes such as en, ru, de). */
+  languages: string[]
+  /** Words that point at a good buyer. */
+  keywords: string[]
+  exclude: string[]
+}
+
+export type RunStatus = 'profiling' | 'review' | 'running' | 'paused' | 'done' | 'stopped' | 'failed'
+
+export type RunStats = {
+  queries: number
+  results: number
+  pages: number
+  leads: number
+  contacts: number
+  /** Leads each search engine contributed to (engine scoreboard). */
+  byEngine: Record<string, number>
+}
+
+export type Run = {
+  id: string
+  createdAt: number
+  startedAt?: number
+  /** When the run stops by itself (ms since epoch); set when it starts. */
+  deadline?: number
+  brief: Brief
+  profile?: Profile
+  status: RunStatus
+  /** Why it stopped or failed, in plain words. */
+  note?: string
+  stats: RunStats
+  /** How many times the angle generator ran. */
+  rounds: number
+  /** The local model the run asks (the chat's own model when started from a chat, so only one is loaded). */
+  model?: string
+  /** The chat that started it (Sales specialist), if any. */
+  threadId?: string
+}
+
+export type QueryStatus = 'pending' | 'done' | 'failed'
+
+export type Query = {
+  id: string
+  runId: string
+  text: string
+  /** Which angle produced it (segment, role, trigger, linkedin, directory, lookalike, contact, news, ...). */
+  angle: string
+  round: number
+  status: QueryStatus
+  results: number
+  leads: number
+  createdAt: number
+  /** Lead this query works for (contact or news search for one lead). */
+  forLead?: string
+}
+
+export type HitKind = 'business' | 'person' | 'post' | 'group' | 'list' | 'news' | 'noise'
+
+export type Hit = {
+  title: string
+  url: string
+  snippet: string
+}
+
+export type Candidate = Hit & {
+  runId: string
+  kind: HitKind
+  query: string
+  /** The model's first guess, 0-100. */
+  guess: number
+  /** Engines that returned it. */
+  engines: string[]
+  /** Taken from a list page (its website is the list's word, not yet checked). */
+  fromList?: boolean
+}
+
+export type ContactType =
+  | 'email'
+  | 'phone'
+  | 'website'
+  | 'linkedin'
+  | 'facebook'
+  | 'instagram'
+  | 'x'
+  | 'telegram'
+  | 'vk'
+  | 'whatsapp'
+  | 'youtube'
+  | 'tiktok'
+  | 'address'
+
+/** Where a contact came from: read on the page itself, seen in a search snippet, or guessed from a pattern. */
+export type Confidence = 'page' | 'snippet' | 'guess'
+
+export type Contact = {
+  type: ContactType
+  value: string
+  /** A person's name and role, when the contact belongs to one person. */
+  name?: string
+  role?: string
+  source: string
+  confidence: Confidence
+}
+
+export type Lead = {
+  /** Unique within a run: the site's domain for a business, the profile address for a person. */
+  key: string
+  runId: string
+  /** A business, a private person (or a public post by one), or a group where buyers gather (to post in). */
+  kind: LeadKind
+  name: string
+  /** What they do or who they are, one line. */
+  what: string
+  location: string
+  /** How well they match the profile, 0-100, and why. */
+  fit: number
+  why: string
+  /** Recent news or signal that makes now a good moment, with its source. */
+  whyNow?: string
+  url: string
+  contacts: Contact[]
+  /** Named people at a business (owners, directors, buyers), as written on its pages. */
+  people: Array<{ name: string; role: string }>
+  sources: string[]
+  query: string
+  engine?: string
+  foundAt: number
+  /** Their own words: page text, the post, or the group's description. Messages to them are written from it. */
+  excerpt?: string
+  /** A group's size as the page or snippet gives it ("12K members"). */
+  members?: string
+}
+
+export type LeadKind = 'business' | 'person' | 'group'
+
+export type EventKind = 'search' | 'read' | 'lead' | 'info' | 'error'
+
+/** One line of the run's log. Search words are shown exactly as sent, like in chat. */
+export type RunEvent = {
+  runId: string
+  at: number
+  kind: EventKind
+  text: string
+}

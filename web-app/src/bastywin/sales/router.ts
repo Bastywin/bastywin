@@ -1,0 +1,189 @@
+import type { Prompt } from '../agents/leads/prompts'
+import type { LeadKind } from '../agents/leads/types'
+import type { SalesCard, WriteSettings } from './types'
+
+/**
+ * Decides what a message in a Sales chat asks the app to do: start a lead search, write messages to the leads,
+ * or just answer. Read by the model, never by keywords (it must understand "go ahead", "давай", "the top 10
+ * only", in any language). Two small steps, so an ordinary question costs only a few seconds on a laptop: the
+ * action first (tiny prompt, one word out), the details only when a job starts.
+ */
+
+export type SalesAction = 'answer' | 'find_leads' | 'write_messages'
+
+export type ChatLine = { role: 'user' | 'assistant'; text: string }
+
+const obj = (properties: Record<string, unknown>) => ({
+  type: 'object',
+  properties,
+  required: Object.keys(properties),
+  additionalProperties: false,
+})
+const str = { type: 'string' }
+
+/** The conversation as the router reads it: the last turns, cards as one line, newest kept when trimming. */
+export function convoText(lines: ChatLine[], maxChars: number): string {
+  const out: string[] = []
+  let used = 0
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const t = lines[i].text
+      .replace(/```bastywin-leads[\s\S]*?```/g, '[lead search card]')
+      .replace(/```bastywin-drafts[\s\S]*?```/g, '[messages card]')
+      .replace(/\s+/g, ' ')
+      .trim()
+    const line = `${lines[i].role === 'user' ? 'Person' : 'Assistant'}: ${t}`
+    if (used + line.length > maxChars && out.length) break
+    out.unshift(line.slice(0, maxChars))
+    used += line.length
+  }
+  return out.join('\n')
+}
+
+export function actionPrompt(lines: ChatLine[], state: string): Prompt {
+  return {
+    system:
+      'You read the end of a chat between a person and their sales assistant and decide what the app does with ' +
+      "the person's LAST message. Default is answer.\n" +
+      'find_leads: ONLY when the last message explicitly asks to find or search for leads, clients, customers, ' +
+      'buyers, prospects or groups (or "find more"), or agrees ("yes", "go", "start", "давай") right after the ' +
+      'assistant offered to start a search.\n' +
+      'write_messages: ONLY when the last message explicitly asks to write (or rewrite) e-mails, messages, posts or ' +
+      'replies to the leads.\n' +
+      'answer: everything else: describing the business, giving details, any question (also questions about ' +
+      'buyers, leads or messages), advice, thanks.\n' +
+      'request: copy the exact words of the last message that ask for the search or the messages; empty for answer.\n' +
+      'Examples: "I sell uniforms to hotels in Denver" -> answer. "Which buyers should I call first?" -> answer. ' +
+      '"Find me leads" -> find_leads, request "Find me leads". "now write emails to the top 10" -> write_messages.',
+    user: `${state}\n\nChat:\n${convoText(lines.slice(-6), 2400)}`,
+    schema: obj({ request: str, action: { type: 'string', enum: ['answer', 'find_leads', 'write_messages'] } }),
+    maxTokens: 60,
+  }
+}
+
+export type JobDetails = {
+  card: SalesCard
+  hours: number
+  leads: number
+  write: WriteSettings
+}
+
+export function detailsPrompt(lines: ChatLine[], known: SalesCard): Prompt {
+  return {
+    system:
+      'You read a chat between a person and their sales assistant and copy out, in the words of the chat, what ' +
+      'it says about the business. Use an empty string (or 0) for anything the chat does not say; never invent, ' +
+      'never write "0", "none" or "unknown" in a text field.\n' +
+      'description: what the person sells and to whom (price range too, if said). website. examples: named good ' +
+      'clients, one per line. area: where buyers should be. exclude: who to leave out. difference: what makes them ' +
+      'different, or a result they got for a client.\n' +
+      'sender: their name. company. signature: only if they gave one. goal: what they want the reader to do ' +
+      '(reply, a call, a visit, a quote). tone: only if they asked for one.\n' +
+      'hours: how long to search, if said; leads: how many leads are enough, if said.',
+    user:
+      (known.description ? `Known so far: ${JSON.stringify(known)}\n\n` : '') + `Chat:\n${convoText(lines.slice(-16), 5000)}`,
+    schema: obj({
+      description: str,
+      website: str,
+      examples: str,
+      area: str,
+      exclude: str,
+      difference: str,
+      sender: str,
+      company: str,
+      signature: str,
+      goal: str,
+      tone: str,
+      hours: { type: 'integer', minimum: 0, maximum: 72 },
+      leads: { type: 'integer', minimum: 0, maximum: 5000 },
+    }),
+    maxTokens: 500,
+  }
+}
+
+/** What the person asked for about the messages, read from their request alone (a small model reads one line best). */
+export function settingsPrompt(request: string): Prompt {
+  return {
+    system:
+      'The person asked their assistant to write messages to sales leads. From their words only:\n' +
+      'channel: auto, unless they asked ONLY for e-mails (email), ONLY group posts (post), ONLY thread replies ' +
+      '(reply) or ONLY LinkedIn notes (linkedin). "messages", "outreach", "write to them" = auto.\n' +
+      'count: how many if they said a number ("top 10" = 10), else 0.\n' +
+      'kinds: only if they named which leads (business = companies, person = people, group = groups), else empty.\n' +
+      'language_words: copy the words of the request that name the language the messages must be in, else empty. ' +
+      'language: that language, in English, else empty. The language the request itself is written in does not ' +
+      'count.\n' +
+      'note: any other wish about the messages (tone, length, an offer to mention), else empty.',
+    user: request,
+    schema: obj({
+      channel: { type: 'string', enum: ['auto', 'email', 'post', 'reply', 'linkedin'] },
+      count: { type: 'integer', minimum: 0, maximum: 5000 },
+      kinds: { type: 'array', maxItems: 3, items: { type: 'string', enum: ['business', 'person', 'group'] } },
+      language_words: str,
+      language: str,
+      note: str,
+    }),
+    maxTokens: 140,
+  }
+}
+
+const CARD_FIELDS: Array<keyof SalesCard> = [
+  'description', 'website', 'examples', 'area', 'exclude', 'difference', 'sender', 'company', 'signature', 'goal', 'tone',
+]
+
+/** Small models write "0", "none" or "N/A" for "not said". */
+export function said(v: unknown): string {
+  const t = String(v ?? '').trim()
+  return /^(0|-+|none|null|n\/?a|unknown|not (said|given|specified|mentioned)|нет|не указан\S*)\.?$/i.test(t) ? '' : t
+}
+
+/** What the chat said now on top of what was known: a field said again replaces the old one, silence keeps it. */
+export function mergeCard(known: SalesCard, fromChat: Partial<SalesCard>): SalesCard {
+  const out: SalesCard = { ...known }
+  for (const k of CARD_FIELDS) {
+    const v = said(fromChat[k])
+    if (v) out[k] = v
+  }
+  return out
+}
+
+export function asDetails(x: unknown, known: SalesCard, settings?: unknown, request = ''): JobDetails {
+  const o = (x ?? {}) as Record<string, unknown>
+  const w = (settings ?? {}) as Record<string, unknown>
+  const num = (v: unknown) => (Number.isFinite(Number(v)) ? Math.max(0, Math.round(Number(v))) : 0)
+  const kinds = Array.isArray(w.kinds) ? (w.kinds.filter((k) => k === 'business' || k === 'person' || k === 'group') as LeadKind[]) : []
+  const channel = ['email', 'post', 'reply', 'linkedin'].includes(String(w.channel)) ? (w.channel as WriteSettings['channel']) : 'auto'
+  return {
+    card: mergeCard(known, o as Partial<SalesCard>),
+    hours: Math.min(72, num(o.hours)),
+    leads: num(o.leads),
+    write: {
+      channel,
+      count: num(w.count),
+      kinds,
+      // a language only when the request names one: writing in Russian to Denver restaurants would be wrong
+      language: languageAsked(w, request),
+      note: said(w.note) || undefined,
+    },
+  }
+}
+
+function languageAsked(w: Record<string, unknown>, request: string): string | undefined {
+  const words = said(w.language_words).toLowerCase()
+  const lang = said(w.language)
+  if (!lang) return undefined
+  if (!request) return lang
+  // the model must quote a short phrase of the request that names it (small models quote the whole line, or answer
+  // "English" for any English request)
+  const norm = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+  const q = norm(words)
+  const r = norm(request)
+  return q && q !== r && q.split(' ').length <= 4 && ` ${r} `.includes(` ${q} `) ? lang : undefined
+}
+
+/** A job only when the model can quote the words that ask for it: a small model's guess alone never starts hours of work. */
+export function asAction(x: unknown): { action: SalesAction; request: string } {
+  const o = (x ?? {}) as { action?: string; request?: string }
+  const request = said(o.request)
+  const action = (o.action === 'find_leads' || o.action === 'write_messages') && request ? o.action : 'answer'
+  return { action, request }
+}

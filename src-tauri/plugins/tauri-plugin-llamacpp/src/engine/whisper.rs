@@ -83,6 +83,52 @@ impl Dictation {
         })
     }
 
+    /// Blocking: a recording in any language, with timestamps (videos for the Translation specialist).
+    /// Returns `{"language", "segments": [{"t0", "t1", "text"}], "ms", "audio_seconds"}`, times in ms.
+    pub fn segments(
+        &self,
+        model_path: &Path,
+        vad_path: Option<&Path>,
+        pcm: &[f32],
+        language: &str,
+        translate: bool,
+        prompt: &str,
+    ) -> Result<serde_json::Value, String> {
+        if pcm.is_empty() {
+            return Err("the recording is empty".into());
+        }
+        if pcm.len() > MAX_SECONDS * SAMPLE_RATE {
+            return Err(format!("a recording can be at most {MAX_SECONDS} seconds"));
+        }
+        if !model_path.is_file() {
+            return Err(format!("speech model not found: {}", model_path.display()));
+        }
+        let vad = vad_path.filter(|p| p.is_file());
+        let started = Instant::now();
+        let mut guard = self.inner.lock().map_err(|_| "dictation state poisoned".to_string())?;
+        if guard.as_ref().map(|l| l.path.as_path() != model_path).unwrap_or(true) {
+            *guard = None;
+            let model = imp::Model::load(model_path, true)?;
+            *guard = Some(Loaded { path: model_path.to_path_buf(), model, last_used: Instant::now() });
+        }
+        let loaded = guard.as_mut().expect("just loaded");
+        let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).clamp(1, 8) as i32;
+        let json = loaded.model.transcribe_segments(pcm, threads, language, vad, translate, prompt)?;
+        loaded.last_used = Instant::now();
+        let mut v: serde_json::Value =
+            serde_json::from_str(&json).map_err(|e| format!("bad transcript from the speech model: {e}"))?;
+        v["ms"] = serde_json::json!(started.elapsed().as_millis() as u64);
+        v["audio_seconds"] = serde_json::json!(pcm.len() as f32 / SAMPLE_RATE as f32);
+        Ok(v)
+    }
+
+    /// Drops the model now (a long transcription is done and the chat model needs the memory back).
+    pub fn unload(&self) {
+        if let Ok(mut guard) = self.inner.lock() {
+            *guard = None;
+        }
+    }
+
     /// Drops the model if it has not been used for `idle`.
     pub fn unload_if_idle(&self, idle: Duration) {
         if let Ok(mut guard) = self.inner.try_lock() {
@@ -120,6 +166,16 @@ mod imp {
             language: *const c_char,
             vad_model_path: *const c_char,
             lang_out: *mut c_char,
+        ) -> *mut c_char;
+        fn jan_whisper_transcribe_segments(
+            w: *mut c_void,
+            pcm: *const f32,
+            n_samples: c_int,
+            n_threads: c_int,
+            language: *const c_char,
+            vad_model_path: *const c_char,
+            translate: bool,
+            prompt: *const c_char,
         ) -> *mut c_char;
         fn jan_whisper_free_text(text: *mut c_char);
         fn jan_whisper_free(w: *mut c_void);
@@ -174,6 +230,40 @@ mod imp {
         }
     }
 
+    impl Model {
+        pub fn transcribe_segments(
+            &mut self,
+            pcm: &[f32],
+            threads: i32,
+            language: &str,
+            vad: Option<&Path>,
+            translate: bool,
+            prompt: &str,
+        ) -> Result<String, String> {
+            let lang = CString::new(language).map_err(|_| "bad language".to_string())?;
+            let prompt = CString::new(prompt).map_err(|_| "bad prompt".to_string())?;
+            let vad = vad.map(c_path).transpose()?;
+            let json = unsafe {
+                jan_whisper_transcribe_segments(
+                    self.0,
+                    pcm.as_ptr(),
+                    pcm.len() as c_int,
+                    threads,
+                    lang.as_ptr(),
+                    vad.as_ref().map(|v| v.as_ptr()).unwrap_or(std::ptr::null()),
+                    translate,
+                    prompt.as_ptr(),
+                )
+            };
+            if json.is_null() {
+                return Err("transcription failed".into());
+            }
+            let s = unsafe { CStr::from_ptr(json) }.to_string_lossy().into_owned();
+            unsafe { jan_whisper_free_text(json) };
+            Ok(s)
+        }
+    }
+
     impl Drop for Model {
         fn drop(&mut self) {
             unsafe { jan_whisper_free(self.0) }
@@ -192,6 +282,9 @@ mod imp {
             Err("dictation needs the engine build".into())
         }
         pub fn transcribe(&mut self, _: &[f32], _: i32, _: &str, _: Option<&Path>) -> Result<(String, String), String> {
+            Err("dictation needs the engine build".into())
+        }
+        pub fn transcribe_segments(&mut self, _: &[f32], _: i32, _: &str, _: Option<&Path>, _: bool, _: &str) -> Result<String, String> {
             Err("dictation needs the engine build".into())
         }
     }
