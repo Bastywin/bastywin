@@ -562,6 +562,70 @@ def toggle_label(a: App) -> str:
         return ""
 
 
+TASK_MSG = "Find a math tutor in Kazan who prepares children for olympiads"
+
+
+def phase_task(a: App, arg: str):
+    """task=<specialist>[:<minutes>]: the Long search (owner 12-22): a find question in an ordinary specialist chat
+    is answered at once; "Create a task" under the answer starts a long search for 15 minutes; its card shows the
+    plan, then results; at the end a short "best options" answer. BW_E2E_TASK_MSG changes the question."""
+    sid, _, mins = arg.partition(":")
+    minutes = float(mins or "15")
+    msg = os.environ.get("BW_E2E_TASK_MSG") or TASK_MSG
+    open_specialist(a, sid)
+    a.click('[data-testid="bw-new-chat"]')
+    box = '[data-testid="chat-input"]'
+    a.find(box, 60)
+    a.type(box, msg)
+    time.sleep(0.5)
+    a.click('[data-testid="send-message-button"]', 30)
+    log("asked:", msg)
+    end = time.time() + 1200
+    while time.time() < end and not a.exists('[data-testid="bw-task-create"]'):
+        time.sleep(5)
+    a.shot("70-task-answer")
+    if not a.exists('[data-testid="bw-task-create"]'):
+        raise RuntimeError("no 'Create a task' under the answer to a find question")
+    a.click('[data-testid="bw-task-create"]')
+    a.find('[data-testid="bw-task-form"]', 30)
+    a.click('[data-testid="bw-task-hours-0.25"]' if minutes <= 15 else '[data-testid="bw-task-hours-1"]')
+    a.shot("71-task-form")
+    a.click('[data-testid="bw-task-start"]')
+    log("task started")
+    end = time.time() + 20 * 60
+    while time.time() < end and not (a.exists('[data-testid="bw-task-plan"]') or "Could not plan" in (a.js("return document.body.innerText") or "")):
+        time.sleep(10)
+    if not a.exists('[data-testid="bw-task-plan"]'):
+        a.shot("72-task-no-plan")
+        raise RuntimeError("the task made no plan")
+    log("task plan:", a.text('[data-testid="bw-task-plan"]').replace("\n", " ⏎ "))
+    start, last = time.time(), ""
+    while time.time() - start < minutes * 60 + 600:
+        try:
+            last = a.js("var s=document.querySelector('[data-testid=\"bw-run-status\"]');"
+                        "var row=s ? s.closest('div.flex') : null;"
+                        "return (s ? s.innerText : '?') + ' | ' + (row ? row.innerText.split('\\n').join(' · ') : '')") or ""
+        except Exception as e:  # noqa: BLE001 - the page may be busy; looked at again
+            last = f"(could not read: {e})"
+        log(f"task {(time.time() - start) / 60:.0f} min:", last[:400])
+        if re.match(r"(finished|stopped|failed|законч|останов|ошибк)", last, re.I):
+            break
+        time.sleep(120)
+    a.shot("73-task-end")
+    end = time.time() + 600
+    while time.time() < end and not a.exists('[data-testid="bw-task-summary"]'):
+        time.sleep(10)
+    results = a.js("return Array.from(document.querySelectorAll('[data-testid=\"bw-lead\"]')).slice(0,8).map(function(e){return e.innerText.replace(/\\n/g,' · ')})") or []
+    for r in results:
+        log("task result:", r[:300])
+    if a.exists('[data-testid="bw-task-summary"]'):
+        log("task summary:", a.text('[data-testid="bw-task-summary"]').replace("\n", " ⏎ ")[:1500])
+    if not results:
+        raise RuntimeError(f"the task found nothing in {minutes:.0f} min (status: {last[:200]})")
+    if not a.exists('[data-testid="bw-task-summary"]'):
+        raise RuntimeError("the task ended without its 'best options' summary")
+
+
 def phase_websearch(a: App, sid: str):
     """websearch=<specialist>: web search is off on a fresh install (owner 12-21: speed, libraries first); one
     click turns it on, and the button shows Tor being downloaded from our server and connecting, then
@@ -1193,6 +1257,8 @@ def main():
                 phase_voice(a, sid, wav, want)
             elif name == "net":
                 phase_net(a, arg or "off")
+            elif name == "task":  # task=<specialist>[:<minutes>]: Long search from "Create a task"; BW_E2E_TASK_MSG
+                phase_task(a, arg)
             elif name == "sales":  # sales[=<model id>]: BW_E2E_SALES_MSG, BW_E2E_SALES_HOURS
                 phase_sales(a, arg)
             elif name == "comms":  # comms[=<specialist id>]: needs a local model (models phase first)
