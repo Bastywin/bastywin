@@ -66,6 +66,9 @@ export const LIMITS = {
   placesPerRound: 3,
   /** Wait before asking an engine that did not answer once more. */
   retryGapMs: 4000,
+  /** An engine that failed this many searches in a row rests for the next engineRestSearches searches. */
+  engineFailsToRest: 3,
+  engineRestSearches: 10,
   /** Text given to the model per page (characters). */
   pageChars: 2600,
   listChars: 6000,
@@ -249,6 +252,10 @@ function asProfile(x: unknown): Profile {
 
 export class LeadRunner {
   private lastSearch = 0
+  /** Engines that keep failing (a robot check on every request) rest for a while instead of slowing every search. */
+  private engineFails: Record<string, number> = {}
+  private engineRestUntil: Record<string, number> = {}
+  private searchCount = 0
   constructor(
     private deps: Deps,
     readonly runId: string
@@ -417,8 +424,11 @@ export class LeadRunner {
     await this.paceSearch(signal)
     if (signal.aborted) return true
     // every engine at once: each is a different site on its own Tor circuit, so this is still one search each
+    this.searchCount++
+    const resting = (e: string) => (this.engineRestUntil[e] ?? 0) > this.searchCount
+    const asked = this.deps.engines.some((e) => !resting(e)) ? this.deps.engines.filter((e) => !resting(e)) : this.deps.engines
     const answers: Array<{ engine: string; hits: Hit[] | null }> = await Promise.all(
-      this.deps.engines.map(async (engine) => {
+      asked.map(async (engine) => {
         try {
           return { engine, hits: await this.deps.search(q.text, engine) }
         } catch {
@@ -426,14 +436,21 @@ export class LeadRunner {
         }
       })
     )
-    // an engine that did not answer (a robot check, a slow Tor exit) gets one more try a few seconds later, on a
-    // new circuit (12-22 test: DuckDuckGo missed 32 of 42 searches)
-    const missed = answers.filter((a) => !a.hits)
+    // an engine that answered last time but not now (a robot check, a slow Tor exit) gets one more try a few
+    // seconds later on a new circuit (12-22 test: DuckDuckGo missed 32 of 42 searches); one that keeps failing
+    // rests for the next searches instead of costing every search a wait (12-22 comparison: half the searches)
+    const missed = answers.filter((a) => !a.hits && !(this.engineFails[a.engine] > 0))
     if (missed.length && !signal.aborted) {
       await this.deps.sleep(LIMITS.retryGapMs, signal)
       for (const a of missed) {
         if (signal.aborted) break
         a.hits = await this.deps.search(q.text, a.engine).catch(() => null)
+      }
+    }
+    for (const a of answers) {
+      if (a.hits) this.engineFails[a.engine] = 0
+      else if ((this.engineFails[a.engine] = (this.engineFails[a.engine] ?? 0) + 1) >= LIMITS.engineFailsToRest) {
+        this.engineRestUntil[a.engine] = this.searchCount + LIMITS.engineRestSearches
       }
     }
     for (const { engine, hits } of answers) {
@@ -450,7 +467,7 @@ export class LeadRunner {
     }
     await this.log('search', `${q.text}${failed.length ? `  (no answer: ${failed.join(', ')})` : ''}`)
     q.results = merged.size
-    q.status = merged.size === 0 && failed.length === this.deps.engines.length ? 'failed' : 'done'
+    q.status = merged.size === 0 && failed.length === asked.length ? 'failed' : 'done'
     await this.deps.store.putQuery(q)
     run.stats.queries++
     run.stats.results += merged.size
