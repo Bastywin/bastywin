@@ -386,6 +386,109 @@ def phase_chat(a: App, sid: str, question: str, library: bool = True):
         check_reader(a)
 
 
+def set_select(a: App, css: str, value: str):
+    """Chooses an option of a React-controlled <select> as a person would (the change event React listens to)."""
+    return a.js("var s=document.querySelector(arguments[0]); if(!s) return null;"
+                "Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(s, arguments[1]);"
+                "s.dispatchEvent(new Event('change',{bubbles:true})); return s.value", css, value)
+
+
+SALES_DUMP = r"""
+window.__bwSales = null;
+var req = indexedDB.open('bastywin-agents');
+req.onsuccess = function () {
+  var db = req.result, out = {};
+  var tx = db.transaction(['runs', 'leads', 'events'], 'readonly');
+  tx.objectStore('runs').getAll().onsuccess = function (e) {
+    var runs = e.target.result.sort(function (x, y) { return y.createdAt - x.createdAt; });
+    out.run = runs[0] || null;
+    if (!out.run) { window.__bwSales = JSON.stringify(out); return; }
+    tx.objectStore('leads').index('runId').getAll(out.run.id).onsuccess = function (e2) {
+      out.leads = e2.target.result;
+      tx.objectStore('events').index('runId').getAll(out.run.id).onsuccess = function (e3) {
+        out.events = e3.target.result;
+        window.__bwSales = JSON.stringify(out);
+      };
+    };
+  };
+};
+req.onerror = function () { window.__bwSales = JSON.stringify({ error: String(req.error) }); };
+return true;
+"""
+
+
+def sales_dump(a: App, name: str) -> dict:
+    """The latest lead search with all its leads and its log, straight from the app's own store."""
+    a.js(SALES_DUMP)
+    for _ in range(60):
+        got = a.js("return window.__bwSales")
+        if got:
+            with open(f"{OUT}/{name}.json", "w", encoding="utf-8") as f:
+                f.write(got)
+            return json.loads(got)
+        time.sleep(1)
+    raise TimeoutError("could not read the lead search from the app")
+
+
+def phase_sales(a: App, model: str):
+    """sales[=<model id>]: the Sales specialist, asked BW_E2E_SALES_MSG in a new chat; the search runs for
+    BW_E2E_SALES_HOURS (owner 12-22: rixtrema.net, Gemma, 10 hours), then every lead is saved from the app's store."""
+    msg = os.environ["BW_E2E_SALES_MSG"]
+    hours = float(os.environ.get("BW_E2E_SALES_HOURS", "10"))
+    open_specialist(a, "sales")
+    if model:
+        log("sales model:", set_select(a, '[data-testid="bw-model-select"]', model))
+    a.click('[data-testid="bw-new-chat"]')
+    box = '[data-testid="chat-input"]'
+    a.find(box, 60)
+    a.type(box, msg)
+    time.sleep(0.5)
+    a.click('[data-testid="send-message-button"]', 30)
+    log("asked:", msg)
+    end = time.time() + 3 * 3600
+    while time.time() < end and not (a.exists('[data-testid="bw-agents-start"]') or a.exists('[data-testid="bw-run-status"]')):
+        time.sleep(15)
+    a.shot("60-sales-asked")
+    body = a.js("return document.body.innerText") or ""
+    log("sales chat:", body[body.find(msg):][:3000].replace("\n", " ⏎ ") if msg in body else body[-3000:].replace("\n", " ⏎ "))
+    if a.exists('[data-testid="bw-agents-start"]'):
+        log("search profile:", a.text('[data-testid="bw-agents-review"]').replace("\n", " ⏎ ")[:4000])
+        # the longest choice above the time asked (the harness stops it then); no lead limit
+        log("run for:", set_select(a, '[data-testid="bw-agents-hours"]', "24"), "h, stop after:", set_select(a, '[data-testid="bw-agents-max"]', "0"))
+        a.click('[data-testid="bw-agents-start"]')
+        log("search started")
+    start = time.time()
+    last_log = 0.0
+    last_shot = start
+    status = ""
+    while time.time() - start < hours * 3600:
+        try:
+            status = a.js("var s=document.querySelector('[data-testid=\"bw-run-status\"]'), l=document.querySelector('[data-testid=\"bw-run-leads\"]');"
+                          "return (s ? s.innerText : '?') + ' | leads ' + (l ? l.innerText : '?')") or ""
+        except RuntimeError as e:
+            status = f"(page not readable: {e})"
+        if time.time() - last_log >= 900:
+            last_log = time.time()
+            log(f"sales {((time.time() - start) / 3600):.2f} h:", status)
+            with open(f"{OUT}/sales-progress.txt", "w", encoding="utf-8") as f:
+                f.write(f"{time.strftime('%H:%M:%S')} {((time.time() - start) / 3600):.2f} h: {status}\n")
+        if time.time() - last_shot >= 3600:
+            last_shot = time.time()
+            a.shot(f"61-sales-{int((time.time() - start) / 3600):02d}h")
+            sales_dump(a, "sales-leads-partial")
+        if re.match(r"(finished|stopped|failed|paused|законч|останов|ошибк|пауз)", status, re.I) and not a.exists('[data-testid="bw-run-stop"]'):
+            log("the search ended by itself:", status)
+            break
+        time.sleep(60)
+    a.shot("62-sales-end")
+    data = sales_dump(a, "sales-leads")
+    leads = data.get("leads") or []
+    log(f"sales: {len(leads)} leads after {((time.time() - start) / 3600):.2f} h; run stats {json.dumps((data.get('run') or {}).get('stats'))}")
+    if a.exists('[data-testid="bw-run-stop"]'):
+        a.click('[data-testid="bw-run-stop"]')
+        log("search stopped by the test")
+
+
 def check_reader(a: App):
     """A web link in the answer opens in the in-app reader (through Tor), not in the browser."""
     link = "var l=[...document.querySelectorAll('a[data-bw-answer-link][href^=\"http\"]')].pop();" \
@@ -1052,6 +1155,8 @@ def main():
                 phase_voice(a, sid, wav, want)
             elif name == "net":
                 phase_net(a, arg or "off")
+            elif name == "sales":  # sales[=<model id>]: BW_E2E_SALES_MSG, BW_E2E_SALES_HOURS
+                phase_sales(a, arg)
             elif name == "comms":  # comms[=<specialist id>]: needs a local model (models phase first)
                 phase_comms(a, arg)
             elif name == "shot":

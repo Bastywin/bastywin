@@ -59,6 +59,7 @@ describe('the run', () => {
       'https://brotundco.de/': 'Brot & Co bakery Berlin. Owner Anna Schmidt.',
       'https://brotundco.de/kontakt': 'Kontakt: info@brotundco.de Tel: 030 1234567',
       'https://ovenseller.de/': 'We sell ovens to bakeries.',
+      'https://flourmill.de/': 'Flourmill: stone-ground flour delivered to bakeries.',
     }
     const results: Record<string, Hit[]> = {
       default: [
@@ -72,7 +73,8 @@ describe('the run', () => {
     const llm = async (p: Prompt): Promise<unknown> => {
       asked.push(p.system.slice(0, 30))
       if (p.system.startsWith('You are a sales research')) {
-        return { summary: 'bakeries', buyerKind: 'business', segments: ['bakeries'], roles: ['bakery owner'], triggers: [], areas: ['Berlin'], languages: ['de'], keywords: [], exclude: [] }
+        const offer = p.user.includes('Flourmill: stone-ground') ? 'stone-ground flour for bakeries' : ''
+        return { offer, summary: 'bakeries', buyerKind: 'business', segments: ['bakeries'], roles: ['bakery owner'], triggers: [], areas: ['Berlin'], languages: ['de'], keywords: [], exclude: [] }
       }
       if (p.system.startsWith('You plan web searches')) return { queries: [{ text: 'Bäckerei Berlin neu eröffnet', angle: 'trigger' }] }
       if (p.system.startsWith('For each web search result')) {
@@ -141,6 +143,19 @@ describe('the run', () => {
     const csv = leadsCsv(leads)
     expect(csv.startsWith('﻿Fit,Name')).toBe(true)
     expect(csv).toContain('info@brotundco.de')
+  })
+
+  it('works out the business from its website when only a link was given', async () => {
+    const { deps, store } = fakeDeps()
+    const run = newRun({ description: '', website: 'flourmill.de', hours: 1, maxLeads: 0 }, 0)
+    await store.putRun(run)
+    const made = await new LeadRunner(deps, run.id).makeProfile()
+    expect(made.status).toBe('review')
+    expect(made.brief.description).toBe('stone-ground flour for bakeries')
+    // a link that cannot be read gives nothing true to search for: no profile is made up
+    const gone = newRun({ description: '', website: 'nosuchsite.example', hours: 1, maxLeads: 0 }, 0)
+    await store.putRun(gone)
+    await expect(new LeadRunner(deps, gone.id).makeProfile()).rejects.toThrow(/could not read/)
   })
 
   it('ends at the deadline and resumes where it stopped', async () => {

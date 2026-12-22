@@ -130,10 +130,13 @@ export async function salesTurn(threadId: string, lines: ChatLine[], modelId?: s
   setSalesMeta(threadId, { card: details.card })
 
   if (action === 'find_leads') {
-    if (!details.card.description.trim()) return REPLY.noBusiness[lang]
+    // a link alone is enough ("find buyers for this: rixtrema.net"): the profile step reads the site and works out
+    // what is sold and to whom
+    const website = details.card.website || linksIn(last)[0]
+    if (!details.card.description.trim() && !website) return REPLY.noBusiness[lang]
     const brief = {
       description: [details.card.description, details.card.difference ? `Different: ${details.card.difference}` : ''].filter(Boolean).join('\n'),
-      website: details.card.website,
+      website,
       examples: details.card.examples,
       area: details.card.area,
       exclude: details.card.exclude,

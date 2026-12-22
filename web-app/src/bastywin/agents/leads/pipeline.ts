@@ -268,9 +268,13 @@ export class LeadRunner {
       }
     }
     if (signal?.aborted) return run
+    // only a link was given: without its text there is nothing true to build buyers from
+    if (!run.brief.description.trim() && !siteText?.trim()) throw new Error(`could not read ${run.brief.website ?? 'the website'}`)
     const profile = asProfile(await this.deps.llm(profilePrompt(run.brief, siteText)))
     if (!profile.segments.length) throw new Error('the model gave no buyer segments')
     if (!profile.areas.length && run.brief.area) profile.areas = [run.brief.area]
+    // the run's title and every later step read the description: from the website's own offer when none was given
+    if (!run.brief.description.trim()) run.brief.description = profile.offer || run.brief.website || ''
     run.profile = profile
     run.status = 'review'
     await this.save(run)

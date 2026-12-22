@@ -23,7 +23,7 @@ const obj = (properties: Record<string, unknown>, required = Object.keys(propert
 const SAME_LANGUAGE = 'Write summary, why, what and location in the same language as the business description.'
 
 export function profilePrompt(brief: Brief, siteText?: string): Prompt {
-  const parts = [`Business description:\n${brief.description.trim()}`]
+  const parts = [`Business description:\n${brief.description.trim() || 'not given: work it out from the website text below'}`]
   if (brief.website) parts.push(`Website: ${brief.website}`)
   if (siteText) parts.push(`Text from the website:\n${siteText.slice(0, 2500)}`)
   if (brief.examples?.trim()) parts.push(`Known good clients:\n${brief.examples.trim()}`)
