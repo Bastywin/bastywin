@@ -15,7 +15,7 @@ import {
 } from '../leads/pipeline'
 import { searchPlaces } from '../leads/places'
 import type { Candidate, Contact, Hit, Lead, Profile, Run, RunEvent } from '../leads/types'
-import { anglesPrompt, asPlan, doubtfulNo, isRu, listPrompt, moneyIn, placeQueries, planPrompt, priceOf, resultPrompt, seedQueries, summaryPrompt, triagePrompt, withPrice } from './prompts'
+import { anglesPrompt, asPlan, doubtfulNo, isRu, listPrompt, moneyIn, readFacts, placeQueries, planPrompt, priceOf, resultPrompt, seedQueries, summaryPrompt, triagePrompt, withPrice } from './prompts'
 import { nextDaily } from './schedule'
 
 /**
@@ -432,7 +432,7 @@ export class FindRunner {
       name?: string
       what?: string
       location?: string
-      facts?: string[]
+      facts?: unknown
       must?: string[]
       why?: string
     }
@@ -459,7 +459,7 @@ export class FindRunner {
     const meets = must.filter((_, i) => said[i] === 'yes')
     const unknown = must.filter((_, i) => said[i] === 'unknown')
     const facts = withPrice(
-      (p.fields ?? []).map((label, i) => ({ label, value: String(answer.facts?.[i] ?? '').trim() })),
+      readFacts(p.fields ?? [], answer.facts),
       answer.what ?? '',
       answer.why ?? ''
     )
@@ -520,7 +520,7 @@ export class FindRunner {
     }
     if (text.length < 200) return
     const answer = (await this.deps.llm(listPrompt(run.profile!, c.url, text.slice(0, FIND_LIMITS.listChars)))) as {
-      entries?: Array<{ name?: string; website?: string; location?: string; note?: string; facts?: string[]; must?: string[] }>
+      entries?: Array<{ name?: string; website?: string; location?: string; note?: string; facts?: unknown; must?: string[] }>
     }
     const p = run.profile!
     const must = p.must ?? []
@@ -560,7 +560,7 @@ export class FindRunner {
       const note = (e.note ?? '').trim()
       const location = (e.location ?? '').trim()
       const facts = withPrice(
-        (p.fields ?? []).map((label, i) => ({ label, value: String(e.facts?.[i] ?? '').trim() })),
+        readFacts(p.fields ?? [], e.facts),
         note
       )
       // an offer needs its price: a directory of firms with ratings lists no offers

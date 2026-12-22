@@ -77,6 +77,20 @@ const condWords = (s: string) => s.split(/[^\p{L}\p{N}]+/u).filter((w) => w.leng
 
 const LIMIT = /\b(?:under|below|less|up to|at most|max|cheaper|over|above|more than|at least|min)\b|[<>≤≥]|(?:^|[^а-яё])(?:до|дешевле|дороже|не более|не больше|меньше|ниже|выше|больше|от|минимум|максимум)(?:$|[^а-яё])/i
 
+/**
+ * An offer is first of all the thing itself: without it as a condition a list of cars passed a Polestar and a
+ * Nissan as "a used Toyota RAV4" (the task test set). The item goes first unless a condition already names it.
+ */
+export function offerMust(item: string, must: string[]): string[] {
+  const words = condWords(item).map(stem5)
+  if (!words.length) return must
+  const named = must.some((m) => {
+    const have = new Set(condWords(m).map(stem5))
+    return words.filter((w) => have.has(w)).length * 2 >= words.length
+  })
+  return named ? must : [item, ...must].slice(0, 5)
+}
+
 /** A condition that only names one of the places ("Казань", "в Казани", "Moscow"). */
 export function placeOnly(cond: string, places: string[]): boolean {
   const have = new Set(places.flatMap(condWords).map(stem5))
@@ -118,7 +132,7 @@ export function asPlan(x: unknown, brief: Brief): Profile {
     item,
     // a place is already a place of the plan (scored apart): as a condition a small model answers "no" for any
     // page that does not repeat it (the task test set: Pobeda's own Moscow-Kazan page was "not Москва, Казань")
-    must: list(o.must, 5).filter((m) => !placeOnly(m, list(o.places, 6))),
+    must: offerMust(rk === 'offer' ? item : '', list(o.must, 5).filter((m) => !placeOnly(m, list(o.places, 6)))),
     fields: list(o.fields, 4),
     resultKind: rk === 'business' || rk === 'person' || rk === 'offer' ? rk : 'any',
   }
@@ -166,7 +180,7 @@ export function resultPrompt(p: Profile, url: string, text: string, hint: string
       'type: the number of the kind below that it IS (0 if none).\n' +
       'name: its own name exactly as written on the page. what: what it is, a few words. location: its town or ' +
       'address, empty if the page does not say.\n' +
-      (fields.length ? `facts: in this order, the value the page gives for: ${fields.join('; ')}. Empty when not given.\n` : '') +
+      (fields.length ? `facts: the value the page gives for each of: ${fields.join('; ')}. Empty when not given; never the field's name.\n` : '') +
       (must.length ? `must: in this order, for each condition: ${MUST_RULE} Conditions: ${must.join('; ')}.\n` : '') +
       'why: one short line from the page: why it fits what the person is looking for.\n' +
       `Never invent names, prices or facts. ${SAME_LANGUAGE.replace('request', 'request ("Looking for")')}\n\nKinds:\n${kindLines(p)}`,
@@ -177,7 +191,7 @@ export function resultPrompt(p: Profile, url: string, text: string, hint: string
       name: str,
       what: str,
       location: str,
-      facts: { type: 'array', minItems: fields.length, maxItems: fields.length, items: str },
+      facts: factsSchema(fields),
       must: { type: 'array', minItems: must.length, maxItems: must.length, items: { type: 'string', enum: ['yes', 'no', 'unknown'] } },
       why: str,
     }),
@@ -195,7 +209,7 @@ export function listPrompt(p: Profile, url: string, text: string): Prompt {
       'what the page says about it (price, rating, why it is recommended). At most 15.\n' +
       // each entry is checked like a page of its own (the task test set: a "cheap dishwashers" article put every
       // brand in as a Bosch 45 cm result, and prices stayed in the note where the price watch could not see them)
-      (fields.length ? `facts: for each entry, in this order, the value the page gives for: ${fields.join('; ')}. Empty when not given.\n` : '') +
+      (fields.length ? `facts: for each entry, the value the page gives for each of: ${fields.join('; ')}. Empty when not given; never the field's name.\n` : '') +
       (must.length ? `must: for each entry, in this order, for each condition: ${MUST_RULE} Conditions: ${must.join('; ')}.\n` : '') +
       `Never invent entries, websites or prices. ${SAME_LANGUAGE.replace('request', 'request ("Looking for")')}`,
     user: `Page: ${url}\n${text}`,
@@ -208,13 +222,32 @@ export function listPrompt(p: Profile, url: string, text: string): Prompt {
           website: str,
           location: str,
           note: str,
-          facts: { type: 'array', minItems: fields.length, maxItems: fields.length, items: str },
+          facts: factsSchema(fields),
           must: { type: 'array', minItems: must.length, maxItems: must.length, items: { type: 'string', enum: ['yes', 'no', 'unknown'] } },
         }),
       },
     }),
     maxTokens: 1800,
   }
+}
+
+/**
+ * Facts by field name: a small model fills a list of values out of order and repeats the field names in it
+ * ("price=price; condition=21,590"), named keys it gets right.
+ */
+function factsSchema(fields: string[]) {
+  return fields.length ? obj(Object.fromEntries(fields.map((f) => [f, str]))) : obj({})
+}
+
+/** The facts of an answer, by field name (or, from an older answer, in order); a value that is only a field's name is none. */
+export function readFacts(fields: string[], facts: unknown): Array<{ label: string; value: string }> {
+  const names = new Set(fields.map((f) => f.toLowerCase()))
+  const at = (f: string, i: number) =>
+    Array.isArray(facts) ? facts[i] : facts && typeof facts === 'object' ? (facts as Record<string, unknown>)[f] : undefined
+  return fields.map((label, i) => {
+    const v = String(at(label, i) ?? '').trim()
+    return { label, value: names.has(v.toLowerCase()) || /^(unknown|n\/a|none|-|не указано|нет данных)$/i.test(v) ? '' : v }
+  })
 }
 
 /** A price written in a text ("от 1 194 ₽", "$1,299", "15 000 руб."), for a price field the model left empty. */

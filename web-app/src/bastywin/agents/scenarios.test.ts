@@ -57,7 +57,8 @@ function scriptedWeb(s: Scenario, list?: ListEntry[]) {
     if (p.system.startsWith('You plan a long web search')) {
       return {
         goal: s.request,
-        item: ru ? 'вариант' : 'option',
+        // a list test looks for Bosch dishwashers: the item is named by the condition, so it is not added again
+        item: list ? 'Bosch' : ru ? 'вариант' : 'option',
         kinds: ru ? ['магазин', 'частный мастер'] : ['shop', 'local business'],
         must: list ? ['Bosch'] : [],
         nice: [],
@@ -202,7 +203,7 @@ describe('a list page in a shopping task (the live suite: a "cheap dishwashers" 
       entry('Kuppersberg GLM 4575', 'узкая, 45 см, 24 990 ₽', 'no', '24 990 ₽'),
       entry('Bosch SPV2HKX1DR', 'встраиваемая, 45 см, тихая', 'yes'),
       ...Array.from({ length: 12 }, (_, i) => entry(`Bosch SPS${i + 10}`, `отдельностоящая, 45 см, от ${30 + i} 990 ₽`, 'yes')),
-      entry('вариант', 'общий раздел каталога, от 9 990 ₽', 'yes'),
+      entry('Bosch', 'общий раздел каталога, от 9 990 ₽', 'yes'),
     ]
     const w = scriptedWeb(s, list)
     const run = newRun({ description: s.request, hours: 0.25, maxLeads: 0, mode: 'find' }, w.time())
@@ -213,8 +214,8 @@ describe('a list page in a shopping task (the live suite: a "cheap dishwashers" 
     const fromList = (await w.store.leads(run.id)).filter((l) => l.key.startsWith('list:'))
     expect(fromList.some((l) => l.name.startsWith('Kuppersberg'))).toBe(false)
     expect(fromList.some((l) => l.name === 'Bosch SPV2HKX1DR')).toBe(false)
-    // 'вариант' is the plan's item itself: the catalogue's own page, not one offer
-    expect(fromList.some((l) => l.name === 'вариант')).toBe(false)
+    // 'Bosch' alone is the plan's item itself: the catalogue's own page, not one offer
+    expect(fromList.some((l) => l.name === 'Bosch')).toBe(false)
     expect(fromList.length).toBe(8)
     for (const l of fromList) {
       expect(l.facts![0].value).toMatch(/₽/)
@@ -316,7 +317,8 @@ describe('conditions a small model wrongly says "no" to (the live suite: Pobeda\
       { goal: 'билет', item: 'авиабилет', kinds: ['авиакомпании'], must: ['Москва', 'Казань', '10 января', 'в одну сторону'], places: ['Москва', 'Казань'], fields: ['цена'], resultKind: 'offer' },
       { description: 'билет Москва — Казань на 10 января', hours: 1, maxLeads: 0, mode: 'find' }
     )
-    expect(plan.must).toEqual(['10 января', 'в одну сторону'])
+    // an offer: the thing itself first, then the request's own conditions (places dropped)
+    expect(plan.must).toEqual(['авиабилет', '10 января', 'в одну сторону'])
     expect(doubtfulNo('10 января', 'Москва — Казань, 10 января, от 3 592 ₽')).toBe(true)
     expect(doubtfulNo('в одну сторону', 'Билеты в одну сторону от 1 194 ₽')).toBe(true)
     expect(doubtfulNo('10 января', 'Москва — Казань, 15 февраля')).toBe(false)
@@ -340,5 +342,27 @@ describe('the chat before a task (the Windows test: a flight watch from "+" was 
     ).toBe('I live in Kazan')
     const p = planPrompt({ description: 'a flight Moscow to Kazan', context: 'I live in Kazan', hours: 1, maxLeads: 0, mode: 'find' })
     expect(p.user).toContain('the request decides what to look for')
+  })
+})
+
+describe('facts and the thing itself (the live suite: "price=price; condition=21,590", a Polestar as a used RAV4)', () => {
+  it('reads facts by name, drops values that are only a field name, and makes the item an offer\'s first condition', async () => {
+    const { readFacts, offerMust } = await import('./find/prompts')
+    const fields = ['price', 'condition', 'mileage']
+    expect(readFacts(fields, { price: '$21,590', condition: 'used', mileage: 'condition' })).toEqual([
+      { label: 'price', value: '$21,590' },
+      { label: 'condition', value: 'used' },
+      { label: 'mileage', value: '' },
+    ])
+    expect(readFacts(fields, ['price', '21,590', 'unknown'])).toEqual([
+      { label: 'price', value: '' },
+      { label: 'condition', value: '21,590' },
+      { label: 'mileage', value: '' },
+    ])
+    expect(offerMust('used Toyota RAV4', ['2019 or newer', 'under $22,000'])).toEqual(['used Toyota RAV4', '2019 or newer', 'under $22,000'])
+    // "Bosch 45 см" alone would pass a Bosch fridge: the dishwasher goes first
+    expect(offerMust('посудомоечная машина Bosch', ['Bosch 45 см', 'с доставкой'])).toEqual(['посудомоечная машина Bosch', 'Bosch 45 см', 'с доставкой'])
+    expect(offerMust('Toyota RAV4', ['Toyota RAV4 2019 or newer'])).toEqual(['Toyota RAV4 2019 or newer'])
+    expect(offerMust('', ['x'])).toEqual(['x'])
   })
 })
