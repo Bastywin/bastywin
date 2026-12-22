@@ -486,6 +486,9 @@ def send_and_check(a: App, question: str, library: bool = True):
     assert "[[cite:" not in tail and "[cite:" not in tail, "raw citation markup on screen"
     assert not re.search(r"\[\[\d", tail), "raw [[n]] citation on screen"
     assert "[[" not in tail, "raw [[...]] citation on screen"
+    # 0.1.7: the next-request suggestions are buttons, never a raw "followups" block (E4B once dropped the fence)
+    assert not re.search(r"(?mi)^\s*(?:```)?follow-?ups\b", tail), "raw followups block on screen"
+    log("follow-up buttons:", a.js("return [...document.querySelectorAll('[data-testid=\"bw-followup\"]')].map(b => b.innerText).join(' | ')") or "(none)")
     # the answer is in the question's language (an English question once got a Spanish answer)
     answer = prev[prev.rfind(question) + len(question):] if question in prev else tail
     if re.search(r"[А-Яа-яЁё]", question):

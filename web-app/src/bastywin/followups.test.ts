@@ -70,3 +70,25 @@ describe('follow-up buttons', () => {
     expect(replyTail('Write an email')).toContain('one version only')
   })
 })
+
+describe('a followups block without backticks (Gemma E4B on Windows, 12-22)', () => {
+  const answer =
+    'Boiling is a reliable treatment method.\n\nSources: Surviving Doomsday\n\nfollowups\nWhat is the recommended water storage amount?\nHow much water is safe to carry?\nWhat are the risks of clear water?'
+
+  it('is taken off the answer and its requests become buttons', () => {
+    expect(stripFollowups(answer)).toBe('Boiling is a reliable treatment method.\n\nSources: Surviving Doomsday')
+    expect(followupsOf(undefined, answer)).toEqual([
+      'What is the recommended water storage amount?',
+      'How much water is safe to carry?',
+      'What are the risks of clear water?',
+    ])
+    expect(followupsOf(undefined, 'Done.\n\n**Follow-ups:**\n- Shorter\n- Another tone')).toEqual(['Shorter', 'Another tone'])
+  })
+
+  it('leaves the word alone in the middle of an answer', () => {
+    const text = 'followups\nare short requests.\n\nThey help you continue.\nLine three.\nLine four.\nLine five.\nLine six.'
+    expect(stripFollowups(text)).toBe(text)
+    expect(followupsOf(undefined, text)).toEqual([])
+  })
+})
+

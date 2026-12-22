@@ -61,10 +61,24 @@ export function withReplyTail<M extends { role: string; parts: unknown[] }>(mess
   })
 }
 
+/** A line that is only the block's name: "followups", "**Follow-ups:**", "### followups". */
+const BARE_LINE = /^[ \t]*(?:\*\*|#+[ \t]*)?follow-?ups\**[ \t]*:?[ \t]*\**[ \t]*$/im
+
+/**
+ * Where the followups block starts: the fence, or a line that is only its name followed by at most four lines up to
+ * the end (a small model may drop the backticks: Gemma E4B on Windows, 12-22). -1 when there is none.
+ */
+export function followupsAt(text: string): number {
+  const i = text.indexOf(FOLLOWUPS_FENCE)
+  if (i >= 0) return i
+  const m = /(?:^|\n)([ \t]*(?:\*\*|#+[ \t]*)?follow-?ups\**[ \t]*:?[ \t]*\**[ \t]*\n(?:[^\n]*(?:\n|$)){1,4})\s*$/i.exec(text)
+  return m ? m.index + m[0].indexOf(m[1]) : -1
+}
+
 /** The requests in a followups block: 1 to 3 short lines, bullets and quotes removed. */
 export function parseFollowups(block: string): string[] {
   const out: string[] = []
-  for (const raw of block.replace(/```followups/i, '').replace(/```/g, '').split('\n')) {
+  for (const raw of block.replace(/```followups/i, '').replace(BARE_LINE, '').replace(/```/g, '').split('\n')) {
     const line = raw
       .replace(/^\s*(?:[-*•]|\d+[.)])\s*/, '')
       .replace(/^["'«“]+|["'»”]+$/g, '')
@@ -78,7 +92,7 @@ export function parseFollowups(block: string): string[] {
 
 /** The answer without its followups block (old messages and copies). */
 export function stripFollowups(text: string): string {
-  const i = text.indexOf(FOLLOWUPS_FENCE)
+  const i = followupsAt(text)
   return i < 0 ? text : text.slice(0, i).trimEnd()
 }
 
@@ -86,7 +100,7 @@ export function stripFollowups(text: string): string {
 export function followupsOf(metadata: unknown, text: string): string[] {
   const saved = (metadata as { bastywinFollowups?: unknown } | undefined)?.bastywinFollowups
   if (Array.isArray(saved)) return saved.filter((s): s is string => typeof s === 'string').slice(0, 3)
-  const i = text.indexOf(FOLLOWUPS_FENCE)
+  const i = followupsAt(text)
   return i < 0 ? [] : parseFollowups(text.slice(i))
 }
 
