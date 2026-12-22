@@ -382,8 +382,10 @@ describe('buildLlamacppReasoningParams', () => {
 
   it('emits chat_template_kwargs.enable_thinking=false for off', () => {
     const params = buildLlamacppReasoningParams('llamacpp', 'off')
+    // a zero thinking budget too: Gemma 4 thinks despite enable_thinking=false when there is no system message
     expect(params).toEqual({
       chat_template_kwargs: { enable_thinking: false },
+      thinking_budget_tokens: 0,
     })
   })
 
@@ -434,6 +436,7 @@ describe('buildLlamacppReasoningParams', () => {
     })
     expect(params).toEqual({
       chat_template_kwargs: { enable_thinking: false },
+      thinking_budget_tokens: 0,
     })
   })
 

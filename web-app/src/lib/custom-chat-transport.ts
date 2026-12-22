@@ -82,7 +82,7 @@ import { paramsSettings } from '@/lib/predefinedParams'
 import { CHAT_SLOT_ID } from '@/constants/models'
 import { createStepMetadata } from '@/lib/stepMetadata'
 import { specialistContext, withReference } from '@/bastywin/retrieval'
-import { bastywinReasoning, type Reasoning } from '@/bastywin/thinking'
+import { bastywinGeneralInstruction, bastywinReasoning, type Reasoning } from '@/bastywin/thinking'
 import { refreshWebSearchActive, webSearchActive } from '@/bastywin/online'
 
 export type TokenUsageCallback = (
@@ -823,7 +823,7 @@ export function buildLlamacppReasoningParams(
   providerName: string | null | undefined,
   reasoning: 'auto' | 'on' | 'off' | undefined,
   userKwargs?: ChatTemplateKwargs | null
-): { chat_template_kwargs?: ChatTemplateKwargs } {
+): { chat_template_kwargs?: ChatTemplateKwargs; thinking_budget_tokens?: number } {
   if (providerName !== 'llamacpp') return {}
   const kwargs: ChatTemplateKwargs = {}
   if (userKwargs && typeof userKwargs === 'object') {
@@ -839,6 +839,9 @@ export function buildLlamacppReasoningParams(
     kwargs.enable_thinking = reasoning === 'on'
   }
   if (Object.keys(kwargs).length === 0) return {}
+  // Bastywin: Gemma 4 on llama.cpp b12359 still thinks with enable_thinking=false when the chat has no system
+  // message (measured 12-21); a zero thinking budget stops it in every case.
+  if (reasoning === 'off') return { chat_template_kwargs: kwargs, thinking_budget_tokens: 0 }
   return { chat_template_kwargs: kwargs }
 }
 
@@ -1081,6 +1084,7 @@ export class CustomChatTransport implements ChatTransport<UIMessage> {
     const raw =
       [
         this.systemMessage,
+        bastywinGeneralInstruction(this.threadId),
         this.buildMemorySystemInstruction(),
         this.buildFilesSystemInstruction(messages),
         this.buildWebSearchSystemInstruction(),
