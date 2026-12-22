@@ -191,15 +191,27 @@ jobs:
           path: out/*
           if-no-files-found: error
 
+  # Windows and Linux are enough to publish (owner 12-22: "Windows and Linux first, Mac later"): GitHub often has
+  # no macOS runner free and cancels that build after 15 minutes. Re-running the failed Mac build later runs this
+  # job again, which adds the Mac files and puts them in the update manifest.
   release:
     needs: build
-    if: ${{ !inputs.test_build }}
+    if: ${{ always() && !inputs.test_build && needs.build.result != 'skipped' }}
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/download-artifact@v4
         with:
           path: dist
           merge-multiple: true
+
+      - name: Windows and Linux are there
+        run: |
+          v="${VERSION#v}"
+          ls -la dist
+          for f in "Bastywin_${v}_x64-setup.exe" "Bastywin_${v}_x64-setup.exe.sig" "Bastywin_${v}_amd64.AppImage" "Bastywin_${v}_amd64.AppImage.sig" "Bastywin_${v}_amd64.deb"; do
+            [ -s "dist/$f" ] || { echo "::error::$f is missing: not publishing"; exit 1; }
+          done
+          [ -s "dist/Bastywin_${v}_universal.dmg" ] || echo "::warning::no macOS build in this run; it can be added later by re-running the failed macOS job"
 
       - name: Update manifest
         run: |
