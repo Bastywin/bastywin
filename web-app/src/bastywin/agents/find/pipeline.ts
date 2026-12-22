@@ -15,7 +15,7 @@ import {
 } from '../leads/pipeline'
 import { searchPlaces } from '../leads/places'
 import type { Candidate, Contact, Hit, Lead, Profile, Run, RunEvent } from '../leads/types'
-import { anglesPrompt, asPlan, isRu, listPrompt, moneyIn, placeQueries, planPrompt, priceOf, resultPrompt, seedQueries, summaryPrompt, triagePrompt, withPrice } from './prompts'
+import { anglesPrompt, asPlan, doubtfulNo, isRu, listPrompt, moneyIn, placeQueries, planPrompt, priceOf, resultPrompt, seedQueries, summaryPrompt, triagePrompt, withPrice } from './prompts'
 import { nextDaily } from './schedule'
 
 /**
@@ -447,7 +447,10 @@ export class FindRunner {
       return
     }
     const must = p.must ?? []
-    const said = must.map((_, i) => answer.must?.[i] ?? 'unknown')
+    const said = must.map((m, i) => {
+      const a = answer.must?.[i] ?? 'unknown'
+      return a === 'no' && doubtfulNo(m, text.slice(0, 1200)) ? 'unknown' : a
+    })
     const fails = must.filter((_, i) => said[i] === 'no')
     if (fails.length) {
       await this.log('info', `skipped ${answer.name.trim()}: not ${fails.join(', ')}`)
@@ -533,7 +536,12 @@ export class FindRunner {
       // "math tutor" is what we look for, not one of them (a directory's own search page)
       if (this.genericName(p, name)) continue
       // checked like a page of its own: a condition it fails drops it (and the search for it)
-      const said = must.map((_, i) => e.must?.[i] ?? 'unknown')
+      // the entry's own words only: the rest of the list names other entries (Kuppersberg is no Bosch)
+      const about = `${name} ${e.note ?? ''} ${e.location ?? ''}`
+      const said = must.map((m, i) => {
+        const a = e.must?.[i] ?? 'unknown'
+        return a === 'no' && doubtfulNo(m, about) ? 'unknown' : a
+      })
       const fails = must.filter((_, i) => said[i] === 'no')
       if (fails.length) {
         await this.log('info', `skipped ${name} (listed on ${domainOf(c.url)}): not ${fails.join(', ')}`)

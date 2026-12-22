@@ -21,6 +21,9 @@ const obj = (properties: Record<string, unknown>, required = Object.keys(propert
 export const isRu = (s: string) => /[А-Яа-яЁё]/.test(s)
 
 const SAME_LANGUAGE = 'Write in the same language as the request.'
+const MUST_RULE =
+  'yes when the page says it; no ONLY when the page clearly says otherwise (another city, another date, a price ' +
+  'above the limit); unknown when the page does not say.'
 
 export function planPrompt(brief: Brief): Prompt {
   const parts = [`Request: ${brief.description.trim()}`]
@@ -64,6 +67,31 @@ export function planPrompt(brief: Brief): Prompt {
 const list = (v: unknown, max = 8) =>
   Array.isArray(v) ? [...new Set(v.map(String).map((s) => s.trim()).filter(Boolean))].slice(0, max) : []
 
+const stem5 = (w: string) => w.toLowerCase().slice(0, 5)
+const condWords = (s: string) => s.split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3 || /^\d+$/.test(w))
+
+const LIMIT = /\b(?:under|below|less|up to|at most|max|cheaper|over|above|more than|at least|min)\b|[<>≤≥]|(?:^|[^а-яё])(?:до|дешевле|дороже|не более|не больше|меньше|ниже|выше|больше|от|минимум|максимум)(?:$|[^а-яё])/i
+
+/** A condition that only names one of the places ("Казань", "в Казани", "Moscow"). */
+export function placeOnly(cond: string, places: string[]): boolean {
+  const have = new Set(places.flatMap(condWords).map(stem5))
+  const ws = condWords(cond).filter((w) => !/^(the|and|для|или)$/i.test(w))
+  return ws.length > 0 && ws.every((w) => have.has(stem5(w)))
+}
+
+/**
+ * A "no" the text itself does not bear out: most words of the condition are in it ("10 января", "в одну сторону").
+ * Small models say "no" when a page just does not repeat a condition; such a "no" counts as "unknown".
+ */
+export function doubtfulNo(cond: string, text: string): boolean {
+  // a "no" about a limit stands: "5000 rub per hour" shares words with "under 2000 rub per hour"
+  if (LIMIT.test(cond)) return false
+  const ws = condWords(cond).map(stem5)
+  if (!ws.length) return false
+  const have = new Set(condWords(text).map(stem5))
+  return ws.filter((w) => have.has(w)).length * 2 >= ws.length
+}
+
 /** The model's plan as the run keeps it; places are places only (a small model puts "online" or a field there). */
 export function asPlan(x: unknown, brief: Brief): Profile {
   const o = (x ?? {}) as Record<string, unknown>
@@ -83,7 +111,9 @@ export function asPlan(x: unknown, brief: Brief): Profile {
     keywords: list(o.words, 8),
     exclude: [],
     item,
-    must: list(o.must, 5),
+    // a place is already a place of the plan (scored apart): as a condition a small model answers "no" for any
+    // page that does not repeat it (the task test set: Pobeda's own Moscow-Kazan page was "not Москва, Казань")
+    must: list(o.must, 5).filter((m) => !placeOnly(m, list(o.places, 6))),
     fields: list(o.fields, 4),
     resultKind: rk === 'business' || rk === 'person' || rk === 'offer' ? rk : 'any',
   }
@@ -132,7 +162,7 @@ export function resultPrompt(p: Profile, url: string, text: string, hint: string
       'name: its own name exactly as written on the page. what: what it is, a few words. location: its town or ' +
       'address, empty if the page does not say.\n' +
       (fields.length ? `facts: in this order, the value the page gives for: ${fields.join('; ')}. Empty when not given.\n` : '') +
-      (must.length ? `must: in this order, for each condition, yes, no or unknown from the page only: ${must.join('; ')}.\n` : '') +
+      (must.length ? `must: in this order, for each condition: ${MUST_RULE} Conditions: ${must.join('; ')}.\n` : '') +
       'why: one short line from the page: why it fits what the person is looking for.\n' +
       `Never invent names, prices or facts. ${SAME_LANGUAGE.replace('request', 'request ("Looking for")')}\n\nKinds:\n${kindLines(p)}`,
     user: `Page (${hint}): ${url}\n${text}`,
@@ -161,7 +191,7 @@ export function listPrompt(p: Profile, url: string, text: string): Prompt {
       // each entry is checked like a page of its own (the task test set: a "cheap dishwashers" article put every
       // brand in as a Bosch 45 cm result, and prices stayed in the note where the price watch could not see them)
       (fields.length ? `facts: for each entry, in this order, the value the page gives for: ${fields.join('; ')}. Empty when not given.\n` : '') +
-      (must.length ? `must: for each entry, in this order, for each condition, yes, no or unknown from the page only: ${must.join('; ')}.\n` : '') +
+      (must.length ? `must: for each entry, in this order, for each condition: ${MUST_RULE} Conditions: ${must.join('; ')}.\n` : '') +
       `Never invent entries, websites or prices. ${SAME_LANGUAGE.replace('request', 'request ("Looking for")')}`,
     user: `Page: ${url}\n${text}`,
     schema: obj({

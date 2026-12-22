@@ -305,3 +305,23 @@ describe('Sales for a business that serves private people (the live suite: a sal
     expect(done.profile!.segments).toEqual(['свадебные агентства', 'отели Казани'])
   })
 })
+
+describe('conditions a small model wrongly says "no" to (the live suite: Pobeda\'s own Moscow-Kazan page was "not Москва, Казань")', () => {
+  it('drops conditions that only name a place, and doubts a "no" the text bears out, except about a limit', async () => {
+    const { asPlan, doubtfulNo, placeOnly } = await import('./find/prompts')
+    expect(placeOnly('Казань', ['Москва', 'Казань'])).toBe(true)
+    expect(placeOnly('в Казани', ['Казань'])).toBe(true)
+    expect(placeOnly('10 января', ['Москва', 'Казань'])).toBe(false)
+    const plan = asPlan(
+      { goal: 'билет', item: 'авиабилет', kinds: ['авиакомпании'], must: ['Москва', 'Казань', '10 января', 'в одну сторону'], places: ['Москва', 'Казань'], fields: ['цена'], resultKind: 'offer' },
+      { description: 'билет Москва — Казань на 10 января', hours: 1, maxLeads: 0, mode: 'find' }
+    )
+    expect(plan.must).toEqual(['10 января', 'в одну сторону'])
+    expect(doubtfulNo('10 января', 'Москва — Казань, 10 января, от 3 592 ₽')).toBe(true)
+    expect(doubtfulNo('в одну сторону', 'Билеты в одну сторону от 1 194 ₽')).toBe(true)
+    expect(doubtfulNo('10 января', 'Москва — Казань, 15 февраля')).toBe(false)
+    expect(doubtfulNo('under 2000 rub per hour', 'Elite tutor, 5000 rub per hour')).toBe(false)
+    expect(doubtfulNo('до 2000 рублей в час', 'занятие 3000 рублей в час')).toBe(false)
+    expect(doubtfulNo('Bosch', 'Kuppersberg GLM 4575 узкая 45 см')).toBe(false)
+  })
+})
