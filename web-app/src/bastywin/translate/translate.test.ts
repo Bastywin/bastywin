@@ -383,3 +383,57 @@ describe('a model that answers badly', () => {
   })
 })
 
+
+describe('videos from links', () => {
+  const linkJob: MediaJob = {
+    id: 'l1', threadId: 't', createdAt: 1, status: 'working', stage: 'download',
+    source: { path: '', name: 'youtube.com', url: 'https://www.youtube.com/watch?v=WjSR4B_Ll6w' },
+    language: 'auto', glossary: [], chunks: [], segments: 0, translated: 0,
+  }
+  const deps = (store: MemoryMediaStore, log: string[], fetch: MediaDeps['fetch']): MediaDeps => ({
+    store,
+    speechModel: async () => undefined,
+    extract: async (p) => (log.push(`extract ${p}`), { seconds: 10, samples: 10 * SR }),
+    samples: async (_f, _s, n) => new Float32Array(n),
+    transcribe: async () => ({ language: 'el', ms: 100, segments: [{ t0: 0, t1: 2000, text: 'Καλημέρα' }] }),
+    llm: async () => ({ lines: [] }),
+    removeAudio: async (f) => void log.push(`remove ${f}`),
+    fetch,
+    now: () => 0,
+    sleep: async () => undefined,
+  })
+
+  it('downloads the sound, names the job after the video, and removes the download when done', async () => {
+    const store = new MemoryMediaStore()
+    await store.putJob(linkJob)
+    const log: string[] = []
+    const out = await new MediaRunner(
+      deps(store, log, async (url, job) => (log.push(`fetch ${url} ${job}`), { file: 'l1.m4a', path: '/data/media/l1.m4a', title: 'Συνέντευξη' })),
+      'l1'
+    ).loop(new AbortController().signal)
+    expect(out?.status).toBe('done')
+    expect(out?.source).toEqual({ path: '/data/media/l1.m4a', name: 'Συνέντευξη (youtube.com)', url: linkJob.source!.url, downloaded: 'l1.m4a' })
+    expect(log).toEqual(['fetch https://www.youtube.com/watch?v=WjSR4B_Ll6w l1', 'extract /data/media/l1.m4a', 'remove l1.f32', 'remove l1.m4a'])
+  })
+
+  it('asks for the video helper when it is not on this computer', async () => {
+    const store = new MemoryMediaStore()
+    await store.putJob(linkJob)
+    const out = await new MediaRunner(deps(store, [], async () => { throw new Error('MEDIA_TOOLS_MISSING') }), 'l1').loop(new AbortController().signal)
+    expect(out?.status).toBe('needs_tools')
+    expect(out?.stage).toBe('download')
+  })
+
+  it('a stopped download leaves the job as the person set it', async () => {
+    const store = new MemoryMediaStore()
+    await store.putJob(linkJob)
+    const out = await new MediaRunner(
+      deps(store, [], async () => {
+        await store.putJob({ ...linkJob, status: 'paused' })
+        throw new Error('MEDIA_DOWNLOAD_CANCELLED')
+      }),
+      'l1'
+    ).loop(new AbortController().signal)
+    expect(out?.status).toBe('paused')
+  })
+})

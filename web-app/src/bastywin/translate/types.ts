@@ -5,8 +5,8 @@
  * docs/TRANSLATION_SPECIALIST.md.
  */
 
-export type MediaStage = 'needs_file' | 'speech_model' | 'audio' | 'transcribe' | 'translate' | 'done'
-export type MediaStatus = 'working' | 'paused' | 'stopped' | 'done' | 'failed' | 'needs_file'
+export type MediaStage = 'needs_file' | 'download' | 'speech_model' | 'audio' | 'transcribe' | 'translate' | 'done'
+export type MediaStatus = 'working' | 'paused' | 'stopped' | 'done' | 'failed' | 'needs_file' | 'needs_tools'
 
 export type GlossaryEntry = { term: string; translation: string }
 
@@ -17,8 +17,11 @@ export type MediaJob = {
   status: MediaStatus
   stage: MediaStage
   note?: string
-  /** The file chosen or named in the chat. */
-  source?: { path: string; name: string }
+  /**
+   * The file chosen or named in the chat, or downloaded from a link (`url`; `downloaded` = its file name in the
+   * media folder, removed once the transcript is done). `path` is empty until a link is downloaded.
+   */
+  source?: { path: string; name: string; url?: string; downloaded?: string }
   /** The decoded sound: a file name in the app's media folder. */
   audioFile?: string
   seconds?: number

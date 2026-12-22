@@ -9,7 +9,7 @@ import { specialistIdsOfThread } from '../retrieval'
 import { linksIn } from '../siteReader'
 import type { ChatLine } from '../sales/router'
 import { asMediaDetails, asTranslateAction, fileName, mediaDetailsPrompt, mediaPathIn, mergeGlossary, translateActionPrompt } from './router'
-import { MediaRunner, type Transcribed } from './runner'
+import { hostOf, MediaRunner, type Transcribed } from './runner'
 import { TRANSLATE_ID } from './specialist'
 import { IdbMediaStore } from './store'
 import { stamp } from './subtitles'
@@ -20,8 +20,45 @@ import type { MediaJob } from './types'
 
 export const mediaStore = new IdbMediaStore()
 
-type MediaState = { jobs: Record<string, MediaJob>; active?: string; tick: number }
-export const useMedia = create<MediaState>(() => ({ jobs: {}, tick: 0 }))
+type MediaState = {
+  jobs: Record<string, MediaJob>
+  active?: string
+  tick: number
+  /** Download progress of a link, per job (percent). */
+  fetchPct: Record<string, number>
+  /** The video helpers being downloaded: bytes done / total. */
+  tools?: { done: number; total: number }
+}
+export const useMedia = create<MediaState>(() => ({ jobs: {}, tick: 0, fetchPct: {} }))
+
+let listening = false
+async function listenOnce() {
+  if (listening) return
+  listening = true
+  const { listen } = await import('@tauri-apps/api/event')
+  await listen<{ job: string; percent: number }>('bw-media-fetch', (e) =>
+    useMedia.setState((s) => ({ fetchPct: { ...s.fetchPct, [e.payload.job]: e.payload.percent } }))
+  )
+  await listen<{ done: number; total: number }>('bw-media-tools', (e) => useMedia.setState({ tools: e.payload }))
+}
+
+export type ToolsStatus = { ytdlp: boolean; deno: boolean; download_mb: number; supported: boolean }
+export const mediaTools = () => invoke<ToolsStatus>('bw_media_tools')
+
+/** The card's "Download the video helper" button: yt-dlp and Deno, then the job goes on. */
+export async function installMediaTools(jobId: string): Promise<void> {
+  await listenOnce().catch(() => undefined)
+  useMedia.setState({ tools: { done: 0, total: 1 } })
+  try {
+    await invoke<ToolsStatus>('bw_media_tools_install')
+  } finally {
+    useMedia.setState({ tools: undefined })
+  }
+  const job = await mediaStore.getJob(jobId)
+  if (!job) return
+  await mediaStore.putJob({ ...job, status: 'working', stage: 'download', note: undefined })
+  void startMedia(jobId)
+}
 
 let controller: AbortController | null = null
 
@@ -74,6 +111,7 @@ export async function startMedia(jobId: string, modelId?: string): Promise<void>
   const ac = new AbortController()
   controller = ac
   useMedia.setState({ active: jobId })
+  await listenOnce().catch(() => undefined)
   await loadMedia()
   const runner = new MediaRunner(
     {
@@ -86,6 +124,7 @@ export async function startMedia(jobId: string, modelId?: string): Promise<void>
       transcribe: transcribeOnEngine,
       llm: (p, signal) => askModel({ ...p }, modelId ?? job.model, signal),
       removeAudio: (file) => invoke('bw_media_remove', { file }),
+      fetch: (url, job) => invoke('bw_media_fetch', { url, job }),
       now: () => Date.now(),
       sleep: (ms, signal) =>
         new Promise((resolve) => {
@@ -112,6 +151,7 @@ async function setStatus(jobId: string, status: MediaJob['status']) {
   const job = await mediaStore.getJob(jobId)
   if (!job) return
   await mediaStore.putJob({ ...job, status })
+  if (job.stage === 'download') await invoke('bw_media_fetch_cancel', { job: jobId }).catch(() => undefined)
   if (useMedia.getState().active === jobId) controller?.abort()
   await loadMedia()
 }
@@ -156,10 +196,6 @@ const REPLY = {
     en: 'Noted. It will be used for the next video or recording you give me.',
     ru: 'Запомнил. Это пойдёт в следующее видео или запись.',
   },
-  link: {
-    en: 'Reading videos from links is not in the app yet: download the video, then choose the file in the card below.',
-    ru: 'Чтение видео по ссылке в приложении пока не готово: скачайте видео и выберите файл в карточке ниже.',
-  },
 }
 
 function jobIdsOf(threadId: string): string[] {
@@ -182,14 +218,14 @@ export async function translateTurn(threadId: string, lines: ChatLine[], modelId
   if (action === 'glossary') return glossaryTurn(threadId, lines, lang, modelId)
   const details = asMediaDetails(await askModel(mediaDetailsPrompt(lines), modelId))
   const path = mediaPathIn(last)
-  const link = !path && linksIn(last).length > 0
+  const link = path ? undefined : linksIn(last, 1)[0]
   const job: MediaJob = {
     id: `m${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
     threadId,
     createdAt: Date.now(),
-    status: path ? 'working' : 'needs_file',
-    stage: path ? 'speech_model' : 'needs_file',
-    source: path ? { path, name: fileName(path) } : undefined,
+    status: path || link ? 'working' : 'needs_file',
+    stage: path ? 'speech_model' : link ? 'download' : 'needs_file',
+    source: path ? { path, name: fileName(path) } : link ? { path: '', name: hostOf(link), url: link } : undefined,
     language: details.language,
     target: action === 'translate_media' ? (details.target ?? (lang === 'ru' ? 'Russian' : 'English')) : undefined,
     glossary: mergeGlossary(pendingGlossary(threadId), details.glossary),
@@ -201,8 +237,8 @@ export async function translateTurn(threadId: string, lines: ChatLine[], modelId
   await mediaStore.putJob(job)
   savePending(threadId, [])
   await loadMedia()
-  if (path) void startMedia(job.id, modelId)
-  const text = path ? REPLY.start[lang] : link ? REPLY.link[lang] : REPLY.choose[lang]
+  if (path || link) void startMedia(job.id, modelId)
+  const text = path || link ? REPLY.start[lang] : REPLY.choose[lang]
   return `${text}\n\n\`\`\`bastywin-media\n${job.id}\n\`\`\``
 }
 

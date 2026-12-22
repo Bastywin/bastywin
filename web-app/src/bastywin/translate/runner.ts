@@ -15,6 +15,8 @@ export interface MediaDeps {
   transcribe: (pcm: Float32Array, opts: { language: string; prompt?: string; unload?: boolean }) => Promise<Transcribed>
   llm: (p: Prompt, signal?: AbortSignal) => Promise<unknown>
   removeAudio?: (file: string) => Promise<void>
+  /** Downloads the sound of a link into the media folder (see core/media/links.rs). */
+  fetch?: (url: string, jobId: string) => Promise<{ file: string; path: string; title: string }>
   now: () => number
   sleep: (ms: number, signal?: AbortSignal) => Promise<void>
   /** The person is chatting: the model is theirs first. */
@@ -29,6 +31,18 @@ export interface MediaDeps {
  */
 const CREDIT = /^(?:υπότιτλοι|υποτιτλισμός|субтитры|редактор субтитров|корректор|subtitles by|subtitled by|transcribed by|sottotitoli|untertitel)(?!\p{L}).{0,48}$|amara\.org/iu
 export const isCredit = (text: string) => text.trim().length < 70 && CREDIT.test(text.trim())
+
+/** Errors from core/media/links.rs. */
+export const TOOLS_MISSING = 'MEDIA_TOOLS_MISSING'
+export const CANCELLED = 'MEDIA_DOWNLOAD_CANCELLED'
+
+export const hostOf = (url: string) => {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '')
+  } catch {
+    return url
+  }
+}
 
 /** Words the speech model should expect: glossary terms, so names come out spelled right. */
 export function speechPrompt(job: MediaJob): string | undefined {
@@ -82,6 +96,19 @@ export class MediaRunner {
         if (job.stage === 'needs_file' || !job.source) {
           return await this.save({ ...job, status: 'needs_file', stage: 'needs_file' })
         }
+        if (job.stage === 'download') {
+          if (!job.source.url || !this.deps.fetch) throw new Error('no link to download')
+          try {
+            const got = await this.deps.fetch(job.source.url, job.id)
+            const name = got.title ? `${got.title}${/\.[a-z0-9]{2,4}$/i.test(got.title) ? '' : ` (${hostOf(job.source.url)})`}` : hostOf(job.source.url)
+            job = await this.save({ ...job, source: { ...job.source, path: got.path, name, downloaded: got.file }, stage: 'speech_model' })
+          } catch (e) {
+            if (String(e).includes(TOOLS_MISSING)) return await this.save({ ...job, status: 'needs_tools' })
+            if (String(e).includes(CANCELLED)) return this.deps.store.getJob(this.jobId)
+            throw e
+          }
+          continue
+        }
         if (job.stage === 'speech_model') {
           await this.deps.speechModel()
           job = await this.save({ ...job, stage: 'audio' })
@@ -98,6 +125,7 @@ export class MediaRunner {
           const i = job.chunks.findIndex((c) => !c.done)
           if (i < 0) {
             if (job.audioFile) await this.deps.removeAudio?.(job.audioFile).catch(() => undefined)
+            if (job.source.downloaded) await this.deps.removeAudio?.(job.source.downloaded).catch(() => undefined)
             job = await this.save({ ...job, stage: job.target ? 'translate' : 'done', status: job.target ? 'working' : 'done' })
             continue
           }

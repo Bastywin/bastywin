@@ -58,6 +58,10 @@ macro_rules! invoke_commands_with_extras {
         core::media::commands::bw_media_samples,
         core::media::commands::bw_media_write,
         core::media::commands::bw_media_remove,
+        core::media::links::bw_media_tools,
+        core::media::links::bw_media_tools_install,
+        core::media::links::bw_media_fetch,
+        core::media::links::bw_media_fetch_cancel,
         core::filesystem::asset_scope::asset_scope_allow_folder,
         // App configuration commands
         core::app::commands::get_app_configurations,

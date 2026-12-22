@@ -6,6 +6,7 @@
 //! one by one. Nothing leaves the computer.
 
 pub mod commands;
+pub mod links;
 
 use std::fs::File;
 use std::io::{BufWriter, Read, Seek, SeekFrom, Write};

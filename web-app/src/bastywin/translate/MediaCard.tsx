@@ -5,7 +5,8 @@ import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import { saveExport } from '../sales/xlsx'
 import { timeLeft } from './runner'
-import { chooseMediaFile, loadMedia, mediaStore, pauseMedia, startMedia, stopMedia, useMedia } from './runtime'
+import { chooseMediaFile, installMediaTools, loadMedia, mediaStore, mediaTools, pauseMedia, startMedia, stopMedia, useMedia, type ToolsStatus } from './runtime'
+import { hostOf } from './runner'
 import { stamp, toMd, toSrt, toTxt, toVtt, type Which } from './subtitles'
 import { langName } from './translator'
 import type { MediaJob, Segment } from './types'
@@ -15,6 +16,10 @@ export function MediaCard({ jobId }: { jobId: string }) {
   const { t } = useTranslation()
   const job = useMedia((s) => s.jobs[jobId])
   const tick = useMedia((s) => s.tick)
+  const pct = useMedia((s) => s.fetchPct[jobId])
+  const toolsProgress = useMedia((s) => s.tools)
+  const [tools, setTools] = useState<ToolsStatus | null>(null)
+  const [installing, setInstalling] = useState(false)
   const asked = useRef(false)
   const [segs, setSegs] = useState<Segment[]>([])
   const [all, setAll] = useState(false)
@@ -31,7 +36,10 @@ export function MediaCard({ jobId }: { jobId: string }) {
       alive = false
     }
   }, [jobId, tick])
-  const progress = useMemo(() => (job ? progressOf(job) : 0), [job])
+  useEffect(() => {
+    if (job?.status === 'needs_tools') void mediaTools().then(setTools).catch(() => setTools(null))
+  }, [job?.status])
+  const progress = useMemo(() => (job ? progressOf(job, pct) : 0), [job, pct])
   if (!job) return <p className="text-sm text-muted-foreground">{t('bastywin:sales.cardGone')}</p>
 
   const working = job.status === 'working'
@@ -64,11 +72,41 @@ export function MediaCard({ jobId }: { jobId: string }) {
           total: job.chunks.length,
           lines: segs.length,
           translated: job.translated,
+          site: job.source?.url ? hostOf(job.source.url) : '',
+          percent: pct ?? 0,
         })}
         {left !== undefined && working ? ` · ${t('bastywin:translate.left', { min: Math.max(1, Math.round(left / 60)) })}` : ''}
         {job.status === 'failed' && job.note ? ` (${job.note})` : ''}
       </div>
       {working && <Progress value={progress * 100} className="h-1.5" />}
+      {job.status === 'needs_tools' && (
+        <div className="space-y-2 rounded-md bg-muted/50 p-3 text-sm" data-testid="bw-media-tools">
+          <p>{t('bastywin:translate.toolsWhy')}</p>
+          {tools && !tools.supported ? (
+            <p className="text-amber-700 dark:text-amber-400">{t('bastywin:translate.toolsUnsupported')}</p>
+          ) : (
+            <Button
+              size="sm"
+              disabled={installing}
+              data-testid="bw-media-tools-install"
+              onClick={async () => {
+                setInstalling(true)
+                try {
+                  await installMediaTools(job.id)
+                } catch (e) {
+                  toast.error(String(e))
+                } finally {
+                  setInstalling(false)
+                }
+              }}
+            >
+              {installing && toolsProgress
+                ? t('bastywin:translate.toolsDownloading', { percent: Math.min(99, Math.round((toolsProgress.done / Math.max(1, toolsProgress.total)) * 100)) })
+                : t('bastywin:translate.toolsInstall', { mb: tools?.download_mb ?? 60 })}
+            </Button>
+          )}
+        </div>
+      )}
       {job.glossary.length > 0 && (
         <div className="text-xs text-muted-foreground" data-testid="bw-media-glossary">
           {t('bastywin:translate.glossary')}: {job.glossary.map((g) => `${g.term} = ${g.translation}`).join(', ')}
@@ -128,12 +166,16 @@ export function MediaCard({ jobId }: { jobId: string }) {
           {t('bastywin:agents.showAll', { count: segs.length })}
         </Button>
       )}
-      <p className="text-xs text-muted-foreground">{t('bastywin:translate.private')}</p>
+      <p className="text-xs text-muted-foreground">
+        {job.source?.url ? t('bastywin:translate.direct', { site: hostOf(job.source.url) }) + ' ' : ''}
+        {t('bastywin:translate.private')}
+      </p>
     </div>
   )
 }
 
-function progressOf(job: MediaJob): number {
+function progressOf(job: MediaJob, pct?: number): number {
+  if (job.stage === 'download') return Math.max(0.02, (pct ?? 0) / 100) * 0.15
   if (job.stage === 'transcribe' && job.chunks.length) return job.chunks.filter((c) => c.done).length / job.chunks.length / (job.target ? 2 : 1)
   if (job.stage === 'translate' && job.segments) return 0.5 + job.translated / job.segments / 2
   return job.stage === 'done' ? 1 : 0.02

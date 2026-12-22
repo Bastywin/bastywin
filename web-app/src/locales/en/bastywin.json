@@ -457,12 +457,19 @@
       "done": "Done: {{lines}} lines.",
       "paused": "Paused: {{lines}} lines so far.",
       "stopped": "Stopped: {{lines}} lines.",
-      "failed": "Something went wrong."
+      "failed": "Something went wrong.",
+      "download": "Downloading the sound from {{site}}: {{percent}}%",
+      "needs_tools": "Needs the free video helper to read this link."
     },
     "left": "about {{min}} min left",
     "choose": "Choose a file",
     "bilingual": "Bilingual SRT",
     "private": "Everything runs on this computer: the recording and its text never leave it.",
-    "glossary": "Glossary (write \"translate X as Y\" to add)"
+    "glossary": "Glossary (write \"translate X as Y\" to add)",
+    "toolsWhy": "To read video links (YouTube, Vimeo, Telegram and other sites) the app needs two free programs: yt-dlp, which downloads the sound of a video, and Deno, which YouTube needs. They come from their official pages on GitHub, are checked, and stay on this computer. The video is downloaded directly, not through Tor: the video site sees your internet address.",
+    "toolsInstall": "Download the video helper (about {{mb}} MB)",
+    "toolsDownloading": "Downloading the helper: {{percent}}%",
+    "toolsUnsupported": "There is no build of the video helper for this kind of computer yet. Download the video yourself and choose the file instead.",
+    "direct": "Downloaded directly: {{site}} sees your internet address."
   }
 }
