@@ -1,0 +1,251 @@
+import { isPlace, searchPlaces } from '../leads/places'
+import type { Prompt } from '../leads/prompts'
+import type { Brief, Hit, Lead, Profile } from '../leads/types'
+
+/**
+ * Long search ("Create a task" under a chat answer, owner 12-22): prompts for any kind of search, not only buyers:
+ * tutors, suppliers, flats, tickets, doctors. Written for small local models (Gemma 4 E2B): one short job per call,
+ * a fixed JSON form (llama.cpp turns it into a grammar), trimmed input. The plan is kept in the run's `profile`
+ * (offer = goal, segments = kinds of results, areas = places, keywords = words people use, triggers = nice to have).
+ */
+
+const str = { type: 'string' }
+const strs = (maxItems: number) => ({ type: 'array', items: str, maxItems })
+const obj = (properties: Record<string, unknown>, required = Object.keys(properties)) => ({
+  type: 'object',
+  properties,
+  required,
+  additionalProperties: false,
+})
+
+export const isRu = (s: string) => /[А-Яа-яЁё]/.test(s)
+
+const SAME_LANGUAGE = 'Write in the same language as the request.'
+
+export function planPrompt(brief: Brief): Prompt {
+  const parts = [`Request: ${brief.description.trim()}`]
+  if (brief.context?.trim()) parts.push(`Said before in the chat:\n${brief.context.trim().slice(0, 1500)}`)
+  if (brief.area?.trim()) parts.push(`Place: ${brief.area.trim()}`)
+  return {
+    system:
+      'You plan a long web search for a person. From their request, work out exactly what to look for.\n' +
+      'goal: what the person wants, one short line.\n' +
+      'item: what ONE result is, 1-4 words ("math tutor", "flight", "flat for rent", "plumber", "supplier of olive oil").\n' +
+      'kinds: 2-5 kinds of good results, most promising first ("private math tutor", "math olympiad school").\n' +
+      'must: 0-5 conditions every result must meet, short, ONLY from the request (place, budget, level, dates, size). ' +
+      'Never invent conditions.\n' +
+      'nice: 0-4 things that make a result better.\n' +
+      'places: PLACES only (cities, regions or countries) where results must be; empty when the place does not ' +
+      'matter (online, delivery).\n' +
+      'fields: 1-4 facts to note for every result that the person will compare (price, rating, experience, dates, ' +
+      'schedule, delivery).\n' +
+      'words: 3-8 words or phrases people type when they look for this, in the language of the place.\n' +
+      'languages: ISO codes to search in (the request\'s language and the place\'s language).\n' +
+      'resultKind: business = companies, shops, schools, services; person = individual people (tutors, doctors, ' +
+      'freelancers); offer = offers or listings (tickets, flats, cars, products); any = a mix.\n' +
+      SAME_LANGUAGE,
+    user: parts.join('\n\n'),
+    schema: obj({
+      goal: str,
+      item: str,
+      kinds: strs(5),
+      must: strs(5),
+      nice: strs(4),
+      places: strs(6),
+      fields: strs(4),
+      words: strs(8),
+      languages: strs(3),
+      resultKind: { type: 'string', enum: ['business', 'person', 'offer', 'any'] },
+    }),
+    maxTokens: 600,
+  }
+}
+
+const list = (v: unknown, max = 8) =>
+  Array.isArray(v) ? [...new Set(v.map(String).map((s) => s.trim()).filter(Boolean))].slice(0, max) : []
+
+/** The model's plan as the run keeps it; places are places only (a small model puts "online" or a field there). */
+export function asPlan(x: unknown, brief: Brief): Profile {
+  const o = (x ?? {}) as Record<string, unknown>
+  const kinds = list(o.kinds, 5)
+  const item = String(o.item ?? '').trim() || kinds[0] || brief.description.trim().slice(0, 60)
+  const rk = o.resultKind
+  return {
+    offer: String(o.goal ?? '').trim() || brief.description.trim().slice(0, 160),
+    sellerWords: [],
+    summary: item,
+    buyerKind: rk === 'person' ? 'person' : rk === 'business' ? 'business' : 'both',
+    segments: kinds.length ? kinds : [item],
+    roles: [],
+    triggers: list(o.nice, 4),
+    areas: list(o.places, 6).filter((a) => isPlace(a) && !/^(online|anywhere|везде|онлайн|интернет)$/i.test(a)),
+    languages: list(o.languages, 3),
+    keywords: list(o.words, 8),
+    exclude: [],
+    item,
+    must: list(o.must, 5),
+    fields: list(o.fields, 4),
+    resultKind: rk === 'business' || rk === 'person' || rk === 'offer' ? rk : 'any',
+  }
+}
+
+/** The plan in a few lines, for the prompts that judge results. */
+export function planLines(p: Profile): string {
+  const out = [`Looking for: ${p.offer}`, `One result is: ${p.item}`]
+  if (p.areas.length) out.push(`Places: ${p.areas.join('; ')}`)
+  if (p.must?.length) out.push(`Must: ${p.must.join('; ')}`)
+  return out.join('\n')
+}
+
+function kindLines(p: Profile): string {
+  return p.segments.map((s, i) => `${i + 1}. ${s}`).join('\n')
+}
+
+export function triagePrompt(p: Profile, hits: Hit[]): Prompt {
+  const lines = hits.map((h, i) => `${i}. ${h.title}\n   ${h.url}\n   ${h.snippet.slice(0, 220)}`)
+  const n = hits.length
+  return {
+    system:
+      `${planLines(p)}\n\nFor each web search result, in order, answer two things.\n` +
+      `kind: one = the own page of ONE ${p.item} (one business, person, offer or listing); list = a page that lists, ` +
+      'ranks, compares or recommends many (a directory, a "best of" article, reviews, a forum thread with ' +
+      'recommendations, a site\'s search results); noise = anything else.\n' +
+      `type: for one, the number of the kind below that it IS (0 if none); for list and noise 0.\n\nKinds:\n${kindLines(p)}`,
+    user: `Results:\n${lines.join('\n')}`,
+    schema: obj({
+      kinds: { type: 'array', minItems: n, maxItems: n, items: { type: 'string', enum: ['one', 'list', 'noise'] } },
+      types: { type: 'array', minItems: n, maxItems: n, items: { type: 'integer', minimum: 0, maximum: p.segments.length } },
+    }),
+    maxTokens: 40 + n * 12,
+  }
+}
+
+export function resultPrompt(p: Profile, url: string, text: string, hint: string): Prompt {
+  const fields = p.fields ?? []
+  const must = p.must ?? []
+  return {
+    system:
+      `${planLines(p)}\n\nYou read one web page and describe the ${p.item} it is about.\n` +
+      `single: true if the page is about ONE ${p.item} (one business, person, offer or listing); false for lists, ` +
+      'directories and articles about many.\n' +
+      'type: the number of the kind below that it IS (0 if none).\n' +
+      'name: its own name exactly as written on the page. what: what it is, a few words. location: its town or ' +
+      'address, empty if the page does not say.\n' +
+      (fields.length ? `facts: in this order, the value the page gives for: ${fields.join('; ')}. Empty when not given.\n` : '') +
+      (must.length ? `must: in this order, for each condition, yes, no or unknown from the page only: ${must.join('; ')}.\n` : '') +
+      'why: one short line from the page: why it fits what the person is looking for.\n' +
+      `Never invent names, prices or facts. ${SAME_LANGUAGE.replace('request', 'request ("Looking for")')}\n\nKinds:\n${kindLines(p)}`,
+    user: `Page (${hint}): ${url}\n${text}`,
+    schema: obj({
+      single: { type: 'boolean' },
+      type: { type: 'integer', minimum: 0, maximum: p.segments.length },
+      name: str,
+      what: str,
+      location: str,
+      facts: { type: 'array', minItems: fields.length, maxItems: fields.length, items: str },
+      must: { type: 'array', minItems: must.length, maxItems: must.length, items: { type: 'string', enum: ['yes', 'no', 'unknown'] } },
+      why: str,
+    }),
+    maxTokens: 360,
+  }
+}
+
+export function listPrompt(p: Profile, url: string, text: string): Prompt {
+  return {
+    system:
+      `${planLines(p)}\n\nThe page lists, ranks or recommends several. Copy out each single ${p.item} it names ` +
+      '(not the site itself, not ads): its name, its website if the page gives it, its town, and a short note of ' +
+      'what the page says about it (price, rating, why it is recommended). At most 15. Never invent entries, ' +
+      `websites or prices. ${SAME_LANGUAGE.replace('request', 'request ("Looking for")')}`,
+    user: `Page: ${url}\n${text}`,
+    schema: obj({
+      entries: { type: 'array', maxItems: 15, items: obj({ name: str, website: str, location: str, note: str }) },
+    }),
+    maxTokens: 1100,
+  }
+}
+
+export function anglesPrompt(opts: { plan: Profile; recent: string[]; good: string[]; found: string[]; count: number }): Prompt {
+  const { plan: p } = opts
+  return {
+    system:
+      `You plan web searches for a long search. ${planLines(p)}\n` +
+      `Write ${opts.count} NEW searches, each 2-8 words, that find more single ${p.item} results or pages that list ` +
+      'them. Mix angles: other kinds and words people use, review and rating sites, directories, forums where people ' +
+      'recommend, nearby places, the language of the place. Never repeat a search already made.',
+    user: [
+      `Kinds: ${p.segments.join('; ')}`,
+      p.keywords.length ? `Words people use: ${p.keywords.join('; ')}` : '',
+      opts.good.length ? `Searches that found results: ${opts.good.slice(0, 8).join(' | ')}` : '',
+      opts.found.length ? `Found so far: ${opts.found.slice(0, 8).join('; ')}` : '',
+      `Already searched: ${opts.recent.slice(-40).join(' | ')}`,
+    ]
+      .filter(Boolean)
+      .join('\n'),
+    schema: obj({ queries: { type: 'array', maxItems: opts.count, items: obj({ text: str }) } }),
+    maxTokens: 60 + opts.count * 30,
+  }
+}
+
+/** The answer when the task ends: the best few, why, and what to ask them. Plain text, short. */
+export function summaryPrompt(p: Profile, results: Lead[], language: 'en' | 'ru'): Prompt {
+  const lines = results.map((r, i) => {
+    const facts = (r.facts ?? []).filter((f) => f.value).map((f) => `${f.label}: ${f.value}`).join('; ')
+    const contact = r.contacts.find((c) => c.type === 'email' || c.type === 'phone')
+    return (
+      `${i + 1}. ${r.name} | ${r.what}${r.location ? ` | ${r.location}` : ''}${facts ? ` | ${facts}` : ''}` +
+      `${r.meets?.length ? ` | meets: ${r.meets.join(', ')}` : ''}${r.unknown?.length ? ` | not said: ${r.unknown.join(', ')}` : ''}` +
+      `${contact ? ` | ${contact.type}` : ''} | ${r.url}`
+    )
+  })
+  return {
+    system:
+      language === 'ru'
+        ? 'Ты подводишь итог долгого поиска. Из найденного выбери 3 лучших варианта для того, что ищет человек. ' +
+          'Для каждого: название, одна строка — почему он подходит (только по данным ниже), и что у него ещё нужно ' +
+          'спросить. В конце одна строка: как выбрать. Не больше 120 слов. Ничего не выдумывай.'
+        : 'You sum up a long search. From the results below pick the 3 best for what the person is looking for. For ' +
+          'each: its name, one line on why it fits (only from the data below), and what is still to ask them. End with ' +
+          'one line on how to choose. At most 120 words. Never invent anything.',
+    user: `${planLines(p)}\n\nResults:\n${lines.join('\n')}`,
+    maxTokens: 400,
+    temperature: 0.3,
+  }
+}
+
+const short = (s: string) => s.replace(/\s*\([^)]{4,}\)/g, '').split(/[/,;]/)[0].replace(/\s+/g, ' ').trim()
+
+/** The first searches, no model needed: kinds, the item and people's words in each place, ratings and forums. */
+export function seedQueries(p: Profile, brief: Brief): Array<{ text: string; angle: string }> {
+  const ru = isRu(`${brief.description} ${p.item}`)
+  const places = searchPlaces(p, brief)
+  const where = places.length ? places.slice(0, 3) : ['']
+  const item = short(p.item ?? p.segments[0])
+  const out: Array<{ text: string; angle: string }> = []
+  // tickets, flats, products: the request itself is the best first search
+  if (p.resultKind === 'offer') out.push({ text: brief.description.trim().slice(0, 120), angle: 'request' })
+  for (const place of where) {
+    const town = place.split(',')[0].trim()
+    for (const k of p.segments.slice(0, 3)) out.push({ text: `${short(k)} ${place}`.trim(), angle: 'kind' })
+    out.push({ text: `${ru ? 'лучшие' : 'best'} ${item} ${town}`.trim(), angle: 'rating' })
+    out.push({ text: `${item} ${town} ${ru ? 'отзывы' : 'reviews'}`.trim(), angle: 'reviews' })
+    out.push({ text: ru ? `посоветуйте ${item} ${town}`.trim() : `recommend ${item} ${town} reddit`.trim(), angle: 'forum' })
+    for (const m of (p.must ?? []).slice(0, 2)) {
+      if (!town || !m.toLowerCase().includes(town.toLowerCase())) out.push({ text: `${item} ${short(m)} ${town}`.trim(), angle: 'must' })
+    }
+    for (const w of p.keywords.slice(0, 2)) out.push({ text: `${short(w)} ${town}`.trim(), angle: 'words' })
+  }
+  return out
+}
+
+/** The next places of a whole country (its biggest cities), the same angles. */
+export function placeQueries(p: Profile, places: string[], ru: boolean): Array<{ text: string; angle: string }> {
+  const item = short(p.item ?? p.segments[0])
+  const out: Array<{ text: string; angle: string }> = []
+  for (const place of places) {
+    const town = place.split(',')[0].trim()
+    out.push({ text: `${short(p.segments[0])} ${place}`, angle: 'kind' })
+    out.push({ text: `${ru ? 'лучшие' : 'best'} ${item} ${town}`, angle: 'rating' })
+  }
+  return out
+}

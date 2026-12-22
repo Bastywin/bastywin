@@ -1,6 +1,9 @@
 import { notifyRun } from '@/lib/runNotifications'
 import { isCpuOnly } from '@/bastywin/recommend'
 import { MORE_DETAIL } from '@/bastywin/chat'
+import { taskHint, taskMessage, type TaskRequest } from '@/bastywin/tasks'
+import { isSalesThread } from '@/bastywin/sales/runtime'
+import { isTranslateThread } from '@/bastywin/translate/runtime'
 import { useHardware } from '@/hooks/useHardware'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
@@ -2013,13 +2016,26 @@ function ThreadDetail() {
       if (d?.threadId !== threadId || !d.text) return
       void sendQueuedMessage(d.text)
     }
+    // "Create a task" under an answer: the request goes out as the person's message, carrying the task's time
+    const onTask = (e: Event) => {
+      const d = (e as CustomEvent<{ threadId: string; task: TaskRequest }>).detail
+      if (d?.threadId !== threadId || !d.task?.text?.trim()) return
+      const text = taskMessage(d.task)
+      const messageId = generateId()
+      const userMessage = newUserThreadContent(threadId, text, [], messageId)
+      const metadata = { ...(userMessage.metadata ?? {}), bastywinTask: d.task }
+      addMessage({ ...userMessage, metadata })
+      sendMessage({ parts: [{ type: 'text', text }], id: messageId, metadata })
+    }
     window.addEventListener('bw-more-detail', onMore)
     window.addEventListener('bw-followup', onFollowup)
+    window.addEventListener('bw-task', onTask)
     return () => {
       window.removeEventListener('bw-more-detail', onMore)
       window.removeEventListener('bw-followup', onFollowup)
+      window.removeEventListener('bw-task', onTask)
     }
-  }, [threadId, sendQueuedMessage])
+  }, [threadId, sendQueuedMessage, sendMessage, addMessage])
 
   // Check for and send initial message from sessionStorage
   const initialMessageSentRef = useRef(false)
@@ -2637,6 +2653,15 @@ function ThreadDetail() {
               {chatMessages.map((message, index) => {
                 const isLastMessage = index === chatMessages.length - 1
                 const isFirstMessage = index === 0
+                // Bastywin: the question under whose answer "Create a task" is offered (a long search for it)
+                const taskQuestion =
+                  isLastMessage && message.role === 'assistant' && !isSalesThread(threadId) && !isTranslateThread(threadId)
+                    ? (() => {
+                        const q = chatMessages[index - 1]
+                        const text = q?.role === 'user' ? q.parts.map((p) => (p.type === 'text' ? p.text : '')).join(' ').trim() : ''
+                        return text && !(q?.metadata as { bastywinTask?: unknown } | undefined)?.bastywinTask && taskHint(text) ? text : undefined
+                      })()
+                    : undefined
                 // An out-of-memory or backend error stands in for the failed
                 // assistant turn: regenerate/reload restarts it from scratch, so
                 // hide the partial (tool calls, "Worked for Ns") and show only
@@ -2669,6 +2694,7 @@ function ThreadDetail() {
                     isAnimating={!pendingContinueMessage}
                     hideActions={!!pendingContinueMessage}
                     threadId={threadId}
+                    taskQuestion={taskQuestion}
                   />
                 )
               })}

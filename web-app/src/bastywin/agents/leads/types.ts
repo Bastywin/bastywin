@@ -18,6 +18,14 @@ export type Brief = {
   hours: number
   /** Stop early after this many leads (0 = no limit). */
   maxLeads: number
+  /**
+   * leads (default): buyers for a business. find: a Long search task from a chat (owner 12-22: "have a chat and do
+   * immediate, but also add a thing where it says create a task and the duration"): tutors, suppliers, flats,
+   * tickets; `description` is then the person's request. Same storage, card and controls, its own pipeline.
+   */
+  mode?: 'leads' | 'find'
+  /** find: what the chat said before the request (place, budget, dates), a few lines. */
+  context?: string
 }
 
 export type BuyerKind = 'business' | 'person' | 'both'
@@ -43,6 +51,14 @@ export type Profile = {
   /** Words that point at a good buyer. */
   keywords: string[]
   exclude: string[]
+  /** find: what ONE result is ("math tutor", "flight", "flat for rent"). */
+  item?: string
+  /** find: conditions every result must meet, from the request only (place, budget, level, dates). */
+  must?: string[]
+  /** find: facts noted for every result (price, rating, schedule). */
+  fields?: string[]
+  /** find: what the results are: businesses, people, offers or listings, any. */
+  resultKind?: 'business' | 'person' | 'offer' | 'any'
 }
 
 export type RunStatus = 'profiling' | 'review' | 'running' | 'paused' | 'done' | 'stopped' | 'failed'
@@ -55,6 +71,8 @@ export type RunStats = {
   contacts: number
   /** Leads each search engine contributed to (engine scoreboard). */
   byEngine: Record<string, number>
+  /** find: results that fit well (fit >= 60); "stop at N good results" counts these. */
+  good?: number
 }
 
 export type Run = {
@@ -77,6 +95,8 @@ export type Run = {
   model?: string
   /** The chat that started it (Sales specialist), if any. */
   threadId?: string
+  /** find: the short answer written when the task ends: the best few results, why, and what is still unknown. */
+  summary?: string
 }
 
 export type QueryStatus = 'pending' | 'done' | 'failed'
@@ -171,6 +191,11 @@ export type Lead = {
   excerpt?: string
   /** A group's size as the page or snippet gives it ("12K members"). */
   members?: string
+  /** find: the facts the task notes for each result (Profile.fields), as written on its page. */
+  facts?: Array<{ label: string; value: string }>
+  /** find: the conditions it meets, and those its page does not say (ask them). */
+  meets?: string[]
+  unknown?: string[]
 }
 
 export type LeadKind = 'business' | 'person' | 'group'

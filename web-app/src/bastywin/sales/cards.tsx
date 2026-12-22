@@ -45,7 +45,7 @@ function LeadCard({ runId }: { runId: string }) {
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <div className="font-semibold">{t('bastywin:sales.leadCard')}</div>
+        <div className="font-semibold">{run?.brief.mode === 'find' ? t('bastywin:task.card') : t('bastywin:sales.leadCard')}</div>
         <Link to={route.bastywin.agents} className="text-xs text-muted-foreground hover:underline" data-testid="bw-card-open-all">
           {t('bastywin:sales.allSearches')}
         </Link>

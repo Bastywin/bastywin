@@ -174,8 +174,11 @@ export function RunView({ run, onDeleted, compact }: { run: Run; onDeleted?: () 
     return () => clearInterval(id)
   }, [])
 
-  if (run.status === 'profiling') return <p className="text-muted-foreground text-sm" data-testid="bw-run-profiling">{t('bastywin:agents.thinking')}</p>
-  if (run.status === 'failed' && !run.profile) return <p className="text-destructive text-sm">{t('bastywin:agents.profileFailed', { error: run.note ?? '' })}</p>
+  const find = run.brief.mode === 'find'
+  if (run.status === 'profiling')
+    return <p className="text-muted-foreground text-sm" data-testid="bw-run-profiling">{find ? t('bastywin:task.planning') : t('bastywin:agents.thinking')}</p>
+  if (run.status === 'failed' && !run.profile)
+    return <p className="text-destructive text-sm">{t(find ? 'bastywin:task.planFailed' : 'bastywin:agents.profileFailed', { error: run.note ?? '' })}</p>
   if (run.status === 'review' && run.profile) return <ProfileEditor run={run} compact={compact} />
 
   const left = run.deadline ? Math.max(0, run.deadline - now) : 0
@@ -193,9 +196,24 @@ export function RunView({ run, onDeleted, compact }: { run: Run; onDeleted?: () 
     <div className={cn(compact ? 'space-y-3' : 'space-y-5')} data-testid="bw-agents-run">
       <div className={cn('space-y-3', !compact && 'rounded-xl border p-4')}>
         {!compact && <div className="font-medium">{runTitle(run)}</div>}
+        {find && run.profile && <TaskPlan profile={run.profile} />}
         <div className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
-          <Stat label={t('bastywin:agents.statusLabel')} value={t(`bastywin:agents.status.${run.status}`) + (run.note && !working ? ` (${t(`bastywin:agents.note.${run.note}`, { defaultValue: run.note })})` : '')} testId="bw-run-status" />
-          <Stat label={t('bastywin:agents.leads')} value={String(run.stats.leads)} testId="bw-run-leads" />
+          <Stat
+            label={t('bastywin:agents.statusLabel')}
+            value={
+              t(`bastywin:agents.status.${run.status}`) +
+              (run.note && !working ? ` (${t(find && run.note === 'leads' ? 'bastywin:task.enough' : `bastywin:agents.note.${run.note}`, { defaultValue: run.note })})` : '')
+            }
+            testId="bw-run-status"
+          />
+          {find ? (
+            <>
+              <Stat label={t('bastywin:task.good')} value={String(run.stats.good ?? 0)} testId="bw-run-good" />
+              <Stat label={t('bastywin:task.found')} value={String(run.stats.leads)} testId="bw-run-leads" />
+            </>
+          ) : (
+            <Stat label={t('bastywin:agents.leads')} value={String(run.stats.leads)} testId="bw-run-leads" />
+          )}
           <Stat label={t('bastywin:agents.contacts')} value={String(run.stats.contacts)} />
           <Stat label={t('bastywin:agents.searches')} value={String(run.stats.queries)} />
           <Stat label={t('bastywin:agents.pages')} value={String(run.stats.pages)} />
@@ -243,18 +261,28 @@ export function RunView({ run, onDeleted, compact }: { run: Run; onDeleted?: () 
             {t('bastywin:agents.delete')}
           </Button>
         </div>
-        <Limits hours={run.brief.hours} maxLeads={run.brief.maxLeads} onChange={(h, m) => void changeLimits(run.id, h, m)} />
+        {find ? (
+          <TaskLimits run={run} />
+        ) : (
+          <Limits hours={run.brief.hours} maxLeads={run.brief.maxLeads} onChange={(h, m) => void changeLimits(run.id, h, m)} />
+        )}
         {active && working && <p className="text-xs text-muted-foreground">{t('bastywin:agents.keepsRunning')}</p>}
       </div>
 
+      {find && run.summary && (
+        <div className="rounded-lg border border-primary/30 bg-primary/5 p-3 text-sm whitespace-pre-wrap" data-testid="bw-task-summary">
+          <div className="font-medium mb-1">{t('bastywin:task.summary')}</div>
+          {run.summary}
+        </div>
+      )}
       <div className="flex gap-2 border-b">
         {(['leads', 'log'] as const).map((k) => (
           <button key={k} className={cn('px-3 py-2 text-sm -mb-px border-b-2', tab === k ? 'border-primary font-medium' : 'border-transparent text-muted-foreground')} onClick={() => setTab(k)} data-testid={`bw-run-tab-${k}`}>
-            {k === 'leads' ? `${t('bastywin:agents.leads')} (${leads.length})` : t('bastywin:agents.log')}
+            {k === 'leads' ? `${find ? t('bastywin:task.results') : t('bastywin:agents.leads')} (${leads.length})` : t('bastywin:agents.log')}
           </button>
         ))}
       </div>
-      {tab === 'leads' ? <LeadsTable leads={leads} compact={compact} /> : <Log events={events} />}
+      {tab === 'leads' ? <LeadsTable leads={leads} compact={compact} find={find} /> : <Log events={events} />}
     </div>
   )
 }
@@ -277,7 +305,60 @@ function Stat({ label, value, testId }: { label: string; value: string; testId?:
 
 const KINDS: Array<LeadKind | 'all'> = ['all', 'business', 'person', 'group']
 
-function LeadsTable({ leads, compact }: { leads: Lead[]; compact?: boolean }) {
+/** What a task looks for, as the card shows it: the kind of result, where, and the conditions. */
+function TaskPlan({ profile: p }: { profile: Profile }) {
+  const { t } = useTranslation()
+  return (
+    <div className="text-sm space-y-0.5" data-testid="bw-task-plan">
+      <div>
+        <span className="text-muted-foreground">{t('bastywin:task.lookingFor')}: </span>
+        <span className="font-medium">{p.item}</span>
+        {p.segments.length > 1 && <span className="text-muted-foreground"> ({p.segments.join('; ')})</span>}
+        {p.areas.length > 0 && <span> · {p.areas.join('; ')}</span>}
+      </div>
+      {(p.must?.length ?? 0) > 0 && (
+        <div>
+          <span className="text-muted-foreground">{t('bastywin:task.must')}: </span>
+          {p.must!.join('; ')}
+        </div>
+      )}
+    </div>
+  )
+}
+
+const TASK_TIME = [0.25, 1, 4, 8, 24]
+const TASK_ENOUGH = [10, 25, 50, 0]
+
+/** A task's time and "stop at N good results" as chips: changeable while it works and after it ends. */
+function TaskLimits({ run }: { run: Run }) {
+  const { t } = useTranslation()
+  const chip = (on: boolean) =>
+    cn('rounded-full border px-2.5 py-0.5 text-xs', on ? 'bg-primary text-primary-foreground border-primary' : 'text-muted-foreground hover:bg-secondary')
+  const ru = /[А-Яа-яЁё]/.test(run.brief.description)
+  const dur = (h: number) => (h < 1 ? `${Math.round(h * 60)} ${ru ? 'мин' : 'min'}` : `${h} ${ru ? 'ч' : 'h'}`)
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="text-muted-foreground">{t('bastywin:task.howLong')}:</span>
+        {TASK_TIME.map((h) => (
+          <button key={h} className={chip(run.brief.hours === h)} onClick={() => void changeLimits(run.id, h, run.brief.maxLeads)} data-testid={`bw-run-hours-${h}`}>
+            {dur(h)}
+          </button>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="text-muted-foreground">{t('bastywin:task.stopAt')}:</span>
+        {TASK_ENOUGH.map((n) => (
+          <button key={n} className={chip(run.brief.maxLeads === n)} onClick={() => void changeLimits(run.id, run.brief.hours, n)} data-testid={`bw-run-stop-${n}`}>
+            {n > 0 ? String(n) : t('bastywin:task.noLimit')}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function LeadsTable({ leads, compact, find }: { leads: Lead[]; compact?: boolean; find?: boolean }) {
   const { t } = useTranslation()
   const [q, setQ] = useState('')
   const [kind, setKind] = useState<LeadKind | 'all'>('all')
@@ -288,12 +369,12 @@ function LeadsTable({ leads, compact }: { leads: Lead[]; compact?: boolean }) {
       .filter((l) => kind === 'all' || l.kind === kind)
       .filter((l) => !s || `${l.name} ${l.what} ${l.location}`.toLowerCase().includes(s))
   }, [leads, q, kind])
-  if (!leads.length) return <p className="text-muted-foreground text-sm">{t('bastywin:agents.noLeadsYet')}</p>
+  if (!leads.length) return <p className="text-muted-foreground text-sm">{t(find ? 'bastywin:task.noneYet' : 'bastywin:agents.noLeadsYet')}</p>
   const limit = compact && !more ? 8 : shown.length
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
-        {KINDS.map((k) => {
+      <div className={cn('flex flex-wrap items-center gap-2', find && compact && 'hidden')}>
+        {(find ? [] : KINDS).map((k) => {
           const n = k === 'all' ? leads.length : leads.filter((l) => l.kind === k).length
           if (k !== 'all' && !n) return null
           return (
@@ -330,6 +411,25 @@ function LeadsTable({ leads, compact }: { leads: Lead[]; compact?: boolean }) {
               <span className={cn('shrink-0 rounded px-1.5 py-0.5 text-xs font-semibold', l.fit >= 75 ? 'bg-green-500/15 text-green-700 dark:text-green-400' : 'bg-secondary')}>{l.fit}</span>
             </div>
             {l.why && <div className="text-muted-foreground mt-1">{l.why}</div>}
+            {(l.facts ?? []).some((f) => f.value) && (
+              <div className="mt-1 flex flex-wrap gap-x-3">
+                {l.facts!.filter((f) => f.value).map((f) => (
+                  <span key={f.label}>
+                    <span className="text-muted-foreground">{f.label}:</span> {f.value}
+                  </span>
+                ))}
+              </div>
+            )}
+            {((l.meets?.length ?? 0) > 0 || (l.unknown?.length ?? 0) > 0) && (
+              <div className="mt-1 text-xs">
+                {(l.meets ?? []).map((m) => (
+                  <span key={m} className="mr-2 text-green-700 dark:text-green-400">✓ {m}</span>
+                ))}
+                {(l.unknown ?? []).map((m) => (
+                  <span key={m} className="mr-2 text-muted-foreground" title={t('bastywin:task.askThem')}>? {m}</span>
+                ))}
+              </div>
+            )}
             {l.whyNow && l.whyNow !== l.what && <div className="mt-1">⏱ {l.whyNow}</div>}
             {l.people.length > 0 && <div className="mt-1">👤 {l.people.map((p) => (p.role ? `${p.name} (${p.role})` : p.name)).join(', ')}</div>}
             {l.contacts.length > 0 && (

@@ -88,6 +88,8 @@ import { toast } from 'sonner'
 import { i18n } from '@/i18n/react-i18next-compat'
 import { isSalesThread, salesState, salesTurn } from '@/bastywin/sales/runtime'
 import { isTranslateThread, translateState, translateTurn } from '@/bastywin/translate/runtime'
+import { taskContext, taskOf, taskReply } from '@/bastywin/tasks'
+import { addTask } from '@/bastywin/agents/leads/runtime'
 import { bastywinGeneralInstruction, bastywinReasoning, type Reasoning } from '@/bastywin/thinking'
 import { refreshWebSearchActive, webSearchActive } from '@/bastywin/online'
 import { readPage } from '@/bastywin/pageRead'
@@ -1474,6 +1476,16 @@ export class CustomChatTransport implements ChatTransport<UIMessage> {
       // Bastywin Sales specialist: a message that asks for a lead search or for messages to the leads starts that
       // job in the background and is answered with a short line and a live card, without a model answer.
       // Translation specialist: "transcribe this video" / "translate it into Russian" starts a media job the same way.
+      // Bastywin Long search: "Create a task" under an answer sends the person's request with the task's time; it
+      // starts in the background and is answered with a short line and a live card, without a model answer.
+      const task = options.trigger === 'submit-message' ? taskOf(options.messages[options.messages.length - 1]?.metadata) : undefined
+      if (task) {
+        const reply = await this.taskReply(options, task).catch((e) => {
+          console.warn('[bastywin] task failed to start', e)
+          return undefined
+        })
+        if (reply) return this.textOnlyStream(reply, threadId, myGeneration)
+      }
       if (options.trigger === 'submit-message' && (isSalesThread(threadId) || isTranslateThread(threadId))) {
         const reply = await this.specialistReply(options).catch((e) => {
           console.warn('[bastywin] specialist router failed, answering normally', e)
@@ -1487,6 +1499,28 @@ export class CustomChatTransport implements ChatTransport<UIMessage> {
       this.releaseStream(threadId, myGeneration)
       throw error
     }
+  }
+
+  /** Starts a Long search task and returns the short reply with its card. */
+  private async taskReply(
+    options: Parameters<CustomChatTransport['sendMessages']>[0],
+    task: { text: string; hours: number; stopAt: number }
+  ): Promise<string> {
+    const threadId = this.threadId ?? options.chatId
+    const { selectedModel, selectedProvider } = this.resolveTurnModelSelection(options.messages, options.trigger)
+    const lines = options.messages
+      .filter((m) => m.role === 'user' || m.role === 'assistant')
+      .map((m) => ({
+        role: m.role as 'user' | 'assistant',
+        text: m.parts
+          .map((p) => (p.type === 'text' ? (p as { text: string }).text : ''))
+          .join('')
+          .trim(),
+      }))
+      .filter((l) => l.text)
+    const model = selectedProvider === 'llamacpp' ? selectedModel?.id : undefined
+    const run = await addTask({ ...task, context: taskContext(lines) }, { threadId, model })
+    return `${taskReply(task)}\n\n\`\`\`bastywin-leads\n${run.id}\n\`\`\``
   }
 
   /** The Sales or Translation router's reply for this turn, or undefined when the chat model should answer. */

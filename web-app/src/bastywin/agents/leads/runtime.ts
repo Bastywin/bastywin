@@ -10,6 +10,7 @@ import { installedChatModels } from '../../chat'
 import { torReady } from '../../tor'
 import { IdbStore } from './idbStore'
 import { LeadRunner, newRun, type Deps } from './pipeline'
+import { FindRunner } from '../find/pipeline'
 import type { Prompt } from './prompts'
 import type { Brief, Hit, Profile, Run } from './types'
 import { readPage } from '../../pageRead'
@@ -181,8 +182,9 @@ export async function startRun(runId: string, profile?: Profile): Promise<void> 
   const run = await leadStore.getRun(runId)
   if (!run) return
   const deps = makeDeps(run.model)
-  const runner = new LeadRunner(deps, runId)
-  if (run.status === 'review' || profile) await runner.start(profile)
+  // a Long search task (brief.mode 'find') shares storage, card and controls, with its own pipeline
+  const runner = run.brief.mode === 'find' ? new FindRunner(deps, runId) : new LeadRunner(deps, runId)
+  if (runner instanceof LeadRunner && (run.status === 'review' || profile)) await runner.start(profile)
   else if (run.status === 'paused' || run.status === 'done' || run.status === 'stopped') {
     run.status = 'running'
     await leadStore.putRun(run)
@@ -198,6 +200,7 @@ export async function startRun(runId: string, profile?: Profile): Promise<void> 
   try {
     await webReady(ac.signal)
     await runner.loop(ac.signal)
+    if (runner instanceof FindRunner) await afterTask(runner, runId)
   } catch (e) {
     useLeadAgent.setState({ error: String(e instanceof Error ? e.message : e) })
   } finally {
@@ -247,4 +250,71 @@ export async function resumeAgents(): Promise<void> {
   await refresh()
   const working = useLeadAgent.getState().runs.find((r) => r.status === 'running')
   if (working && !useLeadAgent.getState().active) void startRun(working.id)
+  // a task closed while its plan was being written: plan it again (it starts by itself)
+  else {
+    const planning = useLeadAgent.getState().runs.find((r) => r.status === 'profiling' && r.brief.mode === 'find')
+    if (planning) void planTask(planning.id)
+  }
 }
+
+/**
+ * A Long search task from a chat (owner 12-22: "have a chat and do immediate, but also add a thing where it says
+ * create a task and then the duration"): stored at once so the chat card shows it, then planned and started
+ * without a review step. The person stops, pauses or changes the time in the card.
+ */
+export async function addTask(
+  request: { text: string; context?: string; hours: number; stopAt: number },
+  from?: { threadId?: string; model?: string }
+): Promise<Run> {
+  const run = await addRun(
+    { description: request.text.trim(), context: request.context, hours: request.hours, maxLeads: request.stopAt, mode: 'find' },
+    from
+  )
+  void planTask(run.id)
+  return run
+}
+
+async function planTask(runId: string): Promise<void> {
+  const run = (await leadStore.getRun(runId))!
+  const ac = new AbortController()
+  try {
+    await webReady(ac.signal)
+    await new FindRunner(makeDeps(run.model), runId).plan(ac.signal)
+  } catch (e) {
+    const r = (await leadStore.getRun(runId))!
+    r.status = 'failed'
+    r.note = String(e instanceof Error ? e.message : e)
+    await leadStore.putRun(r)
+    await refresh()
+    return
+  }
+  await startRun(runId)
+}
+
+/** When a task ends: the short summary if the person stopped it (a finished one has it), and a notification. */
+async function afterTask(runner: FindRunner, runId: string) {
+  let run = await leadStore.getRun(runId)
+  if (!run || (run.status !== 'done' && run.status !== 'stopped')) return
+  if (!run.summary && run.stats.leads > 0) {
+    await runner.summarize().catch(() => undefined)
+    run = (await leadStore.getRun(runId)) ?? run
+  }
+  await refresh()
+  if (run.status === 'done') await notifyTaskDone(run)
+}
+
+async function notifyTaskDone(run: Run) {
+  try {
+    const { isPermissionGranted, requestPermission, sendNotification } = await import('@tauri-apps/plugin-notification')
+    if (!(await isPermissionGranted()) && (await requestPermission()) !== 'granted') return
+    const ru = /[А-Яа-яЁё]/.test(run.brief.description)
+    const item = run.profile?.item ?? run.brief.description.slice(0, 60)
+    sendNotification({
+      title: ru ? 'Задача готова' : 'Task finished',
+      body: ru ? `${item}: найдено ${run.stats.leads}` : `${item}: ${run.stats.leads} found`,
+    })
+  } catch {
+    /* not in the desktop app, or notifications are off */
+  }
+}
+

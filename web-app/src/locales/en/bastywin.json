@@ -482,5 +482,28 @@
     "toolsUnsupported": "There is no build of the video helper for this kind of computer yet. Download the video yourself and choose the file instead.",
     "direct": "Downloaded directly: {{site}} sees your internet address.",
     "translatedWith": "Translated with {{name}}"
+  },
+  "task": {
+    "create": "Create a task",
+    "hint": "A long search: keeps searching the web for the time you choose and collects results in a card here. You can keep chatting, stop it or change the time at any moment.",
+    "what": "What to find",
+    "howLong": "How long",
+    "stopAt": "Stop at",
+    "nGood_one": "{{count}} good result",
+    "nGood_other": "{{count}} good results",
+    "noLimit": "no limit",
+    "start": "Start task",
+    "card": "Long search task",
+    "planning": "Working out what to look for…",
+    "planFailed": "Could not plan the search: {{error}}",
+    "lookingFor": "Looking for",
+    "must": "Must",
+    "good": "Good results",
+    "found": "Found",
+    "results": "Results",
+    "noneYet": "No results yet: the first ones usually appear within a few minutes.",
+    "summary": "Best options",
+    "enough": "enough good results",
+    "askThem": "not said on their page: ask them"
   }
 }

@@ -56,6 +56,7 @@ import { WebSourcesRow } from '@/components/WebSourcesRow'
 import { injectCitationMarkers } from '@/lib/grounding'
 import { ContributedOverflowMenu } from '@/containers/extensions/ContributedMenuItems'
 import { followupsOf, stripFollowups } from '@/bastywin/followups'
+import { TaskChip } from '@/bastywin/TaskChip'
 
 
 /** http(s) to a real host. The app's own local-file origins do not count. */
@@ -96,6 +97,8 @@ export type MessageItemProps = {
   highlightedPrefix?: string | null
   /** The thread the message belongs to; extension message actions need it. */
   threadId?: string
+  /** Bastywin: the question this (last) answer replied to, when a long search task can be offered for it. */
+  taskQuestion?: string
 }
 
 // Footer icon buttons: 28px boxes (a roomier hover highlight at the same pitch
@@ -128,6 +131,7 @@ export const MessageItem = memo(
     onSwitchVersion,
     highlightedPrefix,
     threadId,
+    taskQuestion,
   }: MessageItemProps) => {
     const { t } = useTranslation()
     // Footer controls fade in on hover or keyboard focus. Keyboard only
@@ -967,6 +971,7 @@ export const MessageItem = memo(
                 >
                   {t('bastywin:spec.moreDetail')}
                 </Button>
+                {taskQuestion && <TaskChip threadId={threadId} question={taskQuestion} />}
                 {followupsOf(metadata, rawTextContent).map((f) => (
                   <Button
                     key={f}
@@ -1035,6 +1040,7 @@ export const MessageItem = memo(
       prevProps.status === nextProps.status &&
       prevProps.hideActions === nextProps.hideActions &&
       prevProps.threadId === nextProps.threadId &&
+      prevProps.taskQuestion === nextProps.taskQuestion &&
       prevProps.versionInfo?.index === nextProps.versionInfo?.index &&
       prevProps.versionInfo?.count === nextProps.versionInfo?.count
     )

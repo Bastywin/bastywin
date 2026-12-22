@@ -1,0 +1,533 @@
+import { contactsIn, domainOf, mergeContacts, rankEmails } from '../leads/contacts'
+import {
+  DIRECTORY,
+  errText,
+  firmName,
+  id,
+  isPost,
+  looksLikeList,
+  normQuery,
+  plausibleName,
+  SNIPPET_ONLY,
+  urlKey,
+  type Deps,
+  type Page,
+} from '../leads/pipeline'
+import { searchPlaces } from '../leads/places'
+import type { Candidate, Contact, Hit, Lead, Run, RunEvent } from '../leads/types'
+import { anglesPrompt, asPlan, isRu, listPrompt, placeQueries, planPrompt, resultPrompt, seedQueries, summaryPrompt, triagePrompt } from './prompts'
+
+/**
+ * Long search: a task started from a chat answer ("Create a task", owner 12-22) that searches the web for a
+ * chosen time and collects single results (tutors, suppliers, flats, tickets) with their facts, contacts and the
+ * conditions they meet. It shares the lead search's storage, card and controls (a run with brief.mode = 'find'),
+ * and its engine handling; what it looks for and how it judges a page are its own. Starts at once, no review:
+ * the card shows the plan and the first results within minutes; the person stops, pauses or changes the time.
+ */
+
+export const FIND_LIMITS = {
+  searchGapMs: 3000,
+  retryGapMs: 4000,
+  engineFailsToRest: 3,
+  engineRestSearches: 10,
+  triageBatch: 10,
+  readParallel: 4,
+  queriesPerRound: 8,
+  placesPerRound: 3,
+  pageChars: 2600,
+  listChars: 6000,
+  minFit: 50,
+  emptyRounds: 3,
+  contactPaths: ['/contact', '/contacts', '/kontakty', '/contact-us', '/about'],
+  contactReads: 1,
+  /** Results the summary looks at. */
+  summaryOf: 8,
+}
+
+/** A result this good counts toward "stop at N good results". */
+export const GOOD_FIT = 60
+
+/** Never a single result: encyclopedias, video and search sites (forum threads are lists here, not skipped). */
+const NEVER = /(?:^|\.)(?:wikipedia\.org|wikimedia\.org|youtube\.com|google\.[a-z.]+|bing\.com|duckduckgo\.com|pinterest\.[a-z.]+|tiktok\.com)$/
+
+export class FindRunner {
+  private lastSearch = 0
+  private engineFails: Record<string, number> = {}
+  private engineRestUntil: Record<string, number> = {}
+  private searchCount = 0
+  constructor(
+    private deps: Deps,
+    readonly runId: string
+  ) {}
+
+  private async log(kind: RunEvent['kind'], text: string) {
+    await this.deps.store.addEvent({ runId: this.runId, at: this.deps.now(), kind, text })
+  }
+
+  private async run(): Promise<Run> {
+    const run = await this.deps.store.getRun(this.runId)
+    if (!run) throw new Error(`no run ${this.runId}`)
+    return run
+  }
+
+  private async save(run: Run) {
+    await this.deps.store.putRun(run)
+  }
+
+  private ru(run: Run) {
+    return isRu(`${run.brief.description} ${run.profile?.item ?? ''}`)
+  }
+
+  /** Works out what to look for, then starts at once (the card shows the plan; no review step). */
+  async plan(signal?: AbortSignal): Promise<Run> {
+    const run = await this.run()
+    const plan = asPlan(await this.deps.llm(planPrompt(run.brief)), run.brief)
+    if (signal?.aborted) return run
+    if (!plan.areas.length && run.brief.area?.trim()) plan.areas = [run.brief.area.trim()]
+    run.profile = plan
+    await this.save(run)
+    await this.log('info', `looking for: ${plan.item} · ${plan.segments.join('; ')}${plan.areas.length ? ` · in ${plan.areas.join('; ')}` : ''}${plan.must?.length ? ` · must: ${plan.must.join('; ')}` : ''}`)
+    return this.start()
+  }
+
+  async start(): Promise<Run> {
+    const run = await this.run()
+    if (!run.profile) throw new Error('no plan yet')
+    const now = this.deps.now()
+    run.startedAt = run.startedAt ?? now
+    run.deadline = run.deadline ?? now + run.brief.hours * 3600_000
+    run.status = 'running'
+    await this.save(run)
+    if ((await this.deps.store.queries(this.runId)).length === 0) await this.addQueries(seedQueries(run.profile, run.brief), 0)
+    return run
+  }
+
+  async loop(signal: AbortSignal): Promise<Run> {
+    let emptyRounds = 0
+    for (;;) {
+      if (signal.aborted) return this.run()
+      const run = await this.run()
+      if (run.status !== 'running') return run
+      if (run.deadline && this.deps.now() >= run.deadline) return this.finish(run, 'time')
+      if (run.brief.maxLeads > 0 && (run.stats.good ?? 0) >= run.brief.maxLeads) return this.finish(run, 'leads')
+      while (this.deps.busy?.() && !signal.aborted) await this.deps.sleep(5000, signal)
+      try {
+        if (await this.readNext(run)) continue
+        if (await this.runNextQuery(run, signal)) continue
+        const added = await this.planRound(run)
+        emptyRounds = added > 0 ? 0 : emptyRounds + 1
+        if (emptyRounds >= FIND_LIMITS.emptyRounds) return this.finish(run, 'exhausted')
+      } catch (e) {
+        if (signal.aborted) return this.run()
+        await this.log('error', errText(e).slice(0, 200))
+        await this.deps.sleep(10_000, signal)
+      }
+    }
+  }
+
+  private async finish(run: Run, why: 'time' | 'leads' | 'exhausted'): Promise<Run> {
+    run.status = 'done'
+    run.note = why
+    await this.save(run)
+    await this.log('info', `finished: ${why}`)
+    await this.summarize().catch((e) => this.log('error', `summary: ${errText(e).slice(0, 160)}`))
+    return this.run()
+  }
+
+  /** The short answer at the end: the best three, why, and what is still to ask. */
+  async summarize(): Promise<string | undefined> {
+    const run = await this.run()
+    const results = (await this.deps.store.leads(this.runId)).sort((a, b) => b.fit - a.fit).slice(0, FIND_LIMITS.summaryOf)
+    if (!results.length || !run.profile) return undefined
+    const text = String(await this.deps.llm(summaryPrompt(run.profile, results, this.ru(run) ? 'ru' : 'en'))).trim()
+    if (!text) return undefined
+    const fresh = await this.run()
+    fresh.summary = text
+    await this.save(fresh)
+    return text
+  }
+
+  private async addQueries(list: Array<{ text: string; angle: string }>, round: number): Promise<number> {
+    const existing = new Set((await this.deps.store.queries(this.runId)).map((q) => normQuery(q.text)))
+    let added = 0
+    for (const q of list) {
+      const text = q.text.replace(/\s+/g, ' ').trim().slice(0, 160)
+      const key = normQuery(text)
+      if (!text || text.split(' ').length < 2 || existing.has(key)) continue
+      existing.add(key)
+      await this.deps.store.putQuery({ id: id(), runId: this.runId, text, angle: q.angle, round, status: 'pending', results: 0, leads: 0, createdAt: this.deps.now() })
+      added++
+    }
+    return added
+  }
+
+  private async planRound(run: Run): Promise<number> {
+    const queries = await this.deps.store.queries(this.runId)
+    const found = (await this.deps.store.leads(this.runId)).sort((a, b) => b.fit - a.fit)
+    const answer = (await this.deps.llm(
+      anglesPrompt({
+        plan: run.profile!,
+        recent: queries.map((q) => q.text),
+        good: queries.filter((q) => q.leads > 0).sort((a, b) => b.leads - a.leads).map((q) => q.text),
+        found: found.slice(0, 8).map((l) => `${l.name} (${l.what})`),
+        count: FIND_LIMITS.queriesPerRound,
+      })
+    )) as { queries?: Array<{ text?: string }> }
+    run.rounds++
+    const places = searchPlaces(run.profile!, run.brief)
+    const from = run.placeCursor ?? 3
+    const next = places.slice(from, from + FIND_LIMITS.placesPerRound)
+    run.placeCursor = from + next.length
+    await this.save(run)
+    const list = [
+      ...(answer?.queries ?? []).filter((q) => q.text).map((q) => ({ text: String(q.text), angle: 'model' })),
+      ...placeQueries(run.profile!, next, this.ru(run)),
+    ]
+    const added = await this.addQueries(list, run.rounds)
+    await this.log('info', `planned ${added} new searches (round ${run.rounds}${next.length ? `; places: ${next.join(' · ')}` : ''})`)
+    return added
+  }
+
+  private async paceSearch(signal?: AbortSignal) {
+    const wait = this.lastSearch + FIND_LIMITS.searchGapMs - this.deps.now()
+    if (wait > 0) await this.deps.sleep(wait, signal)
+    this.lastSearch = this.deps.now()
+  }
+
+  /** One search on every engine that is not resting, merged (same engine handling as the lead search). */
+  private async searchAll(text: string, signal: AbortSignal): Promise<{ merged: Map<string, Hit & { engines: string[] }>; failed: string[]; asked: string[] }> {
+    this.searchCount++
+    const resting = (e: string) => (this.engineRestUntil[e] ?? 0) > this.searchCount
+    const asked = this.deps.engines.some((e) => !resting(e)) ? this.deps.engines.filter((e) => !resting(e)) : this.deps.engines
+    const answers: Array<{ engine: string; hits: Hit[] | null }> = await Promise.all(
+      asked.map(async (engine) => ({ engine, hits: await this.deps.search(text, engine).catch(() => null) }))
+    )
+    const missed = answers.filter((a) => !a.hits && !(this.engineFails[a.engine] > 0))
+    if (missed.length && !signal.aborted) {
+      await this.deps.sleep(FIND_LIMITS.retryGapMs, signal)
+      for (const a of missed) {
+        if (signal.aborted) break
+        a.hits = await this.deps.search(text, a.engine).catch(() => null)
+      }
+    }
+    const merged = new Map<string, Hit & { engines: string[] }>()
+    const failed: string[] = []
+    for (const a of answers) {
+      if (a.hits) this.engineFails[a.engine] = 0
+      else if ((this.engineFails[a.engine] = (this.engineFails[a.engine] ?? 0) + 1) >= FIND_LIMITS.engineFailsToRest) {
+        this.engineRestUntil[a.engine] = this.searchCount + FIND_LIMITS.engineRestSearches
+      }
+      if (!a.hits) {
+        failed.push(a.engine)
+        continue
+      }
+      for (const h of a.hits) {
+        const k = urlKey(h.url)
+        const m = merged.get(k)
+        if (m) m.engines.push(a.engine)
+        else merged.set(k, { ...h, engines: [a.engine] })
+      }
+    }
+    return { merged, failed, asked }
+  }
+
+  private async runNextQuery(run: Run, signal: AbortSignal): Promise<boolean> {
+    const queries = await this.deps.store.queries(this.runId)
+    const q = queries.find((x) => x.status === 'pending')
+    if (!q) return false
+    await this.paceSearch(signal)
+    if (signal.aborted) return true
+    const { merged, failed, asked } = await this.searchAll(q.text, signal)
+    await this.log('search', `${q.text}${failed.length ? `  (no answer: ${failed.join(', ')})` : ''}`)
+    q.results = merged.size
+    q.status = merged.size === 0 && failed.length === asked.length ? 'failed' : 'done'
+    await this.deps.store.putQuery(q)
+    run.stats.queries++
+    run.stats.results += merged.size
+    await this.save(run)
+    const fresh: Array<Hit & { engines: string[] }> = []
+    for (const h of merged.values()) {
+      const k = urlKey(h.url)
+      if (await this.deps.store.hasSeen(this.runId, k)) continue
+      if (NEVER.test(domainOf(h.url))) continue
+      fresh.push(h)
+    }
+    await this.deps.store.markSeen(this.runId, fresh.map((h) => urlKey(h.url)))
+    // ratings, directories and forum threads name many: mined for single results without asking the model first
+    const lists = fresh.filter((h) => looksLikeList(h) || DIRECTORY.test(domainOf(h.url)) || isPost(h.url))
+    await this.deps.store.pushCandidates(lists.map((h) => ({ ...h, runId: this.runId, kind: 'list' as const, guess: 60, query: q.text })))
+    const single = fresh.filter((h) => !lists.includes(h))
+    const personKind = run.profile!.resultKind === 'person'
+    for (let i = 0; i < single.length; i += FIND_LIMITS.triageBatch) {
+      const batch = single.slice(i, i + FIND_LIMITS.triageBatch)
+      const answer = (await this.deps.llm(triagePrompt(run.profile!, batch))) as { kinds?: string[]; types?: number[] }
+      const keep: Candidate[] = []
+      batch.forEach((h, j) => {
+        const kind = answer?.kinds?.[j]
+        const type = Number(answer?.types?.[j] ?? 0)
+        if (kind === 'list') keep.push({ ...h, runId: this.runId, kind: 'list', guess: 55, query: q.text })
+        else if (kind === 'one' && type > 0) {
+          keep.push({ ...h, runId: this.runId, kind: personKind ? 'person' : 'business', guess: 80 - Math.min(30, (type - 1) * 5), query: q.text })
+        }
+      })
+      await this.deps.store.pushCandidates(keep)
+    }
+    return true
+  }
+
+  private async readNext(run: Run): Promise<boolean> {
+    const batch: Candidate[] = []
+    while (batch.length < FIND_LIMITS.readParallel) {
+      const c = await this.deps.store.takeCandidate(this.runId)
+      if (!c) break
+      batch.push(c)
+    }
+    if (!batch.length) return false
+    const pages = await Promise.all(batch.map((c) => (SNIPPET_ONLY.test(domainOf(c.url)) ? Promise.resolve(undefined) : this.readPage(c.url))))
+    for (let i = 0; i < batch.length; i++) {
+      if (batch[i].kind === 'list') await this.mineList(run, batch[i], pages[i])
+      else await this.readResult(run, batch[i], pages[i])
+    }
+    return true
+  }
+
+  private async readPage(url: string, quiet = false): Promise<Page | undefined> {
+    try {
+      const page = await this.deps.fetch(url)
+      await this.log('read', url)
+      return page
+    } catch (e) {
+      if (!quiet) await this.log('error', `could not read ${url}: ${errText(e).slice(0, 120)}`)
+      return undefined
+    }
+  }
+
+  /** The key of one result: a company's domain; a person, an offer or a listing by its own page. */
+  private keyOf(run: Run, c: Candidate): string {
+    const domain = domainOf(c.url)
+    return run.profile!.resultKind === 'business' && !SNIPPET_ONLY.test(domain) && !c.fromList ? domain : urlKey(c.url)
+  }
+
+  private async readResult(run: Run, c: Candidate, page: Page | undefined) {
+    const p = run.profile!
+    const domain = domainOf(c.url)
+    const key = this.keyOf(run, c)
+    if (!key) return
+    if (key === domain) {
+      if (await this.deps.store.hasSeen(this.runId, `domain:${domain}`)) return
+      await this.deps.store.markSeen(this.runId, [`domain:${domain}`])
+    }
+    if (!page && c.fromList) {
+      // a site copied from a list that does not open: look it up by name instead of guessing
+      await this.addQueries([{ text: `${c.title} ${c.snippet}`.trim(), angle: 'list' }], run.rounds)
+      return
+    }
+    let text = `${c.title}\n${c.snippet}`
+    let contacts: Contact[] = contactsIn(`${c.url} ${text}`, c.url, 'snippet')
+    const sources = [c.url]
+    if (page) {
+      run.stats.pages++
+      text = `${page.title}\n${page.content}`
+      contacts = mergeContacts(contacts, contactsIn(page.content, c.url, 'page'))
+      if (p.resultKind !== 'offer' && !contacts.some((x) => x.type === 'email' || x.type === 'phone')) {
+        const more = await this.contactPage(c.url)
+        if (more) {
+          run.stats.pages++
+          contacts = mergeContacts(contacts, more.contacts)
+          sources.push(more.url)
+        }
+      }
+      await this.save(run)
+    }
+    const answer = (await this.deps.llm(resultPrompt(p, c.url, text.slice(0, FIND_LIMITS.pageChars), page ? 'page' : 'search snippet only'))) as {
+      single?: boolean
+      type?: number
+      name?: string
+      what?: string
+      location?: string
+      facts?: string[]
+      must?: string[]
+      why?: string
+    }
+    const type = Number(answer?.type ?? 0)
+    if (!answer || answer.single === false || type < 1 || type > p.segments.length || !answer.name?.trim()) {
+      await this.log('info', `skipped ${c.url}: ${!answer || type < 1 ? 'not what we look for' : 'not a single one'}`)
+      return
+    }
+    if (!plausibleName(answer.name, `${c.title} ${c.url} ${text}`)) return
+    const must = p.must ?? []
+    const said = must.map((_, i) => answer.must?.[i] ?? 'unknown')
+    const fails = must.filter((_, i) => said[i] === 'no')
+    if (fails.length) {
+      await this.log('info', `skipped ${answer.name.trim()}: not ${fails.join(', ')}`)
+      return
+    }
+    const meets = must.filter((_, i) => said[i] === 'yes')
+    const unknown = must.filter((_, i) => said[i] === 'unknown')
+    const facts = (p.fields ?? []).map((label, i) => ({ label, value: String(answer.facts?.[i] ?? '').trim() }))
+    const inPlace = this.inPlace(run, `${answer.location ?? ''} ${text.slice(0, 1500)}`)
+    const reach = contacts.some((x) => x.type === 'email' || x.type === 'phone')
+    const fit = Math.min(
+      100,
+      60 - Math.min(16, (type - 1) * 4) + meets.length * 8 + (inPlace ? 10 : 0) + (reach ? 8 : 0) + facts.filter((f) => f.value).length * 2
+    )
+    if (fit < FIND_LIMITS.minFit) return
+    await this.keep(run, c, {
+      key,
+      name: answer.name.trim(),
+      what: (answer.what ?? '').trim(),
+      location: (answer.location ?? '').trim(),
+      fit,
+      why: (answer.why ?? '').trim() || p.segments[type - 1],
+      contacts: rankEmails(contacts, SNIPPET_ONLY.test(domain) ? '' : domain),
+      sources,
+      facts,
+      meets,
+      unknown,
+      excerpt: text.replace(/\s+/g, ' ').trim().slice(0, 1200),
+    })
+  }
+
+  /** One likely contact page of the same site (a missing page costs a Tor round trip, not model time). */
+  private async contactPage(url: string): Promise<{ url: string; contacts: Contact[] } | undefined> {
+    let origin = ''
+    try {
+      origin = new URL(url).origin
+    } catch {
+      return undefined
+    }
+    const paths = FIND_LIMITS.contactPaths.filter((path) => urlKey(origin + path) !== urlKey(url))
+    const pages = await Promise.all(paths.map((path) => this.readPage(origin + path, true)))
+    for (let i = 0; i < paths.length; i++) {
+      const found = pages[i] ? contactsIn(pages[i]!.content, origin + paths[i], 'page') : []
+      if (found.length) return { url: origin + paths[i], contacts: found }
+    }
+    return undefined
+  }
+
+  private inPlace(run: Run, text: string): boolean {
+    const low = text.toLowerCase()
+    return [...run.profile!.areas, run.brief.area ?? ''].some((a) => {
+      const w = a.toLowerCase().split(',')[0].trim()
+      return w.length > 2 && low.includes(w)
+    })
+  }
+
+  /** A list, rating or forum thread: the single results it names, with what it says about them. */
+  private async mineList(run: Run, c: Candidate, page: Page | undefined) {
+    const text = page ? page.content : `${c.title}\n${c.snippet}`
+    if (page) {
+      run.stats.pages++
+      await this.save(run)
+    }
+    if (text.length < 200) return
+    const answer = (await this.deps.llm(listPrompt(run.profile!, c.url, text.slice(0, FIND_LIMITS.listChars)))) as {
+      entries?: Array<{ name?: string; website?: string; location?: string; note?: string }>
+    }
+    const host = domainOf(c.url).split('.')[0]
+    const places = new Set([...run.profile!.areas, run.brief.area ?? ''].map((a) => a.toLowerCase().split(',')[0].trim()))
+    const toRead: Candidate[] = []
+    const searches: Array<{ text: string; angle: string }> = []
+    for (const e of answer?.entries ?? []) {
+      const name = e.name?.trim() ?? ''
+      if (!name || places.has(name.toLowerCase()) || (host.length > 3 && name.toLowerCase() === host)) continue
+      if (!plausibleName(name, text)) continue
+      const site = (e.website ?? '').trim()
+      if (/^(https?:\/\/)?[a-z0-9-]+(\.[a-z0-9-]+)+/i.test(site) && !NEVER.test(domainOf(site))) {
+        const url = /^https?:\/\//.test(site) ? site : `https://${site}`
+        if (await this.deps.store.hasSeen(this.runId, urlKey(url))) continue
+        await this.deps.store.markSeen(this.runId, [urlKey(url)])
+        toRead.push({ title: name, url, snippet: e.location ?? '', runId: this.runId, kind: run.profile!.resultKind === 'person' ? 'person' : 'business', guess: 65, query: c.query, engines: c.engines, fromList: true })
+        continue
+      }
+      // no site of its own: kept with what the list says about it (often the price or why people recommend it),
+      // and looked up by name; when its own page turns up it is merged into this one
+      const note = (e.note ?? '').trim()
+      const location = (e.location ?? '').trim()
+      if (note) {
+        const inPlace = this.inPlace(run, `${location} ${note}`)
+        await this.keep(run, c, {
+          key: `list:${firmName(name)}|${location.toLowerCase()}`,
+          name,
+          what: note.slice(0, 120),
+          location,
+          fit: 50 + (inPlace ? 6 : 0),
+          why: note,
+          contacts: contactsIn(note, c.url, 'page'),
+          sources: [c.url],
+          facts: [],
+          meets: [],
+          unknown: run.profile!.must ?? [],
+          excerpt: note,
+        })
+      }
+      if (searches.length < 6) searches.push({ text: `${name} ${location}`.trim(), angle: 'list' })
+    }
+    await this.deps.store.pushCandidates(toRead)
+    await this.addQueries(searches, run.rounds)
+  }
+
+  /** Stores a result, merged with one found before under the same name in the same place. */
+  private async keep(
+    run: Run,
+    c: Candidate,
+    r: Pick<Lead, 'key' | 'name' | 'what' | 'location' | 'fit' | 'why' | 'contacts' | 'sources' | 'facts' | 'meets' | 'unknown' | 'excerpt'>
+  ) {
+    const existing = (await this.deps.store.getLead(this.runId, r.key)) ?? (await this.sameName(r.name, r.location))
+    const best = existing && existing.fit > r.fit ? existing : undefined
+    const lead: Lead = {
+      key: existing?.key ?? r.key,
+      runId: this.runId,
+      kind: run.profile!.resultKind === 'person' || c.kind === 'person' ? 'person' : 'business',
+      name: best?.name ?? r.name,
+      what: best?.what || r.what,
+      location: r.location || existing?.location || '',
+      fit: Math.max(r.fit, existing?.fit ?? 0),
+      why: best?.why || r.why,
+      url: existing && existing.key.startsWith('list:') && !r.key.startsWith('list:') ? c.url : (existing?.url ?? c.url),
+      contacts: mergeContacts(existing?.contacts ?? [], r.contacts),
+      people: existing?.people ?? [],
+      sources: [...new Set([...(existing?.sources ?? []), ...r.sources])],
+      query: existing?.query ?? c.query,
+      engine: existing?.engine ?? c.engines[0],
+      foundAt: existing?.foundAt ?? this.deps.now(),
+      excerpt: best?.excerpt ?? r.excerpt,
+      facts: (r.facts ?? []).some((f) => f.value) ? r.facts : existing?.facts,
+      meets: [...new Set([...(existing?.meets ?? []), ...(r.meets ?? [])])],
+      unknown: (r.unknown ?? []).filter((u) => !(existing?.meets ?? []).includes(u)),
+    }
+    await this.deps.store.putLead(lead)
+    if (!existing) {
+      await this.log('lead', `${lead.name} (${lead.fit})`)
+      for (const e of c.engines) run.stats.byEngine[e] = (run.stats.byEngine[e] ?? 0) + 1
+      const q = (await this.deps.store.queries(this.runId)).find((x) => x.text === c.query)
+      if (q) {
+        q.leads++
+        await this.deps.store.putQuery(q)
+      }
+    }
+    await this.save(run)
+    await this.recount()
+  }
+
+  private async sameName(name: string, location: string): Promise<Lead | undefined> {
+    const n = firmName(name)
+    if (n.length < 4) return undefined
+    const town = location.toLowerCase().split(',')[0].trim()
+    for (const l of await this.deps.store.leads(this.runId)) {
+      if (firmName(l.name) !== n) continue
+      const lt = l.location.toLowerCase().split(',')[0].trim()
+      if (!town || !lt || lt === town) return l
+    }
+    return undefined
+  }
+
+  private async recount() {
+    const run = await this.run()
+    const leads = await this.deps.store.leads(this.runId)
+    run.stats.leads = leads.length
+    run.stats.good = leads.filter((l) => l.fit >= GOOD_FIT).length
+    run.stats.contacts = leads.reduce((n, l) => n + l.contacts.length, 0)
+    await this.save(run)
+  }
+}

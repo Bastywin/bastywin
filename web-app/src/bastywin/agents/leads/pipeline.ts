@@ -82,7 +82,7 @@ export const LIMITS = {
 }
 
 /** Sites that are never a buyer's own page (encyclopedias, giant platforms, search engines). */
-const NOT_A_BUYER = [
+export const NOT_A_BUYER = [
   'wikipedia.org',
   'wikimedia.org',
   'youtube.com',
@@ -156,7 +156,7 @@ export function isPost(url: string): boolean {
 }
 
 /** Directories, review and booking sites: they name buyers (a list to mine) but are never a buyer themselves. */
-const DIRECTORY = /(?:^|\.)(?:yelp\.[a-z.]+|tripadvisor\.[a-z.]+|opentable\.com|yellowpages\.[a-z.]+|bbb\.org|angi\.com|thumbtack\.com|houzz\.com|foursquare\.com|eater\.com|timeout\.com|zomato\.com|booking\.com|expedia\.com|hotels\.com|indeed\.com|glassdoor\.com|bidnetdirect\.com|2gis\.ru|zoon\.ru|yell\.ru)$/
+export const DIRECTORY = /(?:^|\.)(?:yelp\.[a-z.]+|tripadvisor\.[a-z.]+|opentable\.com|yellowpages\.[a-z.]+|bbb\.org|angi\.com|thumbtack\.com|houzz\.com|foursquare\.com|eater\.com|timeout\.com|zomato\.com|booking\.com|expedia\.com|hotels\.com|indeed\.com|glassdoor\.com|bidnetdirect\.com|2gis\.ru|zoon\.ru|yell\.ru)$/
 
 /** A name the model made up from the profile instead of reading it: too long, a sentence, or not on the page. */
 export function plausibleName(name: string, text: string): boolean {
@@ -215,7 +215,7 @@ export function looksLikeSeller(hit: Hit, sellerWords: string[]): boolean {
 }
 
 /** Profile pages behind a login: read from the search snippet, never fetched. */
-const SNIPPET_ONLY = /(?:^|\.)(?:linkedin\.com|facebook\.com|instagram\.com|x\.com|twitter\.com|vk\.com|ok\.ru)$/
+export const SNIPPET_ONLY = /(?:^|\.)(?:linkedin\.com|facebook\.com|instagram\.com|x\.com|twitter\.com|vk\.com|ok\.ru)$/
 
 export function urlKey(url: string): string {
   try {
@@ -237,11 +237,11 @@ export function firmName(name: string): string {
     .trim()
 }
 
-function normQuery(q: string): string {
+export function normQuery(q: string): string {
   return q.toLowerCase().replace(/["'«»]/g, '').replace(/\s+/g, ' ').trim()
 }
 
-function id(): string {
+export function id(): string {
   return Math.random().toString(36).slice(2, 10) + Date.now().toString(36)
 }
 
