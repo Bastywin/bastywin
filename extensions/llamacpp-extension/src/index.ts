@@ -2618,6 +2618,36 @@ export default class llamacpp_extension extends AIEngine implements EmbeddingEng
   return completionResponse
  }
 
+ /**
+  * A plain text completion (no chat template): for models whose template a
+  * chat request cannot fill, such as TranslateGemma (it takes only a text to
+  * translate with language codes, which the OpenAI message form drops). The
+  * caller writes the whole prompt in the model's own format.
+  */
+ async complete(
+  opts: { model: string; prompt: string; max_tokens?: number; temperature?: number; stop?: string[] },
+  abortController?: AbortController
+ ): Promise<{ text: string; tokens?: number }> {
+  const release = await this.acquireEngineLease()
+  try {
+   const sessionInfo = await this.ensureHealthySession(opts.model)
+   const response = await this.loopbackFetch(`http://localhost:${sessionInfo.port}/v1/completions`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${sessionInfo.api_key}` },
+    body: JSON.stringify({ ...opts, stream: false, cache_prompt: true }),
+    signal: abortController?.signal,
+   })
+   if (!response.ok) {
+    const errorData = await response.json().catch(() => null)
+    throw new Error(`API request failed with status ${response.status}: ${JSON.stringify(errorData)}`)
+   }
+   const j = (await response.json()) as { choices?: Array<{ text?: string }>; usage?: { completion_tokens?: number } }
+   return { text: j.choices?.[0]?.text ?? '', tokens: j.usage?.completion_tokens }
+  } finally {
+   release()
+  }
+ }
+
  override async delete(modelId: string): Promise<void> {
   const modelDir = await joinPath([
    await this.getProviderPath(),

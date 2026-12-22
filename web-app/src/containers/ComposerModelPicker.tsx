@@ -15,6 +15,7 @@ import { localStorageKey } from '@/constants/localStorage'
 import { route } from '@/constants/routes'
 import { useTranslation } from '@/i18n/react-i18next-compat'
 import { getLastUsedModel } from '@/utils/getModelToStart'
+import { isTranslationModel } from '@/bastywin/modelKinds'
 
 interface ComposerModelPickerProps {
   model?: ThreadModel
@@ -169,7 +170,7 @@ export default function ComposerModelPicker({
     const key = initializationKey
     if (initialized.current === key) return
     const exists = (p: string, id: string) => providers.some(
-      (provider) => provider.active && provider.provider === p && provider.models.some((m) => m.id === id && !m.embedding)
+      (provider) => provider.active && provider.provider === p && provider.models.some((m) => m.id === id && !m.embedding && !isTranslationModel(m.id))
     )
     if (model) {
       if (exists(model.provider, model.id)) {
@@ -183,7 +184,7 @@ export default function ComposerModelPicker({
         initialized.current = key
       }
       else {
-        const first = providers.find((p) => p.active && p.provider === 'llamacpp')?.models.find((m) => !m.embedding)
+        const first = providers.find((p) => p.active && p.provider === 'llamacpp')?.models.find((m) => !m.embedding && !isTranslationModel(m.id))
         selectModelProvider(first ? 'llamacpp' : '', first?.id ?? '')
         if (!last && first) initialized.current = key
       }
@@ -209,7 +210,7 @@ export default function ComposerModelPicker({
 
   const available = providers.filter((p) => p.active).map((p) => ({
     ...p,
-    models: p.models.filter((m) => !m.embedding && (
+    models: p.models.filter((m) => !m.embedding && !isTranslationModel(m.id) && (
       p.provider === 'llamacpp' || p.provider === 'mlx' || providerHasRemoteApiKeys(p) ||
       !predefinedProviders.some((known) => known.provider.includes(p.provider))
     )),

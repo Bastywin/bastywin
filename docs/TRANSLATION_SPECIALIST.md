@@ -49,8 +49,27 @@ flowchart TD
 | 1–2 minute segments | 285 s pieces for whisper (its 30 s windows run inside), 24-line batches for translation | fewer cuts in the middle of a sentence; each piece and batch saved, so a restart loses at most one |
 | RAG over earlier translations | glossary first (from the chat: "translate X as Y"; also given to the speech model so names are spelled right) | most of the gain for little cost; RAG later if needed |
 | QC: leftovers, numbers, length, loops + reviewer pass + 5% back-translation | the same code checks, one fix pass with the problems named; no back-translation | back-translation doubles the model time on a laptop for little signal |
-| TranslateGemma 4B/12B presets, pivot/compare modes | the chat's current model now; TranslateGemma as a catalog option later | only community GGUF builds exist; their prompt format must be checked first |
-| download links with yt-dlp | choose a file now; links later | YouTube over Tor is often blocked, and yt-dlp now needs a JavaScript runtime; owner decision pending |
+| TranslateGemma 4B/12B presets, pivot/compare modes | TranslateGemma 4B and 12B as optional downloads ("For translation" on the Models page); when one is installed it translates videos and recordings, otherwise the chat model does; no pivot/compare modes | owner 12-22: the person decides what to download; each card says what the model is for and whether it is worth it on that computer |
+| download links with yt-dlp | links download directly (yt-dlp + Deno, a one-time download of the official builds, checksums checked); the card says the site sees the internet address | owner 12-22: direct, with a clear note (YouTube over Tor is mostly blocked) |
+
+## Translation models (TranslateGemma)
+
+Catalog key `translation` (app versions before 0.1.7 ignore it, so they never offer these as chat models):
+TranslateGemma 4B (Q4_K_M 2.5 GB, Q6_K, Q8_0) and 12B (Q4_K_M 7.3 GB, Q6_K, Q8_0), community GGUF builds of Google's
+weights from Hugging Face, checksums in the catalog. Their chat template accepts only one text with language codes
+(the OpenAI message form drops the codes, and a plain message raises an error), so:
+
+- the app sends Google's own prompt as a raw completion (`complete()` in the llamacpp extension, engine route
+  `/v1/completions`);
+- chat pickers never list them (`isTranslationModel`);
+- 8 lines go in as one numbered text; a reply that does not give back exactly lines 1..8 (the model joins or splits
+  sentences that run across lines) is not trusted and those lines are translated one at a time;
+- a glossary cannot be asked for: its terms are written into the original as their translation first, and the model
+  keeps and declines them ("ΔΕΘ" -> "На Салоникской ярмарке");
+- lines with a problem are translated again on their own, the version with fewer problems kept.
+
+The Models page verdict per computer: too big ("don't download it"), slow ("not recommended here"), not needed (the
+chat model in use translates as well: catalog `better_than_rank`, 4B beats ranks 1-2, 12B ranks 1-3), or good.
 
 ## Pieces
 
@@ -92,17 +111,19 @@ short lines that are nothing but such a credit.
 | Glossary ("ΔΕΘ = Салоникская ярмарка") | without: "на саммите" / "на прошлой неделе"; with: "На Салоникской ярмарке" 3 of 3 |
 | Lines left in amber | 1 of 96 (the invented credit, now dropped) |
 
+| TranslateGemma 4B Q4_K_M, engine, processor only (4 threads) | same 96 lines: Russian 114 s (22 requests), English 92 s (13), no line left with a problem; glossary 1 of 1 |
+| TranslateGemma vs Gemma E2B | more accurate ("противоракетной обороны" where E2B wrote "контрблока"; E2B's "расправились с господином Локтаки" is a mistranslation) |
+
 Windows laptops without a graphics card still need measuring; the card shows the real speed and time left.
 
 ## Not done yet
 
 1. **Opus audio** (WebM from browsers, Telegram voice notes): symphonia has no Opus decoder. Plan: decode in the
    webview (`AudioContext.decodeAudioData`) and write through `bw_media_write`.
-2. **Links** (YouTube, Telegram, direct MP4 links): needs the owner's decision on Tor versus direct download.
-3. **Editor**: edit a line in the card; a corrected name goes to the glossary.
-4. **Burned-in subtitles** and dubbing (the TTS engine exists).
-5. **Documents** (DOCX/PDF translation keeping layout).
-6. **TranslateGemma** in the model catalog after a prompt-format test against the current model.
+2. **Editor**: edit a line in the card; a corrected name goes to the glossary.
+3. **Burned-in subtitles** and dubbing (the TTS engine exists).
+4. **Documents** (DOCX/PDF translation keeping layout).
+5. **Text in the chat with TranslateGemma**: pasted text is still translated by the chat model.
 
 ## Tests
 

@@ -61,6 +61,8 @@ export type CatalogModel = {
   description: L10n
   default_quant: string
   quants: Quant[]
+  /** Translation models only: chat models up to this rank translate worse than this one. */
+  better_than_rank?: number
 }
 
 export type Catalog = {
@@ -68,6 +70,8 @@ export type Catalog = {
   updated: string
   embedding: { id: string; name: string; file: string; url: string; pooling: string; size: number; sha256: string }
   models: CatalogModel[]
+  /** Translation-only models (TranslateGemma): never offered for chat. */
+  translation?: CatalogModel[]
 }
 
 export type Banner = {

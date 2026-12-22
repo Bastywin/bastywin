@@ -14,7 +14,7 @@ import { openExternalUrl } from '@/lib/externalLink'
 import { cn } from '@/lib/utils'
 import { useBastywin } from '@/bastywin/store'
 import { errorText, pick, useBwLang } from '@/bastywin/lang'
-import { LLAMACPP } from '@/bastywin/chat'
+import { LLAMACPP, modelForSpecialist } from '@/bastywin/chat'
 import { formatGB, recommend, type ModelAdvice } from '@/bastywin/recommend'
 import { VoiceTypingCard } from '@/bastywin/components/VoiceTypingCard'
 
@@ -40,6 +40,10 @@ function ModelsPage() {
 
   const rec = useMemo(
     () => (catalog && hardware.total_memory ? recommend(catalog.models, hardware) : undefined),
+    [catalog, hardware]
+  )
+  const tr = useMemo(
+    () => (catalog?.translation?.length && hardware.total_memory ? recommend(catalog.translation, hardware) : undefined),
     [catalog, hardware]
   )
 
@@ -93,6 +97,18 @@ function ModelsPage() {
           </div>
         </>
       )}
+
+      {tr && (
+        <section className="mt-8" data-testid="bw-translation-models">
+          <h2 className="font-semibold">{t('bastywin:models.translation.title')}</h2>
+          <p className="text-sm text-muted-foreground mt-1 mb-3 max-w-3xl">{t('bastywin:models.translation.intro')}</p>
+          <div className="flex flex-col gap-3">
+            {[...tr.advice].reverse().map((a) => (
+              <ModelCard key={a.model.id} advice={a} compact translation />
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   )
 }
@@ -103,12 +119,15 @@ function ModelCard({
   hint,
   highlight,
   compact,
+  translation,
 }: {
   advice: ModelAdvice
   badge?: string
   hint?: string
   highlight?: boolean
   compact?: boolean
+  /** A translation-only model: what it is for and whether it is worth it on this computer, no "use for chat". */
+  translation?: boolean
 }) {
   const { t } = useTranslation()
   const lang = useBwLang()
@@ -148,6 +167,8 @@ function ModelCard({
     }
   }
 
+  const verdict = translation ? translationVerdict(advice, t) : undefined
+
   const fitLabel =
     fit === 'fast' ? t('bastywin:models.fitFast') : fit === 'slow' ? t('bastywin:models.fitSlow') : t('bastywin:models.fitNo')
 
@@ -186,6 +207,14 @@ function ModelCard({
             )}
           </div>
           {hint && <div className="text-xs text-muted-foreground mt-2">{hint}</div>}
+          {verdict && (
+            <div
+              className={cn('text-sm mt-2', verdict.ok ? 'text-foreground' : 'text-amber-700 dark:text-amber-400')}
+              data-testid={`bw-model-verdict-${model.id}`}
+            >
+              {installed ? t('bastywin:models.translation.inUse') : verdict.text}
+            </div>
+          )}
           {model.abliterated && !compact && (
             <div className="text-xs text-muted-foreground mt-2">{t('bastywin:models.uncensored')}</div>
           )}
@@ -195,6 +224,7 @@ function ModelCard({
           {installed ? (
             <>
               <span className="text-sm text-green-600 dark:text-green-400">{t('bastywin:models.downloaded')}</span>
+              {!translation && (
               <Button
                 size="sm"
                 variant={isDefault ? 'secondary' : 'outline'}
@@ -203,6 +233,7 @@ function ModelCard({
               >
                 {isDefault ? t('bastywin:models.isDefault') : t('bastywin:models.useDefault')}
               </Button>
+              )}
               <Button size="sm" variant="ghost" onClick={() => void remove()}>
                 {t('bastywin:models.delete')}
               </Button>
@@ -220,7 +251,7 @@ function ModelCard({
           ) : (
             <Button
               size="sm"
-              variant={fit === 'fast' ? 'default' : 'outline'}
+              variant={fit === 'fast' && (!verdict || verdict.ok) ? 'default' : 'outline'}
               disabled={fit === 'no'}
               onClick={() => void start()}
               data-testid={`bw-model-download-${model.id}`}
@@ -232,4 +263,21 @@ function ModelCard({
       </div>
     </section>
   )
+}
+
+/**
+ * Whether a translation model is worth downloading here (owner 12-22: say what it is for and whether it will work
+ * on this computer; if not, discourage it): too big, too slow, or not better than the chat model already there.
+ */
+function translationVerdict(advice: ModelAdvice, t: (k: string, o?: Record<string, unknown>) => string): { ok: boolean; text: string } {
+  if (advice.fit === 'no') return { ok: false, text: t('bastywin:models.translation.no') }
+  if (advice.fit === 'slow') return { ok: false, text: t('bastywin:models.translation.slow') }
+  const chat = modelForSpecialist('*')
+  const ranks = useBastywin.getState().catalog?.models ?? []
+  const chatRank = chat?.local ? ranks.find((m) => m.id === chat.id)?.rank : undefined
+  if (chat && (!chat.local || (chatRank ?? 0) > (advice.model.better_than_rank ?? 0)))
+    return { ok: false, text: t('bastywin:models.translation.notNeeded', { name: chat.name }) }
+  return chat
+    ? { ok: true, text: t('bastywin:models.translation.good', { name: chat.name }) }
+    : { ok: true, text: t('bastywin:models.translation.goodNoChat') }
 }

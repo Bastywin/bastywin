@@ -107,6 +107,11 @@ export function MediaCard({ jobId }: { jobId: string }) {
           )}
         </div>
       )}
+      {job.translator && (
+        <div className="text-xs text-muted-foreground" data-testid="bw-media-translator">
+          {t('bastywin:translate.translatedWith', { name: job.translator })}
+        </div>
+      )}
       {job.glossary.length > 0 && (
         <div className="text-xs text-muted-foreground" data-testid="bw-media-glossary">
           {t('bastywin:translate.glossary')}: {job.glossary.map((g) => `${g.term} = ${g.translation}`).join(', ')}

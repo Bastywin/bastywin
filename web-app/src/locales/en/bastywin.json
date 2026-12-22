@@ -135,7 +135,17 @@
     "all": "All models",
     "uncensored": "Abliterated: answers without refusals. Community-made; you are responsible for how you use it.",
     "noCatalog": "The model list loads the first time you are online.",
-    "source": "Source"
+    "source": "Source",
+    "translation": {
+      "title": "For translation (optional)",
+      "intro": "These models only translate: they cannot chat or follow instructions. When one is downloaded, the Translation specialist uses it to translate videos and recordings; without one, your chat model translates. Text you paste into the chat is still translated by the chat model.",
+      "no": "Too big for this computer: it would not run here. Don't download it.",
+      "slow": "This computer would run it slowly (part of it on the processor), so translating a video would take a long time. Not recommended here.",
+      "notNeeded": "Not needed: your chat model {{name}} already translates as well or better. Download it only to compare.",
+      "good": "Runs well here, and translates videos more accurately than {{name}}.",
+      "goodNoChat": "Runs well here.",
+      "inUse": "The Translation specialist uses it for videos and recordings."
+    }
   },
   "account": {
     "title": "Account",
@@ -470,6 +480,7 @@
     "toolsInstall": "Download the video helper (about {{mb}} MB)",
     "toolsDownloading": "Downloading the helper: {{percent}}%",
     "toolsUnsupported": "There is no build of the video helper for this kind of computer yet. Download the video yourself and choose the file instead.",
-    "direct": "Downloaded directly: {{site}} sees your internet address."
+    "direct": "Downloaded directly: {{site}} sees your internet address.",
+    "translatedWith": "Translated with {{name}}"
   }
 }

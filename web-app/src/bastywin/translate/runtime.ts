@@ -4,6 +4,7 @@ import { EngineManager } from '@janhq/core'
 import { useAppState } from '@/hooks/useAppState'
 import { getServiceHub } from '@/hooks/useServiceHub'
 import { askModel } from '../agents/leads/runtime'
+import { installedTranslationModel, LLAMACPP } from '../chat'
 import { installVoiceModel, voiceModelInstalled, voicePath, VOICE_FILES } from '../dictation'
 import { specialistIdsOfThread } from '../retrieval'
 import { linksIn } from '../siteReader'
@@ -97,6 +98,19 @@ async function readSamples(file: string, start: number, count: number): Promise<
   return new Float32Array(buf instanceof ArrayBuffer ? buf : new Uint8Array(buf as unknown as number[]).buffer)
 }
 
+/** A raw completion on the engine (translation models take Google's prompt, not a chat). */
+async function completeOnEngine(model: string, prompt: string, maxTokens: number, signal?: AbortSignal): Promise<string> {
+  const engine = EngineManager.instance().get(LLAMACPP) as unknown as {
+    complete(o: Record<string, unknown>, ac?: AbortController): Promise<{ text: string }>
+  }
+  if (!engine?.complete) throw new Error('no_local_model')
+  const ac = new AbortController()
+  if (signal?.aborted) ac.abort()
+  else signal?.addEventListener('abort', () => ac.abort(), { once: true })
+  const r = await engine.complete({ model, prompt, max_tokens: maxTokens, temperature: 0.2, stop: ['<end_of_turn>'] }, ac)
+  return r.text
+}
+
 const chatBusy = () => {
   const s = useAppState.getState()
   return Boolean(s.streamingContent) || Object.keys(s.streamingContents ?? {}).length > 0
@@ -113,6 +127,7 @@ export async function startMedia(jobId: string, modelId?: string): Promise<void>
   useMedia.setState({ active: jobId })
   await listenOnce().catch(() => undefined)
   await loadMedia()
+  const tm = installedTranslationModel()
   const runner = new MediaRunner(
     {
       store: mediaStore,
@@ -123,6 +138,7 @@ export async function startMedia(jobId: string, modelId?: string): Promise<void>
       samples: readSamples,
       transcribe: transcribeOnEngine,
       llm: (p, signal) => askModel({ ...p }, modelId ?? job.model, signal),
+      mt: tm && { name: tm.name, complete: (prompt, maxTokens, signal) => completeOnEngine(tm.id, prompt, maxTokens, signal) },
       removeAudio: (file) => invoke('bw_media_remove', { file }),
       fetch: (url, job) => invoke('bw_media_fetch', { url, job }),
       now: () => Date.now(),

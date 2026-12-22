@@ -39,6 +39,8 @@ export type MediaJob = {
   asrAudio?: number
   asrMs?: number
   model?: string
+  /** The translation model that translated the lines (TranslateGemma), when one did. */
+  translator?: string
 }
 
 export type Segment = {

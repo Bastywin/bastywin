@@ -1,6 +1,6 @@
 import type { Prompt } from '../agents/leads/prompts'
 import { planChunks, SR } from './chunks'
-import { batchesOf, checkLine, fixPrompt, langName, linesOf, translatePrompt } from './translator'
+import { batchesOf, checkLine, fixPrompt, langName, linesOf, mtPrompt, oneLine, strictLines, translatePrompt, withGlossary } from './translator'
 import type { MediaJob, MediaStore, Segment } from './types'
 
 export type Transcribed = { language: string; segments: Array<{ t0: number; t1: number; text: string }>; ms: number }
@@ -14,6 +14,11 @@ export interface MediaDeps {
   samples: (file: string, start: number, count: number) => Promise<Float32Array>
   transcribe: (pcm: Float32Array, opts: { language: string; prompt?: string; unload?: boolean }) => Promise<Transcribed>
   llm: (p: Prompt, signal?: AbortSignal) => Promise<unknown>
+  /**
+   * A translation model the person downloaded (TranslateGemma): a raw prompt in, its text out. When there is one,
+   * it translates the lines instead of the chat model.
+   */
+  mt?: { name: string; complete: (prompt: string, maxTokens: number, signal?: AbortSignal) => Promise<string> }
   removeAudio?: (file: string) => Promise<void>
   /** Downloads the sound of a link into the media folder (see core/media/links.rs). */
   fetch?: (url: string, jobId: string) => Promise<{ file: string; path: string; title: string }>
@@ -188,6 +193,7 @@ export class MediaRunner {
       if (s.translation !== undefined) break
       open.push(s)
     }
+    if (this.deps.mt) return this.translateWithModel(job, all, open, signal)
     let batch = batchesOf(open)[0]
     const previous = all
       .slice(Math.max(0, firstOpen - 3), firstOpen)
@@ -214,6 +220,53 @@ export class MediaRunner {
     await this.deps.store.putSegments(batch.map((s, i) => ({ ...s, translation: got[i], problems: problems[i].length ? problems[i] : undefined })))
     const translated = all.filter((s) => s.translation !== undefined).length + batch.length
     return this.save({ ...job, translated, note: undefined })
+  }
+
+  /**
+   * The same with a translation model: 8 lines at a time as one numbered text (some context, few joined lines);
+   * lines it did not give back one for one, and lines with a problem, are translated again one at a time, and per
+   * line the version with fewer problems is kept.
+   */
+  private async translateWithModel(job: MediaJob, all: Segment[], open: Segment[], signal: AbortSignal): Promise<MediaJob> {
+    const mt = this.deps.mt!
+    const batch = batchesOf(open, 900, 8)[0]
+    const source = job.detected ?? (job.language === 'auto' ? 'en' : job.language)
+    const target = job.target!
+    const src = batch.map((s) => withGlossary(s.text, job.glossary))
+    const room = (text: string) => Math.min(2000, 60 + Math.round(text.length * 1.2))
+    const one = async (i: number) => {
+      try {
+        return oneLine(await mt.complete(mtPrompt(src[i], source, target), room(src[i]), signal), src[i])
+      } catch (e) {
+        if (signal.aborted) throw e
+        return ''
+      }
+    }
+    const text = src.map((t, i) => `${i + 1}. ${t}`).join('\n')
+    let got: string[] | undefined
+    try {
+      got = strictLines(await mt.complete(mtPrompt(text, source, target), room(text), signal), batch.length)
+    } catch (e) {
+      if (signal.aborted) throw e
+    }
+    if (!got) {
+      got = []
+      for (let i = 0; i < batch.length; i++) got.push(await one(i))
+    }
+    const check = (i: number, line: string) => checkLine(batch[i].text, line, target, job.glossary)
+    let problems = got.map((g, i) => check(i, g))
+    for (let i = 0; i < batch.length; i++) {
+      if (!problems[i].length) continue
+      const again = await one(i)
+      const p2 = check(i, again)
+      if (again && p2.length < problems[i].length) {
+        got[i] = again
+        problems[i] = p2
+      }
+    }
+    await this.deps.store.putSegments(batch.map((s, i) => ({ ...s, translation: got![i], problems: problems[i].length ? problems[i] : undefined })))
+    const translated = all.filter((s) => s.translation !== undefined).length + batch.length
+    return this.save({ ...job, translated, translator: mt.name, note: undefined })
   }
 }
 

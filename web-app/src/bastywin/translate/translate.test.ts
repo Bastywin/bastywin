@@ -6,7 +6,7 @@ import { asMediaDetails, asTranslateAction, fileName, mediaPathIn, mergeGlossary
 import { isCredit, MediaRunner, speechPrompt, timeLeft, type MediaDeps } from './runner'
 import { MemoryMediaStore } from './store'
 import { clock, cuesOf, stamp, toMd, toSrt, toTxt, toVtt, wrap } from './subtitles'
-import { batchesOf, checkLine, linesOf, translatePrompt } from './translator'
+import { batchesOf, checkLine, linesOf, mtPrompt, oneLine, strictLines, translatePrompt, withGlossary } from './translator'
 import type { MediaJob, Segment } from './types'
 
 const seg = (n: number, t0: number, t1: number, text: string, translation?: string): Segment => ({
@@ -435,5 +435,98 @@ describe('videos from links', () => {
       'l1'
     ).loop(new AbortController().signal)
     expect(out?.status).toBe('paused')
+  })
+})
+
+describe('a translation model (TranslateGemma)', () => {
+  it("writes Google's prompt, with the language names and codes", () => {
+    const p = mtPrompt('1. Καλημέρα', 'el', 'Russian')
+    expect(p.startsWith('<start_of_turn>user\nYou are a professional Greek (el) to Russian (ru) translator.')).toBe(true)
+    expect(p).toContain('Please translate the following Greek text into Russian:\n\n\n1. Καλημέρα<end_of_turn>\n<start_of_turn>model\n')
+  })
+
+  it('trusts only replies with every line back one for one', () => {
+    expect(strictLines('1. Один\n2. Два\n3. Три', 3)).toEqual(['Один', 'Два', 'Три'])
+    expect(strictLines('1. Один\n2. Два и три', 3)).toBeUndefined()
+    expect(strictLines('1. Один\n3. Три\n2. Два', 3)).toBeUndefined()
+    expect(strictLines('1. Один\n2.\n3. Три', 3)).toBeUndefined()
+    expect(oneLine('1. Один\nдва', 'Ένα δύο')).toBe('Один два')
+    expect(oneLine('2. Mai war es kalt', '2 Μαΐου έκανε κρύο')).toBe('2. Mai war es kalt')
+  })
+
+  it('writes glossary terms into the original as their translation, endings included', () => {
+    const g = [{ term: 'ΔΕΘ', translation: 'Салоникская ярмарка' }, { term: 'Θεσσαλονίκη', translation: 'Салоники' }]
+    expect(withGlossary('Στη ΔΕΘ και στη Θεσσαλονίκης το λιμάνι, όχι ΔΕΘΑ', g)).toBe('Στη Салоникская ярмарка και στη Салоники το λιμάνι, όχι ΔΕΘΑ')
+  })
+
+  const lines = ['Πρώτη γραμμή', 'Δεύτερη γραμμή', 'Τρίτη γραμμή', 'Τέταρτη γραμμή', 'Πέμπτη γραμμή', 'Έκτη γραμμή', 'Έβδομη γραμμή', 'Όγδοη γραμμή', 'Ένατη γραμμή', 'Δέκατη γραμμή']
+  const ru = ['Первая строка', 'Вторая строка', 'Третья строка', 'Четвёртая строка', 'Пятая строка', 'Шестая строка', 'Седьмая строка', 'Восьмая строка', 'Девятая строка', 'Десятая строка']
+  const setup = async () => {
+    const store = new MemoryMediaStore()
+    await store.putJob({
+      id: 'm1', threadId: 't', createdAt: 1, status: 'working', stage: 'translate', source: { path: '/v.mp4', name: 'v.mp4' },
+      language: 'el', detected: 'el', target: 'Russian', glossary: [], chunks: [], segments: 10, translated: 0,
+    })
+    await store.putSegments(lines.map((t, i) => ({ ...seg(i, i * 1000, i * 1000 + 900, t), id: `m1|${i}`, jobId: 'm1' })))
+    return store
+  }
+  const noLlm = async () => {
+    throw new Error('the chat model must not be asked')
+  }
+  const base = (store: MemoryMediaStore, complete: NonNullable<MediaDeps['mt']>['complete']): MediaDeps => ({
+    store,
+    speechModel: async () => undefined,
+    extract: async () => ({ seconds: 0, samples: 0 }),
+    samples: async () => new Float32Array(0),
+    transcribe: async () => ({ language: 'el', ms: 0, segments: [] }),
+    llm: noLlm,
+    mt: { name: 'TranslateGemma 4B', complete },
+    now: () => 0,
+    sleep: async () => undefined,
+  })
+  const asked = (prompt: string) => prompt.split(':\n\n\n')[1].split('<end_of_turn>')[0]
+
+  it('translates 8 lines at a time, and one at a time where the numbering went astray', async () => {
+    const store = await setup()
+    const log: string[] = []
+    const out = await new MediaRunner(
+      base(store, async (prompt) => {
+        const text = asked(prompt)
+        const nums = [...text.matchAll(/^(\d+)\. (.*)$/gm)]
+        if (!nums.length) {
+          log.push('one')
+          return ru[lines.indexOf(text)]
+        }
+        log.push(`batch ${nums.length}`)
+        // the first batch comes back with lines 2 and 3 joined
+        if (nums.length === 8) return '1. Первая строка\n2. Вторая строка, третья строка\n3. Четвёртая строка'
+        return nums.map((m, i) => `${i + 1}. ${ru[lines.indexOf(m[2])]}`).join('\n')
+      }),
+      'm1'
+    ).loop(new AbortController().signal)
+    expect(out?.status).toBe('done')
+    expect(out?.translator).toBe('TranslateGemma 4B')
+    expect(log).toEqual(['batch 8', ...Array(8).fill('one'), 'batch 2'])
+    const segs = (await store.segments('m1')).sort((a, b) => a.idx - b.idx)
+    expect(segs.map((s) => s.translation)).toEqual(ru)
+    expect(segs.every((s) => !s.problems)).toBe(true)
+  })
+
+  it('translates a line with a problem again on its own and keeps the better version', async () => {
+    const store = await setup()
+    const out = await new MediaRunner(
+      base(store, async (prompt) => {
+        const text = asked(prompt)
+        const nums = [...text.matchAll(/^(\d+)\. (.*)$/gm)]
+        if (!nums.length) return ru[lines.indexOf(text)]
+        // line 1 left in Greek in the batch
+        return nums.map((m, i) => `${i + 1}. ${m[2] === lines[0] ? 'Πρώτη строка' : ru[lines.indexOf(m[2])]}`).join('\n')
+      }),
+      'm1'
+    ).loop(new AbortController().signal)
+    expect(out?.status).toBe('done')
+    const segs = (await store.segments('m1')).sort((a, b) => a.idx - b.idx)
+    expect(segs[0].translation).toBe('Первая строка')
+    expect(segs[0].problems).toBeUndefined()
   })
 })

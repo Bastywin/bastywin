@@ -11,7 +11,8 @@ import type { MediaJob, Segment } from './types'
  * The Translation specialist against the real engine (whisper.cpp in jan-llama-worker) and a real local model.
  * Skipped unless TR_LIVE=1. TR_ENGINE = worker URL (key "test"), TR_LLM = llama-server, TR_AUDIO = 16 kHz mono f32
  * file as the app decodes it, TR_MODELS = the speech model folder as the worker sees it, TR_TARGETS = languages,
- * TR_GLOSSARY = "term=translation;...", TR_OUT = folder for the SRT files.
+ * TR_GLOSSARY = "term=translation;...", TR_OUT = folder for the SRT files, TR_SEGS = a saved transcript to translate,
+ * TR_MT = a translation model id in the engine (TranslateGemma) to translate with instead of TR_LLM.
  */
 const live = process.env.TR_LIVE === '1'
 const engine = process.env.TR_ENGINE ?? 'http://127.0.0.1:18556'
@@ -58,6 +59,21 @@ async function llm(p: Prompt): Promise<unknown> {
     console.log(`BAD JSON (finish ${j.choices?.[0]?.finish_reason}, max ${p.maxTokens}, usage ${JSON.stringify(j.usage)}): ${text.slice(0, 300)} ... ${text.slice(-200)}`)
     throw e
   }
+}
+
+/** TR_MT = a translation model in the engine (TranslateGemma): a raw completion, as the app sends it. */
+const mtModel = process.env.TR_MT
+async function mt(prompt: string, maxTokens: number): Promise<string> {
+  llmCalls++
+  const t = Date.now()
+  const r = await fetch(`${engine}/v1/completions`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: 'Bearer test' },
+    body: JSON.stringify({ model: mtModel, prompt, max_tokens: maxTokens, temperature: 0.2, stop: ['<end_of_turn>'], cache_prompt: true }),
+  })
+  const j = (await r.json()) as { choices?: Array<{ text?: string }> }
+  llmMs += Date.now() - t
+  return j.choices?.[0]?.text ?? ''
 }
 
 function readF32(start: number, count: number): Float32Array {
@@ -107,6 +123,7 @@ function deps(store: MemoryMediaStore, onChange?: (j: MediaJob) => void): MediaD
     samples: async (_f, s, n) => readF32(s, n),
     transcribe,
     llm: (p) => llm(p),
+    ...(mtModel ? { mt: { name: mtModel, complete: mt } } : {}),
     now: () => Date.now(),
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
     onChange,

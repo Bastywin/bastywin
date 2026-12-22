@@ -5,16 +5,29 @@ import { getProviderTitle } from '@/lib/utils'
 import { useThreads } from '@/hooks/useThreads'
 import { getServiceHub } from '@/hooks/useServiceHub'
 import { EMBED_MODEL_ID } from './config'
+import { isTranslationModel } from './modelKinds'
 import { pick } from './lang'
 import { useBastywin } from './store'
 import type { Lang, Specialist } from './types'
 
 export const LLAMACPP = 'llamacpp'
+export { isTranslationModel }
 
-/** Installed local chat models (embedding models excluded). */
+/** Installed local chat models (embedding and translation-only models excluded). */
 export function installedChatModels(): Model[] {
   const p = useModelProvider.getState().getProviderByName(LLAMACPP)
-  return (p?.models ?? []).filter((m) => !m.embedding && m.id !== EMBED_MODEL_ID)
+  return (p?.models ?? []).filter((m) => !m.embedding && m.id !== EMBED_MODEL_ID && !isTranslationModel(m.id))
+}
+
+/** The best installed translation model (the person downloaded it for this), if any. */
+export function installedTranslationModel(): { id: string; name: string } | undefined {
+  const p = useModelProvider.getState().getProviderByName(LLAMACPP)
+  const ids = new Set((p?.models ?? []).map((m) => m.id))
+  const list = useBastywin.getState().catalog?.translation ?? []
+  const hit = [...list].sort((a, b) => b.rank - a.rank).find((m) => ids.has(m.id))
+  if (hit) return { id: hit.id, name: hit.name }
+  const other = (p?.models ?? []).find((m) => /^translategemma/i.test(m.id))
+  return other ? { id: other.id, name: other.name || other.id } : undefined
 }
 
 export function isInstalled(modelId: string): boolean {

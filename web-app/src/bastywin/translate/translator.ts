@@ -150,3 +150,51 @@ export function fixPrompt(first: Prompt, batch: Segment[], got: string[], proble
     user: `${first.user}\n\nSOME LINES NEED ANOTHER TRY. Return ALL lines again, fixing these:\n${bad.join('\n')}`,
   }
 }
+
+/**
+ * Translation models (TranslateGemma). They take no instructions, only Google's own prompt with a text, so the
+ * lines go in numbered as one text; a reply that does not give back exactly lines 1..n (the model joined or split
+ * sentences across lines) is not trusted, and those lines are translated one at a time. A glossary cannot be
+ * asked for: its terms are written into the original as their translation first, and the model keeps them.
+ */
+export const langCode = (name: string) => Object.keys(LANGS).find((k) => LANGS[k] === name) ?? name.toLowerCase().slice(0, 2)
+
+/** Google's prompt for TranslateGemma, as its chat template writes it (the template itself takes no plain message). */
+export function mtPrompt(text: string, sourceCode: string, target: string): string {
+  const src = langName(sourceCode)
+  const tc = langCode(target)
+  return (
+    `<start_of_turn>user\nYou are a professional ${src} (${sourceCode}) to ${target} (${tc}) translator. ` +
+    `Your goal is to accurately convey the meaning and nuances of the original ${src} text while adhering to ${target} grammar, ` +
+    'vocabulary, and cultural sensitivities.\n' +
+    `Produce only the ${target} translation, without any additional explanations or commentary. ` +
+    `Please translate the following ${src} text into ${target}:\n\n\n${text.trim()}<end_of_turn>\n<start_of_turn>model\n`
+  )
+}
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/** The original with glossary terms already in the target language ("ΔΕΘ" -> "Салоникская ярмарка"). */
+export function withGlossary(text: string, glossary: GlossaryEntry[]): string {
+  let out = text
+  for (const g of glossary) {
+    if (!g.term.trim() || !g.translation.trim()) continue
+    // a long word may change its ending in the original too
+    const words = g.term.trim().split(/\s+/).map((w) => (w.length > 5 ? `${escapeRe(w.slice(0, Math.max(4, w.length - 3)))}\\p{L}*` : escapeRe(w)))
+    out = out.replace(new RegExp(`(?<!\\p{L})${words.join('\\s+')}(?!\\p{L})`, 'giu'), g.translation)
+  }
+  return out
+}
+
+/** Lines 1..count, each exactly once and not empty; undefined when the numbering went astray. */
+export function strictLines(text: string, count: number): string[] | undefined {
+  const got = numbered(text)
+  if (got.length !== count || got.some((l, i) => l.n !== i + 1 || !l.text)) return undefined
+  return got.map((l) => l.text)
+}
+
+/** One line's reply as one line, without a number the model may have added (kept when the original has one). */
+export function oneLine(text: string, src: string): string {
+  const flat = text.replace(/\s+/g, ' ').trim()
+  return /^\s*\d/.test(src) ? flat : flat.replace(/^\**\d{1,3}\**\s*[.)]\**\s+/, '').trim()
+}
