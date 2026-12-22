@@ -624,6 +624,51 @@ def phase_task(a: App, arg: str):
         raise RuntimeError(f"the task found nothing in {minutes:.0f} min (status: {last[:200]})")
     if not a.exists('[data-testid="bw-task-summary"]'):
         raise RuntimeError("the task ended without its 'best options' summary")
+    task_from_plus_menu(a)
+
+
+WATCH_MSG = "a one-way flight from Moscow to Kazan on January 10"
+
+
+def task_from_plus_menu(a: App):
+    """Ready-made tasks in "+" (owner 12-22: tasks both after the answer and in the plus menu): the menu lists
+    them, "Watch prices" opens its form in a dialog (every day, alert price), and the started watch plans and
+    shows its daily schedule. The daily cycle itself is covered by the unit tests; the watch is stopped here."""
+    a.click('[data-testid="bw-composer-plus"]', 30)
+    a.click('[data-testid="bw-task-menu"]', 30)
+    time.sleep(1)
+    shown = [t for t in ("search", "searcher", "daily", "watch", "leads") if a.exists(f'[data-testid="bw-task-tpl-{t}"]')]
+    log("ready-made tasks in +:", ", ".join(shown))
+    for t in ("search", "searcher", "daily", "watch"):
+        if t not in shown:
+            raise RuntimeError(f"ready-made task {t!r} missing in the + menu (shown: {shown})")
+    a.shot("74-task-menu")
+    a.click('[data-testid="bw-task-tpl-watch"]')
+    a.find('[data-testid="bw-task-dialog"] [data-testid="bw-task-form"]', 30)
+    a.type('[data-testid="bw-task-text"]', WATCH_MSG)
+    a.click('[data-testid="bw-task-session-0.25"]')
+    a.type('[data-testid="bw-task-below"]', "5000")
+    a.shot("75-task-watch-form")
+    a.click('[data-testid="bw-task-start"]')
+    log("price watch started:", WATCH_MSG)
+    end = time.time() + 20 * 60
+    count = "return document.querySelectorAll('[data-testid=\"bw-task-plan\"]').length"
+    while time.time() < end and (a.js(count) or 0) < 2:
+        time.sleep(10)
+    a.shot("76-task-watch")
+    if (a.js(count) or 0) < 2:
+        raise RuntimeError("the price watch from + made no plan")
+    if not a.exists('[data-testid="bw-task-schedule"]'):
+        raise RuntimeError("the price watch shows no daily schedule")
+    log("price watch schedule:", a.text('[data-testid="bw-task-schedule"]').replace("\n", " ⏎ ")[:300])
+    # Windows: "Start Bastywin with the computer" on a daily task's card (not switched on here)
+    a.find('[data-testid="bw-task-autostart"]', 30)
+    log("start-with-computer switch shown, on:", a.js("return document.querySelector('[data-testid=\"bw-task-autostart\"]').checked"))
+    body = a.js("return document.body.innerText") or ""
+    if "5000" not in body:
+        raise RuntimeError("the price watch does not show the alert price")
+    stops = "var b=document.querySelectorAll('[data-testid=\"bw-run-stop\"]'); if(b.length){b[b.length-1].click(); return true} return false"
+    log("price watch stopped:", a.js(stops))
 
 
 def phase_websearch(a: App, sid: str):

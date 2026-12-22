@@ -55,6 +55,9 @@ import { pick as bwPick, useBwLang } from '@/bastywin/lang'
 import { multiSpecialistRisk, usePickedSpecialists } from '@/bastywin/specialistPick'
 import { assistantForSpecialists, setThreadSpecialists } from '@/bastywin/chat'
 import { specialistIdsOfMeta } from '@/bastywin/retrieval'
+import { TaskDialog, startTaskIn } from '@/bastywin/TaskChip'
+import { templatesFor, type TaskTemplateId } from '@/bastywin/taskTemplates'
+import { setPendingTask, takePendingTask, taskMessage, type TaskRequest } from '@/bastywin/tasks'
 import { appendDictation } from '@/bastywin/dictation'
 import { useGeneralSetting } from '@/hooks/useGeneralSetting'
 import { useModelProvider } from '@/hooks/useModelProvider'
@@ -443,6 +446,8 @@ const ChatInput = memo(function ChatInput({
   const selectedProvider = useModelProvider((state) => state.selectedProvider)
   const [message, setMessage] = useState('')
   const [optionsOpen, setOptionsOpen] = useState(false)
+  // Bastywin: a ready-made task picked in the "+" menu (owner 12-22: tasks both after the answer and in "+")
+  const [taskTemplate, setTaskTemplate] = useState<TaskTemplateId | null>(null)
   const [samplingOpen, setSamplingOpen] = useState(false)
   const optionsTriggerRef = useRef<HTMLButtonElement>(null)
   const assistantMenuOpen = useAssistantSwitcher((state) => state.open)
@@ -853,6 +858,9 @@ const ChatInput = memo(function ChatInput({
           `${SESSION_STORAGE_PREFIX.INITIAL_MESSAGE}${newThread.id}`,
           JSON.stringify(messagePayload)
         )
+        // a task started from "+" in a new chat: the thread page sends it as a task, not as a question
+        const pendingTask = takePendingTask()
+        if (pendingTask) sessionStorage.setItem(`bw-initial-task-${newThread.id}`, JSON.stringify(pendingTask))
 
         router.navigate({
           to: route.threadsDetail,
@@ -2085,8 +2093,22 @@ const ChatInput = memo(function ChatInput({
 
   const isStreaming = chatStatus === 'submitted' || chatStatus === 'streaming'
 
+  /** A task from the "+" menu: in an open chat the page posts it; in a new chat it goes with the first message. */
+  const startMenuTask = (task: TaskRequest) => {
+    setTaskTemplate(null)
+    if (onSubmit && currentThreadId) {
+      startTaskIn(currentThreadId, task)
+      setPrompt('')
+      return
+    }
+    setPendingTask(task)
+    // the new chat takes it on the way; if no chat was made (no model chosen, a temporary chat) it must not linger
+    void handleSendMessage(taskMessage(task)).finally(() => takePendingTask())
+  }
+
   return (
     <div className="@container/composer relative">
+      <TaskDialog template={taskTemplate} question={prompt} onClose={() => setTaskTemplate(null)} onStart={startMenuTask} />
       <div className="relative">
         <div
           className={cn(
@@ -2448,6 +2470,7 @@ const ChatInput = memo(function ChatInput({
                         <Button
                           ref={optionsTriggerRef}
                           aria-label={t('common:composer.addControls')}
+                          data-testid="bw-composer-plus"
                           variant="secondary"
                           size="icon"
                           className="shrink-0 rounded-full mr-1"
@@ -2581,6 +2604,26 @@ const ChatInput = memo(function ChatInput({
                                   </DropdownMenuCheckboxItem>
                                 )
                               })}
+                            </DropdownMenuSubContent>
+                          </DropdownMenuSub>
+                        )}
+                        {!scopeKey && (
+                          <DropdownMenuSub>
+                            <DropdownMenuSubTrigger disabled={isStreaming} data-testid="bw-task-menu">
+                              <span className="w-[18px] text-center">⏱</span>
+                              {t('bastywin:task.menu')}
+                            </DropdownMenuSubTrigger>
+                            <DropdownMenuSubContent className="min-w-0 w-[min(300px,calc(100vw-16px),var(--radix-dropdown-menu-content-available-width))]">
+                              {templatesFor(shownSpecialistIds).map((tpl) => (
+                                <DropdownMenuItem
+                                  key={tpl.id}
+                                  onClick={() => setTaskTemplate(tpl.id)}
+                                  data-testid={`bw-task-tpl-${tpl.id}`}
+                                >
+                                  <span className="w-[18px] text-center">{tpl.icon}</span>
+                                  <span className="truncate">{t(`bastywin:task.tpl.${tpl.id}.title`)}</span>
+                                </DropdownMenuItem>
+                              ))}
                             </DropdownMenuSubContent>
                           </DropdownMenuSub>
                         )}

@@ -47,7 +47,18 @@ export const TASK_DEFAULT_SESSION_HOURS = 0.5
  * A task runs once for a time ("one day to find me leads"), or every day at a set time for some days ("every day
  * this week, look for a way to get from X to Y"; owner 12-22). The first daily run starts at once.
  */
-export type TaskRequest = { text: string; hours: number; stopAt: number; daily?: DailyPlan }
+export type TaskRequest = {
+  text: string
+  hours: number
+  stopAt: number
+  daily?: DailyPlan
+  /** find (default): a Long search. leads: the Sales lead search ("Find leads" ready-made task). */
+  kind?: 'find' | 'leads'
+  /** A price watch (the "Buyer" ready-made task): results are offers, their price is noted every day. */
+  watch?: boolean
+  /** A price watch: tell the person when an offer is below this (in the currency the pages use). */
+  alertBelow?: number
+}
 
 const ru = (s: string) => /[А-Яа-яЁё]/.test(s)
 
@@ -65,28 +76,45 @@ function dailyText(d: DailyPlan, lang: 'en' | 'ru'): string {
 /** The person's message that starts a task, as the chat shows and keeps it. */
 export function taskMessage(t: TaskRequest): string {
   const lang = ru(t.text) ? 'ru' : 'en'
-  if (t.daily) return `${lang === 'ru' ? 'Задача' : 'Task'}: ${t.text.trim()} · ${dailyText(t.daily, lang)}`
+  if (t.kind === 'leads') {
+    return `${lang === 'ru' ? 'Найди клиентов' : 'Find leads'}: ${t.text.trim()} · ${durationText(t.hours, lang)}`
+  }
+  const head = t.watch ? (lang === 'ru' ? 'Следить за ценой' : 'Watch prices') : lang === 'ru' ? 'Задача' : 'Task'
+  const alert = t.alertBelow ? (lang === 'ru' ? ` · сообщить, если дешевле ${t.alertBelow}` : ` · tell me below ${t.alertBelow}`) : ''
+  if (t.daily) return `${head}: ${t.text.trim()} · ${dailyText(t.daily, lang)}${alert}`
   const stop =
     t.stopAt > 0
       ? lang === 'ru'
         ? ` · до ${t.stopAt} хороших результатов`
         : ` · stop at ${t.stopAt} good results`
       : ''
-  return `${lang === 'ru' ? 'Задача' : 'Task'}: ${t.text.trim()} · ${durationText(t.hours, lang)}${stop}`
+  return `${head}: ${t.text.trim()} · ${durationText(t.hours, lang)}${stop}${alert}`
 }
 
 /** The short reply above the task's card. */
 export function taskReply(t: TaskRequest): string {
+  const alert = t.alertBelow
+    ? ru(t.text)
+      ? ` Сообщу, как только найду дешевле ${t.alertBelow}.`
+      : ` I'll tell you as soon as I find one below ${t.alertBelow}.`
+    : ''
   if (t.daily) {
     const d = t.daily
-    return ru(t.text)
+    return (ru(t.text)
       ? `Ежедневная задача запущена: первый поиск идёт сейчас, дальше каждый день в ${d.at} в течение ${d.days} дн. Каждый раз ищу заново (цены и предложения меняются) и пишу, что нового. Приложение должно быть открыто (можно свернуть в трей); пропущенный поиск запустится, когда вы его откроете.`
-      : `Daily task started: the first search runs now, then every day at ${d.at} for ${d.days} days. Each time I search again (prices and offers change) and write what is new. The app needs to be open (it can sit in the tray); a missed run starts when you open it.`
+      : `Daily task started: the first search runs now, then every day at ${d.at} for ${d.days} days. Each time I search again (prices and offers change) and write what is new. The app needs to be open (it can sit in the tray); a missed run starts when you open it.`) + alert
   }
   const d = durationText(t.hours, ru(t.text) ? 'ru' : 'en')
-  return ru(t.text)
+  return (ru(t.text)
     ? `Задача запущена: ищу в интернете до ${d} и собираю результаты в карточке ниже. Первые появятся через несколько минут. Можно продолжать разговор, остановить задачу или изменить время в любой момент; в конце напишу лучшие варианты.`
-    : `Task started: I'm searching the web for up to ${d} and collecting results in the card below. First results appear in a few minutes. You can keep chatting, stop it or change the time at any moment; at the end I'll write the best options.`
+    : `Task started: I'm searching the web for up to ${d} and collecting results in the card below. First results appear in a few minutes. You can keep chatting, stop it or change the time at any moment; at the end I'll write the best options.`) + alert
+}
+
+/** The reply above a "Find leads" task's card. */
+export function leadsTaskReply(t: TaskRequest): string {
+  return ru(t.text)
+    ? 'Запускаю поиск клиентов. Сначала определю, кто у вас покупает: проверьте профиль в карточке и нажмите «Начать». Клиенты будут появляться в карточке по мере поиска, а здесь можно продолжать разговор.'
+    : 'Starting the lead search. First I work out who buys from you: check the profile in the card and press Start. Leads then appear in the card as they are found, and you can keep chatting here.'
 }
 
 /** What the chat said before the request (place, budget, dates), a few lines, for the task's plan. */
@@ -102,6 +130,8 @@ export function taskContext(lines: Array<{ role: 'user' | 'assistant'; text: str
 
 export function isTaskRequest(x: unknown): x is TaskRequest {
   const t = x as TaskRequest | undefined
+  if (t?.kind !== undefined && t.kind !== 'find' && t.kind !== 'leads') return false
+  if (t?.alertBelow !== undefined && !(typeof t.alertBelow === 'number' && t.alertBelow > 0)) return false
   const d = t?.daily
   const dailyOk = d === undefined || (/^\d{1,2}:\d{2}$/.test(String(d.at)) && d.days >= 1 && d.days <= 60 && d.sessionHours > 0 && d.sessionHours <= 24)
   return Boolean(t && typeof t.text === 'string' && t.text.trim() && typeof t.hours === 'number' && t.hours > 0 && typeof t.stopAt === 'number' && dailyOk)
@@ -111,4 +141,17 @@ export function isTaskRequest(x: unknown): x is TaskRequest {
 export function taskOf(metadata: unknown): TaskRequest | undefined {
   const t = (metadata as { bastywinTask?: unknown } | undefined)?.bastywinTask
   return isTaskRequest(t) ? t : undefined
+}
+
+/** A task started from "+" in a new chat waits here until the chat exists (then it goes with the first message). */
+let pendingTask: TaskRequest | undefined
+
+export function setPendingTask(t: TaskRequest | undefined) {
+  pendingTask = t
+}
+
+export function takePendingTask(): TaskRequest | undefined {
+  const t = pendingTask
+  pendingTask = undefined
+  return t
 }

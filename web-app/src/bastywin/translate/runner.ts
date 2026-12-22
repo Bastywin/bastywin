@@ -254,7 +254,7 @@ export class MediaRunner {
       for (let i = 0; i < batch.length; i++) got.push(await one(i))
     }
     const check = (i: number, line: string) => checkLine(batch[i].text, line, target, job.glossary)
-    let problems = got.map((g, i) => check(i, g))
+    const problems = got.map((g, i) => check(i, g))
     for (let i = 0; i < batch.length; i++) {
       if (!problems[i].length) continue
       const again = await one(i)

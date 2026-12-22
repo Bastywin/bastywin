@@ -14,6 +14,7 @@ import { FindRunner } from '../find/pipeline'
 import type { Prompt } from './prompts'
 import type { Brief, Hit, Profile, Run } from './types'
 import { readPage } from '../../pageRead'
+import { autostartAfterTasks } from '@/bastywin/autostart'
 
 /**
  * Runs Lead Finder searches inside the app: the person's local model, private search through Tor, storage on
@@ -219,7 +220,9 @@ export async function startRun(runId: string, profile?: Profile): Promise<void> 
       controller = null
       clearInterval(refreshTimer)
       useLeadAgent.setState({ active: undefined })
-      await keepAppResident(await hasDailyTasks())
+      const daily = await hasDailyTasks()
+      await keepAppResident(daily)
+      void autostartAfterTasks(daily)
     }
     await refresh()
     // a task that a daily run paused for its turn goes on by itself
@@ -279,7 +282,11 @@ async function setStatus(runId: string, status: Run['status'], note?: string) {
 /** Pause: keeps everything, continues later from the same place. */
 export const pauseRun = (runId: string) => setStatus(runId, 'paused')
 /** Stop: "that's enough"; the leads found so far stay. */
-export const stopRun = (runId: string) => setStatus(runId, 'stopped', 'by_you')
+export async function stopRun(runId: string) {
+  await setStatus(runId, 'stopped', 'by_you')
+  // the last daily task stopped: "start with the computer" goes off again
+  void hasDailyTasks().then(autostartAfterTasks)
+}
 
 /** More time or another lead limit for a run, also while it works or after it finished. */
 export async function changeLimits(runId: string, hours: number, maxLeads: number) {
@@ -295,6 +302,7 @@ export async function deleteRun(runId: string) {
   if (useLeadAgent.getState().active === runId) controller?.abort()
   await leadStore.deleteRun(runId)
   await refresh()
+  void hasDailyTasks().then(autostartAfterTasks)
 }
 
 /** At app start: lists runs and continues the one that was working when the app closed. */
@@ -317,7 +325,15 @@ export async function resumeAgents(): Promise<void> {
  * without a review step. The person stops, pauses or changes the time in the card.
  */
 export async function addTask(
-  request: { text: string; context?: string; hours: number; stopAt: number; daily?: { at: string; days: number; sessionHours: number } },
+  request: {
+    text: string
+    context?: string
+    hours: number
+    stopAt: number
+    daily?: { at: string; days: number; sessionHours: number }
+    watch?: boolean
+    alertBelow?: number
+  },
   from?: { threadId?: string; model?: string }
 ): Promise<Run> {
   const d = request.daily
@@ -328,6 +344,8 @@ export async function addTask(
       hours: d ? d.sessionHours : request.hours,
       maxLeads: d ? 0 : request.stopAt,
       mode: 'find',
+      watch: request.watch || undefined,
+      alertBelow: request.alertBelow && request.alertBelow > 0 ? request.alertBelow : undefined,
     },
     Date.now()
   )
@@ -379,8 +397,16 @@ async function notifyTaskDone(run: Run) {
     const s = run.schedule
     // a daily run: the first line of today's summary (what is new or cheaper)
     const first = (run.summary ?? '').split('\n').find((l) => l.trim())?.slice(0, 160)
+    // a price watch found an offer below the person's price in this run: that is the news
+    const since = s?.sessionStart ?? run.startedAt ?? 0
+    const alert = run.alert && run.alert.at >= since ? run.alert : undefined
     sendNotification(
-      s
+      alert
+        ? {
+            title: ru ? `Дешевле ${run.brief.alertBelow}: ${alert.value}` : `Below ${run.brief.alertBelow}: ${alert.value}`,
+            body: `${alert.name} · ${item}`,
+          }
+        : s
         ? {
             title: ru ? `Ежедневная задача: день ${s.done} из ${s.days}` : `Daily task: day ${s.done} of ${s.days}`,
             body: first || (ru ? `${item}: найдено ${run.stats.leads}` : `${item}: ${run.stats.leads} found`),

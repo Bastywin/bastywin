@@ -15,7 +15,7 @@ import {
 } from '../leads/pipeline'
 import { searchPlaces } from '../leads/places'
 import type { Candidate, Contact, Hit, Lead, Run, RunEvent } from '../leads/types'
-import { anglesPrompt, asPlan, isRu, listPrompt, placeQueries, planPrompt, resultPrompt, seedQueries, summaryPrompt, triagePrompt } from './prompts'
+import { anglesPrompt, asPlan, isRu, listPrompt, placeQueries, planPrompt, priceOf, resultPrompt, seedQueries, summaryPrompt, triagePrompt } from './prompts'
 import { nextDaily } from './schedule'
 
 /**
@@ -85,6 +85,13 @@ export class FindRunner {
     const plan = asPlan(await this.deps.llm(planPrompt(run.brief)), run.brief)
     if (signal?.aborted) return run
     if (!plan.areas.length && run.brief.area?.trim()) plan.areas = [run.brief.area.trim()]
+    if (run.brief.watch) {
+      // a price watch looks for offers, and every offer's price is noted
+      plan.resultKind = 'offer'
+      if (!(plan.fields ?? []).some((f) => /price|cost|fare|rate|цен|стоимост|тариф/i.test(f))) {
+        plan.fields = [this.ru(run) ? 'цена' : 'price', ...(plan.fields ?? [])].slice(0, 4)
+      }
+    }
     run.profile = plan
     await this.save(run)
     await this.log('info', `looking for: ${plan.item} · ${plan.segments.join('; ')}${plan.areas.length ? ` · in ${plan.areas.join('; ')}` : ''}${plan.must?.length ? ` · must: ${plan.must.join('; ')}` : ''}`)
@@ -155,13 +162,38 @@ export class FindRunner {
     run.note = why
     await this.save(run)
     await this.log('info', `finished: ${why}`)
+    await this.checkAlert().catch(() => undefined)
     await this.summarize().catch((e) => this.log('error', `summary: ${errText(e).slice(0, 160)}`))
     return this.run()
+  }
+
+  /**
+   * A price watch: the cheapest offer seen in this run below the person's price becomes the run's alert (the app
+   * tells the person). Only offers seen in this run count: an old price is no news.
+   */
+  async checkAlert(): Promise<Run['alert']> {
+    const run = await this.run()
+    const limit = run.brief.alertBelow
+    if (!limit) return undefined
+    const since = run.schedule?.sessionStart ?? run.startedAt ?? 0
+    let best: Run['alert']
+    for (const l of await this.deps.store.leads(this.runId)) {
+      if ((l.seenAt ?? l.foundAt) < since) continue
+      const p = priceOf(l.facts)
+      if (p && p.price < limit && (!best || p.price < best.price)) best = { at: this.deps.now(), name: l.name, value: p.value, price: p.price, url: l.url }
+    }
+    if (!best) return undefined
+    const fresh = await this.run()
+    fresh.alert = best
+    await this.save(fresh)
+    await this.log('info', `below ${limit}: ${best.name} ${best.value}`)
+    return best
   }
 
   /** A daily task's run is over: today's summary, then wait for tomorrow (or end after the last day). */
   private async endDay(run: Run): Promise<Run> {
     const s = run.schedule!
+    await this.checkAlert().catch(() => undefined)
     await this.summarize().catch((e) => this.log('error', `summary: ${errText(e).slice(0, 160)}`))
     const fresh = await this.run()
     const sch = fresh.schedule!

@@ -29,6 +29,7 @@
     "llamacpp:default",
     "deep-link:default",
     "hardware:default",
+    "autostart:default",
     {
       "identifier": "http:default",
       "allow": [

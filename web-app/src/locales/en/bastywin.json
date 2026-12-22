@@ -4,7 +4,7 @@
     "models": "Models",
     "account": "Account",
     "comms": "Communications",
-    "agents": "Agents"
+    "agents": "Tasks"
   },
   "auth": {
     "title": "Welcome to Bastywin",
@@ -318,8 +318,8 @@
     "openBrowser": "Open in browser (outside Tor)"
   },
   "agents": {
-    "title": "Lead searches",
-    "subtitle": "Agents work on the web for hours with your own model on this computer, and build a result for you. Only search words leave this computer, through Tor.",
+    "title": "Tasks",
+    "subtitle": "Tasks work on the web for hours, or every day, with your own model on this computer, and build a result for you. Only search words leave this computer, through Tor.",
     "leadFinder": "Lead Finder: find buyers and their contacts",
     "leadFinderHint": "Describe your business. The agent searches the web from many angles, reads the pages and lists possible buyers (companies or people) with contacts and the reason they fit.",
     "back": "Back",
@@ -522,6 +522,40 @@
     "dayCheck": "Day {{day}} · {{date}}",
     "earlier": "Earlier days",
     "new": "new",
-    "was": "was {{value}}"
+    "was": "was {{value}}",
+    "menu": "Task",
+    "whatLeads": "What do you sell, and to whom? (or your website)",
+    "whatWatch": "What to watch the price of",
+    "alertBelow": "Tell me when below",
+    "belowYour": "Below your price {{price}}",
+    "alertLine": "I'll tell you when an offer is below {{price}}",
+    "tpl": {
+      "search": {
+        "title": "Search task",
+        "hint": "Searches the web for the time you choose and collects results in a card in this chat.",
+        "placeholder": "e.g. a math tutor in Kazan who prepares children for olympiads"
+      },
+      "searcher": {
+        "title": "Keep looking (searcher)",
+        "hint": "Works nonstop for up to a day and keeps adding results; stop it any time.",
+        "placeholder": "e.g. suppliers of cold-pressed olive oil in Spain"
+      },
+      "daily": {
+        "title": "Every day",
+        "hint": "Searches again every day at a set time and says what is new.",
+        "placeholder": "e.g. ways to get from Moscow to Kazan: direct flights, layovers, trains, buses"
+      },
+      "watch": {
+        "title": "Watch prices (buyer)",
+        "hint": "Checks prices every day, finds the best deal, and tells you when one is below your price.",
+        "placeholder": "e.g. a flight Moscow to Kazan on January 10"
+      },
+      "leads": {
+        "title": "Find leads",
+        "hint": "The Sales lead search: works out who buys from you, then finds them and their contacts.",
+        "placeholder": "e.g. we make staff uniforms for hotels in Denver, or your website"
+      }
+    },
+    "autostart": "Start Bastywin with the computer, so no daily run is missed (it opens minimized)"
   }
 }

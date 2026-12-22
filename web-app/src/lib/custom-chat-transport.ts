@@ -88,8 +88,9 @@ import { toast } from 'sonner'
 import { i18n } from '@/i18n/react-i18next-compat'
 import { isSalesThread, salesState, salesTurn } from '@/bastywin/sales/runtime'
 import { isTranslateThread, translateState, translateTurn } from '@/bastywin/translate/runtime'
-import { taskContext, taskOf, taskReply } from '@/bastywin/tasks'
-import { addTask } from '@/bastywin/agents/leads/runtime'
+import { leadsTaskReply, taskContext, taskOf, taskReply } from '@/bastywin/tasks'
+import { addRun, addTask, profileRun } from '@/bastywin/agents/leads/runtime'
+import { linksIn } from '@/bastywin/siteReader'
 import { bastywinGeneralInstruction, bastywinReasoning, type Reasoning } from '@/bastywin/thinking'
 import { refreshWebSearchActive, webSearchActive } from '@/bastywin/online'
 import { readPage } from '@/bastywin/pageRead'
@@ -1504,7 +1505,7 @@ export class CustomChatTransport implements ChatTransport<UIMessage> {
   /** Starts a Long search task and returns the short reply with its card. */
   private async taskReply(
     options: Parameters<CustomChatTransport['sendMessages']>[0],
-    task: { text: string; hours: number; stopAt: number }
+    task: import('@/bastywin/tasks').TaskRequest
   ): Promise<string> {
     const threadId = this.threadId ?? options.chatId
     const { selectedModel, selectedProvider } = this.resolveTurnModelSelection(options.messages, options.trigger)
@@ -1519,6 +1520,14 @@ export class CustomChatTransport implements ChatTransport<UIMessage> {
       }))
       .filter((l) => l.text)
     const model = selectedProvider === 'llamacpp' ? selectedModel?.id : undefined
+    if (task.kind === 'leads') {
+      // "Find leads" (Sales ready-made task): the lead search, with its profile check, as in a Sales chat
+      const website = linksIn(task.text)[0]
+      const description = (website ? task.text.replace(website, '') : task.text).replace(/\s+/g, ' ').trim()
+      const run = await addRun({ description, website, hours: task.hours, maxLeads: task.stopAt }, { threadId, model })
+      void profileRun(run.id)
+      return `${leadsTaskReply(task)}\n\n\`\`\`bastywin-leads\n${run.id}\n\`\`\``
+    }
     const run = await addTask({ ...task, context: taskContext(lines) }, { threadId, model })
     return `${taskReply(task)}\n\n\`\`\`bastywin-leads\n${run.id}\n\`\`\``
   }

@@ -79,6 +79,8 @@ export function zipStore(files: Array<{ name: string; data: Uint8Array }>): Uint
 
 const esc = (s: string) =>
   s
+    // characters XML does not allow, which would make Excel refuse the file
+    // eslint-disable-next-line no-control-regex
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')

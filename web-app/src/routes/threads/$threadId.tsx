@@ -1,7 +1,7 @@
 import { notifyRun } from '@/lib/runNotifications'
 import { isCpuOnly } from '@/bastywin/recommend'
 import { MORE_DETAIL } from '@/bastywin/chat'
-import { taskHint, taskMessage, type TaskRequest } from '@/bastywin/tasks'
+import { isTaskRequest, taskHint, taskMessage, type TaskRequest } from '@/bastywin/tasks'
 import { isSalesThread } from '@/bastywin/sales/runtime'
 import { isTranslateThread } from '@/bastywin/translate/runtime'
 import { useHardware } from '@/hooks/useHardware'
@@ -2003,6 +2003,20 @@ function ThreadDetail() {
     [sendMessage, threadId, addMessage]
   )
 
+  // Bastywin: a task (Long search, daily task, price watch, lead search) as the person's message with the task in
+  // its metadata; the chat transport starts it and replies with its live card
+  const sendTask = useCallback(
+    (task: TaskRequest) => {
+      const text = taskMessage(task)
+      const messageId = generateId()
+      const userMessage = newUserThreadContent(threadId, text, [], messageId)
+      const metadata = { ...(userMessage.metadata ?? {}), bastywinTask: task }
+      addMessage({ ...userMessage, metadata })
+      sendMessage({ parts: [{ type: 'text', text }], id: messageId, metadata })
+    },
+    [threadId, addMessage, sendMessage]
+  )
+
   // Bastywin: the "More detail" button under a short specialist answer
   useEffect(() => {
     const onMore = (e: Event) => {
@@ -2016,16 +2030,11 @@ function ThreadDetail() {
       if (d?.threadId !== threadId || !d.text) return
       void sendQueuedMessage(d.text)
     }
-    // "Create a task" under an answer: the request goes out as the person's message, carrying the task's time
+    // "Create a task" under an answer or in "+": the request goes out as the person's message, carrying the task
     const onTask = (e: Event) => {
       const d = (e as CustomEvent<{ threadId: string; task: TaskRequest }>).detail
       if (d?.threadId !== threadId || !d.task?.text?.trim()) return
-      const text = taskMessage(d.task)
-      const messageId = generateId()
-      const userMessage = newUserThreadContent(threadId, text, [], messageId)
-      const metadata = { ...(userMessage.metadata ?? {}), bastywinTask: d.task }
-      addMessage({ ...userMessage, metadata })
-      sendMessage({ parts: [{ type: 'text', text }], id: messageId, metadata })
+      sendTask(d.task)
     }
     window.addEventListener('bw-more-detail', onMore)
     window.addEventListener('bw-followup', onFollowup)
@@ -2035,7 +2044,7 @@ function ThreadDetail() {
       window.removeEventListener('bw-followup', onFollowup)
       window.removeEventListener('bw-task', onTask)
     }
-  }, [threadId, sendQueuedMessage, sendMessage, addMessage])
+  }, [threadId, sendQueuedMessage, sendTask])
 
   // Check for and send initial message from sessionStorage
   const initialMessageSentRef = useRef(false)
@@ -2047,6 +2056,25 @@ function ThreadDetail() {
     const initialMessageKey = `${SESSION_STORAGE_PREFIX.INITIAL_MESSAGE}${threadId}`
 
     const storedMessage = sessionStorage.getItem(initialMessageKey)
+
+    // Bastywin: a task started from "+" in a new chat goes out as a task (its card is the reply)
+    const storedTask = sessionStorage.getItem(`bw-initial-task-${threadId}`)
+    if (storedMessage && storedTask) {
+      sessionStorage.removeItem(initialMessageKey)
+      sessionStorage.removeItem(`bw-initial-task-${threadId}`)
+      initialMessageSentRef.current = true
+      try {
+        const task = JSON.parse(storedTask)
+        if (isTaskRequest(task)) {
+          sendTask(task)
+          return
+        }
+      } catch {
+        /* not a task after all: sent as a message below */
+      }
+      void processAndSendMessage((JSON.parse(storedMessage) as { text: string }).text)
+      return
+    }
 
     if (storedMessage) {
       // Mark as sent immediately to prevent duplicate sends
@@ -2072,7 +2100,7 @@ function ThreadDetail() {
         }
       })()
     }
-  }, [threadId, processAndSendMessage])
+  }, [threadId, processAndSendMessage, sendTask])
 
   const stripBannerMetadata = useCallback(() => {
     const tmsgs = useMessages.getState().getMessages(threadId)

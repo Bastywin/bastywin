@@ -269,3 +269,28 @@ export function placeQueries(p: Profile, places: string[], ru: boolean): Array<{
   }
   return out
 }
+
+/** A price as a number: "12 500 ₽" -> 12500, "$1,299.99" -> 1299.99, "от 3 400 руб." -> 3400; NaN if none. */
+export function priceNumber(text: string): number {
+  // spaces and commas count only between digits: "1 500, 2 000" is 1500, not 15002000
+  const m = text.replace(/[\u00a0\u202f]/g, ' ').match(/\d(?:[\d.]|,(?=\d)|\s(?=\d))*/)
+  if (!m) return NaN
+  let n = m[0].replace(/\s+/g, '')
+  if (n.includes(',') && n.includes('.')) {
+    // the last mark is the decimal one: 1,234.56 or 1.234,56
+    n = n.lastIndexOf(',') > n.lastIndexOf('.') ? n.replace(/\./g, '').replace(',', '.') : n.replace(/,/g, '')
+  } else if (/,\d{3}(?!\d)/.test(n) && !/,\d{1,2}$/.test(n)) n = n.replace(/,/g, '')
+  else n = n.replace(',', '.')
+  if ((n.match(/\./g) ?? []).length > 1) n = n.replace(/\./g, '')
+  return Number.parseFloat(n)
+}
+
+const PRICE_LABEL = /price|cost|fare|rate|цен|стоимост|тариф/i
+
+/** The price fact of a result: the field named like a price, else the only field. */
+export function priceOf(facts: Array<{ label: string; value: string }> | undefined): { value: string; price: number } | undefined {
+  const f = (facts ?? []).find((x) => x.value && PRICE_LABEL.test(x.label)) ?? (facts?.length === 1 && facts[0].value ? facts[0] : undefined)
+  if (!f) return undefined
+  const price = priceNumber(f.value)
+  return Number.isFinite(price) && price > 0 ? { value: f.value, price } : undefined
+}

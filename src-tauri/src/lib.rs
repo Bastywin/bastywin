@@ -451,6 +451,14 @@ pub fn run() {
         // when defining deep link schemes at runtime, you must also check `argv` here
     }));
 
+    // Bastywin: "Start with the computer" (switched on from a daily task's card) launches with this flag, and the
+    // app then opens minimized, so a daily task runs without the person opening it.
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_autostart::init(
+        tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+        Some(vec!["--bw-autostart"]),
+    ));
+
     let mut app_builder = builder
         // First, so no other plugin's hook sees a navigation it refuses.
         .plugin(core::navigation::init())
@@ -543,6 +551,14 @@ pub fn run() {
             dirs::home_dir(),
         ))
         .setup(|app| {
+            // Bastywin: started with the computer for daily tasks: stay out of the way, minimized (not hidden, so
+            // the window is always reachable from the taskbar)
+            #[cfg(desktop)]
+            if std::env::args().any(|a| a == "--bw-autostart") {
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.minimize();
+                }
+            }
             // The agent-tools commands take a data folder from the webview; the
             // sandbox, the mask over settings and keys, and the store all hang
             // off it, so they use the configured one instead. Installed here,

@@ -7,6 +7,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 import { openAnswerLink } from '@/bastywin/reader'
 import { exportLeads } from '@/bastywin/sales/exports'
+import { autostartOffered, autostartOn, setAutostart } from '@/bastywin/autostart'
 import { changeLimits, deleteRun, leadStore, pauseRun, startRun, stopRun, useLeadAgent } from './runtime'
 import type { Lead, LeadKind, Profile, Run, RunEvent } from './types'
 
@@ -197,6 +198,7 @@ export function RunView({ run, onDeleted, compact }: { run: Run; onDeleted?: () 
       <div className={cn('space-y-3', !compact && 'rounded-xl border p-4')}>
         {!compact && <div className="font-medium">{runTitle(run)}</div>}
         {find && run.profile && <TaskPlan profile={run.profile} />}
+        {find && run.brief.alertBelow && <div className="text-sm">🏷️ {t('bastywin:task.alertLine', { price: run.brief.alertBelow })}</div>}
         {find && run.schedule && <ScheduleLine run={run} />}
         <div className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
           <Stat
@@ -279,6 +281,22 @@ export function RunView({ run, onDeleted, compact }: { run: Run; onDeleted?: () 
         {active && working && <p className="text-xs text-muted-foreground">{t('bastywin:agents.keepsRunning')}</p>}
       </div>
 
+      {find && run.alert && run.brief.alertBelow && (
+        <div className="rounded-lg border border-green-500/40 bg-green-500/10 p-3 text-sm" data-testid="bw-task-alert">
+          🏷️ {t('bastywin:task.belowYour', { price: run.brief.alertBelow })}:{' '}
+          <a
+            href={run.alert.url}
+            className="font-semibold hover:underline"
+            onClick={(e) => {
+              e.preventDefault()
+              openAnswerLink(run.alert!.url)
+            }}
+          >
+            {run.alert.name}
+          </a>{' '}
+          — {run.alert.value} <span className="text-muted-foreground">({new Date(run.alert.at).toLocaleString()})</span>
+        </div>
+      )}
       {find && run.summary && (
         <div className="rounded-lg border border-primary/30 bg-primary/5 p-3 text-sm whitespace-pre-wrap" data-testid="bw-task-summary">
           <div className="font-medium mb-1">
@@ -363,7 +381,32 @@ function ScheduleLine({ run }: { run: Run }) {
     <div className="text-sm" data-testid="bw-task-schedule">
       {t('bastywin:task.scheduleLine', { at: s.at, done: Math.min(s.days, s.done + (run.status === 'running' ? 1 : 0)), days: s.days })}
       {run.status === 'scheduled' && next && <span className="text-muted-foreground"> · {t('bastywin:task.next', { when: next })}</span>}
+      {(run.status === 'scheduled' || run.status === 'running') && autostartOffered() && <AutostartSwitch />}
     </div>
+  )
+}
+
+/** "Start Bastywin with the computer", so a daily run is not missed (Windows; it goes off with the last daily task). */
+function AutostartSwitch() {
+  const { t } = useTranslation()
+  const [on, setOn] = useState<boolean | null>(null)
+  useEffect(() => {
+    void autostartOn().then(setOn)
+  }, [])
+  if (on === null) return null
+  return (
+    <label className="mt-1 flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
+      <input
+        type="checkbox"
+        checked={on}
+        onChange={(e) => {
+          const want = e.target.checked
+          void setAutostart(want).then((ok) => ok && setOn(want))
+        }}
+        data-testid="bw-task-autostart"
+      />
+      {t('bastywin:task.autostart')}
+    </label>
   )
 }
 

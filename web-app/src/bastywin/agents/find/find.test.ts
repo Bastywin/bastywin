@@ -4,9 +4,10 @@ import { newRun, urlKey, type Deps } from '../leads/pipeline'
 import type { Prompt } from '../leads/prompts'
 import type { Hit } from '../leads/types'
 import { FindRunner } from './pipeline'
-import { asPlan, seedQueries } from './prompts'
+import { asPlan, priceNumber, priceOf, seedQueries } from './prompts'
 import { nextDaily, parseAt } from './schedule'
-import { durationText, isTaskRequest, taskContext, taskHint, taskMessage, taskOf } from '../../tasks'
+import { durationText, isTaskRequest, taskContext, taskHint, taskMessage, taskOf, taskReply } from '../../tasks'
+import { templateById, templatesFor } from '../../taskTemplates'
 
 /** A fake web: a "top tutors" list, a tutor's own site, a tutor who is too expensive, an encyclopedia. */
 function fakeDeps(store = new MemoryStore(), price = { value: '1500' }) {
@@ -231,5 +232,64 @@ describe('the "Create a task" chip and message', () => {
         { role: 'user', text: 'Task: find tutors' },
       ])
     ).toBe('I live in Kazan, budget 2000 rub')
+  })
+})
+
+describe('ready-made tasks (owner 12-22: a buyer that watches prices, a searcher that works nonstop, Sales finds leads)', () => {
+  it('reads prices the way pages write them', () => {
+    expect(priceNumber('12 500 ₽')).toBe(12500)
+    expect(priceNumber('от 3\u00a0400 руб.')).toBe(3400)
+    expect(priceNumber('$1,299.99')).toBe(1299.99)
+    expect(priceNumber('1.234,56 €')).toBe(1234.56)
+    expect(priceNumber('15,000 rub')).toBe(15000)
+    expect(priceNumber('12,5 €')).toBe(12.5)
+    expect(priceNumber('1 500, 2 000 at the weekend')).toBe(1500)
+    expect(priceNumber('1.500.000 ₸')).toBe(1500000)
+    expect(priceNumber('ask by phone')).toBeNaN()
+    expect(priceOf([{ label: 'airline', value: 'S7' }, { label: 'price', value: '4 990 ₽' }])).toEqual({ value: '4 990 ₽', price: 4990 })
+    expect(priceOf([{ label: 'стоимость', value: 'от 3 400 руб.' }])?.price).toBe(3400)
+    expect(priceOf([{ label: 'airline', value: 'S7' }, { label: 'stops', value: '1' }])).toBeUndefined()
+    expect(priceOf(undefined)).toBeUndefined()
+  })
+
+  it('a daily price watch tells the person when an offer is below their price, and only about this run', async () => {
+    const price = { value: '1500' }
+    const { deps, store, setTime, time } = fakeDeps(new MemoryStore(), price)
+    setTime(Date.UTC(2026, 11, 22, 19, 10))
+    const run = newRun(
+      { description: 'Watch prices: a math tutor in Kazan for olympiad preparation, under 2000 rub per hour', hours: 0.25, maxLeads: 0, mode: 'find', watch: true, alertBelow: 1600 },
+      time()
+    )
+    run.schedule = { at: '09:00', days: 2, sessionHours: 0.25, done: 0, nextAt: 0 }
+    await store.putRun(run)
+    const r = new FindRunner(deps, run.id)
+    const planned = await r.plan()
+    expect(planned.profile!.resultKind).toBe('offer')
+    const day1 = await r.loop(new AbortController().signal)
+    expect(day1.alert).toMatchObject({ name: 'Anna Ivanova', price: 1500 })
+    const firstAlertAt = day1.alert!.at
+    // the next day her price is above the line: no new alert
+    price.value = '1700'
+    setTime(day1.schedule!.nextAt)
+    await r.startDay()
+    const day2 = await r.loop(new AbortController().signal)
+    expect(day2.alert!.at).toBe(firstAlertAt)
+    expect(day2.alert!.at).toBeLessThan(day2.schedule!.sessionStart!)
+  })
+
+  it('offers the right ready-made tasks in each chat and writes them as the person\'s message', () => {
+    expect(templatesFor([]).map((t) => t.id)).toEqual(['search', 'searcher', 'daily', 'watch'])
+    expect(templatesFor(['sales']).map((t) => t.id)).toEqual(['leads', 'search', 'searcher', 'daily', 'watch'])
+    expect(templateById('watch').defaults.daily?.sessionHours).toBe(0.25)
+    expect(templateById('searcher').defaults).toMatchObject({ hours: 24, stopAt: 0 })
+    const watch = { text: 'a flight Moscow to Kazan on January 10', hours: 1, stopAt: 0, watch: true, alertBelow: 5000, daily: { at: '09:00', days: 7, sessionHours: 0.25 } }
+    expect(taskMessage(watch)).toBe('Watch prices: a flight Moscow to Kazan on January 10 · every day at 09:00 for 7 days (15 min each) · tell me below 5000')
+    expect(taskReply(watch)).toContain('below 5000')
+    expect(taskMessage({ text: 'авиабилет Москва — Казань', hours: 1, stopAt: 0, watch: true, alertBelow: 5000 })).toBe('Следить за ценой: авиабилет Москва — Казань · 1 ч · сообщить, если дешевле 5000')
+    expect(taskMessage({ text: 'https://rixtrema.net', hours: 24, stopAt: 0, kind: 'leads' })).toBe('Find leads: https://rixtrema.net · 24 h')
+    expect(isTaskRequest(watch)).toBe(true)
+    expect(isTaskRequest({ ...watch, alertBelow: -1 })).toBe(false)
+    expect(isTaskRequest({ ...watch, kind: 'other' })).toBe(false)
+    expect(isTaskRequest({ text: 'x', hours: 24, stopAt: 0, kind: 'leads' })).toBe(true)
   })
 })

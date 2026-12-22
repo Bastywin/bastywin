@@ -26,6 +26,10 @@ export type Brief = {
   mode?: 'leads' | 'find'
   /** find: what the chat said before the request (place, budget, dates), a few lines. */
   context?: string
+  /** find: a price watch (the "Buyer" ready-made task): results are offers and their price is noted. */
+  watch?: boolean
+  /** find, price watch: tell the person when an offer is below this price. */
+  alertBelow?: number
 }
 
 export type BuyerKind = 'business' | 'person' | 'both'
@@ -122,6 +126,8 @@ export type Run = {
   schedule?: Schedule
   /** find, daily: each day's summary, oldest first. */
   summaries?: Array<{ at: number; text: string }>
+  /** find, price watch: the cheapest offer below the person's price, when one was found. */
+  alert?: { at: number; name: string; value: string; price: number; url: string }
 }
 
 export type QueryStatus = 'pending' | 'done' | 'failed'
