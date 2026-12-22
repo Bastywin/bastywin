@@ -80,6 +80,7 @@ describe.skipIf(!live)('Lead Finder live', () => {
       await runner.start()
       const timer = setInterval(async () => {
         const r = await store.getRun(run.id)
+        if (process.env.LF_JSON) writeFileSync(`${process.env.LF_JSON}.partial`, JSON.stringify({ run: r, leads: await store.leads(run.id), events: store.events }))
         console.log(`[${new Date().toISOString().slice(11, 19)}] ${JSON.stringify(r?.stats)} llm ${llmCalls} calls ${Math.round(llmMs / 1000)}s`)
       }, 60_000)
       const done = await runner.loop(new AbortController().signal)
@@ -93,6 +94,8 @@ describe.skipIf(!live)('Lead Finder live', () => {
         console.log(`LEAD ${l.fit} | ${l.name} | ${l.kind} | ${l.location} | ${l.url} | ${l.contacts.map((c) => `${c.type}:${c.value}`).join(' ')}`)
       }
       if (process.env.LF_OUT) writeFileSync(process.env.LF_OUT, leadsCsv(leads))
+      // everything for a side-by-side comparison: the run (profile, stats), every lead, every search and step
+      if (process.env.LF_JSON) writeFileSync(process.env.LF_JSON, JSON.stringify({ run: done, leads, events: store.events }, null, 1))
       expect(done.stats.queries).toBeGreaterThan(0)
     },
     6 * 3600_000
