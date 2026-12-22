@@ -11,6 +11,10 @@ import { SALES_ID } from './specialist'
 import type { DraftJob, SalesCard } from './types'
 import { DraftRunner } from './writer'
 import { readPage } from '../pageRead'
+import { embedTexts } from '@janhq/core'
+import { searchCollection } from '@janhq/tauri-plugin-vector-db-api'
+import { useBastywin } from '../store'
+import type { LibraryHit } from './examples'
 
 /**
  * The Sales specialist inside the chat: decides what a message asks for (model, not keywords), starts the lead
@@ -170,6 +174,14 @@ export async function salesTurn(threadId: string, lines: ChatLine[], modelId?: s
   return REPLY.write[lang] + card('drafts', job.id)
 }
 
+/** The Sales writing library, when it is downloaded: passages close to the query (the writer picks whole examples). */
+async function searchWritingLibrary(query: string): Promise<LibraryHit[]> {
+  const installed = useBastywin.getState().installed[SALES_ID]
+  if (!installed) return []
+  const [vector] = await embedTexts([query])
+  return searchCollection(installed.collection, vector, 30, 0.2, 'linear')
+}
+
 /** Starts (or continues) writing a drafts job; one job writes at a time. */
 export async function startDrafts(jobId: string, modelId?: string): Promise<void> {
   const job = await draftStore.getJob(jobId)
@@ -193,6 +205,7 @@ export async function startDrafts(jobId: string, modelId?: string): Promise<void
       leads: (id) => leadStore.leads(id),
       // each business lead's own site, through Tor, before its message (cached a week)
       readSite: (url) => readSite(url, (u) => readPage(u), { pages: 3, maxChars: 3600 }),
+      examples: searchWritingLibrary,
       now: () => Date.now(),
       sleep: (ms, signal) =>
         new Promise((resolve) => {

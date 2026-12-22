@@ -8,6 +8,9 @@ import { answerLanguageLine } from './answerLang'
 import { webSearchActive } from './online'
 import { specialistById, useBastywin } from './store'
 
+/** Libraries of examples to learn from (Sales: messages and guides), framed as such instead of sources to cite. */
+const WRITING_LIBRARIES = new Set(['sales'])
+
 /** The specialist a chat belongs to (the leading one when several were chosen), if it has any. */
 export function specialistIdOfThread(threadId?: string): string | undefined {
   return specialistIdsOfThread(threadId)[0]
@@ -62,6 +65,18 @@ export async function specialistContext(threadId: string | undefined, question: 
     .map((spec, i) => (spec ? `${spec.name.en} / ${spec.name.ru}` : withPacks[i]))
     .join('", "')
   const passages = hits.map((h) => passageBlock(h.text)).join('\n\n---\n\n')
+  // the Sales library is a writing library: examples and guides to learn from, not sources to cite
+  if (withPacks.every((sid) => WRITING_LIBRARIES.has(sid))) {
+    return [
+      `EXAMPLES AND GUIDES from the "${name}" writing library (offline). When you write a message, learn the approach from them: ` +
+        `open with the reader's own detail, give one useful thing, say plainly what the sender does, end with one easy question. ` +
+        `Never copy their facts, names, numbers or sentences, and do not mention the library or list sources.`,
+      '',
+      passages,
+      '',
+      answerLanguageLine(question),
+    ].join('\n')
+  }
   return [
     `REFERENCE MATERIAL from the "${name}" knowledge ${withPacks.length > 1 ? 'packs' : 'pack'} (offline library). Each passage starts with a "Source:" line naming where it comes from.`,
     ...(webSearchActive()

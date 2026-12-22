@@ -3,8 +3,10 @@ import type { Specialist } from '../types'
 
 /**
  * The Sales specialist is built into the app, not downloaded: its lead search and message cards are app code,
- * so it must change together with the app. Instructions only, no library (owner 12-22): what it needs to know
- * is the person's own business, which it asks about, and each lead's own words, which the lead search keeps.
+ * so it must change together with the app. What it needs to know is the person's own business, which it asks
+ * about, and each lead's own words, which the lead search keeps. Its optional library (owner 12-22 evening) is a
+ * writing library: example messages and short guides, half Russian, half English, published on our server like
+ * any pack, so even the smallest model writes well (see sales/examples.ts).
  */
 export const SALES_ID = 'sales'
 
@@ -68,5 +70,11 @@ export const BUILT_IN_SPECIALISTS: Specialist[] = [SALES, TRANSLATE]
 
 export function withBuiltIns(list: Specialist[]): Specialist[] {
   const ids = new Set(BUILT_IN_SPECIALISTS.map((s) => s.id))
-  return [...BUILT_IN_SPECIALISTS, ...(list ?? []).filter((s) => !ids.has(s.id))]
+  const fromServer = new Map((list ?? []).map((s) => [s.id, s]))
+  // a built-in keeps its own instructions; its library, when our server publishes one, comes from there like any pack
+  const builtIns = BUILT_IN_SPECIALISTS.map((b) => {
+    const s = fromServer.get(b.id)
+    return s?.pack ? { ...b, pack: s.pack } : b
+  })
+  return [...builtIns, ...(list ?? []).filter((s) => !ids.has(s.id))]
 }

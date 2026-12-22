@@ -2,6 +2,7 @@ import type { SiteRead } from '../siteReader'
 import type { Lead, Profile, Run } from '../agents/leads/types'
 import type { JsonSchema, Prompt } from '../agents/leads/prompts'
 import type { Channel, Draft, DraftJob, SalesCard, WriteSettings } from './types'
+import { copiedFrom, exampleQuery, pickExamples, type LibraryHit } from './examples'
 
 /**
  * Writes one message per lead (owner 12-22): thoughtful, individual, built on what that lead wrote, never reading
@@ -111,7 +112,7 @@ function leadLine(lead: Lead): string {
 }
 
 /** The prompt for one lead's message. Only this lead's facts go in, and only facts may come out. */
-export function writePrompt(card: SalesCard, profile: Profile | undefined, lead: Lead, channel: Channel, language: string, settings: WriteSettings, siteText?: string): Prompt {
+export function writePrompt(card: SalesCard, profile: Profile | undefined, lead: Lead, channel: Channel, language: string, settings: WriteSettings, siteText?: string, examples: string[] = []): Prompt {
   const sender = [
     `Sells: ${card.description || profile?.offer || ''}`,
     profile?.offer && card.description ? `In one line: ${profile.offer}` : '',
@@ -148,7 +149,16 @@ export function writePrompt(card: SalesCard, profile: Profile | undefined, lead:
       `- Plain words, short sentences, the way a person writes. Write in ${language}.\n` +
       '- hook: the specific detail from their text that the opening is built on, 3-12 words.\n' +
       CHANNEL_RULES[channel],
-    user: `ABOUT THE SENDER\n${sender.join('\n')}\n\n${recipient.join('\n')}\n\nTHEIR TEXT (${siteText?.trim() ? 'their website' : lead.url}):\n${theirs}`,
+    user:
+      // whole examples first (other senders, other recipients), this lead's own facts last, nearest the answer
+      (examples.length
+        ? `EXAMPLES OF GOOD MESSAGES from the writing library (other senders, other recipients). Learn the approach: ` +
+          `how each opens with the recipient's own detail, gives one useful thing, says plainly what the sender does ` +
+          `and ends with an easy question. Never copy their facts, names, numbers or sentences: everything in your ` +
+          `message comes from ABOUT THE SENDER and THEIR TEXT below.\n\n${examples.join('\n\n---\n\n')}\n\n` +
+          `NOW WRITE YOUR MESSAGE.\n\n`
+        : '') +
+      `ABOUT THE SENDER\n${sender.join('\n')}\n\n${recipient.join('\n')}\n\nTHEIR TEXT (${siteText?.trim() ? 'their website' : lead.url}):\n${theirs}`,
     schema: obj({ subject: str, title: str, body: str, hook: str }),
     maxTokens: channel === 'post' ? 520 : channel === 'linkedin' ? 200 : 420,
     // a little freedom, so two leads never get the same sentences
@@ -176,7 +186,7 @@ const BANNED: Array<[RegExp, string]> = [
 ]
 
 /** What is wrong with a message, in words the model can act on. Empty = good. */
-export function checkDraft(d: { subject: string; title: string; body: string; hook: string }, lead: Lead, channel: Channel, siteText = ''): string[] {
+export function checkDraft(d: { subject: string; title: string; body: string; hook: string }, lead: Lead, channel: Channel, siteText = '', examples: string[] = []): string[] {
   const problems: string[] = []
   const body = d.body.replace(SIGNATURE, '').trim()
   const words = body.split(/\s+/).filter(Boolean).length
@@ -204,6 +214,7 @@ export function checkDraft(d: { subject: string; title: string; body: string; ho
       problems.push('the opening detail is not in their text: build it on something they actually wrote')
     }
   } else if (source && !d.hook.trim()) problems.push('no hook: open with a specific detail from their text')
+  if (copiedFrom(body, examples)) problems.push('it copies sentences from an example: write your own sentences from their text and the sender')
   return problems
 }
 
@@ -249,6 +260,8 @@ export type WriterDeps = {
   busy?: () => boolean
   /** Reads a business lead's website (through Tor) before its message is written. */
   readSite?: (url: string) => Promise<SiteRead>
+  /** Searches the Sales writing library, when it is downloaded, for examples close to this lead. */
+  examples?: (query: string) => Promise<LibraryHit[]>
 }
 
 type Written = { subject: string; title: string; body: string; hook: string }
@@ -259,7 +272,7 @@ function asWritten(x: unknown): Written {
 }
 
 /** Writes one lead's message: write, check, rewrite once if needed, keep the better one. */
-export async function writeOne(deps: Pick<WriterDeps, 'llm' | 'now' | 'readSite'>, job: DraftJob, profile: Profile | undefined, lead: Lead, signal?: AbortSignal): Promise<Draft | undefined> {
+export async function writeOne(deps: Pick<WriterDeps, 'llm' | 'now' | 'readSite' | 'examples'>, job: DraftJob, profile: Profile | undefined, lead: Lead, signal?: AbortSignal): Promise<Draft | undefined> {
   const channel = channelFor(lead, job.settings.channel)
   if (!channel) return undefined
   // a business is written to from its own site (About, services, news), the way a person would read it first;
@@ -267,7 +280,11 @@ export async function writeOne(deps: Pick<WriterDeps, 'llm' | 'now' | 'readSite'
   const site = lead.kind === 'business' && deps.readSite && /^https?:/.test(lead.url) ? await deps.readSite(lead.url).catch(() => undefined) : undefined
   const siteText = site?.text ?? ''
   const language = languageOf(`${lead.excerpt ?? ''} ${lead.what}`, job.settings.language)
-  const prompt = writePrompt(job.card, profile, lead, channel, language, job.settings, siteText)
+  const offer = job.card.description || profile?.offer || ''
+  const examples = deps.examples
+    ? pickExamples(await deps.examples(exampleQuery(lead, channel, language, offer)).catch(() => []), channel, language)
+    : []
+  const prompt = writePrompt(job.card, profile, lead, channel, language, job.settings, siteText, examples)
   // a small model sometimes runs out of room mid-answer (broken JSON): once more, with more room
   let best = asWritten(
     await deps.llm(prompt, signal).catch((e) => {
@@ -275,10 +292,10 @@ export async function writeOne(deps: Pick<WriterDeps, 'llm' | 'now' | 'readSite'
       return deps.llm({ ...prompt, maxTokens: prompt.maxTokens + 300 }, signal)
     })
   )
-  let problems = checkDraft(best, lead, channel, siteText)
+  let problems = checkDraft(best, lead, channel, siteText, examples)
   if (problems.length) {
     const second = asWritten(await deps.llm(rewritePrompt(prompt, best, problems), signal))
-    const again = checkDraft(second, lead, channel, siteText)
+    const again = checkDraft(second, lead, channel, siteText, examples)
     if (second.body && again.length <= problems.length) {
       best = second
       problems = again
