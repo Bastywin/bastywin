@@ -233,3 +233,62 @@ describe('a list page in a shopping task (the live suite: a "cheap dishwashers" 
     expect(withPrice([{ label: 'price', value: '$99' }], 'from $1,299')).toEqual([{ label: 'price', value: '$99' }])
   })
 })
+
+describe('Sales for a business that serves private people (the live suite: a salon got other salons as "clients")', () => {
+  it('drops businesses like the seller from the buyers and from the leads', async () => {
+    const { competitorText, cleanProfile } = await import('./leads/places')
+    const kinds = ['салон красоты', 'nail studio', 'beauty salon', 'spa']
+    expect(competitorText('Салон красоты DeVille', kinds)).toBe(true)
+    expect(competitorText('local beauty salons', kinds)).toBe(true)
+    expect(competitorText('SPA-центр «Лотос»', kinds)).toBe(true)
+    expect(competitorText('свадебные агентства Казани', kinds)).toBe(false)
+    expect(competitorText('hotels that need staff uniforms', ['uniform maker'])).toBe(false)
+    const profile = cleanProfile(
+      {
+        offer: 'уход за лицом, маникюр, массаж',
+        sellerWords: [],
+        sellerKinds: kinds,
+        summary: 'жители Казани и организации',
+        buyerKind: 'both',
+        segments: ['салоны красоты Казани', 'свадебные агентства', 'компании для корпоративных подарков'],
+        roles: [],
+        triggers: [],
+        areas: ['Казань'],
+        languages: ['ru'],
+        keywords: [],
+        exclude: [],
+      },
+      { description: 'У меня косметический салон в Казани', hours: 1, maxLeads: 0 }
+    )
+    expect(profile.segments).toEqual(['свадебные агентства', 'компании для корпоративных подарков'])
+  })
+
+  it('asks again in Russian when a Russian business gets an English buyer profile', async () => {
+    const { LeadRunner } = await import('./leads/pipeline')
+    const store = new MemoryStore()
+    const systems: string[] = []
+    const answer = (segments: string[]) => ({
+      offer: 'x', sellerWords: [], sellerKinds: ['салон красоты'], summary: 's', buyerKind: 'both', segments,
+      roles: [], triggers: [], areas: ['Казань'], languages: ['ru'], keywords: [], exclude: [],
+    })
+    const deps = {
+      llm: async (p: Prompt) => {
+        systems.push(p.system)
+        return systems.length === 1 ? answer(['local beauty salons', 'wedding agencies']) : answer(['свадебные агентства', 'отели Казани'])
+      },
+      search: async () => [],
+      fetch: async () => ({ title: '', content: '' }),
+      engines: ['duckduckgo'],
+      store,
+      now: () => 0,
+      sleep: async () => undefined,
+    } as unknown as Deps
+    const run = newRun({ description: 'У меня косметический салон в Казани: уход за лицом, маникюр, массаж. Нужно найти клиентов.', hours: 1, maxLeads: 0 }, 0)
+    await store.putRun(run)
+    const done = await new LeadRunner(deps, run.id).makeProfile()
+    expect(systems).toHaveLength(2)
+    expect(systems[0]).toMatch(/^Пиши все поля по-русски/)
+    expect(systems[1]).toMatch(/^ВАЖНО/)
+    expect(done.profile!.segments).toEqual(['свадебные агентства', 'отели Казани'])
+  })
+})

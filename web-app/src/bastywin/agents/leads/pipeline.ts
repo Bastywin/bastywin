@@ -1,6 +1,6 @@
 import { contactsIn, domainOf, mergeContacts, rankEmails } from './contacts'
 import { anglesPrompt, buyerOptions, leadPrompt, listPrompt, groupTriagePrompt, placeQueries, postsPrompt, postTriagePrompt, profilePrompt, seedQueries, triagePrompt, type Prompt } from './prompts'
-import { cleanProfile, searchPlaces, vendorLead } from './places'
+import { cleanProfile, competitorText, searchPlaces, vendorLead } from './places'
 import type { Candidate, Contact, Hit, HitKind, Lead, LeadKind, Profile, Query, Run, RunEvent } from './types'
 
 /**
@@ -257,6 +257,7 @@ function asProfile(x: unknown): Profile {
   return {
     offer: String(o.offer ?? '').trim(),
     sellerWords: list(o.sellerWords).map((w) => w.toLowerCase()),
+    sellerKinds: list(o.sellerKinds),
     summary: String(o.summary ?? '').trim(),
     buyerKind: kind,
     segments: list(o.segments),
@@ -311,7 +312,14 @@ export class LeadRunner {
     // only a link was given: without its text there is nothing true to build buyers from
     if (!run.brief.description.trim() && !siteText?.trim()) throw new Error(`could not read ${run.brief.website ?? 'the website'}`)
     // places only, and never the business's own name in what the search looks for
-    const profile = cleanProfile(asProfile(await this.deps.llm(profilePrompt(run.brief, siteText))), run.brief)
+    let profile = cleanProfile(asProfile(await this.deps.llm(profilePrompt(run.brief, siteText))), run.brief)
+    // a Russian business with an English buyer profile would be searched for in English: asked once more
+    const cyr = (xs: string[]) => xs.filter((x) => /[А-Яа-яЁё]/.test(x)).length
+    if (/[А-Яа-яЁё]/.test(run.brief.description || siteText || '') && cyr(profile.segments) * 2 < profile.segments.length) {
+      await this.log('info', 'the buyer profile came back in English for a Russian business: asked again in Russian')
+      const again = cleanProfile(asProfile(await this.deps.llm(profilePrompt(run.brief, siteText, true))), run.brief)
+      if (again.segments.length && cyr(again.segments) > cyr(profile.segments)) profile = again
+    }
     if (!profile.segments.length) throw new Error('the model gave no buyer segments')
     if (!profile.areas.length && run.brief.area) profile.areas = [run.brief.area]
     // the run's title and every later step read the description: from the website's own offer when none was given
@@ -705,6 +713,10 @@ export class LeadRunner {
       await this.log('info', `skipped ${c.url}: a vendor (${(answer.what ?? '').slice(0, 60)})`)
       return
     }
+    if (competitorText(`${answer.name} ${answer.what ?? ''}`, run.profile!.sellerKinds)) {
+      await this.log('info', `skipped ${c.url}: a business like ours, a competitor (${(answer.what ?? '').slice(0, 60)})`)
+      return
+    }
     if (snippetOnly) contacts = mergeContacts(contacts, [{ type: domain.includes('linkedin') ? 'linkedin' : this.socialType(domain), value: c.url, source: c.url, confidence: 'snippet' }])
     const existing = (await this.deps.store.getLead(this.runId, key)) ?? (await this.sameFirm(answer.name, answer.location ?? ''))
     if (run.profile!.buyerKind === 'person' && answer.kind !== 'person') {
@@ -926,6 +938,7 @@ export class LeadRunner {
       if (places.has(nm) || nm === (e.location ?? '').trim().toLowerCase()) continue
       if (looksLikeSeller({ title: e.name, url: e.website ?? '', snippet: '' }, run.profile!.sellerWords)) continue
       if (vendorLead(e.name, run.profile!)) continue
+      if (competitorText(e.name, run.profile!.sellerKinds)) continue
       const site = (e.website ?? '').trim()
       if (/^(https?:\/\/)?[a-z0-9-]+(\.[a-z0-9-]+)+/i.test(site)) {
         const url = /^https?:\/\//.test(site) ? site : `https://${site}`

@@ -111,13 +111,30 @@ export function brandWords(brief: Brief, profile: Profile): string[] {
  * The profile as the search needs it: places only (an industry in "areas" becomes nothing), and no buyer type,
  * job title, keyword or buying moment that names the business itself.
  */
+const stem5 = (w: string) => w.toLowerCase().slice(0, 5)
+const wordsOf = (s: string) => s.split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3)
+
+/**
+ * A text naming a business of the seller's own kind (the task test set: for a beauty salon the model listed "local
+ * beauty salons" as buyers): every word of one of the seller's kinds is in it ("Салон красоты DeVille").
+ */
+export function competitorText(text: string, kinds: string[] | undefined): boolean {
+  const have = new Set(wordsOf(text).map(stem5))
+  return (kinds ?? []).some((k) => {
+    const need = wordsOf(k).map(stem5)
+    return need.length > 0 && need.every((w) => have.has(w))
+  })
+}
+
 export function cleanProfile(profile: Profile, brief: Brief): Profile {
   const brands = brandWords(brief, profile)
   const free = (s: string) => !brands.some((b) => s.toLowerCase().includes(b))
+  // businesses like the seller are competitors; if the model named nothing else, its list stays (the person checks it)
+  const notRivals = profile.segments.filter((s) => !competitorText(s, profile.sellerKinds))
   const buyer = {
     ...profile,
     areas: profile.areas.filter(isPlace),
-    segments: profile.segments.filter(free),
+    segments: (notRivals.length ? notRivals : profile.segments).filter(free),
     roles: profile.roles.filter(free),
     keywords: profile.keywords.filter(free),
     triggers: profile.triggers.filter(free),

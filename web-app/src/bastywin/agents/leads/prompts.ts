@@ -23,7 +23,12 @@ const obj = (properties: Record<string, unknown>, required = Object.keys(propert
 /** People write the brief in their own language; the human-readable fields come back in that language. */
 const SAME_LANGUAGE = 'Write summary, why, what and location in the same language as the business description.'
 
-export function profilePrompt(brief: Brief, siteText?: string): Prompt {
+export function profilePrompt(brief: Brief, siteText?: string, insist = false): Prompt {
+  // a Russian business is searched for in Russian: small models answer in English unless told first and plainly
+  const ru = /[А-Яа-яЁё]/.test(brief.description || siteText || '')
+  const lang = ru
+    ? `${insist ? 'ВАЖНО: в прошлый раз ответ был по-английски. ' : ''}Пиши все поля по-русски (кроме languages), как пишут люди в России. `
+    : ''
   const parts = [`Business description:\n${brief.description.trim() || 'not given: work it out from the website text below'}`]
   if (brief.website) parts.push(`Website: ${brief.website}`)
   if (siteText) parts.push(`Text from the website:\n${siteText.slice(0, 2500)}`)
@@ -32,13 +37,19 @@ export function profilePrompt(brief: Brief, siteText?: string): Prompt {
   if (brief.exclude?.trim()) parts.push(`Leave out: ${brief.exclude.trim()}`)
   return {
     system:
+      lang +
       'You are a sales research expert. From a business description you work out exactly who buys from this business, ' +
       'so that others can search the web for those buyers. Buyers may be businesses, organisations or private persons. ' +
       'Be concrete: "dental clinics with 3+ chairs", not "healthcare". ' +
       'offer: what this business sells, one short line. sellerWords: 3-8 short words or phrases that appear in the ' +
       'names or pages of businesses that SELL the same thing (competitors), e.g. for a uniform maker "uniform supplier", ' +
       '"workwear", "uniforms": words only such sellers use, never words of the buyers\' own field. ' +
-      'segments and roles describe BUYERS only, never sellers. ' +
+      'sellerKinds: 2-5 names that businesses of the SAME kind as this one go by (for a beauty salon: "beauty salon", ' +
+      '"nail studio", "spa"); they are competitors and are never buyers. ' +
+      'segments and roles describe BUYERS only, never sellers and never businesses like this one. When this business ' +
+      'serves private people (a salon, a clinic, a tutor, a shop), the buyers are those people (buyerKind person or ' +
+      'both), and as organisations list those that buy it for their people or send clients to it: employers (staff ' +
+      'perks, gift certificates), wedding and event agencies, hotels, fitness clubs, schools. ' +
       'roles: job titles of the people who decide to buy, as they write them on LinkedIn ("retirement plan advisor", ' +
       '"practice owner", "office manager"), never groups or descriptions. ' +
       'areas: PLACES only (cities, regions or countries where the buyers are), never industries or markets; when the ' +
@@ -53,6 +64,7 @@ export function profilePrompt(brief: Brief, siteText?: string): Prompt {
     schema: obj({
       offer: str,
       sellerWords: strs(8),
+      sellerKinds: strs(5),
       summary: str,
       buyerKind: { type: 'string', enum: ['business', 'person', 'both'] },
       segments: strs(8),

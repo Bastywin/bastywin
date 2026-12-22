@@ -40,6 +40,8 @@ export type Profile = {
   offer: string
   /** Words that describe sellers of the same thing (competitors): results with them are not buyers. */
   sellerWords: string[]
+  /** Names businesses of the seller's own kind go by ("beauty salon", "nail studio"): competitors, never buyers. */
+  sellerKinds?: string[]
   summary: string
   buyerKind: BuyerKind
   /** Kinds of buyers (segments), most promising first. */
