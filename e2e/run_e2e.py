@@ -430,11 +430,17 @@ def sales_dump(a: App, name: str) -> dict:
     raise TimeoutError("could not read the lead search from the app")
 
 
-def phase_sales(a: App, model: str):
-    """sales[=<model id>]: the Sales specialist, asked BW_E2E_SALES_MSG in a new chat; the search runs for
-    BW_E2E_SALES_HOURS (owner 12-22: rixtrema.net, Gemma, 10 hours), then every lead is saved from the app's store."""
-    msg = os.environ["BW_E2E_SALES_MSG"]
-    hours = float(os.environ.get("BW_E2E_SALES_HOURS", "10"))
+SALES_MSG = "Find me potential buyers for this product: https://rixtrema.net"
+
+
+def phase_sales(a: App, arg: str):
+    """sales[=<model id>[:<hours>[:<regex the buyer profile must match>]]]: the Sales specialist, asked
+    BW_E2E_SALES_MSG (default: the owner's 12-22 rixtrema.net question, a link alone) in a new chat; the search runs
+    for <hours> (or BW_E2E_SALES_HOURS, default 10), then every lead is saved from the app's store."""
+    model, _, rest = arg.partition(":")
+    hours_arg, _, want = rest.partition(":")
+    msg = os.environ.get("BW_E2E_SALES_MSG") or SALES_MSG
+    hours = float(hours_arg or os.environ.get("BW_E2E_SALES_HOURS", "10"))
     open_specialist(a, "sales")
     if model:
         log("sales model:", set_select(a, '[data-testid="bw-model-select"]', model))
@@ -469,7 +475,10 @@ def phase_sales(a: App, model: str):
     if not (a.exists('[data-testid="bw-agents-start"]') or a.exists('[data-testid="bw-run-status"]')):
         raise RuntimeError("no buyer profile was made")
     if a.exists('[data-testid="bw-agents-start"]'):
-        log("search profile:", a.text('[data-testid="bw-agents-review"]').replace("\n", " ⏎ ")[:4000])
+        profile = a.text('[data-testid="bw-agents-review"]')
+        log("search profile:", profile.replace("\n", " ⏎ ")[:4000])
+        if want and not re.search(want, profile, re.I):
+            raise RuntimeError(f"the buyer profile does not match {want!r}: the site was not read")
         # the longest choice above the time asked (the harness stops it then); no lead limit
         log("run for:", set_select(a, '[data-testid="bw-agents-hours"]', "24"), "h, stop after:", set_select(a, '[data-testid="bw-agents-max"]', "0"))
         a.click('[data-testid="bw-agents-start"]')
