@@ -261,14 +261,34 @@ impl SearchProvider for PrivateProvider {
 
 /// A page through Tor; when Tor turns it away (or is not running): directly from this computer if `direct`, then
 /// Exa's copy over Tor. Without `direct`, a failure names [`TURNED_AWAY`].
+/// Marks a page that only says "moved, go here" (`<meta http-equiv="refresh" content="0; url=...">`): the reader
+/// goes on to that address, as it does for an HTTP redirect.
+const MOVED: &str = "PAGE_MOVED_TO ";
+/// Hops to follow such pages (each one vetted and read like the first).
+const MOVED_HOPS: usize = 3;
+
 pub async fn fetch_page(port: Result<u16, String>, url: &str, direct: bool) -> Result<FetchedPage, String> {
+    let mut at = url.to_string();
+    for _ in 0..=MOVED_HOPS {
+        match fetch_page_once(port.clone(), &at, direct).await {
+            Err(e) if e.starts_with(MOVED) => {
+                log::info!("[private fetch] the page says it moved; following it");
+                at = e[MOVED.len()..].to_string();
+            }
+            other => return other,
+        }
+    }
+    Err("the page moved too many times".into())
+}
+
+async fn fetch_page_once(port: Result<u16, String>, url: &str, direct: bool) -> Result<FetchedPage, String> {
     let parsed = reqwest::Url::parse(url).map_err(|e| format!("invalid URL {url}: {e}"))?;
     refuse_local(&parsed)?;
     let why = match &port {
         Ok(port) => match fetch_through_tor(*port, parsed.clone()).await {
             Ok(page) => return Ok(page),
-            // the page itself has nothing to read: another road would not change that
-            Err(why) if is_content_problem(&why) => return Err(why),
+            // the page itself has nothing to read (or moved): another road would not change that
+            Err(why) if is_content_problem(&why) || why.starts_with(MOVED) => return Err(why),
             Err(why) => why,
         },
         Err(e) => format!("Tor is not running: {e}"),
@@ -281,6 +301,7 @@ pub async fn fetch_page(port: Result<u16, String>, url: &str, direct: bool) -> R
                 log::info!("[private fetch] read directly ({})", strip_urls(why));
                 return Ok(page);
             }
+            Err(e) if e.starts_with(MOVED) => return Err(e),
             Err(e) if is_content_problem(&e) => empty = Some(e),
             Err(e) => log::info!("[private fetch] {} ; directly: {}", strip_urls(why.clone()), strip_urls(e)),
         }
@@ -369,11 +390,30 @@ async fn read_page(mut resp: reqwest::Response, url: reqwest::Url, via: &str) ->
     } else {
         return Err(format!("not a text page ({kind})"));
     };
+    // a page that is only "this page has moved" with a refresh to the new address
+    if html && text.trim().chars().count() < 600 {
+        if let Some(to) = meta_refresh(&body, &url) {
+            return Err(format!("{MOVED}{to}"));
+        }
+    }
     if text.trim().is_empty() {
         return Err("the page has no readable text".into());
     }
     let (content, truncated) = bound_text(&text);
     Ok(FetchedPage { url: url.to_string(), title, content, truncated, links })
+}
+
+/// The address a `<meta http-equiv="refresh">` sends the reader to within 10 seconds, if it is another http(s) page.
+pub fn meta_refresh(html: &str, base: &reqwest::Url) -> Option<reqwest::Url> {
+    let tag = re(r#"(?is)<meta\b[^>]*http-equiv\s*=\s*["']?refresh["']?[^>]*>"#).find(html)?.as_str().to_string();
+    let content = re(r#"(?is)\bcontent\s*=\s*(?:"([^"]*)"|'([^']*)')"#).captures(&tag)?;
+    let content = decode_entities(content.get(1).or(content.get(2))?.as_str());
+    let c = re(r#"(?is)^\s*(\d+(?:\.\d+)?)\s*[;,]\s*(?:url\s*=\s*)?['"]?([^'"]+?)['"]?\s*$"#).captures(&content)?;
+    if c[1].parse::<f64>().ok()? > 10.0 {
+        return None;
+    }
+    let to = base.join(c[2].trim()).ok()?;
+    (matches!(to.scheme(), "http" | "https") && to != *base).then_some(to)
 }
 
 /// Links to other pages of the same site, with their visible text: at most 80, each once.
@@ -697,6 +737,24 @@ pub fn fuse(lists: Vec<Vec<SearchResult>>, count: usize) -> Vec<SearchResult> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn follows_a_page_that_only_says_it_moved() {
+        let base = reqwest::Url::parse("https://rixtrema.net/").unwrap();
+        // the real rixtrema.net page (12-22)
+        let page = r#"<html><head><title>Old Page</title><meta charset="UTF-8" />
+            <meta http-equiv="refresh" content="0; URL=https://rixtrema.com" /></head>
+            <body><p>This page has been moved. If you are not redirected, click <a href="https://rixtrema.com/">here</a></p></body></html>"#;
+        assert_eq!(super::meta_refresh(page, &base).unwrap().as_str(), "https://rixtrema.com/");
+        let rel = r#"<meta content='3;url=/new/home' http-equiv='Refresh'>"#;
+        assert_eq!(super::meta_refresh(rel, &base).unwrap().as_str(), "https://rixtrema.net/new/home");
+        // a slow refresh, a page that refreshes itself, other schemes: not a move
+        assert!(super::meta_refresh(r#"<meta http-equiv="refresh" content="300; url=https://a.example/">"#, &base).is_none());
+        assert!(super::meta_refresh(r#"<meta http-equiv="refresh" content="0">"#, &base).is_none());
+        assert!(super::meta_refresh(r#"<meta http-equiv="refresh" content="0; url=https://rixtrema.net/">"#, &base).is_none());
+        assert!(super::meta_refresh(r#"<meta http-equiv="refresh" content="0; url=javascript:alert(1)">"#, &base).is_none());
+    }
+
     use super::*;
 
     fn r(url: &str, snippet: &str) -> SearchResult {
