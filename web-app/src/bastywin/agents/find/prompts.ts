@@ -122,6 +122,9 @@ const SERVICE = /deliver|shipping|warrant|in stock|доставк|гаранти
 export function isService(cond: string): boolean {
   return SERVICE.test(cond)
 }
+/** One-way: fare pages do not repeat it for each fare; a "no" stands when the text says round trip. */
+const ONE_WAY = /one[- ]way|в одну сторону|в один конец|без обратного/i
+const ROUND_TRIP = /round[- ]?trip|return (?:flight|ticket|fare)|туда[- ]и[- ]обратно|туда-обратно|с обратным/i
 const NOT_SERVED = /\b(?:no|without|not)\s+(?:\w+\s+)?(?:deliver|shipping|warrant)|out of stock|без\s+(?:доставк|гаранти)|только самовывоз|нет в наличии|под заказ/i
 
 /**
@@ -151,6 +154,7 @@ export function doubtfulNo(cond: string, text: string): boolean {
   if (LIMIT.test(cond)) return false
   // the seller's service is not said per entry: "no" only when the text says so ("без доставки")
   if (isService(cond)) return !NOT_SERVED.test(text)
+  if (ONE_WAY.test(cond)) return !ROUND_TRIP.test(text)
   const ws = condWords(cond).map(stem5)
   if (!ws.length) return false
   const have = new Set(condWords(text).map(stem5))

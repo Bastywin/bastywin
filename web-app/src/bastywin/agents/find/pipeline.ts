@@ -221,7 +221,8 @@ export class FindRunner {
     const since = run.schedule?.sessionStart ?? 0
     // a daily run sums up what it saw today
     const today = run.schedule ? all.filter((l) => (l.seenAt ?? l.foundAt) >= since) : all
-    const results = today.sort((a, b) => b.fit - a.fit).slice(0, FIND_LIMITS.summaryOf)
+    // a day that saw nothing again still reports (the best found so far, and that nothing new came up)
+    const results = (today.length ? today : all).sort((a, b) => b.fit - a.fit).slice(0, FIND_LIMITS.summaryOf)
     if (!results.length || !run.profile) return undefined
     const earlier = run.summaries?.length ? run.summaries[run.summaries.length - 1].text : undefined
     const prompt = summaryPrompt(run.profile, results, this.ru(run) ? 'ru' : 'en', run.schedule ? { since, earlier } : undefined)

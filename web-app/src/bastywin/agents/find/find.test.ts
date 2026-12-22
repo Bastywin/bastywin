@@ -199,6 +199,23 @@ describe('daily tasks (owner 12-22: "every day for the next week, look for a way
     expect(anna.history![0].facts[0].value).toBe('1500 rub')
     expect((await store.leads(run.id)).filter((l) => l.name === 'Anna Ivanova')).toHaveLength(1)
   })
+
+  it('reports on a day that saw nothing again (the task test set: day 2 of a ticket watch wrote no report)', async () => {
+    const { deps, store, setTime, time } = fakeDeps()
+    setTime(Date.UTC(2026, 11, 22, 19, 10))
+    const run = newRun({ description: 'Find a math tutor in Kazan for olympiad preparation, under 2000 rub per hour', hours: 0.5, maxLeads: 0, mode: 'find' }, time())
+    run.schedule = { at: '09:00', days: 2, sessionHours: 0.5, done: 0, nextAt: 0 }
+    await store.putRun(run)
+    const r = new FindRunner(deps, run.id)
+    await r.plan()
+    const day1 = await r.loop(new AbortController().signal)
+    // the next day the searches find nothing
+    deps.search = async () => []
+    setTime(day1.schedule!.nextAt)
+    await r.startDay()
+    const day2 = await r.loop(new AbortController().signal)
+    expect(day2.summaries).toHaveLength(2)
+  })
 })
 
 describe('the "Create a task" chip and message', () => {
@@ -394,5 +411,8 @@ describe('conditions a small model writes (task test set: a Bosch dishwasher sea
     expect(doubtfulNo('с доставкой', 'Midea MID45S130i 32 990 ₽, только самовывоз')).toBe(false)
     expect(doubtfulNo('free delivery', 'Bosch SPV2HKX42E $499, no delivery to your area')).toBe(false)
     expect(doubtfulNo('2019 or newer', '2016 Toyota RAV4 2019 model year review')).toBe(false)
+    expect(doubtfulNo('в одну сторону', 'Победа летают ежедневно от 1 195 ₽')).toBe(true)
+    expect(doubtfulNo('one-way', 'Delta: New York to Miami, round trip $140')).toBe(false)
+    expect(doubtfulNo('в одну сторону', 'Аэрофлот туда и обратно от 9 800 ₽')).toBe(false)
   })
 })
