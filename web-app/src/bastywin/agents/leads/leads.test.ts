@@ -204,7 +204,7 @@ describe('a business that serves private people (task test set: a Kazan salon\'s
     keywords: ['маникюр'],
     exclude: [],
   })
-  const runWith = async (answers: unknown[]) => {
+  const runWith = async (answers: unknown[], description = 'У меня косметический салон в Казани: уход за лицом, маникюр, массаж. Нужно найти клиентов.') => {
     const store = new MemoryStore()
     const asked: string[] = []
     const deps: Deps = {
@@ -219,7 +219,7 @@ describe('a business that serves private people (task test set: a Kazan salon\'s
       now: () => 0,
       sleep: async () => undefined,
     }
-    const run = newRun({ description: 'У меня косметический салон в Казани: уход за лицом, маникюр, массаж. Нужно найти клиентов.', hours: 1, maxLeads: 0 }, 0)
+    const run = newRun({ description, hours: 1, maxLeads: 0 }, 0)
     await store.putRun(run)
     return { made: await new LeadRunner(deps, run.id).makeProfile(), asked }
   }
@@ -256,11 +256,31 @@ describe('a business that serves private people (task test set: a Kazan salon\'s
     expect(made.profile!.roles).toEqual(['HR-менеджер', 'менеджер по персоналу', 'организатор свадеб'])
   })
 
+  it("a dental clinic whose profile names only its own staff looks for patients and those who send them (12-23 test)", async () => {
+    const dental = {
+      ...salon(['practice owner', 'office manager']),
+      offer: 'Family dental care.',
+      sellerWords: ['dentist'],
+      sellerKinds: ['dental clinic', 'orthodontist office', 'family dentist'],
+      roles: ['practice owner', 'office manager'],
+      areas: ['Austin'],
+      languages: ['en'],
+      keywords: ['dentist'],
+      exclude: ['healthcare', 'medical services'],
+    }
+    const { made } = await runWith([dental], 'I run a family dental clinic in Austin, Texas. Find me new clients.')
+    expect(made.profile!.segments[0]).toBe('people looking for family dental care')
+    expect(made.profile!.segments).toContain('employers: staff health benefits')
+    expect(made.profile!.segments).not.toContain('wedding and event agencies')
+    expect(made.profile!.roles).toEqual(['HR manager', 'benefits manager', 'school principal'])
+  })
+
   it('job titles, or buyers that are businesses: which profiles serve private people', () => {
     expect(staffSegment('менеджер по маркетингу')).toBe(true)
     expect(staffSegment('менеджеры по работе с клиентами')).toBe(true)
     expect(staffSegment('marketing manager')).toBe(true)
-    expect(staffSegment('владельцы бизнеса')).toBe(false)
+    expect(staffSegment('practice owner')).toBe(true)
+    expect(staffSegment('владелец салона')).toBe(true)
     expect(staffSegment('свадебные агентства')).toBe(false)
     expect(staffSegment('financial advisors')).toBe(false)
     const p = (segments: string[]) => ({ ...salon(segments), sellerWords: [], keywords: [] }) as unknown as Profile

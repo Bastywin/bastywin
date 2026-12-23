@@ -1,6 +1,6 @@
 import { contactsIn, domainOf, mergeContacts, rankEmails } from './contacts'
 import { anglesPrompt, buyerOptions, leadPrompt, listPrompt, groupTriagePrompt, placeQueries, postsPrompt, postTriagePrompt, profilePrompt, seedQueries, triagePrompt, type Prompt } from './prompts'
-import { cleanProfile, competitorText, onlyPeopleBuyers, onlyRivals, partnerRoles, partnerSegments, searchPlaces, staffSegment, vendorLead } from './places'
+import { cleanProfile, competitorText, healthBusiness, onlyPeopleBuyers, onlyRivals, partnerRoles, partnerSegments, searchPlaces, staffSegment, vendorLead } from './places'
 import type { Candidate, Contact, Hit, HitKind, Lead, LeadKind, Profile, Query, Run, RunEvent } from './types'
 
 /**
@@ -329,7 +329,7 @@ export class LeadRunner {
       if (again.segments.length && !onlyRivals(again)) profile = again
       else {
         await this.log('info', 'the buyers came back as rivals again: looking for those who send clients to such a business')
-        profile = { ...profile, segments: partnerSegments(ru), roles: partnerRoles(ru), buyerKind: 'both' }
+        profile = { ...profile, segments: partnerSegments(ru, healthBusiness(profile)), roles: partnerRoles(ru, healthBusiness(profile)), buyerKind: 'both' }
       }
     }
     if (onlyPeopleBuyers(profile)) {
@@ -342,7 +342,7 @@ export class LeadRunner {
       // what the model said to leave out for such a business is what it does itself ("массаж", "маникюр"): a business
       // NAMED so is a rival too, not only a "салон красоты" (12-22 soak: "Массажный салон Playboy" was a lead). Names
       // only: a wedding agency that writes "маникюр невесты" in what it does still sends clients.
-      profile = { ...profile, rivalNames: profile.exclude.slice(0, 8), segments: [...people, ...partnerSegments(ru)].slice(0, 8), roles: partnerRoles(ru), buyerKind: 'both' }
+      profile = { ...profile, rivalNames: profile.exclude.slice(0, 8), segments: [...people, ...partnerSegments(ru, healthBusiness(profile))].slice(0, 8), roles: partnerRoles(ru, healthBusiness(profile)), buyerKind: 'both' }
     }
     if (!profile.segments.length) throw new Error('the model gave no buyer segments')
     if (!profile.areas.length && run.brief.area) profile.areas = [run.brief.area]

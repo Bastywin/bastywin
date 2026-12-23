@@ -142,10 +142,22 @@ export function onlyRivals(profile: Profile): boolean {
  * who buy it for their people or send their own clients to it (the task test set: a Kazan salon's buyers were
  * "владельцы салонов красоты" in every answer of the smallest model). The person sees and can change them.
  */
-export function partnerSegments(ru: boolean): string[] {
+export function partnerSegments(ru: boolean, health = false): string[] {
+  // a clinic's patients come through employers' health plans, schools and brokers, not wedding agencies (12-23 test)
+  if (health)
+    return ru
+      ? ['компании: ДМС и льготы сотрудникам', 'школы и детские сады', 'страховые брокеры', 'спортивные клубы', 'сообщества жителей района']
+      : ['employers: staff health benefits', 'schools and daycares', 'HR and benefits brokers', 'community groups', 'gyms and sports clubs']
   return ru
     ? ['компании: подарки и льготы сотрудникам', 'свадебные и event-агентства', 'гостиницы', 'фитнес-клубы', 'фотостудии']
     : ['employers: staff perks and gift cards', 'wedding and event agencies', 'hotels', 'fitness clubs', 'schools and daycares']
+}
+
+/** A clinic, a dentist, a doctor: those who send it clients are other organisations than a salon's. */
+const HEALTH_KIND = /стоматолог|клиник|врач|медицин|ортодонт|педиатр|\bdent|clinic|doctor|medical|orthodont|pediatric|physio|chiropract/i
+
+export function healthBusiness(profile: Profile): boolean {
+  return HEALTH_KIND.test([...(profile.sellerKinds ?? []), profile.offer].join(' '))
 }
 
 /** Buyers named as private people by their need ("клиенты, ищущие уход за лицом", "patients looking for a dentist"). */
@@ -178,16 +190,18 @@ const PEOPLE_KIND =
  * A "segment" that is only a job title with no kind of business ("менеджер по маркетингу", "marketing manager"): the
  * 12-22 overnight soak's salon profile gave it beside private people, it kept the salon from being seen as one that
  * serves private people, and the search went to massage parlours and spas (its rivals). Such a title names nobody to
- * find: it does not count as a buyer business.
+ * find: it does not count as a buyer business. So does an owner's title for a business that serves private people
+ * (12-23 test: a dental clinic's "buyers" were "practice owner" and "office manager", its own staff).
  */
-const STAFF_RU = /^(?:менеджер|директор|руководител|специалист|маркетолог|управляющ)\S*(?:\s+(?:по|отдела)\s+\S+(?:\s+\S+){0,2})?$/i
-const STAFF_EN = /^(?:[a-z-]+\s+){0,2}(?:manager|director|marketer|specialist)s?$/i
+const STAFF_RU = /^(?:менеджер|директор|руководител|специалист|маркетолог|управляющ|владел)\S*(?:\s+(?:по|отдела)\s+\S+(?:\s+\S+){0,2}|\s+\S+)?$/i
+const STAFF_EN = /^(?:[a-z-]+\s+){0,2}(?:manager|director|marketer|specialist|owner)s?$/i
 
 export function staffSegment(s: string): boolean {
   return STAFF_RU.test(s.trim()) || STAFF_EN.test(s.trim())
 }
 
-export function partnerRoles(ru: boolean): string[] {
+export function partnerRoles(ru: boolean, health = false): string[] {
+  if (health) return ru ? ['HR-менеджер', 'менеджер по ДМС', 'директор школы'] : ['HR manager', 'benefits manager', 'school principal']
   return ru ? ['HR-менеджер', 'менеджер по персоналу', 'организатор свадеб'] : ['HR manager', 'office manager', 'event planner']
 }
 
