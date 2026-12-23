@@ -81,6 +81,8 @@ export const LIMITS = {
   contactPaths: ['/contact', '/kontakt', '/contacts', '/impressum', '/contact-us', '/kontakty', '/about'],
   contactReads: 2,
   contactAttempts: 5,
+  /** People kept as leads from one forum thread. */
+  askersPerThread: 2,
 }
 
 /** Sites that are never a buyer's own page (encyclopedias, giant platforms, search engines). */
@@ -146,6 +148,16 @@ function excerptOf(text: string, max = 1500): string {
 
 /** How strongly a post shows the need: asking for a seller beats weighing it beats only having the problem. */
 const INTENT_SCORE: Record<string, number> = { asks: 85, considering: 70, problem: 55, no: 0 }
+
+/**
+ * The askers of one thread kept as leads: the most certain first, at most `n`. In the 12-23 live test five posters of
+ * one woman.ru thread about Kazan salons (complaints, not asks) filled the salon's top five; a real ask is mostly the
+ * thread's opening post, the replies are advice (often a salon advertising itself).
+ */
+export function topAskers<T extends { intent?: string }>(people: T[], fallback: number, n = LIMITS.askersPerThread): T[] {
+  const score = (p: T) => INTENT_SCORE[p.intent ?? ''] ?? fallback
+  return [...people].sort((a, b) => score(b) - score(a)).slice(0, n)
+}
 
 /** Where people talk, kept by the post's own id so reddit.com, old.reddit and redditmedia copies are one thread. */
 export function postKey(url: string): string {
@@ -882,9 +894,9 @@ export class LeadRunner {
     const answer = (await this.deps.llm(postsPrompt(run.profile!, c.url, text))) as { people?: Array<{ name?: string; words?: string; place?: string; intent?: string }> }
     const found = (answer?.people ?? []).filter((p) => p.name?.trim() && p.words?.trim())
     if (!found.length) await this.log('info', `no one on ${c.url} asks for it`)
-    for (const p of found) {
-      // a person from another town in a local thread is not a lead for this area
-      if (p.place?.trim() && !this.namesArea(run, p.place)) continue
+    // a person from another town in a local thread is not a lead for this area
+    const here = found.filter((p) => !(p.place?.trim() && !this.namesArea(run, p.place)))
+    for (const p of topAskers(here, c.guess)) {
       await this.savePost(run, c, p.name!.trim(), p.words!.trim(), p.place ?? '', [], [c.url], text, true, INTENT_SCORE[p.intent ?? ''] ?? c.guess)
     }
   }
@@ -911,7 +923,8 @@ export class LeadRunner {
       excerpt: postExcerpt(text, asker, need),
       location: location.trim(),
       fit,
-      why: [run.profile!.roles[0] ?? '', inArea ? location.trim() : ''].filter(Boolean).join(' · '),
+      // who the person is: the first buyer type (for a salon, the people looking for it), not a job title like HR manager
+      why: [run.profile!.segments[0] ?? run.profile!.roles[0] ?? '', inArea ? location.trim() : ''].filter(Boolean).join(' · '),
       whyNow: need.slice(0, 200),
       url: c.url,
       contacts,

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { contactsIn, emails, mergeContacts, phones, rankEmails, socials } from './contacts'
 import { leadsCsv } from './csv'
 import { MemoryStore } from './memoryStore'
-import { LeadRunner, LIMITS, isPost, newRun, postKey, PERSON_WORDS, sellerPage, urlKey, type Deps } from './pipeline'
+import { LeadRunner, LIMITS, isPost, newRun, postKey, PERSON_WORDS, sellerPage, topAskers, urlKey, type Deps } from './pipeline'
 import type { Prompt } from './prompts'
 import type { Hit, Profile } from './types'
 import { competitorText, onlyPeopleBuyers, servesPrivatePeople, staffSegment } from './places'
@@ -48,6 +48,21 @@ describe('private buyers and seller pages', () => {
     expect(isPost('https://www.city-data.com/forum/austin/3339285-solar-worth-anyone.html')).toBe(true)
     expect(isPost('https://diysolarforum.com/threads/help-with-the-electric-bill-in-austin.100364')).toBe(true)
     expect(isPost('https://512solar.com/about')).toBe(false)
+  })
+})
+
+describe('one forum thread', () => {
+  it('gives at most two leads, the surest askers first (12-23 test: five posters of one thread filled the top five)', () => {
+    const people = [
+      { name: 'Дарина', intent: 'problem' },
+      { name: 'Альбина', intent: 'asks' },
+      { name: 'Юлия' },
+      { name: 'Сергей', intent: 'considering' },
+      { name: 'вавмы', intent: 'problem' },
+    ]
+    expect(topAskers(people, 50).map((p) => p.name)).toEqual(['Альбина', 'Сергей'])
+    expect(topAskers(people.slice(0, 1), 50)).toHaveLength(1)
+    expect(LIMITS.askersPerThread).toBe(2)
   })
 })
 
