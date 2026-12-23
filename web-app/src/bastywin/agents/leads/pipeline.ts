@@ -335,7 +335,10 @@ export class LeadRunner {
     if (onlyPeopleBuyers(profile)) {
       // private people are found where they ask (forums, groups); those who send clients are businesses to reach
       await this.log('info', 'a business that serves private people: also looking for those who send it clients')
-      const people = profile.segments.filter((x) => !competitorText(x, profile.sellerKinds) && !staffSegment(x))
+      const named = profile.segments.filter((x) => !competitorText(x, profile.sellerKinds) && !staffSegment(x))
+      // no private people left (only job titles were named): they are looked for by what the business does
+      const want = (profile.offer || profile.sellerKinds?.[0] || '').replace(/[.。]+$/, '').slice(0, 70)
+      const people = named.length || !want ? named : [`${ru ? 'клиенты, ищущие' : 'people looking for'} ${want.charAt(0).toLowerCase()}${want.slice(1)}`]
       // what the model said to leave out for such a business is what it does itself ("массаж", "маникюр"): a business
       // NAMED so is a rival too, not only a "салон красоты" (12-22 soak: "Массажный салон Playboy" was a lead). Names
       // only: a wedding agency that writes "маникюр невесты" in what it does still sends clients.

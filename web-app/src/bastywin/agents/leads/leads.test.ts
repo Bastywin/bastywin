@@ -247,7 +247,16 @@ describe('a business that serves private people (task test set: a Kazan salon\'s
     expect(made.profile!.rivalNames).toEqual(['косметический салон', 'массаж'])
   })
 
-  it('a job title alone, or buyers that are businesses, are no private-people profile', () => {
+  it('a salon whose profile names only job titles looks for private people and those who send clients (12-23 test)', async () => {
+    const answer = { ...salon(['менеджеры по маркетингу']), offer: 'Услуги по уходу за лицом, маникюру и массажу.', roles: ['владелец салона', 'маркетолог'] }
+    const { made } = await runWith([answer])
+    expect(made.profile!.segments[0]).toBe('клиенты, ищущие услуги по уходу за лицом, маникюру и массажу')
+    expect(made.profile!.segments).toContain('свадебные и event-агентства')
+    expect(made.profile!.segments).not.toContain('менеджеры по маркетингу')
+    expect(made.profile!.roles).toEqual(['HR-менеджер', 'менеджер по персоналу', 'организатор свадеб'])
+  })
+
+  it('job titles, or buyers that are businesses: which profiles serve private people', () => {
     expect(staffSegment('менеджер по маркетингу')).toBe(true)
     expect(staffSegment('менеджеры по работе с клиентами')).toBe(true)
     expect(staffSegment('marketing manager')).toBe(true)
@@ -256,7 +265,9 @@ describe('a business that serves private people (task test set: a Kazan salon\'s
     expect(staffSegment('financial advisors')).toBe(false)
     const p = (segments: string[]) => ({ ...salon(segments), sellerWords: [], keywords: [] }) as unknown as Profile
     expect(onlyPeopleBuyers(p(['менеджер по маркетингу', 'клиенты, ищущие маникюр']))).toBe(true)
-    expect(onlyPeopleBuyers(p(['менеджер по маркетингу']))).toBe(false)
+    // job titles alone: a salon serves private people (12-23 test), a firm that sells to firms does not
+    expect(onlyPeopleBuyers(p(['менеджеры по маркетингу']))).toBe(true)
+    expect(onlyPeopleBuyers({ ...p(['HR managers', 'finance directors']), sellerKinds: ['retirement plan software'] })).toBe(false)
     expect(onlyPeopleBuyers(p(['свадебные агентства', 'клиенты, ищущие маникюр']))).toBe(false)
     const advisers = { ...p(['retirement plan administrators', 'financial advisors', 'human resources managers']), sellerKinds: ['retirement plan software'] }
     expect(onlyPeopleBuyers(advisers)).toBe(false)

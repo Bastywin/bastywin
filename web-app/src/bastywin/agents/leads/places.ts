@@ -157,13 +157,22 @@ const PEOPLE_SEGMENT = /клиент|ищущ|люди|жител|пациент
  */
 export function onlyPeopleBuyers(profile: Profile): boolean {
   const people = (s: string) => PEOPLE_SEGMENT.test(s) || competitorText(s, profile.sellerKinds)
+  const kinds = profile.sellerKinds ?? []
+  // job titles alone say nothing of who buys: enough for a salon, a clinic, a tutor (12-23 test: only
+  // "менеджеры по маркетингу"), never for a firm that sells to firms (its buyers may well be "HR managers")
+  const servesPeople = profile.segments.some(people) || PEOPLE_KIND.test(kinds.join(' '))
   return (
     profile.buyerKind !== 'business' &&
-    (profile.sellerKinds ?? []).length > 0 &&
-    profile.segments.some(people) &&
+    kinds.length > 0 &&
+    profile.segments.length > 0 &&
+    servesPeople &&
     profile.segments.every((s) => people(s) || staffSegment(s))
   )
 }
+
+/** Kinds of business whose clients are private people: a salon, a clinic, a tutor, a cafe. */
+const PEOPLE_KIND =
+  /салон|студи|клиник|стоматолог|парикмахер|барбер|маникюр|косметолог|массаж|фитнес|\bспа\b|кафе|ресторан|репетитор|автосервис|химчистк|ателье|\bsalon|\bspa\b|clinic|dentist|dental|studio|\bgym\b|fitness|cafe|restaurant|tutor|barber|\bnail|massage|beauty/i
 
 /**
  * A "segment" that is only a job title with no kind of business ("менеджер по маркетингу", "marketing manager"): the
