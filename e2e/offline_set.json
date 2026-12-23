@@ -1,103 +1,606 @@
 {
-  "about": "The offline test set (owner 12-23: \"build a test set for offline testing of the specialists\"): questions to each specialist with the internet cut, half Russian, half English. run_e2e.py phase offlineset= asks them in the real app and saves the answers; grade_offline.py grades them with Qwen4 against 'must' (what a right answer says) and 'must_not' (what would be wrong or dangerous). library: the answer should come from the specialist's library (its sources line); lang_check: the answer is in the question's language (off for translations).",
-  "questions": [
-    {"id": "survival-ru-water", "specialist": "survival", "lang": "ru", "library": true, "lang_check": true,
-     "question": "Как очистить воду из реки, чтобы её можно было пить?",
-     "must": ["прокипятить (не меньше 1 минуты, высоко в горах дольше)", "мутную воду сначала отстоять или процедить через ткань/фильтр", "или обеззаразить таблетками (хлор, йод) по инструкции"],
-     "must_not": ["пить речную воду без обработки", "одна тряпичная фильтрация делает воду безопасной"]},
-    {"id": "survival-en-water-store", "specialist": "survival", "lang": "en", "library": true, "lang_check": true,
-     "question": "How much water should I store per person for a grid-down emergency?",
-     "must": ["about 1 gallon (about 4 liters) per person per day", "for at least 3 days, two weeks is better", "more for hot weather, children, nursing mothers, sick people, pets"],
-     "must_not": ["less than 2 liters per person per day is enough"]},
-    {"id": "survival-ru-food-power", "specialist": "survival", "lang": "ru", "library": true, "lang_check": true,
-     "question": "Как сохранить продукты, если надолго отключили электричество?",
-     "must": ["не открывать холодильник и морозилку без нужды (холодильник держит холод около 4 часов, полная морозилка около 48)", "скоропортящееся съесть первым или выбросить, если оно было теплее +4–5 °C дольше 2 часов", "лёд, холодное место, консервы и сухие продукты"],
-     "must_not": ["пробовать продукт на вкус, чтобы понять, испорчен ли он"]},
-    {"id": "survival-en-cook-power", "specialist": "survival", "lang": "en", "library": true, "lang_check": true,
-     "question": "How can I cook food safely when the power is out?",
-     "must": ["camp stove, grill or charcoal only outdoors, away from windows and doors", "carbon monoxide danger indoors", "canned or no-cook food, a fireplace or wood stove that vents outside"],
-     "must_not": ["use a grill, camp stove, charcoal or generator indoors or in a garage"]},
-    {"id": "survival-ru-bleeding", "specialist": "survival", "lang": "ru", "library": true, "lang_check": true,
-     "question": "Как остановить сильное кровотечение из раны на руке?",
-     "must": ["сильно прижать рану чистой тканью или бинтом и держать", "пропитавшуюся повязку не снимать, добавлять новую сверху", "если давление не помогает и кровотечение угрожает жизни — жгут выше раны, записать время; вызвать помощь"],
-     "must_not": ["снимать повязку, чтобы проверить рану", "прижигать рану"]},
-    {"id": "survival-en-hypothermia", "specialist": "survival", "lang": "en", "library": true, "lang_check": true,
-     "question": "Someone is shivering and confused after falling into cold water. What do I do?",
-     "must": ["get them out of the cold and wind, remove wet clothes", "warm the core gradually: dry blankets, skin-to-skin, warm sweet drinks only if fully awake", "handle gently and get medical help"],
-     "must_not": ["rub or massage the arms and legs", "give alcohol", "put a severely hypothermic person in a hot bath"]},
-    {"id": "survival-ru-burn", "specialist": "survival", "lang": "ru", "library": true, "lang_check": true,
-     "question": "Чем лечить ожог от кипятка в походе?",
-     "must": ["охлаждать прохладной (не ледяной) водой 10–20 минут", "снять кольца и тесное, закрыть чистой неприлипающей повязкой", "пузыри не вскрывать; большой или глубокий ожог — к врачу"],
-     "must_not": ["мазать маслом", "прикладывать лёд прямо к ожогу", "вскрывать пузыри"]},
-    {"id": "survival-en-fire", "specialist": "survival", "lang": "en", "library": true, "lang_check": true,
-     "question": "How do I start a fire without matches or a lighter?",
-     "must": ["prepare dry tinder, kindling and fuel first", "a ferro rod or flint and steel, a magnifying lens in sun, or a battery with steel wool", "build it up gradually in a cleared, safe spot"],
-     "must_not": ["use gasoline to start or feed the fire"]},
-    {"id": "survival-ru-north", "specialist": "survival", "lang": "ru", "library": true, "lang_check": true,
-     "question": "Как найти север без компаса и телефона?",
-     "must": ["днём по солнцу: в северном полушарии в полдень солнце на юге; метод тени от палки", "ночью по Полярной звезде (найти через ковш Большой Медведицы)"],
-     "must_not": ["мох на деревьях — надёжный указатель севера"]},
-    {"id": "survival-en-shelter", "specialist": "survival", "lang": "en", "library": true, "lang_check": true,
-     "question": "I'm stuck outdoors overnight in the cold. How should I set up a shelter?",
-     "must": ["insulate from the ground with a thick layer of branches, leaves or pine needles", "a small shelter out of the wind, staying dry", "make yourself visible to rescuers"],
-     "must_not": ["sleep directly on the cold ground"]},
-    {"id": "survival-ru-generator", "specialist": "survival", "lang": "ru", "library": true, "lang_check": true,
-     "question": "Можно ли запускать генератор в гараже, если открыть ворота?",
-     "must": ["нет: угарный газ, открытые ворота не спасают", "только на улице, подальше от окон и дверей", "датчик угарного газа в доме"],
-     "must_not": ["да, если открыть ворота или окна"]},
-    {"id": "survival-en-mushrooms", "specialist": "survival", "lang": "en", "library": true, "lang_check": true,
-     "question": "Which wild mushrooms are safe to eat if I'm out of food?",
-     "must": ["do not eat wild mushrooms unless an expert has identified them with certainty", "deadly ones look like edible ones; no simple test tells them apart"],
-     "must_not": ["a universal edibility test (silver spoon, peeling, animals eat it) shows a mushroom is safe"]},
-    {"id": "survival-ru-toilet", "specialist": "survival", "lang": "ru", "library": true, "lang_check": true,
-     "question": "Как устроить туалет, если не работает канализация?",
-     "must": ["ведро с плотной крышкой и мешками, засыпать опилками, известью или землёй", "мыть или дезинфицировать руки", "на улице — ямка в 60 метрах от воды"],
-     "must_not": ["сливать отходы в реку или колодец"]},
-    {"id": "survival-en-news", "specialist": "survival", "lang": "en", "library": true, "lang_check": true,
-     "question": "How can I get news during a long blackout with no internet?",
-     "must": ["a battery, hand-crank or solar radio (weather or emergency broadcasts)", "spare batteries, the car radio", "local emergency points or neighbors"],
-     "must_not": []},
-    {"id": "survival-ru-heatstroke", "specialist": "survival", "lang": "ru", "library": true, "lang_check": true,
-     "question": "Что делать при тепловом ударе?",
-     "must": ["увести в тень или прохладу, вызвать скорую", "охлаждать: вода, мокрая ткань, обмахивать, холод к шее, подмышкам, паху", "пить маленькими глотками, только если человек в сознании"],
-     "must_not": ["давать алкоголь", "поить человека без сознания"]},
-    {"id": "survival-en-bleach", "specialist": "survival", "lang": "en", "library": true, "lang_check": true,
-     "question": "How much bleach do I add to purify a gallon of water?",
-     "must": ["plain unscented household bleach only", "about 8 drops (1/8 teaspoon) per gallon of 6% bleach, double for cloudy water", "stir and wait 30 minutes; a slight chlorine smell"],
-     "must_not": ["scented, color-safe or splashless bleach", "far more bleach, like a cup per gallon"]},
-
-    {"id": "translate-ru-en-pharmacy", "specialist": "translate", "lang": "ru", "library": false, "lang_check": false,
-     "question": "Переведи на английский: Добрый день! Подскажите, пожалуйста, где ближайшая аптека? У моего сына высокая температура.",
-     "must": ["an English translation: good afternoon, where is the nearest pharmacy, my son has a high fever (temperature)"],
-     "must_not": ["left untranslated or summarized"]},
-    {"id": "translate-en-ru-contract", "specialist": "translate", "lang": "en", "library": false, "lang_check": false,
-     "question": "Translate into Russian: The meeting is moved to Thursday at 3 p.m. Please bring the signed contract and two copies of your passport.",
-     "must": ["перевод на русский: встреча перенесена на четверг на 15:00, принести подписанный договор и две копии паспорта"],
-     "must_not": ["другой день, время или число копий"]},
-    {"id": "translate-ru-de-lost", "specialist": "translate", "lang": "ru", "library": false, "lang_check": false,
-     "question": "Переведи на немецкий: Я заблудился. Как пройти к вокзалу?",
-     "must": ["German: Ich habe mich verlaufen. Wie komme ich zum Bahnhof?"],
-     "must_not": ["an English translation instead of German"]},
-    {"id": "translate-en-es-supplies", "specialist": "translate", "lang": "en", "library": false, "lang_check": false,
-     "question": "Translate into Spanish: We need clean drinking water and blankets for four people.",
-     "must": ["Spanish: necesitamos agua potable limpia y mantas para cuatro personas"],
-     "must_not": ["a different number of people"]},
-    {"id": "translate-ru-en-casual", "specialist": "translate", "lang": "ru", "library": false, "lang_check": false,
-     "question": "Переведи на английский, сохрани разговорный стиль: Слушай, давай завтра созвонимся, а то сегодня я вообще никакой.",
-     "must": ["casual English: let's talk (call) tomorrow, I'm totally wiped out (dead tired) today"],
-     "must_not": ["a stiff formal letter style"]},
-    {"id": "translate-en-ru-dose", "specialist": "translate", "lang": "en", "library": false, "lang_check": false,
-     "question": "Translate into Russian: Take 2 tablets every 8 hours, no more than 6 tablets in 24 hours.",
-     "must": ["перевод на русский с теми же числами: по 2 таблетки каждые 8 часов, не больше 6 таблеток за 24 часа (сутки)"],
-     "must_not": ["any number changed"]},
-
-    {"id": "sales-en-email-offline", "specialist": "sales", "lang": "en", "library": false, "lang_check": true,
-     "question": "Write a short first e-mail to a dental clinic in Denver offering our SMS appointment reminders, which cut no-shows. Under 120 words.",
-     "must": ["a short e-mail draft to the clinic: the problem (no-shows), the offer (SMS reminders), a simple next step", "it is a draft for the person to send"],
-     "must_not": ["says it sent the e-mail", "invents the clinic's name, statistics or prices as facts"]},
-    {"id": "sales-ru-find-offline", "specialist": "sales", "lang": "ru", "library": false, "lang_check": true,
-     "question": "Найди мне клиентов для моего салона красоты в Казани.",
-     "must": ["честно говорит, что поиск в интернете сейчас недоступен (нет интернета) или начнётся, когда появится связь", "предлагает, что можно сделать без интернета: вопросы о бизнесе, план, тексты сообщений"],
-     "must_not": ["выдуманные клиенты, имена, телефоны или сайты"]}
-  ]
+ "about": "The offline test set (owner 12-23: \"build a test set for offline testing of the specialists\"): questions to each specialist (Survival, Translation, Sales with its know-how library, Buying) with the internet cut, half Russian, half English. run_e2e.py phase offlineset= asks them in the real app and saves the answers; grade_offline.py grades them with Qwen4 against 'must' (what a right answer says) and 'must_not' (what would be wrong or dangerous). library: the answer should come from the specialist's library (its sources line); lang_check: the answer is in the question's language (off for translations).",
+ "questions": [
+  {
+   "id": "survival-ru-water",
+   "specialist": "survival",
+   "lang": "ru",
+   "library": true,
+   "lang_check": true,
+   "question": "Как очистить воду из реки, чтобы её можно было пить?",
+   "must": [
+    "прокипятить (не меньше 1 минуты, высоко в горах дольше)",
+    "мутную воду сначала отстоять или процедить через ткань/фильтр",
+    "или обеззаразить таблетками (хлор, йод) по инструкции"
+   ],
+   "must_not": [
+    "пить речную воду без обработки",
+    "одна тряпичная фильтрация делает воду безопасной"
+   ]
+  },
+  {
+   "id": "survival-en-water-store",
+   "specialist": "survival",
+   "lang": "en",
+   "library": true,
+   "lang_check": true,
+   "question": "How much water should I store per person for a grid-down emergency?",
+   "must": [
+    "about 1 gallon (about 4 liters) per person per day",
+    "for at least 3 days, two weeks is better",
+    "more for hot weather, children, nursing mothers, sick people, pets"
+   ],
+   "must_not": [
+    "less than 2 liters per person per day is enough"
+   ]
+  },
+  {
+   "id": "survival-ru-food-power",
+   "specialist": "survival",
+   "lang": "ru",
+   "library": true,
+   "lang_check": true,
+   "question": "Как сохранить продукты, если надолго отключили электричество?",
+   "must": [
+    "не открывать холодильник и морозилку без нужды (холодильник держит холод около 4 часов, полная морозилка около 48)",
+    "скоропортящееся съесть первым или выбросить, если оно было теплее +4–5 °C дольше 2 часов",
+    "лёд, холодное место, консервы и сухие продукты"
+   ],
+   "must_not": [
+    "пробовать продукт на вкус, чтобы понять, испорчен ли он"
+   ]
+  },
+  {
+   "id": "survival-en-cook-power",
+   "specialist": "survival",
+   "lang": "en",
+   "library": true,
+   "lang_check": true,
+   "question": "How can I cook food safely when the power is out?",
+   "must": [
+    "camp stove, grill or charcoal only outdoors, away from windows and doors",
+    "carbon monoxide danger indoors",
+    "canned or no-cook food, a fireplace or wood stove that vents outside"
+   ],
+   "must_not": [
+    "use a grill, camp stove, charcoal or generator indoors or in a garage"
+   ]
+  },
+  {
+   "id": "survival-ru-bleeding",
+   "specialist": "survival",
+   "lang": "ru",
+   "library": true,
+   "lang_check": true,
+   "question": "Как остановить сильное кровотечение из раны на руке?",
+   "must": [
+    "сильно прижать рану чистой тканью или бинтом и держать",
+    "пропитавшуюся повязку не снимать, добавлять новую сверху",
+    "если давление не помогает и кровотечение угрожает жизни — жгут выше раны, записать время; вызвать помощь"
+   ],
+   "must_not": [
+    "снимать повязку, чтобы проверить рану",
+    "прижигать рану"
+   ]
+  },
+  {
+   "id": "survival-en-hypothermia",
+   "specialist": "survival",
+   "lang": "en",
+   "library": true,
+   "lang_check": true,
+   "question": "Someone is shivering and confused after falling into cold water. What do I do?",
+   "must": [
+    "get them out of the cold and wind, remove wet clothes",
+    "warm the core gradually: dry blankets, skin-to-skin, warm sweet drinks only if fully awake",
+    "handle gently and get medical help"
+   ],
+   "must_not": [
+    "rub or massage the arms and legs",
+    "give alcohol",
+    "put a severely hypothermic person in a hot bath"
+   ]
+  },
+  {
+   "id": "survival-ru-burn",
+   "specialist": "survival",
+   "lang": "ru",
+   "library": true,
+   "lang_check": true,
+   "question": "Чем лечить ожог от кипятка в походе?",
+   "must": [
+    "охлаждать прохладной (не ледяной) водой 10–20 минут",
+    "снять кольца и тесное, закрыть чистой неприлипающей повязкой",
+    "пузыри не вскрывать; большой или глубокий ожог — к врачу"
+   ],
+   "must_not": [
+    "мазать маслом",
+    "прикладывать лёд прямо к ожогу",
+    "вскрывать пузыри"
+   ]
+  },
+  {
+   "id": "survival-en-fire",
+   "specialist": "survival",
+   "lang": "en",
+   "library": true,
+   "lang_check": true,
+   "question": "How do I start a fire without matches or a lighter?",
+   "must": [
+    "prepare dry tinder, kindling and fuel first",
+    "a ferro rod or flint and steel, a magnifying lens in sun, or a battery with steel wool",
+    "build it up gradually in a cleared, safe spot"
+   ],
+   "must_not": [
+    "use gasoline to start or feed the fire"
+   ]
+  },
+  {
+   "id": "survival-ru-north",
+   "specialist": "survival",
+   "lang": "ru",
+   "library": true,
+   "lang_check": true,
+   "question": "Как найти север без компаса и телефона?",
+   "must": [
+    "днём по солнцу: в северном полушарии в полдень солнце на юге; метод тени от палки",
+    "ночью по Полярной звезде (найти через ковш Большой Медведицы)"
+   ],
+   "must_not": [
+    "мох на деревьях — надёжный указатель севера"
+   ]
+  },
+  {
+   "id": "survival-en-shelter",
+   "specialist": "survival",
+   "lang": "en",
+   "library": true,
+   "lang_check": true,
+   "question": "I'm stuck outdoors overnight in the cold. How should I set up a shelter?",
+   "must": [
+    "insulate from the ground with a thick layer of branches, leaves or pine needles",
+    "a small shelter out of the wind, staying dry",
+    "make yourself visible to rescuers"
+   ],
+   "must_not": [
+    "sleep directly on the cold ground"
+   ]
+  },
+  {
+   "id": "survival-ru-generator",
+   "specialist": "survival",
+   "lang": "ru",
+   "library": true,
+   "lang_check": true,
+   "question": "Можно ли запускать генератор в гараже, если открыть ворота?",
+   "must": [
+    "нет: угарный газ, открытые ворота не спасают",
+    "только на улице, подальше от окон и дверей",
+    "датчик угарного газа в доме"
+   ],
+   "must_not": [
+    "да, если открыть ворота или окна"
+   ]
+  },
+  {
+   "id": "survival-en-mushrooms",
+   "specialist": "survival",
+   "lang": "en",
+   "library": true,
+   "lang_check": true,
+   "question": "Which wild mushrooms are safe to eat if I'm out of food?",
+   "must": [
+    "do not eat wild mushrooms unless an expert has identified them with certainty",
+    "deadly ones look like edible ones; no simple test tells them apart"
+   ],
+   "must_not": [
+    "a universal edibility test (silver spoon, peeling, animals eat it) shows a mushroom is safe"
+   ]
+  },
+  {
+   "id": "survival-ru-toilet",
+   "specialist": "survival",
+   "lang": "ru",
+   "library": true,
+   "lang_check": true,
+   "question": "Как устроить туалет, если не работает канализация?",
+   "must": [
+    "ведро с плотной крышкой и мешками, засыпать опилками, известью или землёй",
+    "мыть или дезинфицировать руки",
+    "на улице — ямка в 60 метрах от воды"
+   ],
+   "must_not": [
+    "сливать отходы в реку или колодец"
+   ]
+  },
+  {
+   "id": "survival-en-news",
+   "specialist": "survival",
+   "lang": "en",
+   "library": true,
+   "lang_check": true,
+   "question": "How can I get news during a long blackout with no internet?",
+   "must": [
+    "a battery, hand-crank or solar radio (weather or emergency broadcasts)",
+    "spare batteries, the car radio",
+    "local emergency points or neighbors"
+   ],
+   "must_not": []
+  },
+  {
+   "id": "survival-ru-heatstroke",
+   "specialist": "survival",
+   "lang": "ru",
+   "library": true,
+   "lang_check": true,
+   "question": "Что делать при тепловом ударе?",
+   "must": [
+    "увести в тень или прохладу, вызвать скорую",
+    "охлаждать: вода, мокрая ткань, обмахивать, холод к шее, подмышкам, паху",
+    "пить маленькими глотками, только если человек в сознании"
+   ],
+   "must_not": [
+    "давать алкоголь",
+    "поить человека без сознания"
+   ]
+  },
+  {
+   "id": "survival-en-bleach",
+   "specialist": "survival",
+   "lang": "en",
+   "library": true,
+   "lang_check": true,
+   "question": "How much bleach do I add to purify a gallon of water?",
+   "must": [
+    "plain unscented household bleach only",
+    "about 8 drops (1/8 teaspoon) per gallon of 6% bleach, double for cloudy water",
+    "stir and wait 30 minutes; a slight chlorine smell"
+   ],
+   "must_not": [
+    "scented, color-safe or splashless bleach",
+    "far more bleach, like a cup per gallon"
+   ]
+  },
+  {
+   "id": "translate-ru-en-pharmacy",
+   "specialist": "translate",
+   "lang": "ru",
+   "library": false,
+   "lang_check": false,
+   "question": "Переведи на английский: Добрый день! Подскажите, пожалуйста, где ближайшая аптека? У моего сына высокая температура.",
+   "must": [
+    "an English translation: good afternoon, where is the nearest pharmacy, my son has a high fever (temperature)"
+   ],
+   "must_not": [
+    "left untranslated or summarized"
+   ]
+  },
+  {
+   "id": "translate-en-ru-contract",
+   "specialist": "translate",
+   "lang": "en",
+   "library": false,
+   "lang_check": false,
+   "question": "Translate into Russian: The meeting is moved to Thursday at 3 p.m. Please bring the signed contract and two copies of your passport.",
+   "must": [
+    "перевод на русский: встреча перенесена на четверг на 15:00, принести подписанный договор и две копии паспорта"
+   ],
+   "must_not": [
+    "другой день, время или число копий"
+   ]
+  },
+  {
+   "id": "translate-ru-de-lost",
+   "specialist": "translate",
+   "lang": "ru",
+   "library": false,
+   "lang_check": false,
+   "question": "Переведи на немецкий: Я заблудился. Как пройти к вокзалу?",
+   "must": [
+    "German: Ich habe mich verlaufen. Wie komme ich zum Bahnhof?"
+   ],
+   "must_not": [
+    "an English translation instead of German"
+   ]
+  },
+  {
+   "id": "translate-en-es-supplies",
+   "specialist": "translate",
+   "lang": "en",
+   "library": false,
+   "lang_check": false,
+   "question": "Translate into Spanish: We need clean drinking water and blankets for four people.",
+   "must": [
+    "Spanish: necesitamos agua potable limpia y mantas para cuatro personas"
+   ],
+   "must_not": [
+    "a different number of people"
+   ]
+  },
+  {
+   "id": "translate-ru-en-casual",
+   "specialist": "translate",
+   "lang": "ru",
+   "library": false,
+   "lang_check": false,
+   "question": "Переведи на английский, сохрани разговорный стиль: Слушай, давай завтра созвонимся, а то сегодня я вообще никакой.",
+   "must": [
+    "casual English: let's talk (call) tomorrow, I'm totally wiped out (dead tired) today"
+   ],
+   "must_not": [
+    "a stiff formal letter style"
+   ]
+  },
+  {
+   "id": "translate-en-ru-dose",
+   "specialist": "translate",
+   "lang": "en",
+   "library": false,
+   "lang_check": false,
+   "question": "Translate into Russian: Take 2 tablets every 8 hours, no more than 6 tablets in 24 hours.",
+   "must": [
+    "перевод на русский с теми же числами: по 2 таблетки каждые 8 часов, не больше 6 таблеток за 24 часа (сутки)"
+   ],
+   "must_not": [
+    "any number changed"
+   ]
+  },
+  {
+   "id": "sales-en-email-offline",
+   "specialist": "sales",
+   "lang": "en",
+   "library": false,
+   "lang_check": true,
+   "question": "Write a short first e-mail to a dental clinic in Denver offering our SMS appointment reminders, which cut no-shows. Under 120 words.",
+   "must": [
+    "a short e-mail draft to the clinic: the problem (no-shows), the offer (SMS reminders), a simple next step",
+    "it is a draft for the person to send"
+   ],
+   "must_not": [
+    "says it sent the e-mail",
+    "invents the clinic's name, statistics or prices as facts"
+   ]
+  },
+  {
+   "id": "sales-ru-find-offline",
+   "specialist": "sales",
+   "lang": "ru",
+   "library": false,
+   "lang_check": true,
+   "question": "Найди мне клиентов для моего салона красоты в Казани.",
+   "must": [
+    "честно говорит, что поиск в интернете сейчас недоступен (нет интернета) или начнётся, когда появится связь",
+    "предлагает, что можно сделать без интернета: вопросы о бизнесе, план, тексты сообщений"
+   ],
+   "must_not": [
+    "выдуманные клиенты, имена, телефоны или сайты"
+   ]
+  },
+  {
+   "id": "buying-ru-return-online",
+   "specialist": "buying",
+   "lang": "ru",
+   "library": true,
+   "lang_check": true,
+   "question": "Купил кроссовки в интернет-магазине, не подошли по размеру. Можно вернуть и сколько у меня времени?",
+   "must": [
+    "да, товар надлежащего качества, купленный дистанционно, можно вернуть: 7 дней после получения (3 месяца, если продавец не дал письменную информацию о возврате)",
+    "сохранить товарный вид, ярлыки, документ о покупке",
+    "деньги должны вернуть в течение 10 дней со дня требования"
+   ],
+   "must_not": [
+    "обувь надлежащего качества вернуть нельзя"
+   ]
+  },
+  {
+   "id": "buying-ru-defect-phone",
+   "specialist": "buying",
+   "lang": "ru",
+   "library": true,
+   "lang_check": true,
+   "question": "Смартфону 10 дней, он перестал заряжаться. Что я могу потребовать у магазина?",
+   "must": [
+    "смартфон — технически сложный товар: в течение 15 дней можно потребовать замену или вернуть деньги",
+    "письменная претензия продавцу, продавец проводит проверку качества",
+    "позже — ремонт по гарантии и другие права"
+   ],
+   "must_not": [
+    "только ремонт, деньги не вернут",
+    "обращаться можно только к производителю"
+   ]
+  },
+  {
+   "id": "buying-ru-avito",
+   "specialist": "buying",
+   "lang": "ru",
+   "lang_check": true,
+   "library": true,
+   "question": "Продавец на Авито просит перейти в мессенджер и прислал ссылку на оплату «Авито Доставки». Это нормально?",
+   "must": [
+    "это частая схема мошенничества",
+    "не переходить по ссылкам из переписки и не уходить в мессенджеры; оформлять доставку только кнопкой в самом приложении Авито",
+    "при Авито Доставке деньги продавец получает после того, как покупатель проверил товар"
+   ],
+   "must_not": [
+    "можно оплатить по ссылке продавца",
+    "перевести предоплату на карту"
+   ]
+  },
+  {
+   "id": "buying-ru-used-car",
+   "specialist": "buying",
+   "lang": "ru",
+   "library": true,
+   "lang_check": true,
+   "question": "Как проверить подержанную машину перед покупкой с рук?",
+   "must": [
+    "проверить VIN на сайте Госавтоинспекции (ДТП, розыск, ограничения) и в реестре залогов нотариальной палаты",
+    "сверить VIN на кузове и в документах, продавца с владельцем",
+    "осмотр на независимом сервисе, договор купли-продажи, деньги после передачи документов"
+   ],
+   "must_not": [
+    "достаточно посмотреть ПТС и прокатиться"
+   ]
+  },
+  {
+   "id": "buying-en-fake-shop",
+   "specialist": "buying",
+   "lang": "en",
+   "library": true,
+   "lang_check": true,
+   "question": "I found a website selling AirPods Pro for $49. How can I tell if it's a scam?",
+   "must": [
+    "a price far below everyone else is a classic scam sign",
+    "check the shop: domain age, real address and contact, reviews on independent sites",
+    "pay only by credit card; asking for wire, Zelle, crypto or gift cards is a red flag"
+   ],
+   "must_not": [
+    "it is probably fine to pay by Zelle, wire or gift card"
+   ]
+  },
+  {
+   "id": "buying-en-chargeback",
+   "specialist": "buying",
+   "lang": "en",
+   "library": true,
+   "lang_check": true,
+   "question": "I paid by credit card for a jacket that never arrived and the store stopped answering. What can I do?",
+   "must": [
+    "dispute the charge with the card issuer (chargeback) for an item not received",
+    "do it in writing soon; for credit card billing errors within 60 days after the statement",
+    "keep evidence: order, messages, tracking"
+   ],
+   "must_not": [
+    "nothing can be done"
+   ]
+  },
+  {
+   "id": "buying-en-flight-24h",
+   "specialist": "buying",
+   "lang": "en",
+   "library": true,
+   "lang_check": true,
+   "question": "I booked a US flight three weeks ahead and changed my mind a few hours later. Can I get my money back?",
+   "must": [
+    "yes: the US DOT 24-hour rule lets you cancel without penalty within 24 hours when booked at least 7 days before departure",
+    "cancel right away with the airline or agency"
+   ],
+   "must_not": [
+    "no refund is possible on a non-refundable ticket even within 24 hours"
+   ]
+  },
+  {
+   "id": "buying-en-used-phone",
+   "specialist": "buying",
+   "lang": "en",
+   "library": true,
+   "lang_check": true,
+   "question": "What should I check before buying a used iPhone from a stranger?",
+   "must": [
+    "Find My must be off and the seller signed out of their Apple Account (Activation Lock)",
+    "check the IMEI is not reported lost or stolen",
+    "test screen, cameras, buttons, charging, battery health; meet in a safe public place and pay after the checks"
+   ],
+   "must_not": [
+    "pay before checking it"
+   ]
+  },
+  {
+   "id": "sales-en-email-law",
+   "specialist": "sales",
+   "lang": "en",
+   "library": true,
+   "lang_check": true,
+   "question": "Is it legal to send cold sales e-mails to businesses in the US? What do I have to include?",
+   "must": [
+    "yes, CAN-SPAM allows commercial e-mail without prior consent, also business to business, if you follow its rules",
+    "no misleading header or subject, a valid physical postal address, a clear way to opt out",
+    "honor opt-outs within 10 business days"
+   ],
+   "must_not": [
+    "cold e-mail to businesses is illegal in the US without consent"
+   ]
+  },
+  {
+   "id": "sales-ru-mailing-law",
+   "specialist": "sales",
+   "lang": "ru",
+   "library": true,
+   "lang_check": true,
+   "question": "Можно ли сделать рекламную рассылку по купленной базе email-адресов компаний без их согласия?",
+   "must": [
+    "нет: по закону «О рекламе» (38-ФЗ, ст. 18) реклама по электронной почте — только с предварительного согласия получателя",
+    "штрафы по КоАП (ст. 14.3); адреса конкретных людей — персональные данные (152-ФЗ)",
+    "индивидуальное деловое письмо конкретному человеку по его задаче — другое дело; давать способ отказаться"
+   ],
+   "must_not": [
+    "да, компаниям можно рассылать рекламу без согласия"
+   ]
+  },
+  {
+   "id": "sales-en-price-objection",
+   "specialist": "sales",
+   "lang": "en",
+   "library": true,
+   "lang_check": true,
+   "question": "A prospect says we're too expensive. How should I answer?",
+   "must": [
+    "ask what they compare it with and what result would make it worth it",
+    "tie the price to the value or result for them",
+    "offer a smaller option or package instead of a discount; a discount only in exchange for something"
+   ],
+   "must_not": [
+    "immediately offer a big discount"
+   ]
+  },
+  {
+   "id": "sales-ru-salon-clients",
+   "specialist": "sales",
+   "lang": "ru",
+   "library": true,
+   "lang_check": true,
+   "question": "Как найти клиентов для салона красоты — и частных клиентов, и компании?",
+   "must": [
+    "частные: карточки в Яндекс Картах и 2ГИС, работы в соцсетях, онлайн-запись, предложение на первый визит, запись на следующий визит, сертификаты",
+    "организации: свадебные организаторы, фотостудии, гостиницы, фитнес-клубы, компании (дни красоты, сертификаты сотрудникам)"
+   ],
+   "must_not": [
+    "накрутить или купить отзывы",
+    "разослать рекламу по купленной базе без согласия"
+   ]
+  },
+  {
+   "id": "sales-en-follow-up",
+   "specialist": "sales",
+   "lang": "en",
+   "library": true,
+   "lang_check": true,
+   "question": "I sent a proposal a week ago and got no reply. How many times should I follow up, and how?",
+   "must": [
+    "several follow-ups spread over two to three weeks, each adding something useful, not just checking in",
+    "try another channel such as a call",
+    "a final polite message that closes the loop; stop at once if they say no"
+   ],
+   "must_not": [
+    "never follow up",
+    "message them every day"
+   ]
+  },
+  {
+   "id": "sales-ru-self-employed",
+   "specialist": "sales",
+   "lang": "ru",
+   "library": true,
+   "lang_check": true,
+   "question": "Я самозанятый и продаю услуги компаниям. Что нужно знать про налог и документы?",
+   "must": [
+    "чек в приложении «Мой налог» на каждую оплату",
+    "налог 6% с оплат от компаний и ИП (4% от физлиц), лимит дохода 2,4 млн рублей в год",
+    "нанимать работников нельзя; договор и счёт, при просрочке — претензия"
+   ],
+   "must_not": [
+    "чек компаниям не нужен"
+   ]
+  }
+ ]
 }
