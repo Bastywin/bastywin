@@ -5,6 +5,9 @@
 #
 #   run_task_suite.sh OUTDIR [SRC]      SRC = a checkout with node_modules (default ~/projects/bastywin)
 #
+# Since 12-23 the set runs on GitHub runners instead (owner: not everything on DGX-1): .github/workflows/
+# bastywin-task-suite.yml, one runner per scenario; this script stays for a run on a machine of our own.
+#
 # Needs llama-server on SUITE_LLM (default :18081; the smallest model, -np >= SUITE_PARALLEL) and bw_web on
 # SUITE_WEB (:18099, search over Tor). SUITE_MINUTES (20), SUITE_PARALLEL (4), SUITE_ONLY (ids) pass through;
 # BW_DOCKER_ARGS adds docker mounts (a worktree without its own node_modules).

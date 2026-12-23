@@ -144,7 +144,8 @@ def main() -> int:
     ap.add_argument("--url", default="http://127.0.0.1:8900/api/qwen4/v1/chat/completions")
     a = ap.parse_args()
     key = Path(a.key).read_text().strip()
-    files = sorted(p for p in Path(a.outdir).glob("*.json") if p.name != "report.json")
+    # a run on GitHub comes back as one artifact folder per scenario: OUTDIR/suite-<id>/<id>.json
+    files = sorted(p for p in [*Path(a.outdir).glob("*.json"), *Path(a.outdir).glob("suite-*/*.json")] if p.name != "report.json")
     with ThreadPoolExecutor(2) as pool:  # the Qwen4 door takes 4 at most, and 401kAI comes first
         reports = list(pool.map(lambda p: grade(p, a.url, key), files))
     ok = sum(r["passed"] for r in reports)

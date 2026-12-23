@@ -1,0 +1,178 @@
+name: Bastywin task suite
+
+# The live task test set (owner 12-22: "come up with the best set of tests and run it every time"; 12-23: not
+# everything on DGX-1): every scenario of web-app/src/bastywin/agents/scenarios.ts runs on its own GitHub runner,
+# CPU only like most people's computers, with the smallest model of the catalog (Gemma 4 E2B, the same file the app
+# downloads) and real private search through Tor (bw_web, the app's own search code). Each scenario's results come
+# back as an artifact "suite-<id>"; DGX-1 grades them with Qwen4 (the judge key stays on DGX-1):
+#
+#   gh run download <run id> -R Bastywin/bastywin -p 'suite-*' -D out && python3 e2e/grade_suite.py out
+#
+# A CPU runner answers several times slower than DGX-1's GPU did, so a scenario gets more minutes here.
+#
+# Until this file is on the default branch (the release branch), a run starts with a push to a branch "suite/<name>";
+# its commit message may say which scenarios and how long: "[suite ids=ru-salon-clients,en-plumber minutes=30]".
+on:
+  push:
+    branches: ['suite/**']
+  workflow_dispatch:
+    inputs:
+      scenarios:
+        description: 'Scenario ids, comma-separated (empty = all)'
+        required: false
+        default: ''
+      minutes:
+        description: 'Minutes per scenario (a daily task splits them over its days)'
+        required: true
+        default: '60'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bastywin-task-suite-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  MODEL_URL: https://huggingface.co/huihui-ai/Huihui-gemma-4-E2B-it-qat-q4_0-unquantized-abliterated-GGUF/resolve/main/Huihui-gemma-4-E2B-it-qat-q4_0-unquantized-abliterated-Q4_K.gguf
+  MODEL_SHA256: 6bc1f421ba870b01a2efbb6904a28bda0ae3ccde57b18eb5e9203c3db05effe9
+  LLAMA_TAG: b13642
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      ids: ${{ steps.ids.outputs.ids }}
+      minutes: ${{ steps.ids.outputs.minutes }}
+    steps:
+      - uses: actions/checkout@v6.0.2
+      - id: ids
+        env:
+          ONLY: ${{ inputs.scenarios }}
+          MINUTES: ${{ inputs.minutes }}
+          MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          grep -oP "^\s+id: '\K[a-z0-9-]+" web-app/src/bastywin/agents/scenarios.ts > all.txt
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os, re
+          all_ids = open('all.txt').read().split()
+          only, minutes = os.environ.get('ONLY', ''), os.environ.get('MINUTES', '')
+          m = re.search(r'\[suite([^\]]*)\]', os.environ.get('MESSAGE', ''))
+          if m:
+              kv = dict(re.findall(r'(\w+)=(\S+)', m.group(1)))
+              only, minutes = kv.get('ids', only), kv.get('minutes', minutes)
+          only = [x.strip() for x in only.split(',') if x.strip()]
+          bad = [x for x in only if x not in all_ids]
+          if bad:
+              raise SystemExit(f'unknown scenarios: {bad}; known: {all_ids}')
+          print('ids=' + json.dumps([x for x in all_ids if not only or x in only]))
+          print('minutes=' + str(int(minutes or 60)))
+          PY
+          cat "$GITHUB_OUTPUT"
+
+  scenario:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        id: ${{ fromJSON(needs.plan.outputs.ids) }}
+    steps:
+      - uses: actions/checkout@v6.0.2
+
+      - uses: actions/setup-node@v4.4.0
+        with:
+          node-version: 20
+
+      - name: The model (the catalog's file, checked)
+        uses: actions/cache@v4.2.3
+        id: model
+        with:
+          path: ~/bw-model
+          key: gemma-4-e2b-q4k-${{ env.MODEL_SHA256 }}
+
+      - name: Download the model
+        if: steps.model.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/bw-model
+          curl -fL --retry 5 -o ~/bw-model/model.gguf "$MODEL_URL"
+          echo "$MODEL_SHA256  $HOME/bw-model/model.gguf" | sha256sum -c
+
+      - name: llama.cpp (a fixed build, CPU)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p ~/llama && cd ~/llama
+          gh release download "$LLAMA_TAG" -R ggml-org/llama.cpp --pattern "llama-$LLAMA_TAG-bin-ubuntu-x64.tar.gz" -O llama.tar.gz
+          tar xzf llama.tar.gz
+          SERVER=$(find ~/llama -type f -name llama-server | head -1)
+          echo "LLAMA_SERVER=$SERVER" >> "$GITHUB_ENV"
+          "$SERVER" --version
+
+      - name: Start the model server
+        run: |
+          cd "$(dirname "$LLAMA_SERVER")"
+          nohup ./llama-server -m ~/bw-model/model.gguf --host 127.0.0.1 --port 8080 -c 16384 -np 1 --jinja -t "$(nproc)" > "$RUNNER_TEMP/llama.log" 2>&1 &
+          for i in $(seq 1 120); do curl -sf http://127.0.0.1:8080/health && break; sleep 2; done
+          curl -sf http://127.0.0.1:8080/health
+
+      - name: Tor
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq tor
+          sudo systemctl start tor || sudo service tor start
+          for i in $(seq 1 90); do
+            curl -s --max-time 20 --socks5-hostname 127.0.0.1:9050 https://check.torproject.org/api/ip | grep -q '"IsTor":true' && { echo "Tor ready"; break; }
+            sleep 2
+          done
+
+      - uses: Swatinem/rust-cache@v2.7.8
+        with:
+          workspaces: src-tauri/plugins/tauri-plugin-websearch -> target
+
+      - name: bw_web (the app's private search, as a local service)
+        run: |
+          cd src-tauri/plugins/tauri-plugin-websearch
+          cargo build --release --example bw_web --no-default-features
+          nohup ./target/release/examples/bw_web 9050 18099 > "$RUNNER_TEMP/bw_web.log" 2>&1 &
+          for i in $(seq 1 30); do curl -s -o /dev/null http://127.0.0.1:18099/ && break; sleep 1; done
+          curl -s --max-time 120 "http://127.0.0.1:18099/search?engine=duckduckgo&q=weather" | head -c 300; echo
+
+      - name: Yarn
+        run: |
+          corepack enable
+          corepack prepare yarn@4.5.3 --activate
+          yarn config set -H enableImmutableInstalls false
+          yarn install
+          yarn build:tauri:plugin:api
+          yarn build:core
+
+      - name: Run ${{ matrix.id }} for ${{ needs.plan.outputs.minutes }} minutes
+        env:
+          TZ: UTC
+          SUITE_LIVE: '1'
+          SUITE_LLM: http://127.0.0.1:8080
+          SUITE_WEB: http://127.0.0.1:18099
+          SUITE_MINUTES: ${{ needs.plan.outputs.minutes }}
+          SUITE_PARALLEL: '1'
+          SUITE_ONLY: ${{ matrix.id }}
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/suite-out"
+          export SUITE_OUT="$GITHUB_WORKSPACE/suite-out"
+          cd web-app
+          yarn vitest run src/bastywin/agents/suite.live.test.ts --reporter=verbose 2>&1 | tee "$SUITE_OUT/suite.log"
+
+      - name: Logs
+        if: always()
+        run: |
+          mkdir -p suite-out
+          cp "$RUNNER_TEMP"/llama.log "$RUNNER_TEMP"/bw_web.log suite-out/ 2>/dev/null || true
+          { nproc; free -g; lscpu | grep -E 'Model name|Flags' | cut -c1-200; } > suite-out/machine.txt
+
+      - uses: actions/upload-artifact@v4.6.2
+        if: always()
+        with:
+          name: suite-${{ matrix.id }}
+          path: suite-out/
+          retention-days: 30
