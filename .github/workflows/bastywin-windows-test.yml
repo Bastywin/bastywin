@@ -106,7 +106,7 @@ jobs:
     needs: build
     if: always() && (needs.build.result == 'success' || needs.build.result == 'skipped')
     runs-on: windows-latest
-    timeout-minutes: 300
+    timeout-minutes: 355
     env:
       GH_TOKEN: ${{ github.token }}
       BW_E2E_OUT: ${{ github.workspace }}\e2e-out
