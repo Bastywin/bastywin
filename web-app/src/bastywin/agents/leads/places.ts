@@ -72,6 +72,33 @@ const COUNTRIES: Array<{ names: RegExp; cities: string[] }> = [
     names: /^(belarus|беларусь|белоруссия)$/i,
     cities: ['Минск', 'Гомель', 'Могилёв', 'Витебск', 'Гродно', 'Брест'],
   },
+  // the rest of Europe and nearby, for small businesses anywhere (owner 12-23: "in Russia, in Europe, anywhere")
+  { names: /^(the )?(netherlands|holland|nederland|нидерланды|голландия)$/i, cities: ['Amsterdam', 'Rotterdam', 'Den Haag', 'Utrecht', 'Eindhoven', 'Groningen', 'Tilburg', 'Almere', 'Breda', 'Nijmegen'] },
+  { names: /^(belgium|belgië|belgique|бельгия)$/i, cities: ['Brussels', 'Antwerpen', 'Gent', 'Charleroi', 'Liège', 'Brugge', 'Leuven', 'Namur'] },
+  { names: /^(austria|österreich|австрия)$/i, cities: ['Wien', 'Graz', 'Linz', 'Salzburg', 'Innsbruck', 'Klagenfurt'] },
+  { names: /^(switzerland|schweiz|suisse|швейцария)$/i, cities: ['Zürich', 'Genève', 'Basel', 'Bern', 'Lausanne', 'Luzern', 'Winterthur', 'Lugano'] },
+  { names: /^(ireland|republic of ireland|éire|ирландия)$/i, cities: ['Dublin', 'Cork', 'Limerick', 'Galway', 'Waterford'] },
+  { names: /^(poland|polska|польша)$/i, cities: ['Warszawa', 'Kraków', 'Wrocław', 'Łódź', 'Poznań', 'Gdańsk', 'Szczecin', 'Lublin', 'Katowice', 'Bydgoszcz'] },
+  { names: /^(czechia|czech republic|česko|чехия)$/i, cities: ['Praha', 'Brno', 'Ostrava', 'Plzeň', 'Liberec', 'Olomouc'] },
+  { names: /^(portugal|португалия)$/i, cities: ['Lisboa', 'Porto', 'Braga', 'Coimbra', 'Faro', 'Funchal'] },
+  { names: /^(sweden|sverige|швеция)$/i, cities: ['Stockholm', 'Göteborg', 'Malmö', 'Uppsala', 'Västerås', 'Örebro'] },
+  { names: /^(denmark|danmark|дания)$/i, cities: ['København', 'Aarhus', 'Odense', 'Aalborg'] },
+  { names: /^(norway|norge|норвегия)$/i, cities: ['Oslo', 'Bergen', 'Trondheim', 'Stavanger'] },
+  { names: /^(finland|suomi|финляндия)$/i, cities: ['Helsinki', 'Espoo', 'Tampere', 'Turku', 'Oulu'] },
+  { names: /^(greece|hellas|греция)$/i, cities: ['Athens', 'Thessaloniki', 'Patras', 'Heraklion', 'Larissa'] },
+  { names: /^(serbia|srbija|сербия)$/i, cities: ['Beograd', 'Novi Sad', 'Niš', 'Kragujevac', 'Subotica'] },
+  { names: /^(turkey|türkiye|турция)$/i, cities: ['İstanbul', 'Ankara', 'İzmir', 'Bursa', 'Antalya', 'Adana', 'Konya'] },
+  { names: /^(the )?(uae|united arab emirates|emirates|оаэ|эмираты)$/i, cities: ['Dubai', 'Abu Dhabi', 'Sharjah', 'Ajman'] },
+  // "Georgia" alone is also a US state: the country only by its Russian or own name
+  { names: /^(грузия|sakartvelo)$/i, cities: ['Тбилиси', 'Батуми', 'Кутаиси'] },
+  { names: /^(armenia|армения)$/i, cities: ['Ереван', 'Гюмри', 'Ванадзор'] },
+  { names: /^(uzbekistan|узбекистан)$/i, cities: ['Ташкент', 'Самарканд', 'Бухара', 'Наманган', 'Андижан'] },
+  { names: /^(kyrgyzstan|кыргызстан|киргизия)$/i, cities: ['Бишкек', 'Ош'] },
+  { names: /^(kenya|кения)$/i, cities: ['Nairobi', 'Mombasa', 'Kisumu', 'Nakuru', 'Eldoret'] },
+  {
+    names: /^(europe|the eu|eu|european union|европа|евросоюз|ес)$/i,
+    cities: ['Berlin', 'Paris', 'Madrid', 'Roma', 'Amsterdam', 'Wien', 'Warszawa', 'Praha', 'Brussels', 'Milano', 'Barcelona', 'München', 'Stockholm', 'Lisboa', 'Dublin', 'København', 'Hamburg', 'Lyon'],
+  },
 ]
 
 /** The biggest cities of a whole country (a long search goes through them one by one), else undefined. */
@@ -312,11 +339,12 @@ export function vendorLead(nameAndWhat: string, profile: Profile): boolean {
 /** Every place a long search can go through, in order: the given areas, then the cities of whole countries. */
 export function searchPlaces(profile: Profile, brief: Brief): string[] {
   const given = [brief.area ?? '', ...profile.areas].map((a) => a.trim()).filter(Boolean)
+  // several countries take turns (Germany and the Netherlands: Berlin, Amsterdam, Hamburg, ...), so the first
+  // searches already cover every place asked
+  const lists = given.map((a) => citiesOf(a) ?? [a])
   const out: string[] = []
-  for (const a of given) {
-    const cities = citiesOf(a)
-    if (cities) out.push(...cities)
-    else out.push(a)
+  for (let i = 0; i < Math.max(0, ...lists.map((l) => l.length)); i++) {
+    for (const l of lists) if (i < l.length) out.push(l[i])
   }
   return [...new Set(out)]
 }

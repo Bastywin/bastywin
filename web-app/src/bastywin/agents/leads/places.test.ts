@@ -38,6 +38,19 @@ describe('where and what the lead search looks for (search v2, owner 12-22)', ()
     expect(p.triggers).toEqual(['losing plans to bigger firms'])
   })
 
+  it('knows the cities of the countries small businesses sell to, in Europe and beyond (owner 12-23)', () => {
+    for (const [country, first] of [
+      ['Netherlands', 'Amsterdam'], ['the Netherlands', 'Amsterdam'], ['Нидерланды', 'Amsterdam'], ['Austria', 'Wien'],
+      ['Ireland', 'Dublin'], ['Poland', 'Warszawa'], ['Kenya', 'Nairobi'], ['Serbia', 'Beograd'], ['Казахстан', 'Алматы'],
+      ['UAE', 'Dubai'], ['Грузия', 'Тбилиси'], ['Europe', 'Berlin'], ['Узбекистан', 'Ташкент'],
+    ]) {
+      expect(citiesOf(country)?.[0], country).toBe(first)
+    }
+    // the US state is not the country
+    expect(citiesOf('Georgia')).toBeUndefined()
+    expect(searchPlaces(profile({ areas: ['Germany', 'Netherlands'] }), { description: '' } as Brief).slice(0, 4)).toEqual(['Berlin', 'Amsterdam', 'Hamburg', 'Rotterdam'])
+  })
+
   it('goes through a whole country city by city: three in the first searches, the next ones later', () => {
     const p = cleanProfile(profile(), brief)
     const places = searchPlaces(p, brief)
