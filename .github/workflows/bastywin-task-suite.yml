@@ -57,7 +57,8 @@ jobs:
           import json, os, re
           all_ids = open('all.txt').read().split()
           only, minutes = os.environ.get('ONLY', ''), os.environ.get('MINUTES', '')
-          m = re.search(r'\[suite([^\]]*)\]', os.environ.get('MESSAGE', ''))
+          # a tag on a line of its own (the message may quote the form elsewhere)
+          m = re.search(r'^\[suite([^\]]*)\]\s*$', os.environ.get('MESSAGE', ''), re.M)
           if m:
               kv = dict(re.findall(r'(\w+)=(\S+)', m.group(1)))
               only, minutes = kv.get('ids', only), kv.get('minutes', minutes)
