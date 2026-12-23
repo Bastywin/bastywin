@@ -185,6 +185,14 @@ export function onlyPeopleBuyers(profile: Profile): boolean {
 /** Kinds of organisation, someone to reach (a hotel, an agency, a school): not a person, not a job title. */
 const ORG_SEGMENT =
   /компани|организац|агентств|гостиниц|отел|клуб|школ|детск|фирм|предприят|офис|магазин|студи|работодател|брокер|сообществ|employer|compan|agenc|hotel|club|school|daycare|firm|office|store|shop|studio|venue|broker|communit|\bgyms?\b/i
+/**
+ * A segment of private people ("клиенты, ищущие уход за лицом"): found where they ask, not by a search for the segment
+ * itself (12-23 test: cut at its comma, it was searched as "клиенты Казань" and gave client-manager job lists).
+ */
+export function peopleSegment(s: string): boolean {
+  return PEOPLE_SEGMENT.test(s) && !ORG_SEGMENT.test(s)
+}
+
 /** People named by what they want ("клиенты, ищущие маникюр", "people looking for a dentist"). */
 const NEED = /ищущ|ищут|нужен|нужна|нужно|looking for|seeking|\bneed/i
 /** A seller to businesses: a wholesaler or a maker of cosmetics sells to salons, it does not serve private people. */
@@ -218,10 +226,13 @@ export function privatePeopleProfile(profile: Profile, ru: boolean): Profile {
   const people = asking.length || !want ? asking.slice(0, 2) : [generated]
   const health = healthBusiness(profile)
   const segments = [...new Set([...people, ...orgs.slice(0, 3), ...partnerSegments(ru, health)])].slice(0, 8)
+  // people ask for the kind of place ("посоветуйте салон красоты Казань"), not for "уход за лицом": it leads the asks
+  const kind = profile.sellerKinds?.[0]?.trim()
+  const keywords = kind ? [kind, ...profile.keywords.filter((k) => k.toLowerCase() !== kind.toLowerCase())] : profile.keywords
   // what the model said to leave out for such a business is what it does itself ("массаж", "маникюр"): a business
   // NAMED so is a rival too, not only a "салон красоты" (12-22 soak: "Массажный салон Playboy" was a lead). Names
   // only: a wedding agency that writes "маникюр невесты" in what it does still sends clients.
-  return { ...profile, rivalNames: profile.exclude.slice(0, 8), segments, roles: partnerRoles(ru, health), buyerKind: 'both' }
+  return { ...profile, rivalNames: profile.exclude.slice(0, 8), segments, keywords, roles: partnerRoles(ru, health), buyerKind: 'both' }
 }
 
 /** Kinds of business whose clients are private people: a salon, a clinic, a tutor, a cafe. */

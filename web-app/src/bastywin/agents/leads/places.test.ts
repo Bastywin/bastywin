@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { brandWords, citiesOf, cleanProfile, isPlace, searchPlaces, sellerOnly, vendorLead } from './places'
+import { brandWords, citiesOf, cleanProfile, isPlace, privatePeopleProfile, searchPlaces, sellerOnly, vendorLead } from './places'
 import { placeQueries, seedQueries } from './prompts'
 import { errText, firmName } from './pipeline'
 import type { Brief, Profile } from './types'
@@ -68,6 +68,38 @@ describe('where and what the lead search looks for (search v2, owner 12-22)', ()
     expect(forum.length).toBeGreaterThan(0)
     expect(forum.some((s) => /401kai/i.test(s))).toBe(false)
     expect(forum[0]).toMatch(/^recommend 401\(k\) prospecting/)
+  })
+
+  it('a Russian salon is looked for the way people ask in Russian, and its people segment is no search (12-23 test)', () => {
+    const salon = privatePeopleProfile(
+      {
+        offer: 'Услуги по уходу за лицом, маникюру и массажу.',
+        sellerWords: [],
+        sellerKinds: ['салон красоты', 'маникюр'],
+        summary: '',
+        buyerKind: 'both',
+        segments: ['клиенты, ищущие услуги по уходу за лицом', 'свадебные агентства'],
+        roles: [],
+        triggers: [],
+        areas: ['Казань'],
+        languages: ['ru'],
+        keywords: ['уход за лицом', 'маникюр'],
+        exclude: [],
+      } as Profile,
+      true,
+    )
+    const ruBrief = { description: 'У меня косметический салон в Казани', area: 'Казань', hours: 1, maxLeads: 0 } as Brief
+    const qs = seedQueries(salon, ruBrief)
+    const texts = qs.map((q) => q.text)
+    expect(texts).not.toContain('клиенты Казань')
+    expect(texts).toContain('свадебные агентства Казань')
+    expect(qs.filter((q) => q.angle === 'forum').map((q) => q.text).slice(0, 3)).toEqual([
+      'посоветуйте салон красоты Казань',
+      'ищу салон красоты Казань отзывы',
+      'салон красоты Казань форум',
+    ])
+    expect(texts.some((t) => /reddit|recommend|looking for|facebook/i.test(t))).toBe(false)
+    expect(placeQueries(salon, ['Набережные Челны']).map((q) => q.text)).toContain('посоветуйте салон красоты Набережные Челны')
   })
 
   it('knows one firm under different spellings', () => {

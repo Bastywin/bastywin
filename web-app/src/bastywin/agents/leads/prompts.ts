@@ -1,4 +1,4 @@
-import { searchPlaces } from './places'
+import { peopleSegment, searchPlaces } from './places'
 import type { Brief, Hit, Profile } from './types'
 
 /**
@@ -314,8 +314,20 @@ function needOf(profile: Profile, town: string): string {
     .join(' ')
 }
 
+/** A Russian buyer profile: people ask in Russian, on VK and forums, not on reddit (12-23 test). */
+const russian = (p: Profile) => /[А-Яа-яЁё]/.test([...p.segments, ...p.keywords, p.offer].join(' '))
+
+/** How private people ask in public, in the profile's language. */
+function asks(ru: boolean, need: string, town: string): string[] {
+  return ru
+    ? [`посоветуйте ${need} ${town}`, `ищу ${need} ${town} отзывы`, `${need} ${town} форум`]
+    : [`recommend ${need} ${town} reddit`, `looking for ${need} ${town} forum`, `${need} worth it ${town}`]
+}
+
 export function seedQueries(profile: Profile, brief: Brief): Array<{ text: string; angle: string }> {
-  profile = { ...profile, segments: profile.segments.map(short), roles: profile.roles.map(short) }
+  const ru = russian(profile)
+  // private people are found where they ask (the forum searches below), not by searching for the segment itself
+  profile = { ...profile, segments: profile.segments.filter((s) => !peopleSegment(s)).map(short), roles: profile.roles.map(short) }
   // a whole country is searched through its biggest cities (searchPlaces), the first three now, the rest later
   const places = searchPlaces(profile, brief)
   const areas = places.length ? places.slice(0, 3) : ['']
@@ -334,18 +346,17 @@ export function seedQueries(profile: Profile, brief: Brief): Array<{ text: strin
     const need = needOf(profile, town)
     for (const area of areas.slice(0, 2)) {
       const t = area.split(',')[0].trim()
-      out.push({ text: `recommend ${need} ${t} reddit`.trim(), angle: 'forum' })
-      out.push({ text: `looking for ${need} ${t} forum`.trim(), angle: 'forum' })
-      out.push({ text: `${need} worth it ${t}`.trim(), angle: 'forum' })
-      for (const tr of profile.triggers.slice(0, 2)) out.push({ text: `${short(tr)} ${t} reddit`.trim(), angle: 'forum' })
+      for (const q of asks(ru, need, t)) out.push({ text: q.replace(/\s+/g, ' ').trim(), angle: 'forum' })
+      for (const tr of profile.triggers.slice(0, 2)) out.push({ text: `${short(tr)} ${t} ${ru ? 'форум' : 'reddit'}`.trim(), angle: 'forum' })
     }
   }
   // groups where buyers gather, to post in
   for (const area of areas.slice(0, 1)) {
     const t = area.split(',')[0].trim()
     if (profile.buyerKind !== 'business') {
-      out.push({ text: `${t} reddit`.trim(), angle: 'group' })
-      for (const r of profile.roles.slice(0, 1)) out.push({ text: `${r} ${t} facebook group`.trim(), angle: 'group' })
+      if (ru) out.push({ text: `${needOf(profile, t.toLowerCase())} ${t} вконтакте`.trim(), angle: 'group' })
+      else out.push({ text: `${t} reddit`.trim(), angle: 'group' })
+      for (const r of profile.roles.slice(0, 1)) out.push({ text: `${r} ${t} ${ru ? 'группа' : 'facebook group'}`.trim(), angle: 'group' })
     }
     if (profile.buyerKind !== 'person') {
       for (const seg of profile.segments.slice(0, 2)) out.push({ text: `${seg} association ${t}`.trim(), angle: 'group' })
@@ -363,7 +374,8 @@ export function seedQueries(profile: Profile, brief: Brief): Array<{ text: strin
  * for businesses, people asking in public for private buyers. Deterministic, so ten hours never run dry.
  */
 export function placeQueries(profile: Profile, places: string[]): Array<{ text: string; angle: string }> {
-  profile = { ...profile, segments: profile.segments.map(short), roles: profile.roles.map(short) }
+  const ru = russian(profile)
+  profile = { ...profile, segments: profile.segments.filter((s) => !peopleSegment(s)).map(short), roles: profile.roles.map(short) }
   const out: Array<{ text: string; angle: string }> = []
   for (const place of places) {
     if (profile.buyerKind !== 'person') {
@@ -372,7 +384,7 @@ export function placeQueries(profile: Profile, places: string[]): Array<{ text: 
     }
     if (profile.buyerKind !== 'business') {
       const town = place.split(',')[0].trim()
-      out.push({ text: `recommend ${needOf(profile, town.toLowerCase())} ${town} reddit`, angle: 'forum' })
+      out.push({ text: asks(ru, needOf(profile, town.toLowerCase()), town)[0].replace(/\s+/g, ' ').trim(), angle: 'forum' })
     }
   }
   return out
