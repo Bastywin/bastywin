@@ -403,6 +403,44 @@ def phase_offline(a: App, sid: str):
         phase_chat(a, sid, q, library=True)
 
 
+def phase_offlineset(a: App, path: str):
+    """offlineset=<json, default e2e/offline_set.json>: the offline test set (owner 12-23: "build a test set for
+    offline testing of the specialists"). Every question is asked in a new chat of its specialist (run net=off first,
+    and library=<id> before that); the answer, the app's online flag, the time and the checks of send_and_check are
+    saved to OUT/offline-answers.json after each question for e2e/grade_offline.py. A failed check is recorded, not
+    fatal: the whole set always runs."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    path = path or "offline_set.json"
+    with open(path if os.path.isabs(path) else os.path.join(here, os.path.basename(path)), encoding="utf-8") as f:
+        items = json.load(f)["questions"]
+    only = [x for x in os.environ.get("BW_E2E_OFFLINE_ONLY", "").split(",") if x]
+    items = [it for it in items if not only or it["id"] in only or it["specialist"] in only]
+    done: list[dict] = []
+    for it in items:
+        rec, t0, q = dict(it), time.time(), it["question"]
+        try:
+            open_specialist(a, it["specialist"])
+            a.click('[data-testid="bw-new-chat"]')
+            box = '[data-testid="chat-input"]'
+            a.find(box, 60)
+            rec["online"] = a.js("return document.documentElement.dataset.bwOnline || ''")
+            a.type(box, q)
+            try:
+                rec["trail"] = send_and_check(a, q, library=it.get("library", False), lang_check=it.get("lang_check", True))
+                rec["checks"] = "ok"
+            except AssertionError as e:
+                rec["checks"] = f"failed: {e}"[:400]
+            body = a.js("return document.body.innerText") or ""
+            rec["answer"] = (body[body.rfind(q) + len(q):] if q in body else body[-4000:]).strip()[:6000]
+        except Exception as e:  # noqa: BLE001 - one broken question must not end the set
+            rec["error"] = f"{type(e).__name__}: {e}"[:500]
+        rec["seconds"] = round(time.time() - t0)
+        done.append(rec)
+        with open(f"{OUT}/offline-answers.json", "w", encoding="utf-8") as f:
+            json.dump(done, f, ensure_ascii=False, indent=1)
+        log(f"offline set {len(done)}/{len(items)} {it['id']}: {rec.get('error') or rec['checks']} ({rec['seconds']} s)")
+
+
 def set_select(a: App, css: str, value: str):
     """Chooses an option of a React-controlled <select> as a person would (the change event React listens to)."""
     return a.js("var s=document.querySelector(arguments[0]); if(!s) return null;"
@@ -738,8 +776,9 @@ def phase_websearch(a: App, sid: str):
     log(f"private search ready {time.time() - t0:.0f}s after the chat opened; states seen: {seen}")
 
 
-def send_and_check(a: App, question: str, library: bool = True):
-    """Sends what is in the chat box and checks the answer (language, sources, privacy)."""
+def send_and_check(a: App, question: str, library: bool = True, lang_check: bool = True):
+    """Sends what is in the chat box and checks the answer (language, sources, privacy). lang_check=False: the answer
+    may be in another language than the question (a translation)."""
     time.sleep(0.5)
     a.click('[data-testid="send-message-button"]', 30)
     log("asked:", question)
@@ -788,7 +827,9 @@ def send_and_check(a: App, question: str, library: bool = True):
     log("follow-up buttons:", a.js("return [...document.querySelectorAll('[data-testid=\"bw-followup\"]')].map(b => b.innerText).join(' | ')") or "(none)")
     # the answer is in the question's language (an English question once got a Spanish answer)
     answer = prev[prev.rfind(question) + len(question):] if question in prev else tail
-    if re.search(r"[А-Яа-яЁё]", question):
+    if not lang_check:
+        pass
+    elif re.search(r"[А-Яа-яЁё]", question):
         assert len(re.findall(r"[А-Яа-яЁё]", answer)) > 100, "a Russian question did not get a Russian answer"
     else:
         # a short right answer has few words: compare English with the other languages' common words instead of
@@ -796,7 +837,8 @@ def send_and_check(a: App, question: str, library: bool = True):
         en = len(re.findall(r"\b(the|and|of|to|is|was|with|for|your|you|it|in|on|are)\b", answer, re.I))
         other = len(re.findall(r"\b(el|la|los|las|que|y|del|une|les|des|est|und|der|die|das|ist|nicht|il|che|della)\b", answer, re.I))
         assert en >= 4 and en > 2 * other, f"an English question did not get an English answer ({en} English vs {other} other common words)"
-    log("answer is in the question's language")
+    if lang_check:
+        log("answer is in the question's language")
     # 0.1.3: short answers by default, a "More detail" button under specialist answers, one search per question
     words = len(re.findall(r"\w+", answer))
     log(f"answer length: about {words} words")
@@ -1337,6 +1379,8 @@ def main():
                 phase_voice(a, sid, wav, want)
             elif name == "net":
                 phase_net(a, arg or "off")
+            elif name == "offlineset":  # offlineset[=<json>]: the offline test set, answers to OUT/offline-answers.json
+                phase_offlineset(a, arg)
             elif name == "offline":  # offline=<specialist>: library questions in Russian and English, web search off
                 phase_offline(a, arg)
             elif name == "task":  # task=<specialist>[:<minutes>]: Long search from "Create a task"; BW_E2E_TASK_MSG
