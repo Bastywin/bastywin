@@ -48,12 +48,14 @@ export function actionPrompt(lines: ChatLine[], state: string): Prompt {
       'buyers, prospects or groups (or "find more"), or agrees ("yes", "go", "start", "давай") right after the ' +
       'assistant offered to start a search.\n' +
       'write_messages: ONLY when the last message explicitly asks to write (or rewrite) e-mails, messages, posts or ' +
-      'replies to the leads.\n' +
+      'replies to the leads the search found. A message to one business or person the person names or describes ' +
+      'themselves is answer.\n' +
       'answer: everything else: describing the business, giving details, any question (also questions about ' +
       'buyers, leads or messages), advice, thanks.\n' +
       'request: copy the exact words of the last message that ask for the search or the messages; empty for answer.\n' +
       'Examples: "I sell uniforms to hotels in Denver" -> answer. "Which buyers should I call first?" -> answer. ' +
-      '"Find me leads" -> find_leads, request "Find me leads". "now write emails to the top 10" -> write_messages.',
+      '"Find me leads" -> find_leads, request "Find me leads". "now write emails to the top 10" -> write_messages. ' +
+      '"Write an e-mail to a dental clinic in Denver about our reminders" -> answer.',
     user: `${state}\n\nChat:\n${convoText(lines.slice(-6), 2400)}`,
     schema: obj({ request: str, action: { type: 'string', enum: ['answer', 'find_leads', 'write_messages'] } }),
     maxTokens: 60,

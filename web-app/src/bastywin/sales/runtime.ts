@@ -11,6 +11,7 @@ import { SALES_ID } from './specialist'
 import type { DraftJob, SalesCard } from './types'
 import { DraftRunner } from './writer'
 import { readPage } from '../pageRead'
+import { knownOffline } from '../online'
 import { embedTexts } from '@janhq/core'
 import { searchCollection } from '@janhq/tauri-plugin-vector-db-api'
 import { useBastywin } from '../store'
@@ -101,6 +102,10 @@ const REPLY = {
     en: 'There are no leads in this chat yet. Tell me what you sell and to whom, then write "find leads", and I will write the messages once leads come in.',
     ru: 'В этом чате пока нет найденных клиентов. Расскажите, что и кому вы продаёте, затем напишите «найди клиентов» — и я напишу сообщения, когда они появятся.',
   },
+  offline: {
+    en: 'There is no internet connection right now, so the search cannot look yet: it starts by itself when the connection is back. Meanwhile we can work out who your best buyers are, and I can draft messages to any business you name.',
+    ru: 'Сейчас нет подключения к интернету, поэтому поиск пока не может искать: он начнётся сам, когда связь появится. А пока можно определить, кто ваши лучшие покупатели, и я могу написать сообщение любой компании, которую вы назовёте.',
+  },
   noBusiness: {
     en: 'Before I search, tell me what you sell and to whom (and where your buyers should be).',
     ru: 'Прежде чем искать, расскажите, что и кому вы продаёте (и где должны быть покупатели).',
@@ -126,6 +131,12 @@ export async function salesTurn(threadId: string, lines: ChatLine[], modelId?: s
   // "write an e-mail to this business: rioja.com" is one message, written in the answer from their site (the chat
   // reads the link), not a job for the search's leads
   if (action === 'write_messages' && linksIn(last).length) return undefined
+  // messages to leads need found leads; without them "write an e-mail to a dental clinic in Denver" is one message
+  // the chat writes in its answer (12-23 offline test: it got "there are no leads in this chat yet")
+  if (action === 'write_messages') {
+    const found = await latestRunOf(threadId)
+    if (!found || !(await leadStore.leads(found.id)).length) return undefined
+  }
   const meta = salesMeta(threadId)
   const known = meta.card ?? { description: '' }
   const facts = await askModel(detailsPrompt(lines, known), modelId)
@@ -151,11 +162,13 @@ export async function salesTurn(threadId: string, lines: ChatLine[], modelId?: s
     const run = await addRun(brief, { threadId, model: modelId })
     void profileRun(run.id)
     setSalesMeta(threadId, { runIds: [...(salesMeta(threadId).runIds ?? []), run.id] })
-    return REPLY.find[lang] + card('leads', run.id)
+    // 12-23 offline test: the card appeared and nothing said the search could not look; the run waits for the web
+    const offline = await knownOffline().catch(() => false)
+    return (offline ? REPLY.offline[lang] : REPLY.find[lang]) + card('leads', run.id)
   }
 
   const run = await latestRunOf(threadId)
-  if (!run || !(await leadStore.leads(run.id)).length) return REPLY.noLeads[lang]
+  if (!run) return REPLY.noLeads[lang]
   const sig = details.card.signature || [details.card.sender, details.card.company].filter(Boolean).join('\n')
   const job: DraftJob = {
     id: `d${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,

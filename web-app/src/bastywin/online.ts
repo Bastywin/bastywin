@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { isPrivateSearch, useWebSearchConfig } from '@/hooks/useWebSearchConfig'
-import { torReady } from './tor'
+import { invoke } from '@tauri-apps/api/core'
+import { torReady, torStatus } from './tor'
 
 /**
  * Bastywin: is the web search provider reachable right now?
@@ -93,6 +94,24 @@ export async function checkOnline(force = false): Promise<boolean> {
       })
   }
   return inFlight
+}
+
+/**
+ * The internet is known to be out right now (for jobs that need the web whether or not the chat's web search is on,
+ * like the Sales lead search): the system says offline, or private search's Tor is connected but reaches nothing,
+ * or failed. Tor still downloading or starting is not known to be offline: the job waits for it.
+ */
+export async function knownOffline(): Promise<boolean> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return true
+  if (!isPrivateSearch(useWebSearchConfig.getState().searchProvider)) return false
+  try {
+    const s = await torStatus()
+    if (s.state === 'failed') return true
+    if (s.state === 'ready') return !(await invoke<boolean>('plugin:websearch|tor_check').catch(() => false))
+  } catch {
+    /* the engine is not up: not known */
+  }
+  return false
 }
 
 /** Web search on in settings and the provider reachable at the last check. Synchronous, for prompt building. */

@@ -90,6 +90,32 @@ describe('private search through Tor', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
+  it('a Tor that finishes starting while the internet is cut does not turn the app online (12-23 offline test)', async () => {
+    setTor('absent')
+    h.reachable = false
+    expect(await online.checkOnline(true)).toBe(false)
+    setTor('ready', { progress: 100 })
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(online.useOnline.getState().online).toBe(false)
+    expect(document.documentElement.dataset.bwOnline).toBe('false')
+  })
+
+  it('knows the internet is out for jobs that need it (the lead search), whatever the chat\'s web search', async () => {
+    cfg.useWebSearchConfig.setState({ webSearchEnabled: false })
+    setTor('ready', { progress: 100 })
+    expect(await online.knownOffline()).toBe(false)
+    h.reachable = false
+    expect(await online.knownOffline()).toBe(true)
+    setTor('starting', { progress: 40 })
+    expect(await online.knownOffline()).toBe(false) // still connecting: the job waits, not "offline"
+    setTor('failed', { message: 'no connection' })
+    expect(await online.knownOffline()).toBe(true)
+    setTor('ready', { progress: 100 })
+    h.reachable = true
+    Object.defineProperty(window.navigator, 'onLine', { value: false, configurable: true })
+    expect(await online.knownOffline()).toBe(true)
+  })
+
   it('a Tor that failed is not started again more than once a minute', async () => {
     setTor('failed', { message: 'no connection' })
     h.invoke.mockImplementation(async (cmd: string) => {

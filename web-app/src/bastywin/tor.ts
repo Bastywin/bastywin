@@ -57,7 +57,9 @@ function pollWhileStarting(onReady: () => void): void {
         setTimeout(tick, POLL_MS)
         return
       }
-      if (s.state === 'ready') onReady()
+      // "ready" only says Tor started; with the internet cut (12-23 offline test: tor.exe blocked) it still says
+      // so, and the app went "online" for a whole offline run: ask whether it reaches the web first
+      if (s.state === 'ready' && (await invoke<boolean>('plugin:websearch|tor_check').catch(() => false))) onReady()
     } catch {
       /* engine not up yet: the next online check tries again */
     }

@@ -157,6 +157,8 @@ describe('the Sales router', () => {
     expect(text).toContain('[lead search card]')
     expect(text.endsWith('Person: now write emails to the top 10')).toBe(true)
     expect(actionPrompt([{ role: 'user', text: 'давай' }], 'No lead search yet').user).toContain('давай')
+    // a message to one business the person describes is answered in the chat, not a job for found leads
+    expect(actionPrompt([], '').system).toContain('A message to one business or person the person names or describes themselves is answer')
   })
 
   it('keeps what was said before when a later turn is silent, and never trusts odd values', () => {
