@@ -172,6 +172,19 @@ describe('the run', () => {
     expect(csv).toContain('info@brotundco.de')
   })
 
+  it('looks up a name a list gave right after the search that found the list (12-23 full run: 150 names, none looked up)', async () => {
+    const { deps, store, sent } = fakeDeps()
+    const run = newRun({ description: 'We sell flour to bakeries', area: 'Berlin', hours: 1, maxLeads: 0 }, 0)
+    await store.putRun(run)
+    const r = new LeadRunner(deps, run.id)
+    await r.makeProfile()
+    await r.start()
+    await r.loop(new AbortController().signal)
+    const searches = [...new Set(sent.filter((x) => x.startsWith('duckduckgo:')).map((x) => x.slice('duckduckgo:'.length)))]
+    expect(searches.length).toBeGreaterThan(3)
+    expect(searches[1]).toBe('Kuchenhaus Berlin')
+  })
+
   it('works out the business from its website when only a link was given', async () => {
     const { deps, store } = fakeDeps()
     const run = newRun({ description: '', website: 'flourmill.de', hours: 1, maxLeads: 0 }, 0)

@@ -306,6 +306,8 @@ export class LeadRunner {
   private engineFails: Record<string, number> = {}
   private engineRestUntil: Record<string, number> = {}
   private searchCount = 0
+  /** The angle of the last search that was not for a lead's contacts: list lookups and new searches take turns. */
+  private lastAngle = ''
   constructor(
     private deps: Deps,
     readonly runId: string
@@ -488,10 +490,14 @@ export class LeadRunner {
 
   /** One search on every chosen engine, merged; new results are sorted by the model and the good ones queued. */
   private async runNextQuery(run: Run, signal: AbortSignal): Promise<boolean> {
-    const queries = await this.deps.store.queries(this.runId)
-    // contact searches for found leads go first: they finish a lead
-    const q = queries.find((x) => x.status === 'pending' && x.forLead) ?? queries.find((x) => x.status === 'pending')
+    const pending = (await this.deps.store.queries(this.runId)).filter((x) => x.status === 'pending')
+    // contact searches for found leads go first: they finish a lead. Then a name a list gave and a new search take
+    // turns: a list pays only once its names are looked up, and they waited behind every planned search (12-23 full
+    // run: 8 searches in 20 minutes, 150 names to look up, none looked up, 9 leads)
+    const lookup = this.lastAngle !== 'list' ? pending.find((x) => x.angle === 'list') : undefined
+    const q = pending.find((x) => x.forLead) ?? lookup ?? pending.find((x) => x.angle !== 'list') ?? pending[0]
     if (!q) return false
+    if (!q.forLead) this.lastAngle = q.angle
     const merged = new Map<string, Hit & { engines: string[] }>()
     const failed: string[] = []
     await this.paceSearch(signal)
