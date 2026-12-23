@@ -16,7 +16,7 @@ import {
 } from '../leads/pipeline'
 import { searchPlaces } from '../leads/places'
 import type { Candidate, Contact, Hit, Lead, Profile, Run, RunEvent } from '../leads/types'
-import { aboutPlan, anglesPrompt, asPlan, doubtfulNo, focusText, isRoute, isDateCond, isRu, offerMust, planWords, wantsToBuy, listPrompt, moneyIn, readFacts, placeQueries, planPrompt, priceOf, resultPrompt, seedQueries, summaryPrompt, triagePrompt, withPrice } from './prompts'
+import { aboutPlan, anglesPrompt, asPlan, doubtfulNo, focusText, isRoute, isDateCond, isRu, otherMarket, offerMust, planWords, wantsToBuy, listPrompt, moneyIn, readFacts, placeQueries, planPrompt, priceOf, resultPrompt, seedQueries, summaryPrompt, triagePrompt, withPrice } from './prompts'
 import { nextDaily } from './schedule'
 
 /**
@@ -689,6 +689,13 @@ export class FindRunner {
     c: Candidate,
     r: Pick<Lead, 'key' | 'name' | 'what' | 'location' | 'fit' | 'why' | 'contacts' | 'sources' | 'facts' | 'meets' | 'unknown' | 'differs' | 'excerpt'>
   ) {
+    if (run.profile!.resultKind === 'offer') {
+      const abroad = otherMarket(run.brief.description, run.profile!.areas, c.url, priceOf(r.facts)?.value ?? '', r.location)
+      if (abroad) {
+        await this.log('info', `skipped ${r.name}: a shop in another country (${abroad})`)
+        return
+      }
+    }
     const existing = (await this.deps.store.getLead(this.runId, r.key)) ?? (await this.sameName(run, r.name, r.location, r.facts))
     const best = existing && existing.fit > r.fit ? existing : undefined
     const now = this.deps.now()

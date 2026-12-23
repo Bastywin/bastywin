@@ -5,7 +5,7 @@ import type { Prompt } from '../leads/prompts'
 import type { Hit } from '../leads/types'
 import { FindRunner, lookupQuery, townKey } from './pipeline'
 import { placeOf } from '../leads/pipeline'
-import { aboutPlan, asPlan, doubtfulNo, focusText, isDateCond, isRoute, isPreference, latinNames, priceNumber, priceOf, seedQueries, wantsToBuy } from './prompts'
+import { aboutPlan, asPlan, marketOf, namedMarkets, otherMarket, doubtfulNo, focusText, isDateCond, isRoute, isPreference, latinNames, priceNumber, priceOf, seedQueries, wantsToBuy } from './prompts'
 import { nextDaily, parseAt } from './schedule'
 import { durationText, isTaskRequest, taskContext, taskHint, taskMessage, taskOf, taskReply } from '../../tasks'
 import { templateById, templatesFor } from '../../taskTemplates'
@@ -553,5 +553,37 @@ describe('the same result written two ways (12-23 run: 21 trains of a daily Mosc
     expect(named).toEqual(['Ласточка 752 3100', 'Ласточка 752 4200', 'Поезд 024М 2500'])
     // the second page is one more source of the same train
     expect(leads.find((l) => l.name === 'Поезд 024М')!.sources).toHaveLength(2)
+  })
+})
+
+describe('a shop in another country (12-23 run: a Bosch dishwasher in Kazan gave bosch-home.com/kz at 349 990 ₸ and a shop in Minsk)', () => {
+  const ru = 'Хочу купить посудомоечную машину Bosch шириной 45 см в Казани, подешевле, с доставкой'
+  it('reads the country from the address, the money and the town', () => {
+    expect(marketOf('https://www.bosch-home.com/kz/ru/product/posudomoechnye-mashiny/x', '349 990,00 ₸', 'Казань')).toBe('kz')
+    expect(marketOf('https://www.teono.by/dishwasher/bosch/sps4emi24e', '2 743,09 р.руб.', 'Минск')).toBe('by')
+    expect(marketOf('https://shop.example/item', '', 'Минск')).toBe('by')
+    expect(marketOf('https://kazan.kaprionika.ru/catalog/detail/x', '84 900 ₽', 'Казань')).toBe('ru')
+    expect(marketOf('https://www.kayak.com.au/flight-routes/New-York-NYC/Miami-MIA', '$140', 'New York')).toBe('au')
+    // a language part of an address is no country: /uk/ is Ukrainian, /ca/ Catalan
+    expect(marketOf('https://shop.example/uk/item', '', '')).toBeUndefined()
+    expect(marketOf('https://www.wingie.com/flights/new-york-to-miami/', '$89', '')).toBeUndefined()
+    expect([...namedMarkets('Самарканд')]).toEqual(['uz'])
+    expect(namedMarkets('a usable list').has('us')).toBe(false)
+  })
+
+  it('skips it when the person is in Russia or the US and the request does not name its country', () => {
+    expect(otherMarket(ru, ['Казань'], 'https://www.bosch-home.com/kz/ru/product/x', '349 990,00 ₸', 'Казань')).toBe('kz')
+    expect(otherMarket(ru, ['Казань'], 'https://www.teono.by/dishwasher/bosch/x', '2 743,09 р.руб.', 'Минск')).toBe('by')
+    expect(otherMarket(ru, ['Казань'], 'https://market.yandex.ru/card/x', '', 'Казань')).toBeUndefined()
+    expect(otherMarket(ru, ['Казань'], 'https://www.avito.ru/kazan?q=x', '25 000 ₽', 'Площадь Тукая')).toBeUndefined()
+    // a trip to Almaty is priced in tenge, a flat in Minsk is in Belarus
+    expect(otherMarket('Билет на самолёт Москва — Алматы на 10 января', ['Москва', 'Алматы'], 'https://aviasales.kz/x', '45 000 ₸', '')).toBeUndefined()
+    expect(otherMarket('Снять квартиру в Минске на неделю', ['Минск'], 'https://realt.by/x', '120 BYN', 'Минск')).toBeUndefined()
+    const en = 'One-way flight from New York to Miami on January 10'
+    expect(otherMarket(en, ['New York', 'Miami'], 'https://www.kayak.com.au/flight-routes/New-York-NYC/Miami-MIA', 'A$212', '')).toBe('au')
+    expect(otherMarket(en, ['New York', 'Miami'], 'https://www.kayak.com/flight-routes/New-York-NYC/Miami-MIA', '$140', '')).toBeUndefined()
+    // where the person is is not known: nothing is skipped
+    expect(otherMarket('Used Honda Civic under $9,000 in Halifax', ['Halifax'], 'https://www.autotrader.ca/x', 'C$8,500', '')).toBeUndefined()
+    expect(otherMarket('Plumber in London with good reviews', ['London'], 'https://www.checkatrade.co.uk/x', '£80', '')).toBeUndefined()
   })
 })

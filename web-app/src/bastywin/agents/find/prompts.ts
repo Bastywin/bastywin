@@ -524,3 +524,71 @@ export function priceOf(facts: Array<{ label: string; value: string }> | undefin
   const price = priceNumber(f.value)
   return Number.isFinite(price) && price > 0 ? { value: f.value, price } : undefined
 }
+
+/**
+ * Countries a shop can be in, by what a page shows: names and big cities (word starts), the site's country domain,
+ * a country part of its address (bosch-home.com/kz/ru/), the money its prices are in. Language codes that are also
+ * country codes (uk: Ukrainian, ca: Catalan) are not read from an address path.
+ */
+const MARKETS: Record<string, { names: string[]; tld: string[]; path?: boolean; money?: RegExp }> = {
+  ru: { names: ['росси', 'russia', 'москв', 'moscow', 'петербург', 'petersburg', 'казан', 'kazan', 'новосибирск', 'екатеринбург', 'новгород', 'самар(?!канд)', 'сочи'], tld: ['ru', 'su', 'xn--p1ai'], money: /₽|(?<![\p{L}])руб|\brub\b/iu },
+  us: {
+    names: ['united states', 'usa', 'сша', 'америк', 'new york', 'los angeles', 'chicago', 'houston', 'phoenix', 'philadelphia', 'san antonio', 'san diego', 'dallas', 'austin', 'denver', 'miami', 'seattle', 'boston', 'atlanta', 'las vegas', 'orlando', 'san francisco', 'detroit', 'nashville', 'charlotte', 'minneapolis', 'tampa', 'california', 'texas', 'florida', 'colorado', 'new jersey', 'arizona', 'nevada', 'illinois', 'нью-йорк', 'майами', 'лос-анджелес', 'чикаго'],
+    tld: ['us'],
+  },
+  kz: { names: ['казахстан', 'kazakhstan', 'алматы', 'almaty', 'астана', 'astana', 'шымкент', 'караганд', 'актобе', 'павлодар', 'атырау'], tld: ['kz'], path: true, money: /₸|тенге|\bkzt\b/i },
+  by: { names: ['беларус', 'белорус', 'belarus', 'минск', 'minsk', 'гомел', 'брест', 'гродн', 'витебск', 'могил'], tld: ['by'], path: true, money: /\bbyn\b|бел\.?\s?руб/i },
+  ua: { names: ['украин', 'ukrain', 'киев', 'kyiv', 'kiev', 'харьков', 'kharkiv', 'одесс', 'odesa', 'odessa', 'днепр', 'львов', 'lviv'], tld: ['ua'], path: true, money: /₴|(?<![\p{L}])грн|\buah\b/iu },
+  uz: { names: ['узбекистан', 'uzbekistan', 'ташкент', 'tashkent', 'самарканд'], tld: ['uz'], path: true, money: /(?<![\p{L}])сум(?![\p{L}])|\buzs\b/iu },
+  kg: { names: ['кыргызстан', 'киргиз', 'kyrgyz', 'бишкек', 'bishkek'], tld: ['kg'], path: true, money: /(?<![\p{L}])сом(?![\p{L}])|\bkgs\b/iu },
+  md: { names: ['молдов', 'moldova', 'кишин', 'chisinau'], tld: ['md'], path: true },
+  am: { names: ['армени', 'armenia', 'ереван', 'yerevan'], tld: ['am'], money: /֏/ },
+  ge: { names: ['грузи', 'тбилиси', 'tbilisi', 'батуми', 'batumi'], tld: ['ge'], path: true, money: /₾/ },
+  az: { names: ['азербайдж', 'azerbaijan', 'баку', 'baku'], tld: ['az'], money: /₼/ },
+  uk: { names: ['великобритан', 'англи', 'britain', 'england', 'united kingdom', 'scotland', 'лондон', 'london', 'manchester', 'birmingham', 'glasgow', 'edinburgh', 'liverpool', 'leeds', 'bristol'], tld: ['uk'], money: /£|\bgbp\b/i },
+  ie: { names: ['ирланд', 'ireland', 'dublin'], tld: ['ie'], path: true },
+  ca: { names: ['канад', 'canada', 'toronto', 'montreal', 'vancouver', 'calgary', 'ottawa', 'edmonton', 'winnipeg'], tld: ['ca'], money: /\bc\$|\bca\$|\bcad\b/i },
+  au: { names: ['австрал', 'australia', 'sydney', 'melbourne', 'brisbane', 'perth', 'adelaide'], tld: ['au'], path: true, money: /\ba\$|\bau\$|\baud\b/i },
+  nz: { names: ['зеланд', 'zealand', 'auckland', 'wellington'], tld: ['nz'], path: true, money: /\bnz\$|\bnzd\b/i },
+}
+
+/** The countries a text names (its places): "Москва — Алматы" names ru and kz. */
+export function namedMarkets(text: string): Set<string> {
+  const low = text.toLowerCase().replace(/ё/g, 'е')
+  const out = new Set<string>()
+  for (const [code, m] of Object.entries(MARKETS)) {
+    // a short name is a whole word ("usa" is not "usable")
+    const re = (n: string) => new RegExp(`(?<![\\p{L}])${n.replace(/[-\s]/g, '[-\\s]?')}${n.length <= 4 ? '(?![\\p{L}])' : ''}`, 'u')
+    if (m.names.some((n) => re(n).test(low))) out.add(code)
+  }
+  return out
+}
+
+/** The country a shop is in, by its address, the money of its price or the town it gives; undefined when not shown. */
+export function marketOf(url: string, price: string, location: string): string | undefined {
+  try {
+    const u = new URL(url)
+    const tld = u.hostname.toLowerCase().split('.').pop() ?? ''
+    const first = u.pathname.toLowerCase().split('/').filter(Boolean)[0] ?? ''
+    for (const [code, m] of Object.entries(MARKETS)) if (m.tld.includes(tld) || (m.path && first === code)) return code
+  } catch {
+    // no address: the price and the town still tell
+  }
+  for (const [code, m] of Object.entries(MARKETS)) if (code !== 'ru' && m.money?.test(price)) return code
+  const towns = [...namedMarkets(location)]
+  return towns.length === 1 ? towns[0] : undefined
+}
+
+/**
+ * A shop in another country than the person's (12-23 run: a Bosch dishwasher in Kazan gave bosch-home.com/kz at
+ * 349 990 ₸ and a shop in Minsk, both written as "Казань"): the country's code, or undefined. The person's country is
+ * known for a Russian request (Russia) and an English one that names a US place; a country the request names itself
+ * is never another one (a flight Moscow - Almaty is priced in tenge).
+ */
+export function otherMarket(description: string, areas: string[], url: string, price: string, location: string): string | undefined {
+  const named = namedMarkets(`${description} ${areas.join(' ')}`)
+  const home = isRu(description) ? 'ru' : named.has('us') ? 'us' : undefined
+  if (!home) return undefined
+  const m = marketOf(url, price, location)
+  return m && m !== home && !named.has(m) ? m : undefined
+}
