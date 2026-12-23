@@ -405,8 +405,8 @@ def phase_offline(a: App, sid: str):
 
 def phase_offlineset(a: App, path: str):
     """offlineset=<json, default e2e/offline_set.json>: the offline test set (owner 12-23: "build a test set for
-    offline testing of the specialists"). Every question is asked in a new chat of its specialist (run net=off first,
-    and library=<id> before that); the answer, the app's online flag, the time and the checks of send_and_check are
+    offline testing of the specialists"). Every question is asked in a new chat of its specialist. Run library=<id>, then
+    websearch=<id> (the app checks whether it is online only while web search is on), then net=off first; the answer, the app's online flag, the time and the checks of send_and_check are
     saved to OUT/offline-answers.json after each question for e2e/grade_offline.py. A failed check is recorded, not
     fatal: the whole set always runs."""
     here = os.path.dirname(os.path.abspath(__file__))
