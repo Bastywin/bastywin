@@ -1,6 +1,6 @@
 import { contactsIn, domainOf, mergeContacts, rankEmails } from './contacts'
 import { anglesPrompt, buyerOptions, leadPrompt, listPrompt, groupTriagePrompt, placeQueries, postsPrompt, postTriagePrompt, profilePrompt, seedQueries, triagePrompt, type Prompt } from './prompts'
-import { cleanProfile, competitorText, healthBusiness, onlyPeopleBuyers, onlyRivals, partnerRoles, partnerSegments, searchPlaces, staffSegment, vendorLead } from './places'
+import { cleanProfile, competitorText, healthBusiness, onlyRivals, partnerRoles, partnerSegments, privatePeopleProfile, searchPlaces, servesPrivatePeople, vendorLead } from './places'
 import type { Candidate, Contact, Hit, HitKind, Lead, LeadKind, Profile, Query, Run, RunEvent } from './types'
 
 /**
@@ -332,17 +332,10 @@ export class LeadRunner {
         profile = { ...profile, segments: partnerSegments(ru, healthBusiness(profile)), roles: partnerRoles(ru, healthBusiness(profile)), buyerKind: 'both' }
       }
     }
-    if (onlyPeopleBuyers(profile)) {
+    if (servesPrivatePeople(profile)) {
       // private people are found where they ask (forums, groups); those who send clients are businesses to reach
-      await this.log('info', 'a business that serves private people: also looking for those who send it clients')
-      const named = profile.segments.filter((x) => !competitorText(x, profile.sellerKinds) && !staffSegment(x))
-      // no private people left (only job titles were named): they are looked for by what the business does
-      const want = (profile.offer || profile.sellerKinds?.[0] || '').replace(/[.。]+$/, '').slice(0, 70)
-      const people = named.length || !want ? named : [`${ru ? 'клиенты, ищущие' : 'people looking for'} ${want.charAt(0).toLowerCase()}${want.slice(1)}`]
-      // what the model said to leave out for such a business is what it does itself ("массаж", "маникюр"): a business
-      // NAMED so is a rival too, not only a "салон красоты" (12-22 soak: "Массажный салон Playboy" was a lead). Names
-      // only: a wedding agency that writes "маникюр невесты" in what it does still sends clients.
-      profile = { ...profile, rivalNames: profile.exclude.slice(0, 8), segments: [...people, ...partnerSegments(ru, healthBusiness(profile))].slice(0, 8), roles: partnerRoles(ru, healthBusiness(profile)), buyerKind: 'both' }
+      await this.log('info', 'a business that serves private people: looking for people who ask for it and those who send it clients')
+      profile = privatePeopleProfile(profile, ru)
     }
     if (!profile.segments.length) throw new Error('the model gave no buyer segments')
     if (!profile.areas.length && run.brief.area) profile.areas = [run.brief.area]

@@ -182,9 +182,51 @@ export function onlyPeopleBuyers(profile: Profile): boolean {
   )
 }
 
+/** Kinds of organisation, someone to reach (a hotel, an agency, a school): not a person, not a job title. */
+const ORG_SEGMENT =
+  /компани|организац|агентств|гостиниц|отел|клуб|школ|детск|фирм|предприят|офис|магазин|студи|работодател|брокер|сообществ|employer|compan|agenc|hotel|club|school|daycare|firm|office|store|shop|studio|venue|broker|communit|\bgyms?\b/i
+/** People named by what they want ("клиенты, ищущие маникюр", "people looking for a dentist"). */
+const NEED = /ищущ|ищут|нужен|нужна|нужно|looking for|seeking|\bneed/i
+/** A seller to businesses: a wholesaler or a maker of cosmetics sells to salons, it does not serve private people. */
+const WHOLESALE = /\bопт|wholesal|distribut|дистрибь|поставщ|supplier|производ|manufactur/i
+
+/**
+ * A business whose clients are private people (a salon, a clinic, a tutor), by its kind or by the buyers named; never
+ * one that sells to firms or wholesale.
+ */
+export function servesPrivatePeople(profile: Profile): boolean {
+  if (profile.buyerKind === 'business') return false
+  const own = [...(profile.sellerKinds ?? []), profile.offer].join(' ')
+  if (WHOLESALE.test(own)) return false
+  return ((profile.sellerKinds ?? []).length > 0 && PEOPLE_KIND.test(own)) || onlyPeopleBuyers(profile)
+}
+
+/**
+ * The buyers of a business that serves private people, built the same way every time. Asked who buys from a Kazan
+ * salon, the smallest model gave a new mix in every run (12-22/23: salon owners, "менеджер по маркетингу", "владельцы
+ * частных клиник", "организации, ищущие партнерские услуги"), and the search followed it to rivals and strangers. Now:
+ * people looking for what it does (found where they ask: forums, groups), the organisations the model named, then
+ * those who send such a business clients. Rivals, job titles and vague wishes are left out; the person still sees and
+ * can change it all before the search starts.
+ */
+export function privatePeopleProfile(profile: Profile, ru: boolean): Profile {
+  const usable = (s: string) => !competitorText(s, profile.sellerKinds) && !staffSegment(s)
+  const asking = profile.segments.filter((s) => usable(s) && NEED.test(s) && !ORG_SEGMENT.test(s))
+  const orgs = profile.segments.filter((s) => usable(s) && ORG_SEGMENT.test(s) && !PEOPLE_SEGMENT.test(s))
+  const want = (profile.offer || profile.sellerKinds?.[0] || '').replace(/[.。]+$/, '').trim().slice(0, 70)
+  const generated = `${ru ? 'клиенты, ищущие' : 'people looking for'} ${want.charAt(0).toLowerCase()}${want.slice(1)}`
+  const people = asking.length || !want ? asking.slice(0, 2) : [generated]
+  const health = healthBusiness(profile)
+  const segments = [...new Set([...people, ...orgs.slice(0, 3), ...partnerSegments(ru, health)])].slice(0, 8)
+  // what the model said to leave out for such a business is what it does itself ("массаж", "маникюр"): a business
+  // NAMED so is a rival too, not only a "салон красоты" (12-22 soak: "Массажный салон Playboy" was a lead). Names
+  // only: a wedding agency that writes "маникюр невесты" in what it does still sends clients.
+  return { ...profile, rivalNames: profile.exclude.slice(0, 8), segments, roles: partnerRoles(ru, health), buyerKind: 'both' }
+}
+
 /** Kinds of business whose clients are private people: a salon, a clinic, a tutor, a cafe. */
 const PEOPLE_KIND =
-  /салон|студи|клиник|стоматолог|парикмахер|барбер|маникюр|косметолог|массаж|фитнес|\bспа\b|кафе|ресторан|репетитор|автосервис|химчистк|ателье|\bsalon|\bspa\b|clinic|dentist|dental|studio|\bgym\b|fitness|cafe|restaurant|tutor|barber|\bnail|massage|beauty/i
+  /салон|студи|клиник|стоматолог|парикмахер|барбер|маникюр|косметолог|массаж|фитнес|\bспа\b|кафе|ресторан|репетитор|автосервис|химчистк|ателье|\bsalon|\bspa\b|clinic|dentist|dental|studio|\bgym\b|fitness|cafe|restaurant|tutor|barber|\bnail|massage/i
 
 /**
  * A "segment" that is only a job title with no kind of business ("менеджер по маркетингу", "marketing manager"): the

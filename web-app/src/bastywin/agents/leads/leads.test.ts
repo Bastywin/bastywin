@@ -5,7 +5,7 @@ import { MemoryStore } from './memoryStore'
 import { LeadRunner, LIMITS, isPost, newRun, postKey, PERSON_WORDS, sellerPage, urlKey, type Deps } from './pipeline'
 import type { Prompt } from './prompts'
 import type { Hit, Profile } from './types'
-import { competitorText, onlyPeopleBuyers, staffSegment } from './places'
+import { competitorText, onlyPeopleBuyers, servesPrivatePeople, staffSegment } from './places'
 
 describe('contacts from page text', () => {
   it('finds e-mails, also written against spam, and skips image names and placeholders', () => {
@@ -227,7 +227,8 @@ describe('a business that serves private people (task test set: a Kazan salon\'s
   it('asks again, naming the rivals, and takes the clients it then names', async () => {
     const { made, asked } = await runWith([salon(['владельцы салонов красоты']), salon(['свадебные агентства', 'фитнес-клубы'])])
     expect(asked[1]).toContain('владельцы салонов красоты')
-    expect(made.profile!.segments).toEqual(['свадебные агентства', 'фитнес-клубы'])
+    expect(made.profile!.segments).toEqual(expect.arrayContaining(['свадебные агентства', 'фитнес-клубы']))
+    expect(made.profile!.segments).not.toContain('владельцы салонов красоты')
   })
 
   it('adds those who send clients when only private people are named', async () => {
@@ -273,6 +274,25 @@ describe('a business that serves private people (task test set: a Kazan salon\'s
     expect(made.profile!.segments).toContain('employers: staff health benefits')
     expect(made.profile!.segments).not.toContain('wedding and event agencies')
     expect(made.profile!.roles).toEqual(['HR manager', 'benefits manager', 'school principal'])
+  })
+
+  it('a salon is searched the same way whatever mix the model names (12-23 test: clinic owners, vague wishes)', async () => {
+    const answer = { ...salon(['менеджеры по работе с клиентами', 'владельцы частных клиник', 'организации, ищущие партнерские услуги', 'свадебные агентства']), offer: 'Услуги по уходу за лицом, маникюру и массажу.' }
+    const { made } = await runWith([answer])
+    expect(made.profile!.segments.slice(0, 2)).toEqual(['клиенты, ищущие услуги по уходу за лицом, маникюру и массажу', 'свадебные агентства'])
+    expect(made.profile!.segments).toContain('гостиницы')
+    for (const gone of ['менеджеры по работе с клиентами', 'владельцы частных клиник', 'организации, ищущие партнерские услуги']) expect(made.profile!.segments).not.toContain(gone)
+    expect(new Set(made.profile!.segments).size).toBe(made.profile!.segments.length)
+  })
+
+  it('a wholesaler or a firm that sells to firms is no business that serves private people', () => {
+    const base = { ...salon(['салоны красоты']), sellerWords: [], keywords: [] } as unknown as Profile
+    expect(servesPrivatePeople({ ...base, sellerKinds: ['поставщик профессиональной косметики'], offer: 'косметика оптом для салонов' })).toBe(false)
+    expect(servesPrivatePeople({ ...base, sellerKinds: ['beauty supply distributor'], offer: 'salon products wholesale' })).toBe(false)
+    expect(servesPrivatePeople({ ...base, buyerKind: 'business' })).toBe(false)
+    expect(servesPrivatePeople({ ...base, segments: ['retirement plan administrators', 'financial advisors'], sellerKinds: ['retirement plan software', 'financial technology'], offer: '401(k) prospecting data' })).toBe(false)
+    expect(servesPrivatePeople(base)).toBe(true)
+    expect(servesPrivatePeople({ ...base, sellerKinds: ['dental clinic'], offer: 'family dental care', segments: ['private person', 'business'] })).toBe(true)
   })
 
   it('job titles, or buyers that are businesses: which profiles serve private people', () => {

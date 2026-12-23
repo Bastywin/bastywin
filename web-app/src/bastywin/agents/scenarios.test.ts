@@ -303,7 +303,9 @@ describe('Sales for a business that serves private people (the live suite: a sal
     expect(systems).toHaveLength(2)
     expect(systems[0]).toMatch(/^Пиши все поля по-русски/)
     expect(systems[1]).toMatch(/^ВАЖНО/)
-    expect(done.profile!.segments).toEqual(['свадебные агентства', 'отели Казани'])
+    // the Russian answer's organisations are kept (a salon's profile is then built the same way every time)
+    expect(done.profile!.segments).toEqual(expect.arrayContaining(['свадебные агентства', 'отели Казани']))
+    expect(done.profile!.segments.every((x) => /[А-Яа-яЁё]/.test(x))).toBe(true)
   })
 })
 
