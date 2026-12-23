@@ -7,9 +7,17 @@ import { useMessages } from '@/hooks/useMessages'
 import { answerLanguageLine } from './answerLang'
 import { webSearchActive } from './online'
 import { specialistById, useBastywin } from './store'
+import { passageBody } from './sales/examples'
 
-/** Libraries of examples to learn from (Sales: messages and guides), framed as such instead of sources to cite. */
-const WRITING_LIBRARIES = new Set(['sales'])
+/**
+ * A writing example or a short craft guide of the Sales library (bastywin-packs-src make_sales_examples.py): its
+ * first line is "<channel or Guide> · <language> · ...". The model learns the approach from those and never cites
+ * them; every other passage (Sales know-how, Buying, Survival) is reference material to use and cite.
+ */
+export function isWritingExample(text: string): boolean {
+  const body = text.trim().replace(/^\[[^\]\n]*\]\s*/, '')
+  return / · (English|Русский)(?=\s|$)/.test(body.split('\n', 1)[0])
+}
 
 /** The specialist a chat belongs to (the leading one when several were chosen), if it has any. */
 export function specialistIdOfThread(threadId?: string): string | undefined {
@@ -64,31 +72,38 @@ export async function specialistContext(threadId: string | undefined, question: 
     .map((sid) => specialistById(sid))
     .map((spec, i) => (spec ? `${spec.name.en} / ${spec.name.ru}` : withPacks[i]))
     .join('", "')
-  const passages = hits.map((h) => passageBlock(h.text)).join('\n\n---\n\n')
-  // the Sales library is a writing library: examples and guides to learn from, not sources to cite
-  if (withPacks.every((sid) => WRITING_LIBRARIES.has(sid))) {
-    return [
+  const examples = hits.filter((h) => isWritingExample(h.text))
+  const reference = hits.filter((h) => !isWritingExample(h.text))
+  const out: string[] = []
+  if (reference.length) {
+    out.push(
+      `REFERENCE MATERIAL from the "${name}" knowledge ${withPacks.length > 1 ? 'packs' : 'pack'} (offline library). Each passage starts with a "Source:" line naming where it comes from.`,
+      ...(webSearchActive()
+        ? ['This library is your main source. Use web search only for what these passages do not cover or for current information (news, prices, laws, weather); never instead of the library.']
+        : []),
+      // 12-23 offline test: "the library does not cover it" followed by vague advice helped nobody; a passage that
+      // does not fit the situation (an indoor blackout tip for a night outdoors) misled the answer
+      'Use a passage only where it fits the person\'s situation. Where none fits, answer from your own knowledge, concretely and correctly, without saying what the library lacks. When something can hurt someone (health, fire, gas, money, the law), name the specific danger and the rule that avoids it. If you used passages, end the answer with one short line "Sources:" listing their titles, each once; do not name sources anywhere else in the answer: nothing in brackets after sentences or list items.',
+      '',
+      reference.map((h) => passageBlock(h.text)).join('\n\n---\n\n'),
+      ''
+    )
+  }
+  if (examples.length) {
+    // the Sales writing library: examples and guides to learn from, not sources to cite
+    out.push(
       `EXAMPLES AND GUIDES from the "${name}" writing library (offline). When you write a message, learn the approach from them: ` +
         `open with the reader's own detail, give one useful thing, say plainly what the sender does, end with one easy question. ` +
-        `Never copy their facts, names, numbers or sentences, and do not mention the library or list sources.`,
+        `Never copy their facts, names, numbers or sentences, and do not mention them or list them as sources.`,
       '',
-      passages,
-      '',
-      answerLanguageLine(question),
-    ].join('\n')
+      examples.map((h) => passageBody(h.text)).join('\n\n---\n\n'),
+      ''
+    )
   }
-  return [
-    `REFERENCE MATERIAL from the "${name}" knowledge ${withPacks.length > 1 ? 'packs' : 'pack'} (offline library). Each passage starts with a "Source:" line naming where it comes from.`,
-    ...(webSearchActive()
-      ? ['This library is your main source. Use web search only for what these passages do not cover or for current information (news, prices, laws, weather); never instead of the library.']
-      : []),
-    'Use these passages when they are relevant. End the answer with one short line "Sources:" listing the titles of the passages you used, each once. Do not name sources anywhere else in the answer: nothing in brackets after sentences or list items. If the passages do not answer the question, say that the library does not cover it and answer carefully from general knowledge.',
-    '',
-    passages,
-    '',
-    /[А-Яа-яЁё]/.test(question) ? ANSWER_LENGTH.ru : ANSWER_LENGTH.en,
-    answerLanguageLine(question),
-  ].join('\n')
+  // a message written from examples keeps its own length (the request says it); an answer from reference keeps the chat's
+  if (reference.length) out.push(/[А-Яа-яЁё]/.test(question) ? ANSWER_LENGTH.ru : ANSWER_LENGTH.en)
+  out.push(answerLanguageLine(question))
+  return out.join('\n')
 }
 
 /**

@@ -1,14 +1,19 @@
 import { describe, it, expect, vi } from 'vitest'
 
-vi.mock('@janhq/core', () => ({ embedTexts: vi.fn() }))
-vi.mock('@janhq/tauri-plugin-vector-db-api', () => ({ searchCollection: vi.fn() }))
-vi.mock('@/hooks/useThreads', () => ({ useThreads: { getState: () => ({ threads: {} }) } }))
+const state = vi.hoisted(() => ({
+  threads: {} as Record<string, unknown>,
+  installed: {} as Record<string, { collection: string }>,
+  hits: [] as Array<{ text: string; score: number; file_id: string }>,
+}))
+vi.mock('@janhq/core', () => ({ embedTexts: vi.fn(async () => [[0.1, 0.2]]) }))
+vi.mock('@janhq/tauri-plugin-vector-db-api', () => ({ searchCollection: vi.fn(async () => state.hits) }))
+vi.mock('@/hooks/useThreads', () => ({ useThreads: { getState: () => ({ threads: state.threads }) } }))
 vi.mock('@/hooks/useMessages', () => ({ useMessages: { getState: () => ({ getMessages: () => [] }) } }))
 vi.mock('./online', () => ({ webSearchActive: () => false }))
-vi.mock('./store', () => ({ specialistById: () => undefined, useBastywin: { getState: () => ({ installed: {} }) } }))
+vi.mock('./store', () => ({ specialistById: () => undefined, useBastywin: { getState: () => ({ installed: state.installed }) } }))
 vi.mock('./chat', () => ({ ANSWER_LENGTH: { en: 'short', ru: 'кратко' }, MORE_DETAIL: { en: 'm', ru: 'м' } }))
 
-import { passageBlock, sharpest } from './retrieval'
+import { isWritingExample, passageBlock, sharpest, specialistContext } from './retrieval'
 
 describe('fewer, sharper library passages', () => {
   it('keeps the best passage and close runners-up, at most three', () => {
@@ -30,5 +35,48 @@ describe('fewer, sharper library passages', () => {
       'Source: Disinfecting suspect water (Surviving Doomsday)\nBoil it for a minute.'
     )
     expect(passageBlock('  Plain text without a title  ')).toBe('Plain text without a title')
+  })
+})
+
+describe('the Sales library: writing examples to learn from, know-how to use', () => {
+  const example = '[Письмо: клининг (Русский)] Письмо · Русский · Анна, управляющая кафе\nТема: ...\nАнна, добрый день.'
+  const craft = '[Guide: Short subject lines] Guide · English\nShort subject lines\n\nKeep it to a few words.'
+  const knowhow = '[Sales know-how: Cold e-mail in the US] Sales know-how\nCold e-mail in the US\n\nCAN-SPAM applies to business e-mail too.'
+  const buying = '[Покупки: Возврат товара] Покупки\nВозврат товара\n\n14 дней, не считая дня покупки.'
+
+  it('tells writing examples and craft guides from reference passages by their first line', () => {
+    expect(isWritingExample(example)).toBe(true)
+    expect(isWritingExample(craft)).toBe(true)
+    expect(isWritingExample(knowhow)).toBe(false)
+    expect(isWritingExample(buying)).toBe(false)
+    expect(isWritingExample('[Water storage (Grid-Down)] Store a gallon a day.')).toBe(false)
+  })
+
+  it('gives know-how as cited reference and examples as an approach to learn, in one block', async () => {
+    state.threads = { t1: { metadata: { bastywin: { specialistIds: ['sales'] } } } }
+    state.installed = { sales: { collection: 'c-sales' } }
+    state.hits = [
+      { text: knowhow, score: 0.8, file_id: 'k' },
+      { text: example, score: 0.78, file_id: 'e' },
+    ]
+    const block = (await specialistContext('t1', 'Can I cold e-mail companies in the US?')) ?? ''
+    expect(block).toContain('REFERENCE MATERIAL')
+    expect(block).toContain('Source: Sales know-how: Cold e-mail in the US')
+    expect(block).toContain('EXAMPLES AND GUIDES')
+    expect(block).toContain('Письмо · Русский · Анна')
+    expect(block).not.toContain('Source: Письмо')
+    expect(block).not.toContain('library does not cover')
+    expect(block).toContain('short')
+  })
+
+  it('examples alone: no Sources line asked for, the message keeps its own length', async () => {
+    state.threads = { t2: { metadata: { bastywin: { specialistIds: ['sales'] } } } }
+    state.installed = { sales: { collection: 'c-sales' } }
+    state.hits = [{ text: example, score: 0.8, file_id: 'e' }]
+    const block = (await specialistContext('t2', 'Напиши письмо управляющей кафе')) ?? ''
+    expect(block).toContain('EXAMPLES AND GUIDES')
+    expect(block).not.toContain('REFERENCE MATERIAL')
+    expect(block).not.toContain('Sources:')
+    expect(block).not.toContain('кратко')
   })
 })

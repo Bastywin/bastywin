@@ -10,6 +10,7 @@ import {
   IconTool,
   IconTargetArrow,
   IconLanguage,
+  IconShoppingCart,
 } from '@tabler/icons-react'
 
 /** The admin types an icon name for each specialist; unknown names fall back to a spark. */
@@ -32,6 +33,8 @@ const ICONS = {
   translate: IconLanguage,
   language: IconLanguage,
   target: IconTargetArrow,
+  buying: IconShoppingCart,
+  cart: IconShoppingCart,
 } as const
 
 export function SpecialistIcon({ name, className }: { name?: string; className?: string }) {

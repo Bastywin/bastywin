@@ -1,3 +1,4 @@
+import { BUYING } from '../buying/specialist'
 import { TRANSLATE } from '../translate/specialist'
 import type { Specialist } from '../types'
 
@@ -65,8 +66,8 @@ export const SALES: Specialist = {
 }
 
 /** Specialists built into the app, shown first; a server entry with the same id is replaced. */
-// built into the app, never deleted: Sales (owner 12-22) and Translation (owner 12-22)
-export const BUILT_IN_SPECIALISTS: Specialist[] = [SALES, TRANSLATE]
+// built into the app, never deleted: Sales and Translation (owner 12-22), Buying (owner 12-23)
+export const BUILT_IN_SPECIALISTS: Specialist[] = [SALES, BUYING, TRANSLATE]
 
 export function withBuiltIns(list: Specialist[]): Specialist[] {
   const ids = new Set(BUILT_IN_SPECIALISTS.map((s) => s.id))
