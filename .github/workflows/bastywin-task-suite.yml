@@ -77,6 +77,9 @@ jobs:
     timeout-minutes: 360
     strategy:
       fail-fast: false
+      # GitHub disabled Actions for the account on 12-23 13:19 UTC after a 22-job run beside long Windows tests:
+      # a few at a time, the whole set in about three rounds
+      max-parallel: 8
       matrix:
         id: ${{ fromJSON(needs.plan.outputs.ids) }}
     steps:
