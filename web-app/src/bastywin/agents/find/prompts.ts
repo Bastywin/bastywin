@@ -1,4 +1,4 @@
-import { isPlace, searchPlaces } from '../leads/places'
+import { citiesOf, isPlace, searchPlaces } from '../leads/places'
 import type { Prompt } from '../leads/prompts'
 import type { Brief, Hit, Lead, Profile } from '../leads/types'
 
@@ -462,15 +462,46 @@ export function summaryPrompt(
 
 const short = (s: string) => s.replace(/\s*\([^)]{4,}\)/g, '').split(/[/,;]/)[0].replace(/\s+/g, ' ').trim()
 
+const TRADE =
+  /supplier|wholesale|\bbulk\b|export|import|manufactur|producer|distribut|factory|поставщик|оптов|оптом|экспорт|импорт|производител|изготовител|завод|фабрик|дистрибьют/i
+
+/**
+ * Suppliers, makers, exporters of a whole country (12-23 task test set: "suppliers of cold-pressed olive oil in Spain
+ * that export in bulk" went through Madrid, Barcelona, Valencia and found shops and restaurants): the country's trade
+ * is searched in the country itself, with the words of the trade; its cities come later. The countries, else none.
+ */
+export function tradeCountries(p: Profile, brief: Brief): string[] {
+  if (!TRADE.test([brief.description, p.item ?? '', ...p.segments].join(' '))) return []
+  return [...new Set([brief.area ?? '', ...p.areas].map((a) => a.trim()).filter((a) => a && citiesOf(a)))]
+}
+
+/** "supplier of olive oil" -> "olive oil", "поставщики оливкового масла" -> "оливкового масла": the goods. */
+const goodsOf = (item: string) =>
+  item
+    .replace(/^(?:(?:bulk|wholesale)\s+)?(?:suppliers?|wholesalers?|exporters?|producers?|manufacturers?|makers?|distributors?)(?:\s+of)?\s+/i, '')
+    .replace(/^(?:поставщик|производител|экспортер|экспортёр|оптовик|дистрибьютор|изготовител)[а-яё]*\s+/i, '')
+    .trim() || item
+
 /** The first searches, no model needed: kinds, the item and people's words in each place, ratings and forums. */
 export function seedQueries(p: Profile, brief: Brief): Array<{ text: string; angle: string }> {
   const ru = isRu(`${brief.description} ${p.item}`)
   const places = searchPlaces(p, brief)
   // a trip is searched with both its ends: "поезд Москва" alone gave only other routes (12-23 full run)
   const ends = p.areas.slice(0, 2)
-  const where = ends.length === 2 && isRoute(brief.description) ? [ends.join(' ')] : places.length ? places.slice(0, 3) : ['']
+  const trade = tradeCountries(p, brief)
+  const where =
+    ends.length === 2 && isRoute(brief.description) ? [ends.join(' ')] : trade.length ? trade.slice(0, 2) : places.length ? places.slice(0, 3) : ['']
   const item = short(p.item ?? p.segments[0])
   const out: Array<{ text: string; angle: string }> = []
+  const goods = goodsOf(item)
+  for (const c of trade.slice(0, 2)) {
+    const texts = !ru
+      ? [`${goods} producers ${c}`, `${goods} exporters ${c}`, `bulk ${goods} wholesale ${c}`]
+      : goods !== item // "поставщики оливкового масла": the goods are already in the right case
+        ? [`${item} оптом ${c}`, `производители ${goods} ${c}`, `экспортёры ${goods} ${c}`]
+        : [`${item} оптом ${c}`, `${item} производитель ${c}`, `${item} экспорт ${c}`]
+    for (const text of texts) out.push({ text, angle: 'trade' })
+  }
   // tickets, flats, products: the request itself is the best first search, then the thing on sale in each place
   if (p.resultKind === 'offer') out.push({ text: brief.description.trim().slice(0, 120), angle: 'request' })
   for (const place of where) {

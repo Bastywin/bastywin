@@ -40,19 +40,19 @@ const COUNTRIES: Array<{ names: RegExp; cities: string[] }> = [
     cities: ['Sydney', 'Melbourne', 'Brisbane', 'Perth', 'Adelaide', 'Gold Coast', 'Canberra', 'Newcastle NSW', 'Hobart', 'Darwin'],
   },
   {
-    names: /^(germany|deutschland)$/i,
+    names: /^(germany|deutschland|германия)$/i,
     cities: ['Berlin', 'Hamburg', 'München', 'Köln', 'Frankfurt', 'Stuttgart', 'Düsseldorf', 'Leipzig', 'Dortmund', 'Essen', 'Bremen', 'Dresden', 'Hannover', 'Nürnberg'],
   },
   {
-    names: /^(france)$/i,
+    names: /^(france|франция)$/i,
     cities: ['Paris', 'Marseille', 'Lyon', 'Toulouse', 'Nice', 'Nantes', 'Strasbourg', 'Montpellier', 'Bordeaux', 'Lille'],
   },
   {
-    names: /^(spain|españa)$/i,
+    names: /^(spain|españa|испания)$/i,
     cities: ['Madrid', 'Barcelona', 'Valencia', 'Sevilla', 'Zaragoza', 'Málaga', 'Murcia', 'Palma', 'Bilbao', 'Alicante'],
   },
   {
-    names: /^(italy|italia)$/i,
+    names: /^(italy|italia|италия)$/i,
     cities: ['Roma', 'Milano', 'Napoli', 'Torino', 'Palermo', 'Genova', 'Bologna', 'Firenze', 'Bari', 'Verona'],
   },
   {

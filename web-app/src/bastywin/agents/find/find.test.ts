@@ -473,6 +473,25 @@ describe('plans a small model gives with kinds that name nothing (12-23 full run
     expect(qs.some((q) => /^(компании|сервисы) /.test(q))).toBe(false)
   })
 
+  it('searches the suppliers of a whole country in the country, with the words of the trade (olive oil, 12-23)', () => {
+    const brief = { description: 'Keep looking for suppliers of cold-pressed olive oil in Spain that export in bulk to the US', hours: 1, maxLeads: 0 }
+    const p = asPlan({ item: 'supplier of olive oil', kinds: ['olive oil exporter', 'olive oil mill'], places: ['Spain'], must: ['exports in bulk'], resultKind: 'business' }, brief)
+    const qs = seedQueries(p, brief).map((q) => q.text)
+    expect(qs.slice(0, 3)).toEqual(['olive oil producers Spain', 'olive oil exporters Spain', 'bulk olive oil wholesale Spain'])
+    expect(qs).toContain('olive oil exporter Spain')
+    expect(qs.some((q) => /Madrid|Barcelona/.test(q))).toBe(false)
+    const ruBrief = { description: 'Найди поставщиков оливкового масла в Испании оптом', hours: 1, maxLeads: 0 }
+    const ru = asPlan({ item: 'поставщики оливкового масла', kinds: ['производители оливкового масла'], places: ['Испания'], resultKind: 'business' }, ruBrief)
+    expect(seedQueries(ru, ruBrief).map((q) => q.text).slice(0, 3)).toEqual([
+      'поставщики оливкового масла оптом Испания',
+      'производители оливкового масла Испания',
+      'экспортёры оливкового масла Испания',
+    ])
+    // a tutor in a country is still searched city by city
+    const tutor = asPlan({ item: 'math tutor', kinds: ['math tutor'], places: ['Spain'], resultKind: 'person' }, { description: 'math tutor in Spain', hours: 1, maxLeads: 0 })
+    expect(seedQueries(tutor, { description: 'math tutor in Spain', hours: 1, maxLeads: 0 }).map((q) => q.text)).toContain('math tutor Madrid')
+  })
+
   it('searches a trip with both its ends and its kinds as the thing', () => {
     const brief = { description: 'Каждый день ищи, как дешевле всего добраться из Москвы в Казань: поезд, автобус, самолёт', hours: 1, maxLeads: 0 }
     const p = asPlan({ item: 'транспорт', kinds: ['поезд', 'автобус', 'самолёт', 'попутчики'], places: ['Москва', 'Казань'] }, brief)
