@@ -376,6 +376,7 @@
       "time": "time is up",
       "leads": "lead limit reached",
       "exhausted": "nothing new left to search",
+      "no_search": "web search did not answer: check the internet connection",
       "by_you": "by you",
       "schedule": "all days done"
     },

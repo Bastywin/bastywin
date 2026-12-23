@@ -42,6 +42,8 @@ export const FIND_LIMITS = {
   perList: 8,
   minFit: 50,
   emptyRounds: 3,
+  /** Not one search answered (Tor still connecting, no network): wait this long and try the searches again. */
+  offlineRetryMs: 60_000,
   contactPaths: ['/contact', '/contacts', '/kontakty', '/contact-us', '/about'],
   contactReads: 1,
   /** Results the summary looks at. */
@@ -72,6 +74,8 @@ export class FindRunner {
   private engineFails: Record<string, number> = {}
   private engineRestUntil: Record<string, number> = {}
   private searchCount = 0
+  /** Searches in this session that brought anything back: none at all means the web is out of reach, not that nothing is left. */
+  private answered = 0
   constructor(
     private deps: Deps,
     readonly runId: string
@@ -140,6 +144,7 @@ export class FindRunner {
   async startDay(): Promise<Run> {
     const run = await this.run()
     if (!run.schedule || !run.profile) return this.start()
+    this.answered = 0
     await this.deps.store.clearSeen(this.runId)
     for (const q of await this.deps.store.queries(this.runId)) {
       if (q.status !== 'pending') await this.deps.store.putQuery({ ...q, status: 'pending' })
@@ -166,7 +171,22 @@ export class FindRunner {
         if (await this.runNextQuery(run, signal)) continue
         const added = await this.planRound(run)
         emptyRounds = added > 0 ? 0 : emptyRounds + 1
-        if (emptyRounds >= FIND_LIMITS.emptyRounds) return run.schedule ? this.endDay(run) : this.finish(run, 'exhausted')
+        if (emptyRounds >= FIND_LIMITS.emptyRounds) {
+          if (this.answered === 0 && run.stats.queries > 0) {
+            // owner 12-23: a ticket task said "completed" at once; when no search answers, nothing was searched yet:
+            // try the searches again until the time is up, and say so instead of "nothing left to search"
+            await this.log('error', 'no search answered (no connection?): trying again in a minute')
+            for (const q of await this.deps.store.queries(this.runId)) {
+              if (q.status === 'failed') await this.deps.store.putQuery({ ...q, status: 'pending' })
+            }
+            run.note = 'no_search'
+            await this.save(run)
+            emptyRounds = 0
+            await this.deps.sleep(FIND_LIMITS.offlineRetryMs, signal)
+            continue
+          }
+          return run.schedule ? this.endDay(run) : this.finish(run, 'exhausted')
+        }
       } catch (e) {
         if (signal.aborted) return this.run()
         await this.log('error', errText(e).slice(0, 200))
@@ -177,9 +197,9 @@ export class FindRunner {
 
   private async finish(run: Run, why: 'time' | 'leads' | 'exhausted'): Promise<Run> {
     run.status = 'done'
-    run.note = why
+    run.note = this.answered === 0 && run.stats.queries > 0 ? 'no_search' : why
     await this.save(run)
-    await this.log('info', `finished: ${why}`)
+    await this.log('info', `finished: ${run.note}`)
     await this.checkAlert().catch(() => undefined)
     await this.summarize().catch((e) => this.log('error', `summary: ${errText(e).slice(0, 160)}`))
     return this.run()
@@ -217,12 +237,14 @@ export class FindRunner {
     const sch = fresh.schedule!
     sch.done = s.done + 1
     fresh.deadline = undefined
+    const offline = this.answered === 0 && run.stats.queries > 0
     if (sch.done >= sch.days) {
       fresh.status = 'done'
-      fresh.note = 'schedule'
+      fresh.note = offline ? 'no_search' : 'schedule'
       sch.nextAt = 0
     } else {
       fresh.status = 'scheduled'
+      fresh.note = offline ? 'no_search' : undefined
       sch.nextAt = nextDaily(sch.at, sch.sessionStart ?? this.deps.now())
     }
     await this.save(fresh)
@@ -345,6 +367,10 @@ export class FindRunner {
     await this.log('search', `${q.text}${failed.length ? `  (no answer: ${failed.join(', ')})` : ''}`)
     q.results = merged.size
     q.status = merged.size === 0 && failed.length === asked.length ? 'failed' : 'done'
+    if (merged.size > 0) {
+      this.answered++
+      if (run.note === 'no_search') run.note = undefined
+    }
     await this.deps.store.putQuery(q)
     run.stats.queries++
     run.stats.results += merged.size

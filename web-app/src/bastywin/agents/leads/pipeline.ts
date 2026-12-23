@@ -76,6 +76,8 @@ export const LIMITS = {
   listChars: 6000,
   /** Rounds in a row that bring no new search before the run ends early (everything is searched). */
   emptyRounds: 3,
+  /** Not one search answered (Tor still connecting, no network): wait this long and try the searches again. */
+  offlineRetryMs: 60_000,
   /** Pages tried for contacts on a business site besides the page found: at most `contactReads` that exist,
    *  out of at most `contactAttempts` addresses (a missing page costs a Tor round trip, not model time). */
   contactPaths: ['/contact', '/kontakt', '/contacts', '/impressum', '/contact-us', '/kontakty', '/about'],
@@ -302,6 +304,8 @@ function asProfile(x: unknown): Profile {
 
 export class LeadRunner {
   private lastSearch = 0
+  /** Searches in this session that brought anything back: none means the web is out of reach, not that nothing is left. */
+  private answered = 0
   /** Engines that keep failing (a robot check on every request) rest for a while instead of slowing every search. */
   private engineFails: Record<string, number> = {}
   private engineRestUntil: Record<string, number> = {}
@@ -409,7 +413,21 @@ export class LeadRunner {
         if (await this.runNextQuery(run, signal)) continue
         const added = await this.planRound(run)
         emptyRounds = added > 0 ? 0 : emptyRounds + 1
-        if (emptyRounds >= LIMITS.emptyRounds) return this.finish(run, 'exhausted')
+        if (emptyRounds >= LIMITS.emptyRounds) {
+          if (this.answered === 0 && run.stats.queries > 0) {
+            // no search answered: nothing was searched yet (owner 12-23, a task "completed" at once): try again
+            await this.log('error', 'no search answered (no connection?): trying again in a minute')
+            for (const q of await this.deps.store.queries(this.runId)) {
+              if (q.status === 'failed') await this.deps.store.putQuery({ ...q, status: 'pending' })
+            }
+            run.note = 'no_search'
+            await this.save(run)
+            emptyRounds = 0
+            await this.deps.sleep(LIMITS.offlineRetryMs, signal)
+            continue
+          }
+          return this.finish(run, 'exhausted')
+        }
       } catch (e) {
         if (signal.aborted) return this.run()
         await this.log('error', String(e instanceof Error ? e.message : e).slice(0, 200))
@@ -420,9 +438,9 @@ export class LeadRunner {
 
   private async finish(run: Run, why: 'time' | 'leads' | 'exhausted'): Promise<Run> {
     run.status = 'done'
-    run.note = why
+    run.note = this.answered === 0 && run.stats.queries > 0 ? 'no_search' : why
     await this.save(run)
-    await this.log('info', `finished: ${why}`)
+    await this.log('info', `finished: ${run.note}`)
     return run
   }
 
@@ -547,6 +565,10 @@ export class LeadRunner {
     await this.log('search', `${q.text}${failed.length ? `  (no answer: ${failed.join(', ')})` : ''}`)
     q.results = merged.size
     q.status = merged.size === 0 && failed.length === asked.length ? 'failed' : 'done'
+    if (merged.size > 0) {
+      this.answered++
+      if (run.note === 'no_search') run.note = undefined
+    }
     await this.deps.store.putQuery(q)
     run.stats.queries++
     run.stats.results += merged.size

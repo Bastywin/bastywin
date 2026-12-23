@@ -194,6 +194,40 @@ describe('task test set: a scripted run of each find task', () => {
   }
 })
 
+describe('a task whose searches get no answer (owner 12-23: a ticket task said "completed" at once)', () => {
+  const tickets = SCENARIOS.find((x) => x.id === 'en-plumber')!
+  const start = async (failFirst: number) => {
+    const w = scriptedWeb(tickets)
+    const search = w.deps.search
+    let calls = 0
+    w.deps.search = async (q, engine) => {
+      if (++calls <= failFirst) throw new Error('Tor is not connected yet')
+      return search(q, engine)
+    }
+    const run = newRun({ description: tickets.request, hours: 0.25, maxLeads: 0, mode: 'find' }, w.time())
+    await w.store.putRun(run)
+    const r = new FindRunner(w.deps, run.id)
+    await r.plan()
+    const t0 = w.time()
+    const done = await r.loop(new AbortController().signal)
+    return { w, done, minutes: (w.time() - t0) / 60_000, run }
+  }
+
+  it('is not "nothing left to search": it tries again until its time is up, then says search did not answer', async () => {
+    const { done, minutes, w, run } = await start(Infinity)
+    expect(done.status).toBe('done')
+    expect(done.note).toBe('no_search')
+    expect(minutes).toBeGreaterThanOrEqual(15)
+    expect(await w.store.leads(run.id)).toHaveLength(0)
+  })
+
+  it('goes on normally once the connection is there', async () => {
+    const { done, w, run } = await start(30)
+    expect(done.note).not.toBe('no_search')
+    expect((await w.store.leads(run.id)).map((l) => l.name).sort()).toEqual(['Alpha', 'Beta'])
+  })
+})
+
 describe('a broken JSON answer from a small model', () => {
   it('is asked once more with more room; other failures are not', async () => {
     const { withJsonRetry } = await import('./leads/llmRetry')

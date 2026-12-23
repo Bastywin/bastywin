@@ -402,7 +402,13 @@ async function notifyTaskDone(run: Run) {
     const since = s?.sessionStart ?? run.startedAt ?? 0
     const alert = run.alert && run.alert.at >= since ? run.alert : undefined
     sendNotification(
-      alert
+      run.note === 'no_search'
+        ? {
+            // nothing was searched: no connection (owner 12-23: a ticket task said "completed" at once)
+            title: ru ? 'Поиск не отвечал' : 'Web search did not answer',
+            body: ru ? `${item}: проверьте подключение к интернету${s && run.status === 'scheduled' ? ', задача попробует снова в следующий раз' : ''}` : `${item}: check the internet connection${s && run.status === 'scheduled' ? '; the task tries again next time' : ''}`,
+          }
+        : alert
         ? {
             title: ru ? `Дешевле ${run.brief.alertBelow}: ${alert.value}` : `Below ${run.brief.alertBelow}: ${alert.value}`,
             body: `${alert.name} · ${item}`,
