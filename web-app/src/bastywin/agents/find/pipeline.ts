@@ -54,6 +54,11 @@ export const GOOD_FIT = 60
 /** Never a single result: encyclopedias, video and search sites (forum threads are lists here, not skipped). */
 const NEVER = /(?:^|\.)(?:wikipedia\.org|wikimedia\.org|youtube\.com|google\.[a-z.]+|bing\.com|duckduckgo\.com|pinterest\.[a-z.]+|tiktok\.com)$/
 
+/** A town as a key: its first word, so "Москва — Казань", "Москва – Казань" and "Москва, Казань" are one place. */
+export function townKey(location: string): string {
+  return (location.toLowerCase().match(/[\p{L}\p{N}]{2,}/u) ?? [''])[0]
+}
+
 /** The search for a business a list names without a site: its name, the thing looked for (unless the name says it), the town. */
 export function lookupQuery(name: string, thing: string | undefined, location: string): string {
   const low = name.toLowerCase()
@@ -645,7 +650,8 @@ export class FindRunner {
         const meets = must.filter((_, i) => said[i] === 'yes')
         const inPlace = this.inPlace(run, `${location} ${note}`)
         await this.keep(run, c, {
-          key: `list:${firmName(name)}|${location.toLowerCase()}`,
+          // one name, town and price is one entry however a page writes the place ("Москва — Казань", "Москва, Казань")
+          key: `list:${firmName(name)}|${route ? 'route' : townKey(location)}|${priceOf(facts)?.price ?? ''}`,
           name,
           what: note.slice(0, 120),
           location,
@@ -683,7 +689,7 @@ export class FindRunner {
     c: Candidate,
     r: Pick<Lead, 'key' | 'name' | 'what' | 'location' | 'fit' | 'why' | 'contacts' | 'sources' | 'facts' | 'meets' | 'unknown' | 'differs' | 'excerpt'>
   ) {
-    const existing = (await this.deps.store.getLead(this.runId, r.key)) ?? (await this.sameName(r.name, r.location))
+    const existing = (await this.deps.store.getLead(this.runId, r.key)) ?? (await this.sameName(run, r.name, r.location, r.facts))
     const best = existing && existing.fit > r.fit ? existing : undefined
     const now = this.deps.now()
     // a daily task sees the same offer again: a fact that changed (a price) keeps its earlier value
@@ -729,13 +735,24 @@ export class FindRunner {
     await this.recount(run)
   }
 
-  private async sameName(name: string, location: string): Promise<Lead | undefined> {
+  /**
+   * The same result under another key: one name, one town (its first word: "Москва — Казань" and "Москва, Казань"
+   * are one place), and for an offer one price (two Delta fares are two offers). On a trip every result is on the
+   * route, written each page's way ("JFK - MIA", "New York John F Kennedy Intl - Miami"), so the town is not compared
+   * (12-23 run: 21 trains of the daily Moscow-Kazan route came twice).
+   */
+  private async sameName(run: Run, name: string, location: string, facts?: Lead['facts']): Promise<Lead | undefined> {
     const n = firmName(name)
     if (n.length < 4) return undefined
-    const town = location.toLowerCase().split(',')[0].trim()
+    const town = townKey(location)
+    const route = run.profile!.areas.length >= 2 && isRoute(run.brief.description)
+    const price = run.profile!.resultKind === 'offer' ? priceOf(facts)?.price : undefined
     for (const l of await this.deps.store.leads(this.runId)) {
       if (firmName(l.name) !== n) continue
-      const lt = l.location.toLowerCase().split(',')[0].trim()
+      const lp = price === undefined ? undefined : priceOf(l.facts)?.price
+      if (price !== undefined && lp !== undefined && lp !== price) continue
+      if (route) return l
+      const lt = townKey(l.location)
       if (!town || !lt || lt === town) return l
     }
     return undefined

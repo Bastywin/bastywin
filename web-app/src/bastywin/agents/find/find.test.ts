@@ -3,7 +3,7 @@ import { MemoryStore } from '../leads/memoryStore'
 import { looksLikeList, newRun, urlKey, type Deps } from '../leads/pipeline'
 import type { Prompt } from '../leads/prompts'
 import type { Hit } from '../leads/types'
-import { FindRunner, lookupQuery } from './pipeline'
+import { FindRunner, lookupQuery, townKey } from './pipeline'
 import { placeOf } from '../leads/pipeline'
 import { aboutPlan, asPlan, doubtfulNo, focusText, isDateCond, isRoute, isPreference, latinNames, priceNumber, priceOf, seedQueries, wantsToBuy } from './prompts'
 import { nextDaily, parseAt } from './schedule'
@@ -484,3 +484,74 @@ describe('plans a small model gives with kinds that name nothing (12-23 full run
   })
 })
 
+
+describe('the same result written two ways (12-23 run: 21 trains of a daily Moscow-Kazan route came twice)', () => {
+  it('takes a town by its first word', () => {
+    for (const l of ['Москва — Казань', 'Москва – Казань', 'Москва, Казань', 'москва - казань']) expect(townKey(l), l).toBe('москва')
+    expect(townKey('')).toBe('')
+  })
+
+  it('keeps one entry for one train and price, and two for two prices', async () => {
+    let t = Date.UTC(2026, 11, 23, 6, 0)
+    const store = new MemoryStore()
+    const pages: Record<string, string> = {
+      'https://rzd.example/moskva-kazan':
+        'Расписание поездов Москва — Казань на 10 января. Поезд 024М, Москва — Казань, 2 500 ₽. Ласточка 752, Москва – Казань, 3 100 ₽. ' +
+        'Цены указаны за место в плацкарте и могут меняться. '.repeat(3),
+      'https://tickets.example/train/moscow-kazan':
+        'Билеты на поезд Москва Казань 10 января. Поезд 024М: Москва, Казань, 2 500 ₽. Ласточка 752: Москва, Казань, 4 200 ₽, бизнес-класс. ' +
+        'Купить билет на поезд онлайн без комиссии. '.repeat(3),
+    }
+    const entries: Record<string, unknown[]> = {
+      'rzd.example': [
+        { name: 'Поезд 024М', website: '', location: 'Москва — Казань', note: 'Москва — Казань, 10 января, 2 500 ₽', facts: { price: '2 500 ₽' }, must: ['yes'] },
+        { name: 'Ласточка 752', website: '', location: 'Москва – Казань', note: 'Москва — Казань, 10 января, 3 100 ₽', facts: { price: '3 100 ₽' }, must: ['yes'] },
+      ],
+      'tickets.example': [
+        { name: 'Поезд 024М', website: '', location: 'Москва, Казань', note: 'Москва — Казань, 10 января, 2 500 ₽', facts: { price: '2 500 ₽' }, must: ['yes'] },
+        { name: 'Ласточка 752', website: '', location: 'Москва, Казань', note: 'Москва — Казань, 10 января, бизнес-класс 4 200 ₽', facts: { price: '4 200 ₽' }, must: ['yes'] },
+      ],
+    }
+    const llm = async (p: Prompt): Promise<unknown> => {
+      if (p.system.startsWith('You plan a long web search')) {
+        return { goal: 'поезд Москва — Казань на 10 января', item: 'билет на поезд', kinds: ['поезд'], must: ['10 января'], places: ['Москва', 'Казань'], fields: ['price'], languages: ['ru'], resultKind: 'offer' }
+      }
+      if (p.system.startsWith('You plan web searches for a long search')) return { queries: [] }
+      if (p.system.includes('For each web search result')) {
+        const lines = p.user.split('\n').filter((l) => /^\d+\. /.test(l))
+        return { kinds: lines.map(() => 'list'), types: lines.map(() => 1) }
+      }
+      if (p.system.includes('The page lists, ranks or recommends')) return { entries: entries[p.user.includes('rzd.example') ? 'rzd.example' : 'tickets.example'] }
+      if (p.system.includes('You sum up a long search')) return '1. Поезд 024М, 2 500 ₽.'
+      throw new Error('unexpected prompt ' + p.system.slice(0, 60))
+    }
+    const deps: Deps = {
+      llm,
+      search: async () => [
+        { title: 'Расписание поездов Москва — Казань', url: 'https://rzd.example/moskva-kazan', snippet: 'поезда и цены' },
+        { title: 'Билеты на поезд Москва Казань', url: 'https://tickets.example/train/moscow-kazan', snippet: 'от 2 500 ₽' },
+      ],
+      fetch: async (url) => {
+        const k = Object.keys(pages).find((p) => urlKey(p) === urlKey(url))
+        if (!k) throw { message: 'HTTP 404' }
+        return { title: '', content: pages[k] }
+      },
+      engines: ['duckduckgo'],
+      store,
+      now: () => t,
+      sleep: async (ms) => {
+        t += ms
+      },
+    }
+    const run = newRun({ description: 'Поезд Москва — Казань на 10 января', hours: 0.25, maxLeads: 0, mode: 'find' }, t)
+    await store.putRun(run)
+    const r = new FindRunner(deps, run.id)
+    await r.plan()
+    await r.loop(new AbortController().signal)
+    const leads = await store.leads(run.id)
+    const named = leads.map((l) => `${l.name} ${priceOf(l.facts)?.price}`).sort()
+    expect(named).toEqual(['Ласточка 752 3100', 'Ласточка 752 4200', 'Поезд 024М 2500'])
+    // the second page is one more source of the same train
+    expect(leads.find((l) => l.name === 'Поезд 024М')!.sources).toHaveLength(2)
+  })
+})
