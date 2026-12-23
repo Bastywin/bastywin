@@ -243,6 +243,17 @@ export function urlKey(url: string): string {
   }
 }
 
+/**
+ * A town as the model wrote it, or nothing when it wrote that it does not know: "N/A", "unknown", "не указано". The
+ * 12-23 soak searched "Essity N/A" and "Амедис unknown", and "Not specified" kept one firm from matching itself.
+ */
+const NO_PLACE = /^(?:n\/?a|none|null|unknown|not (?:specified|mentioned|given|stated|known)|нет|не указан[оаы]?|неизвестн[а-яё]*|[-—?]+)$/i
+
+export function placeOf(location: string | undefined): string {
+  const t = (location ?? '').trim().replace(/\.$/, '')
+  return NO_PLACE.test(t) ? '' : t
+}
+
 /** "Parametric Portfolio Associates, LLC" and "parametric portfolio associates" are one firm. */
 export function firmName(name: string): string {
   return name
@@ -713,7 +724,7 @@ export class LeadRunner {
       need?: string
     }
     if (answer?.asker?.trim() && answer.need?.trim() && run.profile!.buyerKind !== 'business' && !answer.competitor) {
-      await this.savePost(run, c, answer.asker.trim(), answer.need.trim(), answer.location ?? '', contacts, sources, text)
+      await this.savePost(run, c, answer.asker.trim(), answer.need.trim(), placeOf(answer.location), contacts, sources, text)
       return
     }
     if (page && sellerPage(text, run.profile!.sellerWords)) {
@@ -747,7 +758,7 @@ export class LeadRunner {
       return
     }
     if (snippetOnly) contacts = mergeContacts(contacts, [{ type: domain.includes('linkedin') ? 'linkedin' : this.socialType(domain), value: c.url, source: c.url, confidence: 'snippet' }])
-    const existing = (await this.deps.store.getLead(this.runId, key)) ?? (await this.sameFirm(answer.name, answer.location ?? ''))
+    const existing = (await this.deps.store.getLead(this.runId, key)) ?? (await this.sameFirm(answer.name, placeOf(answer.location)))
     if (run.profile!.buyerKind === 'person' && answer.kind !== 'person') {
       await this.log('info', `skipped ${c.url}: a business, but private people buy`)
       return
@@ -766,7 +777,7 @@ export class LeadRunner {
             : answer.kind === 'person' || c.kind === 'person' ? 'person' : 'business',
       name: answer.name.trim(),
       what: (answer.what ?? '').trim(),
-      location: (answer.location ?? '').trim(),
+      location: placeOf(answer.location),
       fit,
       why: [segment, inArea ? answer.location?.trim() : ''].filter(Boolean).join(' · '),
       whyNow: answer.whyNow?.trim() || undefined,
@@ -970,7 +981,7 @@ export class LeadRunner {
       if (/^(https?:\/\/)?[a-z0-9-]+(\.[a-z0-9-]+)+/i.test(site)) {
         const url = /^https?:\/\//.test(site) ? site : `https://${site}`
         if (await this.deps.store.hasSeen(this.runId, urlKey(url))) continue
-        withSite.push({ title: e.name, url, snippet: e.location ?? '', runId: this.runId, kind: 'business', guess: c.guess, query: c.query, engines: c.engines, fromList: true })
+        withSite.push({ title: e.name, url, snippet: placeOf(e.location), runId: this.runId, kind: 'business', guess: c.guess, query: c.query, engines: c.engines, fromList: true })
       } else if (searches.length < 10) {
         searches.push({ text: `${e.name} ${e.location ?? ''}`.trim(), angle: 'list' })
       }

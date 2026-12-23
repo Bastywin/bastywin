@@ -3,7 +3,8 @@ import { MemoryStore } from '../leads/memoryStore'
 import { looksLikeList, newRun, urlKey, type Deps } from '../leads/pipeline'
 import type { Prompt } from '../leads/prompts'
 import type { Hit } from '../leads/types'
-import { FindRunner } from './pipeline'
+import { FindRunner, lookupQuery } from './pipeline'
+import { placeOf } from '../leads/pipeline'
 import { aboutPlan, asPlan, doubtfulNo, focusText, isDateCond, isRoute, isPreference, latinNames, priceNumber, priceOf, seedQueries, wantsToBuy } from './prompts'
 import { nextDaily, parseAt } from './schedule'
 import { durationText, isTaskRequest, taskContext, taskHint, taskMessage, taskOf, taskReply } from '../../tasks'
@@ -447,3 +448,18 @@ describe('conditions a small model writes (task test set: a Bosch dishwasher sea
     expect(doubtfulNo('в одну сторону', 'Аэрофлот туда и обратно от 9 800 ₽')).toBe(false)
   })
 })
+
+describe('a name a list gives without a site (12-23 soak: "Essity N/A", "Амедис unknown")', () => {
+  it('drops a town the model wrote it does not know', () => {
+    for (const x of ['N/A', 'n/a', 'unknown', 'Not specified', 'не указано', 'Неизвестно', '-', 'none']) expect(placeOf(x)).toBe('')
+    expect(placeOf(' Казань ')).toBe('Казань')
+    expect(placeOf('Raleigh, NC')).toBe('Raleigh, NC')
+  })
+
+  it('is looked up with what we look for, unless its name says it', () => {
+    expect(lookupQuery('Essity', 'профессиональная косметика для салонов', 'N/A')).toBe('Essity профессиональная косметика для')
+    expect(lookupQuery('Проф Косметикс', 'профессиональная косметика', 'Москва')).toBe('Проф Косметикс Москва')
+    expect(lookupQuery('Победа DP 6841', undefined, 'Москва')).toBe('Победа DP 6841 Москва')
+  })
+})
+

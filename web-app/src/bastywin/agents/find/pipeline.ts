@@ -7,6 +7,7 @@ import {
   isPost,
   looksLikeList,
   normQuery,
+  placeOf,
   plausibleName,
   SNIPPET_ONLY,
   urlKey,
@@ -52,6 +53,14 @@ export const GOOD_FIT = 60
 
 /** Never a single result: encyclopedias, video and search sites (forum threads are lists here, not skipped). */
 const NEVER = /(?:^|\.)(?:wikipedia\.org|wikimedia\.org|youtube\.com|google\.[a-z.]+|bing\.com|duckduckgo\.com|pinterest\.[a-z.]+|tiktok\.com)$/
+
+/** The search for a business a list names without a site: its name, the thing looked for (unless the name says it), the town. */
+export function lookupQuery(name: string, thing: string | undefined, location: string): string {
+  const low = name.toLowerCase()
+  const words = (thing ?? '').split(/\s+/).filter(Boolean).slice(0, 3)
+  const said = words.some((w) => w.length >= 4 && low.includes(w.toLowerCase().slice(0, 5)))
+  return [name, said ? '' : words.join(' '), placeOf(location)].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim()
+}
 
 export class FindRunner {
   private lastSearch = 0
@@ -481,7 +490,7 @@ export class FindRunner {
       key,
       name: answer.name.trim(),
       what: (answer.what ?? '').trim(),
-      location: (answer.location ?? '').trim(),
+      location: placeOf(answer.location),
       fit,
       why: (answer.why ?? '').trim() || p.segments[type - 1],
       contacts: rankEmails(contacts, SNIPPET_ONLY.test(domain) ? '' : domain),
@@ -618,13 +627,13 @@ export class FindRunner {
         const url = /^https?:\/\//.test(site) ? site : `https://${site}`
         if (await this.deps.store.hasSeen(this.runId, urlKey(url))) continue
         await this.deps.store.markSeen(this.runId, [urlKey(url)])
-        toRead.push({ title: name, url, snippet: e.location ?? '', runId: this.runId, kind: run.profile!.resultKind === 'person' ? 'person' : 'business', guess: 65, query: c.query, engines: c.engines, fromList: true })
+        toRead.push({ title: name, url, snippet: placeOf(e.location), runId: this.runId, kind: run.profile!.resultKind === 'person' ? 'person' : 'business', guess: 65, query: c.query, engines: c.engines, fromList: true })
         continue
       }
       // no site of its own: kept with what the list says about it (often the price or why people recommend it),
       // and looked up by name; when its own page turns up it is merged into this one
       const note = (e.note ?? '').trim()
-      const location = (e.location ?? '').trim()
+      const location = placeOf(e.location)
       const facts = withPrice(
         readFacts(p.fields ?? [], e.facts),
         note
@@ -651,7 +660,8 @@ export class FindRunner {
           excerpt: note,
         })
       }
-      if (isOffer && !otherDate && searches.length < 6) searches.push({ text: `${name} ${location}`.trim(), angle: 'list' })
+      // looked up with what we look for: a bare "Essity" or "Bella" finds anything by that name (12-23 soak)
+      if (isOffer && !otherDate && searches.length < 6) searches.push({ text: lookupQuery(name, must[0], location), angle: 'list' })
     }
     await this.deps.store.pushCandidates(toRead)
     await this.addQueries(searches, run.rounds)
