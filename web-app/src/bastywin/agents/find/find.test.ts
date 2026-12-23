@@ -492,6 +492,15 @@ describe('plans a small model gives with kinds that name nothing (12-23 full run
     expect(seedQueries(tutor, { description: 'math tutor in Spain', hours: 1, maxLeads: 0 }).map((q) => q.text)).toContain('math tutor Madrid')
   })
 
+  it('keeps a company whose page never mentions a condition, ranked lower (olive oil, 12-23)', () => {
+    const page = 'Oleofanum: extra virgin olive oil from Jaén, Spain. Bulk tankers and IBCs for distributors.'
+    expect(doubtfulNo('cold-pressed', page, true)).toBe(true)
+    expect(doubtfulNo('US', page, true)).toBe(true)
+    expect(doubtfulNo('cold-pressed', page)).toBe(false) // tutors, flats, tickets: as before
+    expect(doubtfulNo('under $5 per liter', page, true)).toBe(false) // a limit still needs saying
+    expect(doubtfulNo('January 10', page, true)).toBe(false) // and a date
+  })
+
   it('searches a trip with both its ends and its kinds as the thing', () => {
     const brief = { description: 'Каждый день ищи, как дешевле всего добраться из Москвы в Казань: поезд, автобус, самолёт', hours: 1, maxLeads: 0 }
     const p = asPlan({ item: 'транспорт', kinds: ['поезд', 'автобус', 'самолёт', 'попутчики'], places: ['Москва', 'Казань'] }, brief)

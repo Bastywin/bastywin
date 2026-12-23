@@ -468,7 +468,7 @@ export class FindRunner {
     const must = p.must ?? []
     const said = must.map((m, i) => {
       const a = answer.must?.[i] ?? 'unknown'
-      return a === 'no' && doubtfulNo(m, read) ? 'unknown' : a
+      return a === 'no' && doubtfulNo(m, read, p.resultKind === 'business') ? 'unknown' : a
     })
     const fails = must.filter((_, i) => said[i] === 'no')
     const otherDate = this.otherDate(run, fails, read)
@@ -619,7 +619,7 @@ export class FindRunner {
       const said = must.map((m, i) => {
         const a = e.must?.[i] ?? 'unknown'
         // a size or a year the page itself is about counts for its entries ("посудомоечные машины 45 см")
-        return a === 'no' && doubtfulNo(m, /\d/.test(m) ? `${about} ${pageAbout}` : about) ? 'unknown' : a
+        return a === 'no' && doubtfulNo(m, /\d/.test(m) ? `${about} ${pageAbout}` : about, p.resultKind === 'business') ? 'unknown' : a
       })
       const fails = must.filter((_, i) => said[i] === 'no')
       const otherDate = this.otherDate(run, fails, about)

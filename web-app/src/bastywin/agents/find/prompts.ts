@@ -207,16 +207,21 @@ export function placeOnly(cond: string, places: string[]): boolean {
  * A "no" the text itself does not bear out: most words of the condition are in it ("10 января", "в одну сторону").
  * Small models say "no" when a page just does not repeat a condition; such a "no" counts as "unknown".
  */
-export function doubtfulNo(cond: string, text: string): boolean {
+export function doubtfulNo(cond: string, text: string, silentIsUnknown = false): boolean {
   // a "no" about a limit stands: "5000 rub per hour" shares words with "under 2000 rub per hour"
   if (LIMIT.test(cond)) return false
   // the seller's service is not said per entry: "no" only when the text says so ("без доставки")
   if (isService(cond)) return !NOT_SERVED.test(text)
   if (ONE_WAY.test(cond)) return !ROUND_TRIP.test(text)
   const ws = condWords(cond).map(stem5)
-  if (!ws.length) return false
   const have = new Set(condWords(text).map(stem5))
-  return ws.filter((w) => have.has(w)).length * 2 >= ws.length
+  const found = ws.filter((w) => have.has(w)).length
+  // A company's page that never mentions the condition does not say "no" to it (12-23 task test set: all 49
+  // olive-oil producers read were skipped as "not cold-pressed, US": their pages say "extra virgin" and name no
+  // market). Such a company is kept and ranked below those that say it; a date still has to be said.
+  if (silentIsUnknown && found === 0 && !isDateCond(cond)) return true
+  if (!ws.length) return false
+  return found * 2 >= ws.length
 }
 
 /** The model's plan as the run keeps it; places are places only (a small model puts "online" or a field there). */
