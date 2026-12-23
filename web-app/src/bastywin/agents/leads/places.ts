@@ -296,8 +296,13 @@ export function sellerOnly(profile: Profile, brands: string[] = []): string[] {
   })
 }
 
-/** Makers of software, platforms and apps: vendors to the buyers, not buyers, unless the buyers are such firms. */
-const VENDOR = /platform|software|\bsaas\b|technolog|\bapps?\b|платформ|программн|софт|приложени/i
+/**
+ * Makers of software, platforms and apps, and insurance companies: vendors to the buyers, not buyers, unless the
+ * buyers are such firms (12-23 Windows run for 401kAI: Principal Life, Lincoln National Life and Cigna came as
+ * "retirement plan administrators").
+ */
+const VENDOR =
+  /platform|software|\bsaas\b|technolog|\bapps?\b|insurance compan|\binsurer\b|платформ|программн|софт|приложени|страхов\S* компани/i
 
 /** A found business that is a vendor (Zendesk, PensionPro, "Schwab Retirement Technologies"), not a buyer. */
 export function vendorLead(nameAndWhat: string, profile: Profile): boolean {
