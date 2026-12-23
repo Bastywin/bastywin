@@ -463,3 +463,24 @@ describe('a name a list gives without a site (12-23 soak: "Essity N/A", "Аме�
   })
 })
 
+describe('plans a small model gives with kinds that name nothing (12-23 full run)', () => {
+  it('searches the thing, not "компании Москва", for cosmetics suppliers', () => {
+    const brief = { description: 'Найди поставщиков профессиональной косметики для салонов красоты оптом по России', hours: 1, maxLeads: 0 }
+    const p = asPlan({ item: 'поставщики косметики', kinds: ['компании', 'сервисы'], places: ['Москва'], must: ['оптом'], resultKind: 'business' }, brief)
+    expect(p.segments).toEqual(['поставщики косметики'])
+    const qs = seedQueries(p, brief).map((q) => q.text)
+    expect(qs).toContain('поставщики косметики Москва')
+    expect(qs.some((q) => /^(компании|сервисы) /.test(q))).toBe(false)
+  })
+
+  it('searches a trip with both its ends and its kinds as the thing', () => {
+    const brief = { description: 'Каждый день ищи, как дешевле всего добраться из Москвы в Казань: поезд, автобус, самолёт', hours: 1, maxLeads: 0 }
+    const p = asPlan({ item: 'транспорт', kinds: ['поезд', 'автобус', 'самолёт', 'попутчики'], places: ['Москва', 'Казань'] }, brief)
+    expect(p.item).toBe('поезд / автобус / самолёт')
+    const qs = seedQueries(p, brief).map((q) => q.text)
+    expect(qs).toEqual(expect.arrayContaining(['поезд Москва Казань', 'автобус Москва Казань', 'самолёт Москва Казань']))
+    expect(qs).not.toContain('поезд Москва')
+    expect(qs.some((q) => /транспорт/.test(q))).toBe(false)
+  })
+})
+

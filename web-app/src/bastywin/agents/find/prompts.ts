@@ -220,10 +220,23 @@ export function doubtfulNo(cond: string, text: string): boolean {
 }
 
 /** The model's plan as the run keeps it; places are places only (a small model puts "online" or a field there). */
+/**
+ * A kind that names no kind ("компании", "сервисы", "транспорт", "services"): the 12-23 full run searched
+ * "компании Москва" for cosmetics suppliers and got Rosneft and Lukoil. Such a kind is dropped; the thing is searched.
+ */
+const GENERIC_KIND =
+  /^(?:компани[ияйю]|сервис(?:ы|а|ов)?|услуг[иа]?|организаци[ияй]|фирм[ыа]?|предприяти[яей]|бизнес[ы]?|варианты|способы|транспорт|companies|company|services?|businesses|business|firms?|organi[sz]ations?|providers?|options|ways|transport(?:ation)?)$/i
+
+export function genericKind(k: string): boolean {
+  return GENERIC_KIND.test(k.trim())
+}
+
 export function asPlan(x: unknown, brief: Brief): Profile {
   const o = (x ?? {}) as Record<string, unknown>
-  const kinds = list(o.kinds, 5)
-  const item = String(o.item ?? '').trim() || kinds[0] || brief.description.trim().slice(0, 60)
+  const kinds = list(o.kinds, 5).filter((k) => !genericKind(k))
+  const said = String(o.item ?? '').trim()
+  // "транспорт" for a trip: the kinds are the thing ("поезд / автобус / самолёт")
+  const item = (said && !genericKind(said) ? said : kinds.slice(0, 3).join(' / ')) || brief.description.trim().slice(0, 60)
   const rk = o.resultKind
   const asked = list(o.must, 5).filter((m) => !placeOnly(m, list(o.places, 6)))
   const wishes = asked.filter(isPreference)
@@ -453,7 +466,9 @@ const short = (s: string) => s.replace(/\s*\([^)]{4,}\)/g, '').split(/[/,;]/)[0]
 export function seedQueries(p: Profile, brief: Brief): Array<{ text: string; angle: string }> {
   const ru = isRu(`${brief.description} ${p.item}`)
   const places = searchPlaces(p, brief)
-  const where = places.length ? places.slice(0, 3) : ['']
+  // a trip is searched with both its ends: "поезд Москва" alone gave only other routes (12-23 full run)
+  const ends = p.areas.slice(0, 2)
+  const where = ends.length === 2 && isRoute(brief.description) ? [ends.join(' ')] : places.length ? places.slice(0, 3) : ['']
   const item = short(p.item ?? p.segments[0])
   const out: Array<{ text: string; angle: string }> = []
   // tickets, flats, products: the request itself is the best first search, then the thing on sale in each place
