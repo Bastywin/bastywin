@@ -42,6 +42,8 @@ export type Profile = {
   sellerWords: string[]
   /** Names businesses of the seller's own kind go by ("beauty salon", "nail studio"): competitors, never buyers. */
   sellerKinds?: string[]
+  /** For a business that serves private people: what it does itself ("массаж"), so a found business NAMED so is a rival. */
+  rivalNames?: string[]
   summary: string
   buyerKind: BuyerKind
   /** Kinds of buyers (segments), most promising first. */

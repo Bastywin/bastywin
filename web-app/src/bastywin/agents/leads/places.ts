@@ -156,12 +156,26 @@ const PEOPLE_SEGMENT = /клиент|ищущ|люди|жител|пациент
  * rivals): searched as such, the smallest model looked for "клиенты Казань". Those who send it clients are added.
  */
 export function onlyPeopleBuyers(profile: Profile): boolean {
+  const people = (s: string) => PEOPLE_SEGMENT.test(s) || competitorText(s, profile.sellerKinds)
   return (
     profile.buyerKind !== 'business' &&
     (profile.sellerKinds ?? []).length > 0 &&
-    profile.segments.length > 0 &&
-    profile.segments.every((s) => PEOPLE_SEGMENT.test(s) || competitorText(s, profile.sellerKinds))
+    profile.segments.some(people) &&
+    profile.segments.every((s) => people(s) || staffSegment(s))
   )
+}
+
+/**
+ * A "segment" that is only a job title with no kind of business ("менеджер по маркетингу", "marketing manager"): the
+ * 12-22 overnight soak's salon profile gave it beside private people, it kept the salon from being seen as one that
+ * serves private people, and the search went to massage parlours and spas (its rivals). Such a title names nobody to
+ * find: it does not count as a buyer business.
+ */
+const STAFF_RU = /^(?:менеджер|директор|руководител|специалист|маркетолог|управляющ)\S*(?:\s+(?:по|отдела)\s+\S+(?:\s+\S+){0,2})?$/i
+const STAFF_EN = /^(?:[a-z-]+\s+){0,2}(?:manager|director|marketer|specialist)s?$/i
+
+export function staffSegment(s: string): boolean {
+  return STAFF_RU.test(s.trim()) || STAFF_EN.test(s.trim())
 }
 
 export function partnerRoles(ru: boolean): string[] {

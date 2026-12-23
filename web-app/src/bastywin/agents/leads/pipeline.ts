@@ -1,6 +1,6 @@
 import { contactsIn, domainOf, mergeContacts, rankEmails } from './contacts'
 import { anglesPrompt, buyerOptions, leadPrompt, listPrompt, groupTriagePrompt, placeQueries, postsPrompt, postTriagePrompt, profilePrompt, seedQueries, triagePrompt, type Prompt } from './prompts'
-import { cleanProfile, competitorText, onlyPeopleBuyers, onlyRivals, partnerRoles, partnerSegments, searchPlaces, vendorLead } from './places'
+import { cleanProfile, competitorText, onlyPeopleBuyers, onlyRivals, partnerRoles, partnerSegments, searchPlaces, staffSegment, vendorLead } from './places'
 import type { Candidate, Contact, Hit, HitKind, Lead, LeadKind, Profile, Query, Run, RunEvent } from './types'
 
 /**
@@ -335,8 +335,11 @@ export class LeadRunner {
     if (onlyPeopleBuyers(profile)) {
       // private people are found where they ask (forums, groups); those who send clients are businesses to reach
       await this.log('info', 'a business that serves private people: also looking for those who send it clients')
-      const people = profile.segments.filter((x) => !competitorText(x, profile.sellerKinds))
-      profile = { ...profile, segments: [...people, ...partnerSegments(ru)].slice(0, 8), roles: partnerRoles(ru), buyerKind: 'both' }
+      const people = profile.segments.filter((x) => !competitorText(x, profile.sellerKinds) && !staffSegment(x))
+      // what the model said to leave out for such a business is what it does itself ("массаж", "маникюр"): a business
+      // NAMED so is a rival too, not only a "салон красоты" (12-22 soak: "Массажный салон Playboy" was a lead). Names
+      // only: a wedding agency that writes "маникюр невесты" in what it does still sends clients.
+      profile = { ...profile, rivalNames: profile.exclude.slice(0, 8), segments: [...people, ...partnerSegments(ru)].slice(0, 8), roles: partnerRoles(ru), buyerKind: 'both' }
     }
     if (!profile.segments.length) throw new Error('the model gave no buyer segments')
     if (!profile.areas.length && run.brief.area) profile.areas = [run.brief.area]
@@ -731,7 +734,7 @@ export class LeadRunner {
       await this.log('info', `skipped ${c.url}: a vendor (${(answer.what ?? '').slice(0, 60)})`)
       return
     }
-    if (competitorText(`${answer.name} ${answer.what ?? ''}`, run.profile!.sellerKinds)) {
+    if (competitorText(`${answer.name} ${answer.what ?? ''}`, run.profile!.sellerKinds) || competitorText(answer.name, run.profile!.rivalNames)) {
       await this.log('info', `skipped ${c.url}: a business like ours, a competitor (${(answer.what ?? '').slice(0, 60)})`)
       return
     }
@@ -953,7 +956,7 @@ export class LeadRunner {
       if (places.has(nm) || nm === (e.location ?? '').trim().toLowerCase()) continue
       if (looksLikeSeller({ title: e.name, url: e.website ?? '', snippet: '' }, run.profile!.sellerWords)) continue
       if (vendorLead(e.name, run.profile!)) continue
-      if (competitorText(e.name, run.profile!.sellerKinds)) continue
+      if (competitorText(e.name, run.profile!.sellerKinds) || competitorText(e.name, run.profile!.rivalNames)) continue
       const site = (e.website ?? '').trim()
       if (/^(https?:\/\/)?[a-z0-9-]+(\.[a-z0-9-]+)+/i.test(site)) {
         const url = /^https?:\/\//.test(site) ? site : `https://${site}`

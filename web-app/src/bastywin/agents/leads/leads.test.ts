@@ -4,7 +4,8 @@ import { leadsCsv } from './csv'
 import { MemoryStore } from './memoryStore'
 import { LeadRunner, LIMITS, isPost, newRun, postKey, PERSON_WORDS, sellerPage, urlKey, type Deps } from './pipeline'
 import type { Prompt } from './prompts'
-import type { Hit } from './types'
+import type { Hit, Profile } from './types'
+import { competitorText, onlyPeopleBuyers, staffSegment } from './places'
 
 describe('contacts from page text', () => {
   it('finds e-mails, also written against spam, and skips image names and placeholders', () => {
@@ -234,6 +235,38 @@ describe('a business that serves private people (task test set: a Kazan salon\'s
     expect(made.profile!.segments[0]).toBe('клиенты, ищущие услуги по уходу за лицом')
     expect(made.profile!.segments).toContain('гостиницы')
     expect(made.profile!.roles).toContain('HR-менеджер')
+  })
+
+  it('a job title beside private people does not hide that the salon serves private people (12-22 overnight soak)', async () => {
+    const answer = { ...salon(['менеджер по маркетингу', 'клиенты, ищущие услуги по уходу за лицом']), roles: ['владелец салона', 'менеджер по маркетингу'], exclude: ['косметический салон', 'массаж'] }
+    const { made } = await runWith([answer])
+    expect(made.profile!.segments).not.toContain('менеджер по маркетингу')
+    expect(made.profile!.segments[0]).toBe('клиенты, ищущие услуги по уходу за лицом')
+    expect(made.profile!.segments).toContain('гостиницы')
+    expect(made.profile!.roles).not.toContain('владелец салона')
+    expect(made.profile!.rivalNames).toEqual(['косметический салон', 'массаж'])
+  })
+
+  it('a job title alone, or buyers that are businesses, are no private-people profile', () => {
+    expect(staffSegment('менеджер по маркетингу')).toBe(true)
+    expect(staffSegment('менеджеры по работе с клиентами')).toBe(true)
+    expect(staffSegment('marketing manager')).toBe(true)
+    expect(staffSegment('владельцы бизнеса')).toBe(false)
+    expect(staffSegment('свадебные агентства')).toBe(false)
+    expect(staffSegment('financial advisors')).toBe(false)
+    const p = (segments: string[]) => ({ ...salon(segments), sellerWords: [], keywords: [] }) as unknown as Profile
+    expect(onlyPeopleBuyers(p(['менеджер по маркетингу', 'клиенты, ищущие маникюр']))).toBe(true)
+    expect(onlyPeopleBuyers(p(['менеджер по маркетингу']))).toBe(false)
+    expect(onlyPeopleBuyers(p(['свадебные агентства', 'клиенты, ищущие маникюр']))).toBe(false)
+    const advisers = { ...p(['retirement plan administrators', 'financial advisors', 'human resources managers']), sellerKinds: ['retirement plan software'] }
+    expect(onlyPeopleBuyers(advisers)).toBe(false)
+  })
+
+  it('a business named for what the salon does is a rival; one that only mentions it is not', () => {
+    expect(competitorText('Массажный салон Playboy', ['косметический салон', 'массаж'])).toBe(true)
+    expect(competitorText('Сеть салонов традиционного тайского массажа и SPA', ['массаж'])).toBe(true)
+    expect(competitorText('Свадебное агентство «Лаванда»', ['косметический салон', 'массаж'])).toBe(false)
+    expect(competitorText('Гостиница Ногай', ['косметический салон', 'массаж'])).toBe(false)
   })
 
   it('looks for those who send clients when the model names rivals twice', async () => {
