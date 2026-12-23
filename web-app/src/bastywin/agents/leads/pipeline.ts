@@ -254,6 +254,12 @@ export function placeOf(location: string | undefined): string {
   return NO_PLACE.test(t) ? '' : t
 }
 
+/** A list page titled for the seller's own kind, for a business that serves private people (its profile names rivals). */
+export function listOfRivals(title: string, profile: Profile): boolean {
+  if (!profile.rivalNames) return false
+  return competitorText(title, profile.sellerKinds) || competitorText(title, profile.rivalNames)
+}
+
 /** "Parametric Portfolio Associates, LLC" and "parametric portfolio associates" are one firm. */
 export function firmName(name: string): string {
   return name
@@ -963,6 +969,13 @@ export class LeadRunner {
     if (!page) return
     run.stats.pages++
     await this.save(run)
+    // for a business that serves private people, a list of businesses like it ("Лучшие салоны красоты Казани") lists
+    // its rivals, not its clients (12-23 test: the salon's asks brought ten such lists and their names were looked up
+    // one by one). Only then: a firm that sells to firms may name its buyers' kind among its own.
+    if (listOfRivals(`${c.title} ${page.title}`, run.profile!)) {
+      await this.log('info', `skipped ${c.url}: a list of businesses like ours`)
+      return
+    }
     const answer = (await this.deps.llm(listPrompt(run.profile!, c.url, page.content.slice(0, LIMITS.listChars)))) as {
       entries?: Array<{ name: string; website: string; location: string }>
     }

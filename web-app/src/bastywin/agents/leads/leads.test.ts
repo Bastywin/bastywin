@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { contactsIn, emails, mergeContacts, phones, rankEmails, socials } from './contacts'
 import { leadsCsv } from './csv'
 import { MemoryStore } from './memoryStore'
-import { LeadRunner, LIMITS, isPost, newRun, postKey, PERSON_WORDS, sellerPage, topAskers, urlKey, type Deps } from './pipeline'
+import { LeadRunner, LIMITS, isPost, listOfRivals, newRun, postKey, PERSON_WORDS, sellerPage, topAskers, urlKey, type Deps } from './pipeline'
 import type { Prompt } from './prompts'
 import type { Hit, Profile } from './types'
 import { competitorText, onlyPeopleBuyers, servesPrivatePeople, staffSegment } from './places'
@@ -48,6 +48,17 @@ describe('private buyers and seller pages', () => {
     expect(isPost('https://www.city-data.com/forum/austin/3339285-solar-worth-anyone.html')).toBe(true)
     expect(isPost('https://diysolarforum.com/threads/help-with-the-electric-bill-in-austin.100364')).toBe(true)
     expect(isPost('https://512solar.com/about')).toBe(false)
+  })
+})
+
+describe('a list of businesses like ours', () => {
+  it('is skipped for a salon, never for a firm that sells to firms (12-23 test: ten salon lists read for a salon)', () => {
+    const salon = { sellerKinds: ['салон красоты', 'маникюр'], rivalNames: ['массаж'] } as unknown as Profile
+    expect(listOfRivals('Лучшие салоны красоты Казани 2026', salon)).toBe(true)
+    expect(listOfRivals('Массажные салоны Казани: рейтинг', salon)).toBe(true)
+    expect(listOfRivals('Топ-10 свадебных агентств Казани', salon)).toBe(false)
+    const firm = { sellerKinds: ['retirement consulting'] } as unknown as Profile
+    expect(listOfRivals('Top retirement consultants in Chicago', firm)).toBe(false)
   })
 })
 
