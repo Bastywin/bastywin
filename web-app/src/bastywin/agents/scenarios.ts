@@ -40,6 +40,8 @@ export type Scenario = {
   }
   /** What a good result is: the grader's yardstick. */
   good: string
+  /** Sales: a pattern the buyer profile must show (the request or the site was read), case ignored. */
+  profileShows?: string
 }
 
 export const SCENARIOS: Scenario[] = [
@@ -49,6 +51,7 @@ export const SCENARIOS: Scenario[] = [
     lang: 'ru',
     kind: 'leads',
     request: 'У меня косметический салон в Казани: уход за лицом, маникюр, массаж. Нужно найти клиентов.',
+    profileShows: 'салон|красот|космет|маникюр|массаж',
     expect: { minResults: 10, minUseful: 5 },
     good:
       'Organisations in Kazan that would buy salon services for their people or send clients: companies for staff ' +
@@ -111,6 +114,7 @@ export const SCENARIOS: Scenario[] = [
     kind: 'leads',
     request: 'Find me potential buyers for this product: https://rixtrema.net',
     website: 'https://rixtrema.net',
+    profileShows: '401|retire',
     expect: { minResults: 10, minUseful: 5 },
     good:
       'US firms that would buy retirement plan and wealth software: financial advisors and RIAs who serve 401(k) ' +
@@ -122,6 +126,7 @@ export const SCENARIOS: Scenario[] = [
     lang: 'en',
     kind: 'leads',
     request: 'I run a family dental clinic in Austin, Texas. Find me new clients.',
+    profileShows: 'dental|dentist|teeth',
     expect: { minResults: 10, minUseful: 5 },
     good:
       'Organisations in Austin that could send patients or sign up groups: employers offering staff benefits, ' +
@@ -165,5 +170,139 @@ export const SCENARIOS: Scenario[] = [
     request: 'Keep looking for suppliers of cold-pressed olive oil in Spain that export in bulk to the US',
     expect: { minResults: 8, minUseful: 5 },
     good: 'Spanish producers or exporters of cold-pressed / extra virgin olive oil that sell in bulk or export.',
+  },
+  // Sales for any small business, in Russia, in Europe, anywhere (owner 12-23: "I want to make sure that this is a
+  // repeatable process that's tested for users of Bastyon, that they can apply to all kinds of things in Russia, in
+  // Europe, anywhere for small business"): local services, makers selling to shops, exporters, B2B services.
+  {
+    id: 'ru-cakes-corporate',
+    template: 'leads',
+    lang: 'ru',
+    kind: 'leads',
+    request: 'Я пеку торты и десерты на заказ в Екатеринбурге. Хочу найти корпоративных клиентов: офисы, кафе, праздники.',
+    profileShows: 'торт|десерт|кондитер|выпечк',
+    expect: { minResults: 10, minUseful: 5 },
+    good:
+      'Organisations in Yekaterinburg that would order cakes and desserts: companies holding staff parties and ' +
+      'client events, event and wedding agencies, cafes and coffee shops without their own bakery, restaurants, ' +
+      'hotels, banquet halls, children\'s party organisers, catering firms. Other bakeries and confectioners are not clients.',
+  },
+  {
+    id: 'ru-cleaning-offices',
+    template: 'leads',
+    lang: 'ru',
+    kind: 'leads',
+    request: 'Клининговая компания в Новосибирске: уборка офисов, уборка после ремонта, мойка окон. Ищем клиентов.',
+    profileShows: 'уборк|клининг|чистот',
+    expect: { minResults: 10, minUseful: 5 },
+    good:
+      'Organisations in Novosibirsk that pay for cleaning: business centres and office buildings, property ' +
+      'management companies (УК, ТСЖ), renovation and construction firms (cleaning after works), clinics, fitness ' +
+      'clubs, restaurants, shops, warehouses, schools and kindergartens. Other cleaning companies are not clients.',
+  },
+  {
+    id: 'ru-workwear-wholesale',
+    template: 'leads',
+    lang: 'ru',
+    kind: 'leads',
+    request: 'Шьём спецодежду в Иваново: куртки, комбинезоны, медицинские халаты. Нужны оптовые заказчики по всей России.',
+    profileShows: 'спецодежд|униформ|рабоч|халат',
+    expect: { minResults: 10, minUseful: 5 },
+    good:
+      'Buyers of workwear in bulk anywhere in Russia: construction companies, factories and plants, logistics and ' +
+      'warehouse firms, farms and agricultural holdings, oil and gas service firms, clinics and hospitals, security ' +
+      'firms, and shops or dealers of workwear and safety equipment (СИЗ) that resell it. Other sewing factories are not buyers.',
+  },
+  {
+    id: 'ru-honey-wholesale',
+    template: 'leads',
+    lang: 'ru',
+    kind: 'leads',
+    request: 'Мы пасечники с Алтая, продаём мёд и продукты пчеловодства. Ищу оптовых покупателей: магазины, сети, кафе, можно и в Казахстане.',
+    profileShows: 'мёд|мед|пчел',
+    expect: { minResults: 8, minUseful: 4 },
+    good:
+      'Businesses in Russia or Kazakhstan that would buy honey in bulk: health food and farm product shops, grocery ' +
+      'chains and their buyers, online farm shops, tea shops, cafes and bakeries, gift box makers, food wholesalers ' +
+      'and distributors, importers in Kazakhstan. Other beekeepers and honey sellers are not buyers.',
+  },
+  {
+    id: 'ru-guesthouse-baikal',
+    template: 'leads',
+    lang: 'ru',
+    kind: 'leads',
+    request: 'У нас гостевой дом на Байкале, в Листвянке, на 12 номеров. Где найти клиентов на зиму и на лето?',
+    profileShows: 'байкал|листвянк|гост|туризм|отдых',
+    expect: { minResults: 8, minUseful: 4 },
+    good:
+      'Organisations that send guests to Lake Baikal or book groups: tour operators and travel agencies selling ' +
+      'Baikal tours (in Irkutsk, Moscow and elsewhere), corporate event and team-building organisers, schools and ' +
+      'universities planning trips, photo and hiking tour guides, sports and ice tour organisers. Other hotels and ' +
+      'guest houses at Listvyanka are not clients.',
+  },
+  {
+    id: 'en-oak-furniture-de-nl',
+    template: 'leads',
+    lang: 'en',
+    kind: 'leads',
+    request: 'Find buyers for our solid oak furniture made in Poland: furniture shops and distributors in Germany and the Netherlands.',
+    profileShows: 'furniture|oak|interior',
+    expect: { minResults: 8, minUseful: 4 },
+    good:
+      'Businesses in Germany or the Netherlands that buy furniture to sell or furnish: independent furniture and ' +
+      'interior shops, furniture importers and wholesalers, online furniture stores, interior designers and ' +
+      'architects furnishing projects, hotel and restaurant fit-out firms. Other furniture makers are not buyers.',
+  },
+  {
+    id: 'en-olive-oil-uk-buyers',
+    template: 'leads',
+    lang: 'en',
+    kind: 'leads',
+    request: 'I produce extra virgin olive oil on a small family farm in Andalusia, Spain. Find buyers in the UK: importers, delis, restaurants.',
+    profileShows: 'olive|oil|deli|food',
+    expect: { minResults: 8, minUseful: 4 },
+    good:
+      'UK businesses that buy olive oil to sell or cook with: fine food importers and distributors, delis, farm ' +
+      'shops, independent grocers, online gourmet shops, restaurant groups and Mediterranean restaurants, hampers ' +
+      'and gift box companies. Other olive oil producers are not buyers.',
+  },
+  {
+    id: 'en-dev-team-dach',
+    template: 'leads',
+    lang: 'en',
+    kind: 'leads',
+    request: 'We are a 6-person software team in Belgrade, Serbia, building web and mobile apps. Find clients in Germany and Austria who outsource development.',
+    profileShows: 'software|develop|app|web',
+    expect: { minResults: 8, minUseful: 4 },
+    good:
+      'Companies in Germany or Austria that would hire an outside development team: startups and scale-ups ' +
+      'building a product, digital and marketing agencies that subcontract development, small and mid-sized ' +
+      'companies with apps or online shops, product studios. Other outsourcing firms in Serbia and the Balkans are not clients.',
+  },
+  {
+    id: 'en-bookkeeping-dublin',
+    template: 'leads',
+    lang: 'en',
+    kind: 'leads',
+    request: 'I run a small bookkeeping and payroll firm in Dublin, Ireland. Help me find new clients among small businesses.',
+    profileShows: 'bookkeep|payroll|account',
+    expect: { minResults: 10, minUseful: 5 },
+    good:
+      'Small businesses in Dublin likely to pay for bookkeeping and payroll: restaurants and cafes, shops, ' +
+      'construction and trades firms, clinics, startups, and those who refer them: business networks, coworking ' +
+      'spaces, chambers of commerce, solicitors. Other accounting and bookkeeping firms are not clients.',
+  },
+  {
+    id: 'en-coffee-nairobi',
+    template: 'leads',
+    lang: 'en',
+    kind: 'leads',
+    request: 'We roast specialty coffee in Nairobi, Kenya. Find customers: hotels, cafes, restaurants and offices that would buy our beans.',
+    profileShows: 'coffee|roast|cafe',
+    expect: { minResults: 10, minUseful: 5 },
+    good:
+      'Businesses in Nairobi that buy roasted coffee: hotels and lodges, cafes, restaurants, offices and coworking ' +
+      'spaces, supermarkets and delis, caterers, airlines and travel lounges. Other coffee roasters and coffee ' +
+      'exporters are not customers.',
   },
 ]

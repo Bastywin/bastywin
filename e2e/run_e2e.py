@@ -28,6 +28,7 @@ import os
 import re
 import shutil
 import subprocess
+from pathlib import Path
 import sys
 import time
 import urllib.request
@@ -486,15 +487,61 @@ def sales_dump(a: App, name: str) -> dict:
 
 
 SALES_MSG = "Find me potential buyers for this product: https://rixtrema.net"
+SCENARIOS_TS = Path(__file__).resolve().parent.parent / "web-app/src/bastywin/agents/scenarios.ts"
+
+
+def _ts_text(src: str) -> str:
+    """The text of one or more single-quoted TypeScript strings joined with +."""
+    return "".join(m.replace("\\'", "'") for m in re.findall(r"'((?:[^'\\]|\\.)*)'", src))
+
+
+def sales_cases() -> list[dict]:
+    """The Sales cases of the task test set (scenarios.ts, kind 'leads'): small businesses in Russia, Europe and
+    elsewhere (owner 12-23), each with its request, the pattern its buyer profile must show and the grader's
+    yardstick, in the form e2e/grade_suite.py reads."""
+    text = SCENARIOS_TS.read_text(encoding="utf-8")
+    cases = []
+    for block in re.split(r"\n  \{\n", text)[1:]:
+        block = block.split("\n  },")[0]
+        f: dict = {k: v.replace("\\'", "'") for k, v in re.findall(r"^    (\w+): '((?:[^'\\]|\\.)*)',?$", block, re.M)}
+        if f.get("kind") != "leads":
+            continue
+        g = re.search(r"^    good:((?:\s*'(?:[^'\\]|\\.)*'\s*\+?)+)", block, re.M)
+        e = re.search(r"expect: \{([^}]*)\}", block)
+        f["good"] = _ts_text(g.group(1)) if g else ""
+        f["expect"] = {k: float(v) if "." in v else int(v) for k, v in re.findall(r"(\w+): ([\d.]+)", e.group(1))} if e else {}
+        cases.append(f)
+    return cases
+
+
+def pick_sales_case(choice: str) -> dict | None:
+    """choice: a case id; "rotate" or empty = the next case each run (by the workflow's run number, else the day),
+    so the long test goes through every kind of small business; anything else = None (a regex for SALES_MSG)."""
+    cases = sales_cases()
+    by_id = {c["id"]: c for c in cases}
+    if choice in by_id:
+        return by_id[choice]
+    if choice in ("", "rotate"):
+        n = int(os.environ.get("GITHUB_RUN_NUMBER") or time.strftime("%j"))
+        return cases[n % len(cases)]
+    return None
 
 
 def phase_sales(a: App, arg: str):
-    """sales[=<model id>[:<hours>[:<regex the buyer profile must match>]]]: the Sales specialist, asked
-    BW_E2E_SALES_MSG (default: the owner's 12-22 rixtrema.net question, a link alone) in a new chat; the search runs
-    for <hours> (or BW_E2E_SALES_HOURS, default 10), then every lead is saved from the app's store."""
+    """sales[=<model id>[:<hours>[:<case id | rotate | regex the buyer profile must match>]]]: the Sales specialist
+    in a new chat, asked one of the task test set's small-business Sales cases (scenarios.ts; "rotate", the default,
+    takes the next one each run: a cake maker in Yekaterinburg, an olive oil farm selling to the UK, ...), or
+    BW_E2E_SALES_MSG with the regex given. The search runs for <hours> (or BW_E2E_SALES_HOURS, default 10), then
+    every lead is saved from the app's store, and for a case also as OUT/suite-<id>/<id>.json for
+    e2e/grade_suite.py (grade it on DGX-1: python3 e2e/grade_suite.py OUT/suite-<id>)."""
     model, _, rest = arg.partition(":")
-    hours_arg, _, want = rest.partition(":")
-    msg = os.environ.get("BW_E2E_SALES_MSG") or SALES_MSG
+    hours_arg, _, choice = rest.partition(":")
+    case = None if os.environ.get("BW_E2E_SALES_MSG") else pick_sales_case(choice)
+    if case:
+        msg, want = case["request"], case.get("profileShows", "")
+        log("sales case:", case["id"])
+    else:
+        msg, want = os.environ.get("BW_E2E_SALES_MSG") or SALES_MSG, choice
     hours = float(hours_arg or os.environ.get("BW_E2E_SALES_HOURS", "10"))
     open_specialist(a, "sales")
     if model:
@@ -574,6 +621,12 @@ def phase_sales(a: App, arg: str):
     data = sales_dump(a, "sales-leads")
     leads = data.get("leads") or []
     log(f"sales: {len(leads)} leads after {((time.time() - start) / 3600):.2f} h; run stats {json.dumps((data.get('run') or {}).get('stats'))}")
+    if case:
+        os.makedirs(f"{OUT}/suite-{case['id']}", exist_ok=True)
+        with open(f"{OUT}/suite-{case['id']}/{case['id']}.json", "w", encoding="utf-8") as f:
+            json.dump({"scenario": case, "minutes": round((time.time() - start) / 60), "run": data.get("run"),
+                       "leads": sorted(leads, key=lambda l: -(l.get("fit") or 0)), "events": data.get("events") or []},
+                      f, ensure_ascii=False)
     if a.exists('[data-testid="bw-run-stop"]'):
         a.click('[data-testid="bw-run-stop"]')
         log("search stopped by the test")

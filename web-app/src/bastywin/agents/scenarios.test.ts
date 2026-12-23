@@ -135,6 +135,23 @@ describe('task test set: what the chat offers for each request', () => {
   }
 })
 
+describe('task test set: the Sales cases', () => {
+  const sales = SCENARIOS.filter((x) => x.kind === 'leads')
+  it('covers small businesses in Russia, Europe and elsewhere, half of them in Russian (owner 12-23)', () => {
+    expect(sales.length).toBeGreaterThanOrEqual(12)
+    expect(sales.filter((x) => x.lang === 'ru').length).toBeGreaterThanOrEqual(sales.length / 2 - 1)
+    expect(new Set(sales.map((x) => x.id)).size).toBe(sales.length)
+  })
+  for (const s of sales) {
+    it(`${s.id}: names what its buyer profile must show, and what a good lead is`, () => {
+      expect(s.profileShows).toBeTruthy()
+      expect(() => new RegExp(s.profileShows!, 'i')).not.toThrow()
+      // the yardstick says who is NOT a buyer too: the seller's competitors
+      expect(s.good).toMatch(/\bnot (clients|buyers|customers)\b/)
+    })
+  }
+})
+
 describe('task test set: a scripted run of each find task', () => {
   for (const s of SCENARIOS.filter((x) => x.kind === 'find')) {
     it(`${s.id}: searches in ${s.lang}, keeps results, sums up in ${s.lang}${s.watch ? ', raises the price alert' : ''}${s.days ? `, runs ${s.days} days` : ''}`, async () => {

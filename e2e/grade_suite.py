@@ -110,6 +110,12 @@ def grade(path: Path, url: str, key: str) -> dict:
         if s.get("days"):
             n = len(run.get("summaries") or [])
             checks.append(("days", n >= s["days"], f"{n} day summaries of {s['days']}"))
+    if s["kind"] == "leads" and s.get("profileShows"):
+        # the buyer profile shows the business was understood (what it sells, who buys it)
+        prof = run.get("profile") or {}
+        ptext = " ".join(str(prof.get(k) or "") for k in ("offer", "summary")) + " " + " ".join(prof.get("segments") or [])
+        checks.append(("profile", bool(re.search(s["profileShows"], ptext, re.I)),
+                       f"offer: {str(prof.get('offer') or 'none')[:100]!r}; segments: {', '.join((prof.get('segments') or [])[:4])[:120]}"))
     qs = ru_share(searches)
     if s["lang"] == "ru":
         checks.append(("searches in Russian", qs >= 0.5, f"{qs:.0%} of {len(searches)} searches in Russian"))
