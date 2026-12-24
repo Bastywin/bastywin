@@ -403,10 +403,19 @@ export async function searchTutors(deps: BrowseDeps, q: TutorQuery, opts: { top?
     const site = new URL(url).hostname.replace(/^www\./, '')
     deps.trace.sent(site, `${q.subject.name}${q.exam ? (q.country === 'BY' ? ', ЦТ/ЦЭ' : ', ЕГЭ') : ''}, ${(q.country === 'BY' ? BY_CITIES[q.city]?.ru : RU_CITIES[q.city]?.ru) ?? q.city}`, url)
     try {
-      const got = await withSite(deps, url, { waitFor: site.includes('repetitors') ? '.short' : 'a[href*="/profile/"]', waitMs: 20_000 }, async (w) =>
-        site.includes('repetitors') ? (await w.extract(repetitorsListExtract)).map((r) => fromRep(r, site)) : (await w.extract(profiExtract)).map((r) => fromProfi(r, site))
-      )
+      const read = (u: string) =>
+        withSite(deps, u, { waitFor: site.includes('repetitors') ? '.short' : 'a[href*="/profile/"]', waitMs: 20_000 }, async (w) =>
+          site.includes('repetitors') ? (await w.extract(repetitorsListExtract)).map((r) => fromRep(r, site)) : (await w.extract(profiExtract)).map((r) => fromProfi(r, site))
+        )
+      let got = await read(url)
       deps.trace.add('checked', `${got.length} tutors listed`, site, url)
+      // (it5 12-24) profi-bel.by's ЦТ page opened on its order form with no tutors; the page's own tutors tab lists them
+      if (!got.length && /(^|\.)profi(-bel)?\.(ru|by)$/.test(site)) {
+        const tab = `${url}${url.includes('?') ? '&' : '?'}seamless=1&tabName=PROFILES`
+        deps.trace.add('note', 'no tutors on the first view: opening the page\'s tutors tab', site, tab)
+        got = await read(tab)
+        deps.trace.add('checked', `${got.length} tutors listed`, site, tab)
+      }
       found.push(...got)
     } catch (e) {
       const why = e instanceof Blocked ? e.why : String((e as Error)?.message ?? e).slice(0, 140)

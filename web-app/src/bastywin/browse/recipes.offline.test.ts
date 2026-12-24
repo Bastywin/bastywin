@@ -66,6 +66,23 @@ describe('whole requests over saved pages', () => {
     expect(lines.some((l) => /^Не открылся — minsk\.repetitors\.info: did not open over Tor/.test(l))).toBe(true)
   })
 
+  it('tutors: profi-bel opens on its order form with no tutors; its tutors tab is read', async () => {
+    const intent = await readIntent('найди лучшего репетитора по математике в Минске, подготовка к ЦТ/ЦЭ, с отзывами и контактами', new Date(2026, 11, 24))
+    const engine = new FixtureEngine([
+      { match: (u) => u === 'https://minsk.repetitors.info/repetitor/ct-po-matematike/', file: 'repetitors-minsk-ct.html' },
+      { match: (u) => u === 'https://profi-bel.by/repetitor/ct/ct-po-matematike/?seamless=1&tabName=PROFILES', file: 'profi-bel-minsk-ct.html' },
+      { match: (u) => u === 'https://profi-bel.by/repetitor/ct/ct-po-matematike/', file: 'profi-bel-no-profiles-standin.html' },
+      { match: (u) => u.includes('/repetitor/p/LarkinAV/reviews/'), file: 'repetitors-reviews-larkin.html' },
+    ])
+    const trace = new Trace()
+    const deps = { engine, trace, interactive: false, routes: new RouteMemory(memoryStore(), async () => false), ...fixtureClock() } satisfies BrowseDeps
+    await runBrowse(intent!, deps)
+    const profi = trace.steps.filter((s) => s.site === 'profi-bel.by' && s.kind === 'checked').map((s) => s.text)
+    expect(profi[0]).toBe('0 tutors listed')
+    expect(Number(profi[1]?.match(/^(\d+) tutors listed/)?.[1])).toBeGreaterThan(0)
+    expect(engine.opened.map((o) => o.url)).toContain('https://profi-bel.by/repetitor/ct/ct-po-matematike/?seamless=1&tabName=PROFILES')
+  })
+
   it('the live grader passes scenario (a) on the saved pages', async () => {
     const today = new Date(2026, 11, 24)
     const s = BROWSE_SCENARIOS.find((x) => x.id === 'a-flights-dbv-tiv-milan')!
