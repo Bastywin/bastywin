@@ -293,7 +293,8 @@ export async function tripFlights(deps: BrowseDeps, ask: TripAsk, currency?: str
   if (ask.toKind === 'anywhere' || ask.toKind === 'country') {
     const country = ask.toKind === 'country' && ask.toEn?.country ? countrySlug(ask.toEn.country) : undefined
     const base = { from, days: ask.flexOut || !ask.back ? days(ask.out, ask.flexOut ? ask.back : undefined, 5) : [ask.out], back: ask.flexOut ? undefined : ask.back, currency: cur, maxPrice: ask.maxPrice }
-    let r = await searchAnywhere(deps, { ...base, to: country ?? 'anywhere', countries: country ? [country] : ask.region === 'Europe' ? EUROPE : undefined })
+    // Europe has its own grid on Kiwi ("europe": Europe's places only); other regions: the anywhere grid, filtered
+    let r = await searchAnywhere(deps, { ...base, to: country ?? (ask.region === 'Europe' ? 'europe' : 'anywhere'), countries: country ? [country] : ask.region === 'Europe' ? EUROPE : undefined })
     // a country Kiwi does not take as a destination: its anywhere page, that country's places only
     if (country && !r.destinations.length && !r.blocked.length) r = await searchAnywhere(deps, { ...base, to: 'anywhere', countries: [country] })
     const note = `${r.destinations.length} destinations${r.dropped.region ? `, ${r.dropped.region} outside ${country ?? ask.region}` : ''}${r.dropped.price ? `, ${r.dropped.price} over ${ask.maxPrice}` : ''}${r.blocked.length ? `; blocked: ${r.blocked[0]}` : ''}`

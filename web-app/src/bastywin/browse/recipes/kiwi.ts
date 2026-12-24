@@ -107,6 +107,15 @@ export function kiwiUrl(from: string, to: string, out: string, back: string | un
   return `https://www.kiwi.com/en/search/results/${from}/${to}/${out}/${back ?? 'no-return'}?currency=${currency}&sortBy=${sort}`
 }
 
+/**
+ * Kiwi's destination grid for a start and a region, a country or "anywhere" ("europe", "italy", "anywhere"). Its
+ * result pages take one place only: for "anywhere" they say "A departure and a destination must be filled in"
+ * (rendered 2026-12-24); the grid shows up to 30 destination cards, each with its lowest price.
+ */
+export function kiwiTilesUrl(from: string, to: string, out: string, back: string | undefined, currency = 'eur'): string {
+  return `https://www.kiwi.com/en/search/tiles/${from}/${to}/${out}/${back ?? 'no-return'}?currency=${currency}`
+}
+
 type RawLeg = { dep: string; arr: string; depAt: string; arrAt: string; plus: number; duration: string; stops: number; via: string[]; stations: string[]; carriers: string[] }
 type RawOffer = { price: number; currency: string; legs: RawLeg[]; selfTransfer: boolean; seats: number | null }
 
@@ -447,7 +456,7 @@ export function countryOfSlug(slug: string, countries: string[] = EUROPE): strin
  * The destinations a Kiwi "anywhere" (or country) page links to, each with its price (runs in the page). Kiwi's
  * destination cards link to the search for that place; no other markup of theirs is assumed.
  */
-export function kiwiDestinationsExtract(doc: Document): { items: Array<{ slug: string; date: string; text: string; price: string }> } {
+export function kiwiDestinationsExtract(doc: Document): { items: Array<{ slug: string; date: string; text: string; price: string; name: string; href: string }> } {
   const clean = (s: unknown) =>
     String(s == null ? '' : s)
       .replace(/[​-‏⁠﻿]/g, '')
@@ -464,17 +473,19 @@ export function kiwiDestinationsExtract(doc: Document): { items: Array<{ slug: s
     walk(el)
     return clean(out.join(' '))
   }
-  const items: Array<{ slug: string; date: string; text: string; price: string }> = []
+  const items: Array<{ slug: string; date: string; text: string; price: string; name: string; href: string }> = []
   for (const a of Array.from(doc.querySelectorAll('a[href*="/search/results/"]'))) {
     const m = /\/search\/results\/([^/?#]+)\/([^/?#]+)(?:\/(\d{4}-\d{2}-\d{2}))?/.exec(a.getAttribute('href') || '')
-    if (!m || m[2] === 'anywhere') continue
+    if (!m || m[2] === 'anywhere' || m[2] === 'europe') continue
     let card: Element | null = a
     for (let i = 0; i < 4 && card && !PRICE.test(words(card)); i++) card = card.parentElement
     if (!card) continue
     const t = words(card)
     const pm = PRICE.exec(t)
     if (!pm || t.length > 300) continue
-    items.push({ slug: m[2], date: m[3] || '', text: t.slice(0, 160), price: clean(pm[0]) })
+    // the grid's card names its place ("Barcelona, Spain"); other cards: their words, read by the caller
+    const named = card.querySelector('[data-test="PictureCard-Destination"]')
+    items.push({ slug: m[2], date: m[3] || '', text: t.slice(0, 160), price: clean(pm[0]), name: named ? words(named).replace(/\s+,/g, ',') : '', href: (a.getAttribute('href') || '').split(/[?#]/)[0].replace(/\/$/, '') })
   }
   return { items }
 }
@@ -498,7 +509,7 @@ const titleOf = (slug: string) => slug.split('-')[0].replace(/^\p{L}/u, (c) => c
 
 /** Reads one "anywhere" page: result cards (destination = where the first leg lands) and destination cards. */
 export async function readAnywhere(deps: BrowseDeps, url: string, from: KiwiPlace, day: string): Promise<Destination[]> {
-  return withSite(deps, url, { waitFor: '[data-test="ResultCardWrapper"], [data-test="NoResultsWrapper"], a[href*="/search/results/"]', waitMs: 35_000 }, async (w) => {
+  return withSite(deps, url, { waitFor: '[data-test="PictureCard"], [data-test="NoMoreResults"], [data-test="ResultCardWrapper"], [data-test="NoResultsWrapper"]', waitMs: 35_000 }, async (w) => {
     const cards = await w.extract(kiwiExtract)
     const links = await w.extract(kiwiDestinationsExtract)
     const out: Destination[] = []
@@ -511,8 +522,10 @@ export async function readAnywhere(deps: BrowseDeps, url: string, from: KiwiPlac
       const digits = x.price.replace(/[^\d]/g, '')
       if (!digits) continue
       const cur = /€|EUR/.test(x.price) ? 'EUR' : /\$|USD/.test(x.price) ? 'USD' : /£|GBP/.test(x.price) ? 'GBP' : /₽|RUB/.test(x.price) ? 'RUB' : 'EUR'
-      const words = x.text.replace(x.price, '').replace(/\b(from|od|от|ab|dès|desde)\b/gi, '').trim()
-      out.push({ slug: x.slug, name: words.slice(0, 60) || titleOf(x.slug), price: Number(digits), currency: cur, date: x.date || day, url: `https://www.kiwi.com/en/search/results/${from.slug}/${x.slug}/${x.date || day}/no-return`, from: from.name, carriers: [] })
+      const words = x.name || x.text.replace(x.price, '').replace(/\b(tickets|from|od|от|ab|dès|desde)\b/gi, '').trim()
+      // the card's own search (its dates: one way or the round trip asked), else the one-way search for the day
+      const own = /^\/[a-z]{2}\/search\/results\//.test(x.href) ? `https://www.kiwi.com${x.href}` : ''
+      out.push({ slug: x.slug, name: words.slice(0, 60) || titleOf(x.slug), price: Number(digits), currency: cur, date: x.date || day, url: own || `https://www.kiwi.com/en/search/results/${from.slug}/${x.slug}/${x.date || day}/no-return`, from: from.name, carriers: [] })
     }
     return out
   })
@@ -525,7 +538,7 @@ export async function readAnywhere(deps: BrowseDeps, url: string, from: KiwiPlac
 export async function searchAnywhere(deps: BrowseDeps, a: AnywhereSearch, parallel = 2): Promise<{ destinations: Destination[]; searched: string[]; blocked: string[]; dropped: { region: number; price: number } }> {
   const plan: Array<{ url: string; from: KiwiPlace; day: string }> = []
   for (const f of a.from) {
-    for (const day of a.days.slice(0, 5)) plan.push({ url: kiwiUrl(f.slug, a.to, day, a.back, 'price', a.currency), from: f, day })
+    for (const day of a.days.slice(0, 5)) plan.push({ url: kiwiTilesUrl(f.slug, a.to, day, a.back, a.currency), from: f, day })
   }
   const found: Destination[] = []
   const blocked: string[] = []

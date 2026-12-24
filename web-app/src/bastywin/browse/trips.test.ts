@@ -61,14 +61,15 @@ describe('a trip in any task: the route and date go into the sites', () => {
     expect(await tripOf('билеты из Тивата куда угодно 26 декабря', ['Тиват'], today)).toMatchObject({ from: 'Тиват', toKind: 'anywhere' })
   })
 
-  it('Kiwi\'s anywhere page: each destination with its price is one result, the region\'s countries and the budget only', async () => {
+  it('Kiwi\'s destination grid: each destination with its price is one result, the region\'s countries and the budget only', async () => {
     expect(countryOfSlug('barcelona-spain')).toBe('spain')
     expect(countryOfSlug('sarajevo-bosnia-and-herzegovina')).toBe('bosnia-and-herzegovina')
     expect(countryOfSlug('dubai-united-arab-emirates')).toBeUndefined()
-    const engine = new FixtureEngine([{ match: (u) => u.includes('/search/results/dubrovnik-croatia/anywhere/'), file: 'task-kiwi-anywhere.html' }])
+    // the real grid of 12-24 (rendered for "anywhere"; served here for Europe's grid too)
+    const engine = new FixtureEngine([{ match: (u) => u.includes('/search/tiles/dubrovnik-croatia/'), file: 'task-kiwi-anywhere.html' }])
     const trace = new Trace()
     const deps: BrowseDeps = { engine, trace, interactive: false, routes: { first: async () => 'direct', afterTor: async () => false }, ...fixtureClock() }
-    const ask = await tripOf('tickets from Dubrovnik or Tivat to any European city under 100 euro on December 26', [], today, async () => ({
+    const ask = await tripOf('tickets from Dubrovnik or Tivat to any European city under 200 euro on December 26', [], today, async () => ({
       from: [
         { name: 'Dubrovnik', city: 'Dubrovnik', country: 'Croatia' },
         { name: 'Tivat', city: 'Tivat', country: 'Montenegro' },
@@ -76,16 +77,25 @@ describe('a trip in any task: the route and date go into the sites', () => {
       to: { name: 'any European city', kind: 'region' },
     }))
     const r = await tripFlights(deps, ask!)
-    // both starting places asked on the anywhere page (Tivat's has no saved page here: it does not open)
-    expect(engine.opened.map((o) => o.url)).toEqual(expect.arrayContaining([expect.stringContaining('/search/results/dubrovnik-croatia/anywhere/2026-12-26/no-return'), expect.stringContaining('/search/results/tivat-montenegro/anywhere/2026-12-26/no-return')]))
-    // Dubai is outside Europe, London over 100 €
-    expect(r.results.map((k) => [k.name, k.facts])).toEqual([
-      ['Dubrovnik → Barcelona Spain', [{ label: 'price', value: '45 €' }, { label: 'flight', value: 'Dubrovnik → Barcelona Spain 26.12' }]],
-      ['Dubrovnik → Milan Italy', [{ label: 'price', value: '62 €' }, { label: 'flight', value: 'Dubrovnik → Milan Italy 26.12' }]],
+    // both starting places asked on Europe's grid (Tivat's has no saved page here: it does not open); never Kiwi's
+    // result page for "anywhere", which takes one place only ("A departure and a destination must be filled in")
+    const opened = engine.opened.map((o) => o.url)
+    expect(opened).toEqual(expect.arrayContaining([expect.stringContaining('/search/tiles/dubrovnik-croatia/europe/2026-12-26/no-return'), expect.stringContaining('/search/tiles/tivat-montenegro/europe/2026-12-26/no-return')]))
+    expect(opened.some((u) => u.includes('/search/results/'))).toBe(false)
+    // Tel Aviv is outside Europe, 22 places over 200 €; the card's name and its own search link
+    expect(r.results.map((k) => [k.name, k.facts[0].value])).toEqual([
+      ['Dubrovnik → Zagreb, Croatia', '86 €'],
+      ['Dubrovnik → Split, Croatia', '118 €'],
+      ['Dubrovnik → Barcelona, Spain', '139 €'],
+      ['Dubrovnik → Rome, Italy', '181 €'],
+      ['Dubrovnik → Milan, Italy', '184 €'],
+      ['Dubrovnik → Kraków, Poland', '195 €'],
+      ['Dubrovnik → Warsaw, Poland', '198 €'],
     ])
-    expect(r.results[0]).toMatchObject({ url: 'https://www.kiwi.com/en/search/results/dubrovnik-croatia/barcelona-spain/2026-12-26/no-return', what: 'kiwi.com · one way, the lowest price for the day', why: '' })
+    expect(r.results[2]).toMatchObject({ url: 'https://www.kiwi.com/en/search/results/dubrovnik-croatia/barcelona-spain/2026-12-26/no-return', what: 'kiwi.com · one way, the lowest price for the day', why: '' })
+    expect(r.results[2].facts[1]).toEqual({ label: 'flight', value: 'Dubrovnik → Barcelona, Spain 26.12' })
     // a page Kiwi does not show is said, and Kiwi is not asked again in that run (as for any two places)
-    expect(r.note).toBe('2 destinations, 1 outside Europe, 1 over 100; blocked: could not open: net::ERR_TIMED_OUT')
+    expect(r.note).toBe('7 destinations, 1 outside Europe, 22 over 200; blocked: could not open: net::ERR_TIMED_OUT')
     // the page's own links to its search are not destinations
     const doc = new DOMParser().parseFromString('<a href="/en/search/results/dubrovnik-croatia/anywhere/2026-12-26/no-return">Anywhere from 20 €</a>', 'text/html')
     expect(kiwiDestinationsExtract(doc).items).toEqual([])
