@@ -585,7 +585,7 @@ export function seedQueries(p: Profile, brief: Brief): Array<{ text: string; ang
     for (const text of texts) out.push({ text, angle: 'trade' })
   }
   // tickets, flats, products: the request itself is the best first search, then the thing on sale in each place
-  if (p.resultKind === 'offer') out.push({ text: brief.description.trim().slice(0, 120), angle: 'request' })
+  if (p.resultKind === 'offer') out.push({ text: requestQuery(brief.description), angle: 'request' })
   for (const place of where) {
     const town = place.split(',')[0].trim()
     if (p.resultKind === 'offer') out.push({ text: `${ru ? 'купить' : ''} ${item} ${ru ? '' : 'for sale'} ${town}`.replace(/\s+/g, ' ').trim(), angle: 'offer' })
@@ -632,6 +632,22 @@ export function priceNumber(text: string): number {
 const PRICE_LABEL = /price|cost|fare|rate|цен|стоимост|тариф/i
 
 /** The price fact of a result: the field named like a price, else the only field. */
+/**
+ * The request as a search: its asking words dropped ("Find me", "Нужно"), cut at a word, not inside one (owner2: the
+ * first search lost "under 100 euro" at 120 characters).
+ */
+export function requestQuery(description: string): string {
+  const t = description
+    .trim()
+    .replace(/\s+/g, ' ')
+    .replace(/[.!?]+$/, '')
+    .replace(/^(?:please,?\s+)?(?:can you\s+|could you\s+)?(?:find|search|look|get|show)(?:\s+me)?(?:\s+for)?\s+|^(?:i\s+(?:need|want)|i'?m\s+looking\s+for)\s+(?:to\s+(?:buy|find)\s+)?/i, '')
+    .replace(/^(?:пожалуйста,?\s+)?(?:найди(?:те)?|подбери(?:те)?|ищу|нужно|нужен|нужна|нужны|хочу|помогите\s+найти)(?:\s+мне)?\s+/iu, '')
+  if (t.length <= 150) return t
+  const cut = t.slice(0, 150)
+  return cut.slice(0, Math.max(cut.lastIndexOf(' '), 80)).replace(/[,;:]$/, '')
+}
+
 const DIFFERENCE = /\b(?:below|above|under|over|less|more|off|cheaper|lower|higher)\s+(?:similar|average|market|the\s+(?:average|market)|than|retail|list)|\b(?:save|saving|savings|discount)\b|\bprice\s+drop|дешевле\s+(?:рынка|средн|аналог)|ниже\s+(?:рынка|средн)|выше\s+(?:рынка|средн)|скидк|экономия/i
 export function priceOf(facts: Array<{ label: string; value: string }> | undefined): { value: string; price: number } | undefined {
   const f = (facts ?? []).find((x) => x.value && PRICE_LABEL.test(x.label)) ?? (facts?.length === 1 && facts[0].value ? facts[0] : undefined)

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { requestQuery } from './find/prompts'
 import { MemoryStore } from './leads/memoryStore'
 import { newRun, urlKey, type Deps } from './leads/pipeline'
 import type { Prompt } from './leads/prompts'
@@ -253,7 +254,7 @@ describe('task test set: a scripted run of each find task', () => {
       // searches: the request itself first for offers; a Russian request gets no English filler words
       const queries = w.sent.map((q) => q.split(':').slice(1).join(':'))
       expect(queries.length).toBeGreaterThan(0)
-      if (planned.profile!.resultKind === 'offer') expect(queries).toContain(s.request.trim().slice(0, 120).trim())
+      if (planned.profile!.resultKind === 'offer') expect(queries).toContain(requestQuery(s.request))
       if (s.lang === 'ru') for (const q of queries) expect(q).not.toMatch(EN_FILLER)
       // the summary is in the request's language, once a day for daily tasks; a purchase's is written by code, with
       // the prices and links

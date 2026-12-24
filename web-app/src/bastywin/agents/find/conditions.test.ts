@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { checkDates, checkNamed, echoes, unechoed, checkPrice, checkTrip, checkYear, codeVerdict, datesIn, isTripCond, namedTokens, priceLimit, requestChecks, requestDates, requestTrip, routeInUrl, withChecks, yearMin } from './conditions'
-import { asPlan, isDateCond, offerMust, seedQueries, specificItem } from './prompts'
+import { asPlan, isDateCond, offerMust, requestQuery, seedQueries, specificItem } from './prompts'
 
 const OWNER = 'Find me tickets from Dubrovnik or Tivat on days December 26th through December 30th to any European city that are under 100 euro.'
 
@@ -212,6 +212,10 @@ describe('conditions the code checks (owner 12-24: his ticket task kept 1 result
     expect(checkTrip(dt, 'Ryanair: TIA→MXP 06:20')).toBe('unknown')
     expect(checkTrip(dt, 'price in EUR-USD')).toBe('unknown')
     expect(routeInUrl('https://www.expedia.com/lp/airports/dbv/flights-from-dubrovnik-airport')).toBe('')
+    // the request as a search keeps its last condition (owner2: "under 100 euro" was cut at 120 characters)
+    expect(requestQuery(OWNER)).toBe('tickets from Dubrovnik or Tivat on days December 26th through December 30th to any European city that are under 100 euro')
+    expect(requestQuery('Нужно купить билет на самолёт Москва — Казань на 10 января, в одну сторону')).toBe('купить билет на самолёт Москва — Казань на 10 января, в одну сторону')
+    expect(requestQuery('x '.repeat(100)).length).toBeLessThanOrEqual(150)
     // a season holding the days asked is no other date (it3: "Nonstop 1h 25m on 3/30 to 12/31. Price: $26")
     const dec = requestDates('December 26th through December 30th')!
     expect(checkDates(dec, 'Nonstop 1h 25m on 3/30 to 12/31. Price: $26')).toBe('unknown')
