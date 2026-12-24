@@ -645,15 +645,37 @@ export function buyAnswer(r: BuyResult, lang: 'en' | 'ru', show = 6): string {
       kids.slice(0, 3).forEach((o) => lines.push(`- ${offerLine(o, lang)}`))
     }
   } else lines.push(ru ? 'Подходящих объявлений на этих сайтах сейчас нет.' : 'No matching listings on these sites right now.')
-  if (r.askPrice?.length) {
+  // (it6 12-24) a shop selling new goods shows no price when the thing is out of stock (21vek: «Apple AirPods Pro 2
+  // MagSafe USB-C / MTJV3» - «Нет в наличии»): said on its own line below, not "ask the seller"
+  const kindOf = new Map(r.reads.map((s) => [s.shop.host, s.shop.kind]))
+  const sellers = (r.askPrice ?? []).filter((o) => kindOf.get(o.site) === 'used')
+  if (sellers.length) {
     lines.push('', ru ? 'Без цены (договорная или отдают даром) — цену спросить у продавца:' : 'No price on the listing (ask the seller; some give it away):')
-    r.askPrice.slice(0, 3).forEach((o) => lines.push(`- ${o.title}${o.location ? ` (${o.location}${o.date ? `, ${o.date}` : ''})` : ''} — [${o.site}](${o.url})`))
+    sellers.slice(0, 3).forEach((o) => lines.push(`- ${o.title}${o.location ? ` (${o.location}${o.date ? `, ${o.date}` : ''})` : ''} — [${o.site}](${o.url})`))
   }
   lines.push('', ru ? 'По сайтам:' : 'Site by site:')
   for (const s of r.reads) {
     const mine = r.offers.filter((o) => o.site === s.shop.host)
     if (s.status === 'blocked') lines.push(`- ${blockedLines([{ site: s.shop.host, why: s.why ?? '', url: s.url }], lang)[0]}`)
-    else if (!mine.length) lines.push(`- [${s.shop.host}](${s.url}): ${s.listings.length ? (ru ? `${s.listings.length} объявлений, подходящих нет` : `${s.listings.length} listings, none matching`) : ru ? 'ничего не нашлось' : 'nothing found'}`)
+    else if (!mine.length) {
+      const unpriced = s.shop.kind !== 'used' ? (r.askPrice ?? []).filter((o) => o.site === s.shop.host) : []
+      const u = unpriced[0]
+      lines.push(
+        `- [${s.shop.host}](${s.url}): ${
+          u
+            ? ru
+              ? `${s.listings.length} объявлений; сам товар есть — [«${u.title}»](${u.url}), но без цены (обычно это значит «нет в наличии»)`
+              : `${s.listings.length} listings; the thing itself is there — [${u.title}](${u.url}), but with no price (usually: out of stock)`
+            : s.listings.length
+              ? ru
+                ? `${s.listings.length} объявлений, подходящих нет`
+                : `${s.listings.length} listings, none matching`
+              : ru
+                ? 'ничего не нашлось'
+                : 'nothing found'
+        }`
+      )
+    }
     else lines.push(`- [${s.shop.host}](${s.url}): ${ru ? `${mine.length} подходящих, дешевле всего ${money(mine[0].price!, mine[0].currency)}` : `${mine.length} matching, cheapest ${money(mine[0].price!, mine[0].currency)}`}`)
   }
   lines.push(...directLine(r.reads, lang))

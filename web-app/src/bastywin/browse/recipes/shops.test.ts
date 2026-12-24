@@ -284,3 +284,18 @@ describe('shops: copies that never say "copy" (it5 12-24)', () => {
     expect(any.offers.map((o) => o.title).at(-1)).toBe('Детский велосипед Stels')
   })
 })
+
+describe('shops: the thing itself out of stock at a shop of new goods (it6 12-24, 21vek)', () => {
+  it('is named on that shop\'s line, not "none matching", and not under "ask the seller"', () => {
+    const AIR: BuyQuery = { product: 'airpods pro 2', country: 'BY', text: 'следи за ценой на AirPods Pro 2' }
+    const orig = { site: '21vek.by', title: 'Беспроводные наушники Apple AirPods Pro 2 MagSafe USB-C / MTJV3', url: 'https://www.21vek.by/headphones/mtjv3_apple.html' }
+    const caseFor = { site: '21vek.by', title: 'Чехол для наушников Bingo Silicone для Apple AirPods Pro 2', price: 9.59, currency: 'BYN', url: 'https://www.21vek.by/x' }
+    const used = { site: 'kufar.by', title: 'Apple AirPods Pro 2', price: 300, currency: 'BYN', url: 'https://www.kufar.by/item/1' }
+    expect(notTheThing(orig, AIR)).toBe('no price shown')
+    const r = { query: AIR, checkedAt: Date.UTC(2026, 11, 24, 22), offers: [used], askPrice: [orig], rejected: [{ title: caseFor.title, site: '21vek.by', why: 'an accessory' }],
+      reads: [{ shop: shop('kufar'), url: 'https://www.kufar.by/l?query=airpods', listings: [used], status: 'ok' as const }, { shop: shop('21vek'), url: 'https://www.21vek.by/search/?term=airpods', listings: [orig, caseFor], status: 'ok' as const }] }
+    const text = buyAnswer(r, 'ru')
+    expect(text).toContain('- [21vek.by](https://www.21vek.by/search/?term=airpods): 2 объявлений; сам товар есть — [«Беспроводные наушники Apple AirPods Pro 2 MagSafe USB-C / MTJV3»](https://www.21vek.by/headphones/mtjv3_apple.html), но без цены (обычно это значит «нет в наличии»)')
+    expect(text).not.toContain('цену спросить у продавца')
+  })
+})
