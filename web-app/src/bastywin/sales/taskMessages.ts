@@ -3,6 +3,7 @@ import type { Prompt } from '../agents/leads/prompts'
 import type { Lead, Run } from '../agents/leads/types'
 import type { SalesCard, WriteSettings } from './types'
 import { channelFor, checkDraft, languageOf, rewritePrompt, writePrompt } from './writer'
+import { communityGroup } from '../agents/leads/clients'
 
 /**
  * A task that asks for messages or posts ("найди клиентов и напиши им", "write 4 e-mails", "составь пост для
@@ -352,6 +353,27 @@ async function letter(deps: TaskWriterDeps, run: Run, lead: Lead, page: string):
  * Asked for posts, every group one can post in gets one first (it4 12-24: 8 of 10 drafts went to schools while the
  * request asked for a post in each parents' group).
  */
+/**
+ * One organisation, however a directory wrote it: "Этажи | Недвижимость", "ООО "ЭТАЖИ - Казань"" and "Этажи" got three
+ * letters (it6 12-24). Its first word without legal forms, places and quotes, with the numbers it has ("школа 3").
+ */
+export function orgKey(name: string, places: string[] = []): string {
+  const placeStems = places.flatMap((p) => p.toLowerCase().split(/[^\p{L}]+/u)).filter((w) => w.length >= 3).map((w) => w.slice(0, 5))
+  const words = shortName(name)
+    .toLowerCase()
+    .replace(/ё/g, 'е')
+    .replace(/[«»"'“”„]/g, ' ')
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((w) => w && !/^(?:ооо|оао|зао|пао|ао|ип|мкп|муп|мбоу|моу|гбоу|мадоу|мбдоу|чоу|ано|нко|llc|ltd|inc|gmbh|компания|группа)$/.test(w))
+    .filter((w) => !placeStems.includes(w.slice(0, 5)))
+  const first = words.find((w) => /\p{L}/u.test(w)) ?? ''
+  const nums = words.filter((w) => /^\d+$/.test(w))
+  return [first, ...nums].join(' ')
+}
+
+/** A business's own group (a salon's, a shop's) is a partner to write to, not a community to post in (it6: a wedding salon's VK group got a post). */
+const BUSINESS_GROUP = /салон|студи[яи]|магазин|агентств|ателье|клиник|компани|бутик|(?<![\p{L}])(?:ооо|ип)(?![\p{L}])|shop|store|salon|studio|agency|boutique/iu
+
 export async function writeTaskMessages(deps: TaskWriterDeps, run: Run, store: LeadStore, ask: WriteAsk, log: (line: string) => void, signal?: AbortSignal): Promise<number> {
   const leads = (await store.leads(run.id)).filter((l) => l.kind !== 'group' || postable(l))
   const have = leads.filter((l) => l.message).length
@@ -360,10 +382,23 @@ export async function writeTaskMessages(deps: TaskWriterDeps, run: Run, store: L
   const pool = posts ? groups : leads
   const want = ask.count ?? (posts ? Math.min(12, groups.length) : Math.min(10, leads.length))
   const todo = pool.filter((l) => !l.message).sort((a, b) => rank(a) - rank(b) || b.fit - a.fit)
+  const areas = run.profile?.areas ?? []
+  // a group by its whole name ("Подслушано Мотовилиха" is not "Подслушано Пермь"), an organisation by orgKey
+  const keyOf = (l: Lead) => (l.kind === 'group' ? `group:${shortName(l.name).toLowerCase().replace(/\s+/g, ' ').trim()}` : orgKey(l.name, areas))
+  const done = new Map(leads.filter((l) => l.message).map((l) => [keyOf(l), l.name] as const))
   let written = 0
   let dropped = 0
   for (const lead of todo) {
     if (have + written >= want || signal?.aborted) break
+    const key = keyOf(lead)
+    if (key && done.has(key)) {
+      log(`no second message to ${lead.name}: the same organisation as ${done.get(key)}`)
+      continue
+    }
+    if (lead.kind === 'group' && BUSINESS_GROUP.test(lead.name) && !communityGroup(lead.name)) {
+      log(`no post to ${lead.name}: a business's own group, not a community`)
+      continue
+    }
     const page = deps.page?.(lead.url) ?? lead.excerpt ?? ''
     try {
       const message =
@@ -375,6 +410,7 @@ export async function writeTaskMessages(deps: TaskWriterDeps, run: Run, store: L
       }
       if (!message) continue
       await store.putLead({ ...lead, message })
+      if (key) done.set(key, lead.name)
       written++
       log(`wrote a ${lead.kind === 'group' ? 'post' : 'message'} to ${lead.name} (from ${lead.url})`)
     } catch (e) {

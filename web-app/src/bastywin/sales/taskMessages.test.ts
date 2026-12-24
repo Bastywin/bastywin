@@ -172,6 +172,15 @@ describe('posts and letters say only what the person gave (it4 12-24: «ател
     expect(first.user).not.toContain('найди группы')
   })
 
+  it('one organisation gets one message; a business group gets no post (it6 12-24: three letters to Этажи, a post to a wedding salon)', async () => {
+    const { orgKey } = await import('./taskMessages')
+    const k = (n: string) => orgKey(n, ['Казань'])
+    expect(k('Этажи | Недвижимость')).toBe(k('ООО "ЭТАЖИ - Казань"'))
+    expect(k('Этажи')).toBe(k('ООО "ЭТАЖИ - Казань"'))
+    expect(k('Школа №3 Ростов-на-Дону')).not.toBe(k('Школа №86'))
+    expect(k('SKYROOM')).not.toBe(k('Этажи'))
+  })
+
   it('a team writes «мы», a letter is no reply, a partner letter ends with the ask (it6 12-24, Kazan cleaning)', async () => {
     const { checkLetter, shortName } = await import('./taskMessages')
     const team = 'У нас небольшая клининговая компания в Казани, три человека: генеральная уборка квартир, уборка после ремонта, мойка окон.'
