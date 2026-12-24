@@ -98,3 +98,12 @@ describe('the sites not read are named (it5 12-24: Avito refused the visit, the 
     expect(offerDigest(p, [], { ru: false, good: 60, queries: 1, pages: 1 })).not.toContain('Not read')
   })
 })
+
+describe('an offer line says only what the page says (it6 12-24: "15 000*₽* · yes")', () => {
+  it('drops markup around the money and bare yes/unknown fields', () => {
+    const l = lead('Goodyear Ice Navi 6, 205/55 R16', '15 000*₽*', 70, 'https://baza.drom.ru/x', { facts: [{ label: 'price', value: '15 000*₽*' }, { label: 'наличие', value: 'yes' }, { label: 'состояние', value: 'неизвестно' }] })
+    const text = offerDigest({ must: ['205/55 R16'] } as Profile, [l], { ru: true, good: 60, queries: 1, pages: 1 })
+    expect(text).toContain('Goodyear Ice Navi 6, 205/55 R16 — 15 000₽ — https://baza.drom.ru/x')
+    expect(text).not.toMatch(/· yes|неизвестно|\*/)
+  })
+})

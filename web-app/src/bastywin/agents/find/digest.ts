@@ -49,6 +49,8 @@ export function ownWords(what: string, name: string): string {
  * summary named route pages with no price and dropped every link). A top agent answers "Ryanair DBV→KRK, Sat 26 Dec,
  * €29.79, <link>", and code writes that line without inventing anything.
  */
+const BARE = /^(?:yes|no|true|false|unknown|n\/a|none|да|нет|неизвестно|не указано|не указан[аоы]?|-|—)$/i
+
 export function offerDigest(
   p: Profile,
   results: Lead[],
@@ -62,9 +64,12 @@ export function offerDigest(
   const other = results.filter((l) => l.differs?.length && priceOf(l.facts) && !odd.has(l)).sort((a, b) => cost(a) - cost(b))
   const unsure = results.filter((l) => (l.fit < o.good || odd.has(l)) && !l.differs?.length).sort((a, b) => b.fit - a.fit || cost(a) - cost(b))
   const line = (l: Lead, i: number) => {
-    const price = priceOf(l.facts)?.value ?? (ru ? 'цена не указана' : 'no price shown')
+    // a page's markup around the money ("15 000*₽*") is no part of the price (it6 12-24, drom.ru)
+    const shown = priceOf(l.facts)?.value?.replace(/[*_]+/g, '').replace(/\s{2,}/g, ' ').trim()
+    const price = shown || (ru ? 'цена не указана' : 'no price shown')
     const facts = (l.facts ?? [])
-      .filter((f) => f.value && f.value !== priceOf(l.facts)?.value && !/price|cost|fare|цен|стоим|тариф/i.test(f.label))
+      // a field the model answered with a bare "yes" or "unknown" says nothing to the reader (it6: "· yes")
+      .filter((f) => f.value && !BARE.test(f.value.trim()) && f.value !== priceOf(l.facts)?.value && !/price|cost|fare|цен|стоим|тариф/i.test(f.label))
       .slice(0, 2)
       .map((f) => f.value.slice(0, 60))
     if (!facts.length && l.what) {
