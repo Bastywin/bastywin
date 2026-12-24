@@ -13,7 +13,9 @@ export type PriceLimit = { max: number; cur: string }
 export type DateRange = { from: string; to: string; text: string }
 /** A trip's ends as the request writes them; `to` empty = anywhere. */
 export type Trip = { from: string[]; to: string[] }
-export type Checks = { price?: PriceLimit; dates?: DateRange; trip?: Trip }
+/** A condition that names a particular thing ("used Toyota RAV4", "Bosch", "205/55 R16"): the words an offer must name. */
+export type Named = { cond: string; tokens: string[] }
+export type Checks = { price?: PriceLimit; dates?: DateRange; trip?: Trip; yearMin?: number; named?: Named[] }
 export type Verdict = 'yes' | 'no' | 'unknown'
 
 const MONTHS: Array<[number, RegExp]> = [
@@ -277,12 +279,93 @@ export function isTripCond(cond: string, trip?: Trip): boolean {
   return ANY.test(low.replace(/^(?:to|в|до)\s+/, '')) && /city|cities|город|europe|европ|country|стран/i.test(low)
 }
 
-/** What code can check in a request: its price limit, dates and trip. */
-export function requestChecks(description: string, must: string[]): Checks {
+/** "2019 or newer", "от 2019 года", "не старше 2019": the earliest year a thing may be from. */
+export function yearMin(text: string): number | undefined {
+  const m =
+    text.match(/(?<!\d)((?:19|20)\d\d)\s*(?:г\.?|года?)?\s*(?:or newer|or later|and newer|and up|or above|\+|и новее|и моложе|и позже)/i) ??
+    text.match(/(?:newer than|later than|from|не старше|не ранее|от|с|после)\s*((?:19|20)\d\d)(?!\d)\s*(?:г\.?|года?|year|or newer)?/i)
+  return m ? Number(m[1]) : undefined
+}
+
+export function isYearCond(cond: string, min?: number): boolean {
+  return Boolean(min && cond.includes(String(min)) && yearMin(cond) === min)
+}
+
+/** The year a thing is from, by its own words ("2019 Toyota RAV4 LE", "Toyota RAV4 2021 г."). */
+export function checkYear(min: number, ...texts: string[]): Verdict {
+  for (const t of texts) {
+    const y = t.match(/(?<![\d.,$€£])((?:19[5-9]|20[0-3])\d)(?![\d.,])/)
+    if (y) return Number(y[1]) >= min ? 'yes' : 'no'
+  }
+  return 'unknown'
+}
+
+/**
+ * The words of a condition that name a particular thing: a model or size with digits ("RAV4", "205/55", "R16", "45"),
+ * a name the request writes with a capital (not its first word, not a place), Latin words in a Russian request.
+ */
+export function namedTokens(cond: string, description: string, places: string[] = []): string[] {
+  const placeWords = new Set(places.flatMap((p) => p.toLowerCase().split(/[^\p{L}\p{N}]+/u)).filter(Boolean))
+  const desc = description.replace(/^\s*\S+/, ' ')
+  const ru = /[А-Яа-яЁё]/.test(description)
+  const out: string[] = []
+  for (const raw of cond.split(/[\s,;()]+/)) {
+    const w = raw.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')
+    if (!w || placeWords.has(w.toLowerCase())) continue
+    const digits = /\d/.test(w) && (/\p{L}/u.test(w) || /\d[/x×]\d/.test(w) || /^\d{2,3}$/.test(w))
+    const asWritten = desc.match(new RegExp(`(?<![\\p{L}\\p{N}])${w.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'iu'))?.[0]
+    const capital = asWritten && (/^[A-ZА-ЯЁ]/.test(asWritten) || (ru && /^[A-Za-z]/.test(asWritten)))
+    if ((digits && asWritten) || (capital && w.length >= 2)) out.push(w)
+  }
+  return [...new Set(out)].slice(0, 4)
+}
+
+/** "205/55" -> a pattern for any 3/2-digit size, "RAV4" -> three letters and a digit. */
+const shape = (tok: string) =>
+  [...tok]
+    .map((c) => (/\d/.test(c) ? '\\d' : /[A-Za-z]/.test(c) ? '[A-Za-z]' : /[А-Яа-яЁё]/.test(c) ? '[А-Яа-яЁё]' : c.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')))
+    .join('')
+const has = (low: string, tok: string) => new RegExp(`(?<![\\p{L}\\p{N}])${tok.toLowerCase().replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'u').test(low)
+
+/**
+ * An offer against the thing the request names: all its words named = yes; another number in the place of one of them
+ * (215/65 for 205/55, iPhone 12 for 13) or none of them and another make named instead (a Volkswagen Tiguan for a
+ * Toyota RAV4, Kuppersberg for Bosch) = no; else unknown (a model code alone, "SMV4HVX33E 45 cm", may be the Bosch).
+ */
+export function checkNamed(tokens: string[], text: string): Verdict {
+  if (!tokens.length || !text.trim()) return 'unknown'
+  const low = text.toLowerCase()
+  const present = tokens.filter((t) => has(low, t))
+  if (present.length === tokens.length) return 'yes'
+  for (const t of tokens) {
+    if (present.includes(t) || !/\d/.test(t)) continue
+    const other = text.match(new RegExp(`(?<![\\p{L}\\p{N}])${shape(t)}(?![\\p{L}\\p{N}])`, 'u'))
+    if (other && other[0].toLowerCase() !== t.toLowerCase()) return 'no'
+  }
+  if (present.length) return 'unknown'
+  // none of them: "no" when the offer names some other make (a Latin word with a capital, or a model with digits)
+  const other = text.replace(/\b(?:19|20)\d\d\b/g, ' ').match(/(?<![\p{L}])[A-Z][A-Za-z]{2,}|(?<![\p{L}\p{N}])[A-Za-z]+\d+[A-Za-z\d]*/gu) ?? []
+  const generic = /^(?:Used|New|For|Sale|The|And|With|Price|Buy|Best|Cheap|Car|Cars|Flight|Flights|Ticket|Tickets|Shop|Store|Online|Free|Auto|Motors?|Sales|Dealer|Inc|LLC|Ltd|Co)$/
+  return other.some((w) => !generic.test(w)) ? 'no' : 'unknown'
+}
+
+/** What code can check in a request: its price limit, dates, trip, earliest year and the things it names. */
+export function requestChecks(description: string, must: string[], item = '', places: string[] = []): Checks {
   const price = priceLimit(description) ?? must.map(priceLimit).find(Boolean)
   const dates = requestDates(description) ?? requestDates(must.filter((m) => datesIn(m).length).join(' - '))
   const trip = requestTrip(description)
-  return { ...(price ? { price } : {}), ...(dates ? { dates } : {}), ...(trip ? { trip } : {}) }
+  const year = yearMin(description)
+  const named = [item, ...must]
+    .filter((m) => m && !priceLimit(m) && !datesIn(m).length && !isYearCond(m, year))
+    .map((cond) => ({ cond, tokens: namedTokens(cond, description, places) }))
+    .filter((n) => n.tokens.length)
+  return {
+    ...(price ? { price } : {}),
+    ...(dates ? { dates } : {}),
+    ...(trip ? { trip } : {}),
+    ...(year ? { yearMin: year } : {}),
+    ...(named.length ? { named } : {}),
+  }
 }
 
 /**
@@ -301,10 +384,28 @@ function priceText(p: PriceLimit, ru: boolean): string {
   return ru ? `до ${v}` : `under ${v}`
 }
 
-/** The code's own answer for a condition, or undefined when the model's answer stands. */
-export function codeVerdict(cond: string, checks: Checks | undefined, isDate: (c: string) => boolean, dateTexts: string[], priceTexts: string[]): Verdict | undefined {
+/**
+ * The code's own answer for a condition, or undefined when the model's answer stands. `own` is the offer's own words
+ * (its name and note): the model, the year and the make are read off them, never off the rest of a list page.
+ */
+export function codeVerdict(
+  cond: string,
+  checks: Checks | undefined,
+  isDate: (c: string) => boolean,
+  dateTexts: string[],
+  priceTexts: string[],
+  own = '',
+  page = ''
+): Verdict | undefined {
   if (!checks) return undefined
   if (checks.price && isPriceCond(cond)) return checkPrice(checks.price, ...priceTexts)
   if (checks.dates && isDate(cond)) return checkDates(checks.dates, ...dateTexts)
+  if (checks.yearMin && isYearCond(cond, checks.yearMin)) return checkYear(checks.yearMin, own)
+  const named = checks.named?.find((n) => n.cond === cond)
+  if (named && own) {
+    const v = checkNamed(named.tokens, own)
+    // a page of its own whose name is the shop's: the page itself naming the thing is no "no"
+    return v === 'no' && page && checkNamed(named.tokens, page) === 'yes' ? 'unknown' : v
+  }
   return undefined
 }

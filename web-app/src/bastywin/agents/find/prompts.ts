@@ -276,9 +276,10 @@ export function asPlan(x: unknown, brief: Brief): Profile {
   const asked = list(o.must, 5).filter((m) => !placeOnly(m, list(o.places, 6)))
   const wishes = asked.filter(isPreference)
   const named = latinNames(brief.description, `${item} ${asked.join(' ')}`)
-  const checks = requestChecks(brief.description, asked)
-  const conds = withChecks([...(named.length ? [named.join(' ')] : []), ...asked.filter((m) => !isPreference(m))], checks, isDateCond)
   const places = list(o.places, 6).filter((a) => isPlace(a) && !/^(online|anywhere|везде|онлайн|интернет)$/i.test(a) && !/^(?:any|любо)/i.test(a))
+  const named0 = [...(named.length ? [named.join(' ')] : []), ...asked.filter((m) => !isPreference(m))]
+  const checks = requestChecks(brief.description, named0, item, places)
+  const conds = withChecks(named0, checks, isDateCond)
   return {
     offer: String(o.goal ?? '').trim() || brief.description.trim().slice(0, 160),
     sellerWords: [],

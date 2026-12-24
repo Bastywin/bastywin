@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkDates, checkPrice, checkTrip, datesIn, isTripCond, priceLimit, requestChecks, requestDates, requestTrip, withChecks } from './conditions'
+import { checkDates, checkNamed, checkPrice, checkTrip, checkYear, codeVerdict, datesIn, isTripCond, namedTokens, priceLimit, requestChecks, requestDates, requestTrip, withChecks, yearMin } from './conditions'
 import { asPlan, isDateCond, offerMust, seedQueries, specificItem } from './prompts'
 
 const OWNER = 'Find me tickets from Dubrovnik or Tivat on days December 26th through December 30th to any European city that are under 100 euro.'
@@ -113,5 +113,41 @@ describe('conditions the code checks (owner 12-24: his ticket task kept 1 result
     expect(qs).toContain('cheap flight from Tivat')
     expect(qs.some((q) => /Dubrovnik Tivat/.test(q))).toBe(false)
     expect(qs.some((q) => /reddit|reviews/.test(q))).toBe(false)
+  })
+
+  it('the thing a request names: the make, model and size are read off the offer (sb3b: Tiguans and an F-150 passed as a RAV4)', () => {
+    const rav = 'Find me a used Toyota RAV4, 2019 or newer, under $22,000 near Denver'
+    expect(namedTokens('used Toyota RAV4', rav, ['Denver'])).toEqual(['Toyota', 'RAV4'])
+    expect(checkNamed(['Toyota', 'RAV4'], '2019 Toyota RAV4 LE, $15,999, 64,659 miles')).toBe('yes')
+    expect(checkNamed(['Toyota', 'RAV4'], '2019 Volkswagen Tiguan $12,966')).toBe('no')
+    expect(checkNamed(['Toyota', 'RAV4'], '2020 Ford F-150 XL')).toBe('no')
+    expect(checkNamed(['Toyota', 'RAV4'], '2026 Toyota 4Runner 2.4L')).toBe('unknown')
+    const tyres = 'Нужны зимние шины 205/55 R16, комплект из 4 штук, можно б/у, в Новосибирске'
+    expect(namedTokens('шины 205/55 R16', tyres)).toEqual(['205/55', 'R16'])
+    expect(checkNamed(['205/55', 'R16'], 'Triangle PL01 SnowLink 215/65 R16')).toBe('no')
+    expect(checkNamed(['205/55', 'R16'], 'Nokian Hakkapeliitta 9 205/55 R16 б/у 4 шт, 12 000 ₽')).toBe('yes')
+    const bosch = 'Хочу купить посудомоечную машину Bosch шириной 45 см в Казани'
+    expect(namedTokens('Bosch', bosch)).toEqual(['Bosch'])
+    expect(checkNamed(['Bosch'], 'Kuppersberg GS 4505, 29 990 ₽')).toBe('no')
+    // a model code alone may be the Bosch: not dropped
+    expect(checkNamed(['Bosch', '45'], 'SMV4HVX33E 45 см, 39 990 ₽')).toBe('unknown')
+    expect(checkNamed(['Bosch', '45'], 'Bosch SPV2HKX42E 60 см')).toBe('no')
+  })
+
+  it('the earliest year: "2019 or newer", "от 2019 года"', () => {
+    expect(yearMin('used Toyota RAV4, 2019 or newer, under $22,000')).toBe(2019)
+    expect(yearMin('машина не старше 2018 года')).toBe(2018)
+    expect(yearMin('a plumber in Denver')).toBeUndefined()
+    expect(checkYear(2019, '2021 Toyota RAV4 AWD LE')).toBe('yes')
+    expect(checkYear(2019, '2017 Toyota RAV4 XLE $14,500')).toBe('no')
+    expect(checkYear(2019, 'Toyota RAV4 LE')).toBe('unknown')
+    const rav = 'Find me a used Toyota RAV4, 2019 or newer, under $22,000 near Denver'
+    const checks = requestChecks(rav, ['2019 or newer', 'under $22,000'], 'used Toyota RAV4', ['Denver'])
+    expect(checks.yearMin).toBe(2019)
+    expect(checks.named).toEqual([{ cond: 'used Toyota RAV4', tokens: ['Toyota', 'RAV4'] }])
+    const v = (cond: string, own: string, price = '') => codeVerdict(cond, checks, () => false, [own], [price, own], own)
+    expect(v('used Toyota RAV4', '2019 Volkswagen Tiguan')).toBe('no')
+    expect(v('2019 or newer', '2017 Toyota RAV4')).toBe('no')
+    expect(v('under $22,000', '2021 Toyota RAV4', '$12,999')).toBe('yes')
   })
 })

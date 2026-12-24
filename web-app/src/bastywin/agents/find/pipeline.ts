@@ -504,7 +504,7 @@ export class FindRunner {
     }
     const said = must.map((m, i) => {
       // a price and a date are read off the offer and compared by code (owner 12-24: the model said "no" to real fares)
-      const code = codeVerdict(m, p.checks, isDateCond, [factLine(facts0), own, read], [priceOf(facts0)?.value ?? '', own])
+      const code = codeVerdict(m, p.checks, isDateCond, [factLine(facts0), own, read], [priceOf(facts0)?.value ?? '', own], `${answer.name} ${answer.what ?? ''}`, read)
       if (code) return code
       const a = answer.must?.[i] ?? 'unknown'
       return a === 'no' && doubtfulNo(m, read, p.resultKind === 'business') ? 'unknown' : a
@@ -660,7 +660,7 @@ export class FindRunner {
       }
       const entryFacts = readFacts(p.fields ?? [], e.facts)
       const said = must.map((m, i) => {
-        const code = codeVerdict(m, p.checks, isDateCond, [factLine(entryFacts), about], [priceOf(entryFacts)?.value ?? '', e.note ?? '', name])
+        const code = codeVerdict(m, p.checks, isDateCond, [factLine(entryFacts), about], [priceOf(entryFacts)?.value ?? '', e.note ?? '', name], `${name} ${e.note ?? ''}`)
         if (code) return code
         const a = e.must?.[i] ?? 'unknown'
         // a size or a year the page itself is about counts for its entries ("посудомоечные машины 45 см")
