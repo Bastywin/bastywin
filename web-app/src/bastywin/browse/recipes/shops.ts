@@ -389,7 +389,7 @@ export function refusal(pageText: string, title: string): string | undefined {
   return undefined
 }
 
-const TRACKING = /^(utm_\w+|itmmeta|itmprp|hash|_skw|epid|_trkparms|_trksid|ref|ref_|spm|clid|yclid|gclid|fbclid|from|srsltid|sr|qid|keywords|crid|sprefix)$/i
+const TRACKING = /^(utm_\w+|itmmeta|itmprp|hash|_skw|epid|_trkparms|_trksid|ref|ref_|spm|clid|yclid|gclid|fbclid|from|srsltid|sr|qid|keywords|crid|sprefix|context)$/i
 
 /** The exact page link without the shop's tracking parts ("ebay.com/itm/277465348596"). */
 export function cleanLink(url: string): string {

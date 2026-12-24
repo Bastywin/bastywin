@@ -56,6 +56,7 @@ describe('shops: reading any results page', () => {
     expect(parsePrice('570,00 ƃ', '')).toEqual({ value: 570, currency: 'BYN' })
     expect(parsePrice('520,39 Ҕ', '')).toEqual({ value: 520.39, currency: 'BYN' })
     expect(cleanLink('https://www.ozon.ru/product/x-123/?utm_source=a&from=b&sku=1')).toBe('https://www.ozon.ru/product/x-123/?sku=1')
+    expect(cleanLink('https://www.avito.ru/omsk/telefony/iphone_15_128_gb_8589511867?context=H4sIAAAA')).toBe('https://www.avito.ru/omsk/telefony/iphone_15_128_gb_8589511867')
   })
 
   it('puts aside what is not the thing: other models, boxes, cases, parts, over budget', () => {
