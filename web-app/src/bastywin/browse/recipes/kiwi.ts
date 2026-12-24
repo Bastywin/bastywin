@@ -207,6 +207,8 @@ export type Trip = {
   to: KiwiPlace[]
   out: string
   back?: string
+  /** No return was named: also one way on each day from `out` to `back` (at most 5 days in all). */
+  flexOut?: boolean
   /** Longest flight time each way, in minutes (a hard condition). */
   maxMinutes?: number
   /** Highest total price (a hard condition), in `currency`. */
@@ -224,6 +226,13 @@ const nameOf = (slug: string) => KIWI_PLACES.find((p) => p.slug === slug)?.name 
  * The searches for a trip: every origin round trip (cheapest and fastest), each leg one way (more offers per page),
  * and the nearby airports' legs one way (an open-jaw trip is one of those with a leg of the main search).
  */
+/** Every day from a to b (ISO dates), both included. */
+function daysBetween(a: string, b: string): string[] {
+  const out: string[] = []
+  for (let d = new Date(`${a}T12:00:00Z`); d <= new Date(`${b}T12:00:00Z`) && out.length < 31; d.setUTCDate(d.getUTCDate() + 1)) out.push(d.toISOString().slice(0, 10))
+  return out
+}
+
 export function planSearches(t: Trip): PlannedSearch[] {
   const out: PlannedSearch[] = []
   const add = (s: PlannedSearch) => {
@@ -236,6 +245,9 @@ export function planSearches(t: Trip): PlannedSearch[] {
         add({ url: kiwiUrl(f.slug, to.slug, t.out, t.back, 'duration', t.currency), kind: 'round', from: f.slug, to: to.slug, label: `${f.name} ⇄ ${to.name}, ${t.out} – ${t.back}, fastest first` })
       }
       add({ url: kiwiUrl(f.slug, to.slug, t.out, undefined, 'price', t.currency), kind: 'out', from: f.slug, to: to.slug, label: `${f.name} → ${to.name}, ${t.out}, one way` })
+      for (const day of t.flexOut && t.back ? daysBetween(t.out, t.back).slice(1, 5) : []) {
+        add({ url: kiwiUrl(f.slug, to.slug, day, undefined, 'price', t.currency), kind: 'out', from: f.slug, to: to.slug, label: `${f.name} → ${to.name}, ${day}, one way (any of the days asked)` })
+      }
       if (t.back) add({ url: kiwiUrl(to.slug, f.slug, t.back, undefined, 'price', t.currency), kind: 'back', from: to.slug, to: f.slug, label: `${to.name} → ${f.name}, ${t.back}, one way` })
     }
   }

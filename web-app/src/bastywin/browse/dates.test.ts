@@ -16,6 +16,12 @@ describe('dates in a request', () => {
     expect(parseDates('New York to Miami on January 10', today)).toEqual({ out: '2027-01-10', back: undefined })
     expect(parseDates('2027-02-03 to 2027-02-09', today)).toEqual({ out: '2027-02-03', back: '2027-02-09' })
   })
+  it('reads a range of days in one month', () => {
+    expect(parseDates('flights from Dubrovnik to Milan, December 26-30', today)).toEqual({ out: '2026-12-26', back: '2026-12-30' })
+    expect(parseDates('билеты из Тивата в Милан 26–30 декабря', today)).toEqual({ out: '2026-12-26', back: '2026-12-30' })
+    expect(parseDates('Milan 26-30 December', today)).toEqual({ out: '2026-12-26', back: '2026-12-30' })
+  })
+
   it('never invents a date', () => {
     expect(parseDates('cheap bicycle in Minsk', today)).toEqual({ out: undefined, back: undefined })
     expect(parseDates('iPhone 15 128 GB', today)).toEqual({ out: undefined, back: undefined })

@@ -26,6 +26,9 @@ export type TripAsk = {
   toEn?: { city: string; country: string }
   out: string
   back?: string
+  /** Two dates and no word about a return ("26-30 December"): a one-way ticket on any of those days is as likely as a
+   * round trip, so both are searched. */
+  flexOut?: boolean
   transport: Transport
   lang: 'en' | 'ru'
 }
@@ -67,7 +70,9 @@ export async function tripOf(text: string, areas: string[], today: Date, llm?: L
   if (!d.out) return undefined
   const lang = /[а-яё]/i.test(text) ? 'ru' : 'en'
   const oneWay = /one[- ]way|в одну сторону|без обратного/i.test(text)
-  const base = { out: d.out, back: oneWay ? undefined : d.back, transport: transportOf(text), lang } as const
+  const returns = /обратн|назад|возвра|\bback\b|\breturn|round[- ]trip|туда[- ]и[- ]обратно|туда-обратно/i.test(text)
+  const flexOut = !oneWay && !returns && !!d.back
+  const base = { out: d.out, back: oneWay ? undefined : d.back, ...(flexOut ? { flexOut } : {}), transport: transportOf(text), lang } as const
   const plan = areas.map((a) => a.split(',')[0].trim()).filter(Boolean)
   const planned = plan.length >= 2 && plan[0].toLowerCase() !== plan[1].toLowerCase()
   if (llm) {
@@ -192,6 +197,7 @@ export async function tripFlights(deps: BrowseDeps, ask: TripAsk, currency?: str
     to: [kiwiPlace(ask.toEn.city, ask.toEn.country)],
     out: ask.out,
     back: ask.back,
+    flexOut: ask.flexOut,
     currency: currency ?? 'eur',
     nearby: true,
   }

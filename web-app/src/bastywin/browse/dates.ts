@@ -65,7 +65,21 @@ function absolute(text: string, today: Date): Found[] {
     const d = mo === undefined ? undefined : dated(Number(m[2]), mo, undefined, today)
     if (d) out.push({ at: m.index ?? 0, date: d })
   }
-  return out.sort((a, b) => a.at - b.at)
+  // a range of days in one month: "26-30 December", "26–30 декабря", "December 26-30"
+  for (const m of text.matchAll(/(?<![\d.])(\d{1,2})\s*[-–—]\s*(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?([A-Za-zА-Яа-яЁё]{3,})/g)) {
+    const mo = monthOf(m[3])
+    const a = mo === undefined ? undefined : dated(Number(m[1]), mo, undefined, today)
+    const b = mo === undefined ? undefined : dated(Number(m[2]), mo, undefined, today)
+    if (a && b && b > a) out.push({ at: m.index ?? 0, date: a }, { at: (m.index ?? 0) + 1, date: b })
+  }
+  for (const m of text.matchAll(/\b([A-Za-z]{3,})\.?\s+(\d{1,2})\s*[-–—]\s*(\d{1,2})\b/g)) {
+    const mo = monthOf(m[1])
+    const a = mo === undefined ? undefined : dated(Number(m[2]), mo, undefined, today)
+    const b = mo === undefined ? undefined : dated(Number(m[3]), mo, undefined, today)
+    if (a && b && b > a) out.push({ at: m.index ?? 0, date: a }, { at: (m.index ?? 0) + 1, date: b })
+  }
+  // the same day found by two patterns counts once
+  return out.sort((a, b) => a.at - b.at).filter((f, i, all) => all.findIndex((g) => g.date.getTime() === f.date.getTime()) === i)
 }
 
 export type TripDates = { out?: string; back?: string }

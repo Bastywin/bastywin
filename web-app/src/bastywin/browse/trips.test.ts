@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { departureResults, flightResults, transportOf, tripOf } from './trips'
-import type { FlightResult } from './recipes/kiwi'
+import { planSearches, type FlightResult } from './recipes/kiwi'
 import type { FlightOffer } from './types'
 
 const today = new Date(Date.UTC(2026, 11, 24, 9))
@@ -13,6 +13,21 @@ describe('a trip in any task: the route and date go into the sites', () => {
     // no model answer: the places the task's plan named
     const plain = await tripOf('flights from Ostrava to Brno on December 27, one way', ['Ostrava, Czechia', 'Brno'], today)
     expect(plain).toMatchObject({ from: 'Ostrava', to: 'Brno', out: '2026-12-27', back: undefined, transport: 'flight' })
+  })
+
+  it('two dates and no return named: round trip AND one way on each of those days', async () => {
+    const t = await tripOf('cheap flights from Dubrovnik to Milan, December 26-30, under 100 euro', ['Dubrovnik', 'Milan'], today)
+    expect(t).toMatchObject({ out: '2026-12-26', back: '2026-12-30', flexOut: true })
+    const plan = planSearches({ from: [{ slug: 'dubrovnik-croatia', name: 'Dubrovnik', ru: 'Дубровник', codes: ['DBV'] }], to: [{ slug: 'milan-italy', name: 'Milan', ru: 'Милан', codes: ['MXP'] }], out: t!.out, back: t!.back, flexOut: true, nearby: false })
+    const oneWay = plan.filter((s) => s.kind === 'out').map((s) => s.url.match(/\d{4}-\d{2}-\d{2}/)![0])
+    expect(oneWay).toEqual(['2026-12-26', '2026-12-27', '2026-12-28', '2026-12-29', '2026-12-30'])
+    expect(plan.some((s) => s.kind === 'round')).toBe(true)
+    // a return named: a round trip, no extra days
+    const r = await tripOf('flights Dubrovnik to Milan, out December 26, back December 30', ['Dubrovnik', 'Milan'], today)
+    expect(r?.flexOut).toBeUndefined()
+    const ow = await tripOf('flights Dubrovnik to Milan December 26-30, one way', ['Dubrovnik', 'Milan'], today)
+    expect(ow).toMatchObject({ back: undefined })
+    expect(ow?.flexOut).toBeUndefined()
   })
 
   it('no date or no trip: nothing to type in, the search alone answers', async () => {
