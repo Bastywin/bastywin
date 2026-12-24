@@ -305,4 +305,20 @@ export const SCENARIOS: Scenario[] = [
       'spaces, supermarkets and delis, caterers, airlines and travel lounges. Other coffee roasters and coffee ' +
       'exporters are not customers.',
   },
+  {
+    // the owner's own task, word for word (Telegram 12-24 12:41 CET); he runs it for two hours, one session
+    id: 'en-owner-tickets-dbv-tiv',
+    template: 'watch',
+    lang: 'en',
+    kind: 'find',
+    request:
+      'Find me tickets from Dubrovnik or Tivat on days January 26th through January 30th to any European city that are under 100 euro.',
+    watch: true,
+    alertBelow: 100,
+    expect: { minResults: 4, minUseful: 3, priceShare: 0.5 },
+    good:
+      'Concrete flights from Dubrovnik (DBV) or Tivat (TIV) to European cities on January 26-30, 2027, each with ' +
+      'its date, route, airline or ticket site, a price under 100 EUR and a link to the offer. Pages without a ' +
+      'price for those days, other dates, or prices over 100 EUR do not count.',
+  },
 ]
