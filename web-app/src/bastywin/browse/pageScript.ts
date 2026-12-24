@@ -96,7 +96,7 @@ export function bwPage(cmd: PageCmd, arg?: any): string {
     }
     const short = text.length < 3000
     const said = text.match(
-      /verify (that )?you are (a )?human|are you a (human|robot)|unusual traffic|press (&|and) hold|confirm you are not a robot|подтвердите, что вы не робот|вы не робот|я не робот|подозрительн\w* трафик|доступ (к сайту )?ограничен/
+      /verify (that )?you are (a )?human|are you a (human|robot)|unusual traffic|press (&|and) hold|confirm you are not a robot|подтвердите, что вы не робот|вы не робот|я не робот|вы, а не робот|подозрительн\w* трафик|доступ (к сайту )?ограничен/
     )
     if (said && short) return { kind: 'captcha', why: `"${said[0]}"` }
     if (short && /^(403|access denied|forbidden|доступ запрещ)/.test(title)) return { kind: 'denied', why: `"${clean(document.title)}"` }
