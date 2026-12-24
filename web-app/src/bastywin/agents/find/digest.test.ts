@@ -90,3 +90,11 @@ describe('a purchase is answered with prices and links, by code (owner 12-24: co
     expect(text).not.toContain('Recommended')
   })
 })
+
+describe('the sites not read are named (it5 12-24: Avito refused the visit, the answer did not say)', () => {
+  it('names them once, before the counts', () => {
+    const text = offerDigest(p, [lead('kiwi.com fare', '€45', 70, 'https://kiwi.example/')], { ru: true, good: 60, queries: 3, pages: 9, blocked: ['avito.ru', 'avito.ru', 'dns-shop.ru'] })
+    expect(text).toContain('Не прочитаны (сайт не пустил): avito.ru, dns-shop.ru.')
+    expect(offerDigest(p, [], { ru: false, good: 60, queries: 1, pages: 1 })).not.toContain('Not read')
+  })
+})

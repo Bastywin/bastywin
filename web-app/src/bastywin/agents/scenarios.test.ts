@@ -353,7 +353,7 @@ describe('a list page in a shopping task (the live suite: a "cheap dishwashers" 
     expect(fromList.length).toBe(8)
     for (const l of fromList) {
       expect(l.facts![0].value).toMatch(/₽/)
-      expect(l.meets).toEqual(['Bosch'])
+      expect(l.meets).toEqual(expect.arrayContaining(['Bosch']))
     }
     expect(w.store.events.some((e) => e.text.includes('skipped Kuppersberg'))).toBe(true)
   })

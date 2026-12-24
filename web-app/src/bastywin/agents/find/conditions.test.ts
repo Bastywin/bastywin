@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkDates, checkNamed, partName, echoes, unechoed, checkPrice, checkTrip, checkYear, codeVerdict, datesIn, isTripCond, namedTokens, priceLimit, requestChecks, requestDates, requestTrip, routeInUrl, withChecks, yearMin } from './conditions'
+import { checkDates, checkNamed, partName, echoes, unechoed, checkPrice, checkTrip, checkYear, codeVerdict, datesIn, isTripCond, namedTokens, priceLimit, requestChecks, requestDates, requestTrip, routeInUrl, withChecks, yearMin, requestSpecs, checkSpec } from './conditions'
 import { asPlan, isDateCond, offerMust, requestQuery, seedQueries, specificItem } from './prompts'
 
 const OWNER = 'Find me tickets from Dubrovnik or Tivat on days December 26th through December 30th to any European city that are under 100 euro.'
@@ -234,5 +234,57 @@ describe('conditions the code checks (owner 12-24: his ticket task kept 1 result
     expect(checkDates(dec, 'Nonstop 1h 25m on 3/30 to 12/31. Price: $26')).toBe('unknown')
     expect(checkDates(dec, 'round trip $140, Dec 9 - Dec 19')).toBe('no')
     expect(checkDates(dec, 'Ryanair, Sat 27 Dec, €36.99')).toBe('yes')
+  })
+})
+
+describe('sizes the request asks for (it5 12-24: "шириной 45 см" lost, 60 cm dishwashers kept; "205/55 R16" became "R16")', () => {
+  const TYRES = 'Нужны зимние шины 205/55 R16, комплект из 4 штук, можно б/у, в Новосибирске. Где дешевле всего?'
+  const DISH = 'Хочу купить посудомоечную машину Bosch шириной 45 см в Казани, подешевле, с доставкой'
+
+  it('a tyre size and a number with its unit are read off the request as it writes them', () => {
+    expect(requestSpecs(TYRES)).toEqual([{ cond: '205/55 R16', unit: 'tyre', values: [205, 55, 16] }])
+    expect(requestSpecs(DISH)).toEqual([{ cond: 'шириной 45 см', unit: 'cm', values: [45], dim: 'w' }])
+    expect(requestSpecs('iPhone 13 на 128 ГБ, до 30000 рублей')).toEqual([{ cond: '128 ГБ', unit: 'gb', values: [128] }])
+    expect(requestSpecs('a 55" TV under $500')[0]).toMatchObject({ unit: 'in', values: [55] })
+    expect(requestSpecs('комплект из 4 штук, 10 л.с., до 7000 ₽')).toEqual([])
+  })
+
+  it('checks an offer by the size it shows, of the same dimension', () => {
+    const [w45] = requestSpecs(DISH)
+    expect(checkSpec(w45, 'Bosch SPV2HKX39E, 45 см, 9 комплектов')).toBe('yes')
+    expect(checkSpec(w45, 'Bosch SPS4HMI10E ширина 44.8 см')).toBe('yes')
+    expect(checkSpec(w45, 'Посудомоечная машина Bosch SMS25AW01R 60 см')).toBe('no')
+    expect(checkSpec(w45, 'Bosch SMV4HVX31E, ширина 59.8 см, высота 81.5 см')).toBe('no')
+    expect(checkSpec(w45, 'Bosch Serie 2, высота 85 см')).toBe('unknown')
+    expect(checkSpec(w45, 'Bosch 60x85x55 см')).toBe('unknown')
+    expect(checkSpec(w45, 'Bosch Serie 4')).toBe('unknown')
+    const [tyre] = requestSpecs(TYRES)
+    expect(checkSpec(tyre, 'Nokian Hakkapeliitta R5 205/55R16 94R')).toBe('yes')
+    expect(checkSpec(tyre, 'Шина 125/70R16 докатка')).toBe('no')
+    expect(checkSpec(tyre, 'Зимние шины R16 в Новосибирске')).toBe('unknown')
+  })
+
+  it("the plan's part of a size gives way to the size, and code checks it", () => {
+    const checks = requestChecks(TYRES, ['R16', 'б/у'], 'зимние шины', ['Новосибирск'])
+    expect(checks.trip).toBeUndefined()
+    expect(checks.specs?.[0].cond).toBe('205/55 R16')
+    expect((checks.named ?? []).some((n) => n.cond === 'R16')).toBe(false)
+    const must = withChecks(['R16', 'б/у'], checks, () => false)
+    expect(must).toEqual(['205/55 R16', 'б/у'])
+    expect(codeVerdict('205/55 R16', checks, () => false, [], [], 'Шина 125/70R16')).toBe('no')
+    const dish = requestChecks(DISH, ['Bosch', 'с доставкой'], 'посудомоечная машина', ['Казань'])
+    expect(withChecks(['Bosch', 'с доставкой'], dish, () => false)).toEqual(['шириной 45 см', 'Bosch', 'с доставкой'])
+    expect(codeVerdict('шириной 45 см', dish, () => false, [], [], 'Bosch SMS25AW01R 60 см')).toBe('no')
+    // a menu's "узкие 45 см" on the page only makes the offer's "no" unsure
+    expect(codeVerdict('шириной 45 см', dish, () => false, [], [], 'Bosch SMS25AW01R 60 см', 'Каталог: узкие 45 см, полноразмерные 60 см')).toBe('unknown')
+  })
+
+  it('"из" that is "of" is no trip; a trip starts at a place or the request travels', () => {
+    expect(requestTrip(TYRES)).toBeUndefined()
+    expect(requestTrip('Диван из натуральной кожи в Казани')).toBeUndefined()
+    expect(requestTrip('как добраться из москвы в казань 10 января')).toEqual({ from: ['москвы'], to: ['казань'] })
+    expect(requestTrip('как добраться из москвы в казань')).toEqual({ from: ['москвы'], to: ['казань'] })
+    expect(requestTrip('Из Москвы в Казань подешевле')).toEqual({ from: ['Москвы'], to: ['Казань'] })
+    expect(requestTrip('used RAV4 from 2019 to 2022')).toBeUndefined()
   })
 })

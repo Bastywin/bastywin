@@ -349,9 +349,10 @@ export class FindRunner {
       // nothing kept: say so plainly, with what was asked and how much was searched (a top agent never goes silent)
       const ru = this.ru(run)
       const must = (run.profile.must ?? []).join(', ')
+      const blocked = [...this.blockedHosts].slice(0, 6).join(', ')
       const text = ru
-        ? `Ничего подходящего не нашлось${must ? ` (${must})` : ''}. Запросов: ${run.stats.queries}, прочитано страниц: ${run.stats.pages}.`
-        : `Nothing found that fits${must ? ` (${must})` : ''}. Searches: ${run.stats.queries}, pages read: ${run.stats.pages}.`
+        ? `Ничего подходящего не нашлось${must ? ` (${must})` : ''}.${blocked ? ` Не прочитаны (сайт не пустил): ${blocked}.` : ''} Запросов: ${run.stats.queries}, прочитано страниц: ${run.stats.pages}.`
+        : `Nothing found that fits${must ? ` (${must})` : ''}.${blocked ? ` Not read (the site refused the visit): ${blocked}.` : ''} Searches: ${run.stats.queries}, pages read: ${run.stats.pages}.`
       const fresh = await this.run()
       fresh.summary = text
       if (fresh.schedule) fresh.summaries = [...(fresh.summaries ?? []), { at: this.deps.now(), text }]
@@ -360,7 +361,7 @@ export class FindRunner {
     }
     // a purchase: the offers with their prices and links, written by code (nothing to invent)
     if (run.profile.resultKind === 'offer') {
-      const text = offerDigest(run.profile, results, { ru: this.ru(run), good: GOOD_FIT, since: run.schedule ? since : undefined, queries: run.stats.queries, pages: run.stats.pages })
+      const text = offerDigest(run.profile, results, { ru: this.ru(run), good: GOOD_FIT, since: run.schedule ? since : undefined, queries: run.stats.queries, pages: run.stats.pages, blocked: [...this.blockedHosts] })
       const fresh = await this.run()
       fresh.summary = text
       if (fresh.schedule) fresh.summaries = [...(fresh.summaries ?? []), { at: this.deps.now(), text }]

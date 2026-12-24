@@ -17,7 +17,9 @@ export type DateRange = { from: string; to: string; text: string }
 export type Trip = { from: string[]; to: string[] }
 /** A condition that names a particular thing ("used Toyota RAV4", "Bosch", "205/55 R16"): the words an offer must name. */
 export type Named = { cond: string; tokens: string[] }
-export type Checks = { price?: PriceLimit; dates?: DateRange; trip?: Trip; yearMin?: number; named?: Named[] }
+/** A size the request asks for: a tyre size ("205/55 R16" = [205, 55, 16]) or a number with its unit ("шириной 45 см"). */
+export type Spec = { cond: string; unit: string; values: number[]; dim?: string }
+export type Checks = { price?: PriceLimit; dates?: DateRange; trip?: Trip; yearMin?: number; named?: Named[]; specs?: Spec[] }
 export type Verdict = 'yes' | 'no' | 'unknown'
 
 const MONTHS: Array<[number, RegExp]> = [
@@ -235,6 +237,7 @@ export function isPriceCond(cond: string): boolean {
   return Boolean(priceLimit(cond))
 }
 
+const TRAVEL = /(?:авиа|билет|рейс|перел[её]т|пере[её]зд|поезд|самол[её]т|автобус|электрич|добрат|доехат|долетет|улетет|лететь|ехать|поездк|путешеств|трансфер|такси|маршрут|отправл|вылет)|\b(?:fly|flights?|flying|tickets?|trains?|bus(?:es)?|travel\w*|trips?|routes?|transfer|fares?|drive|driving|ride|get|getting|go|going|ferry|journey)\b/i
 const ANY = /^(?:any(?:\s|$)|anywhere|everywhere|somewhere|wherever|all\s|европ|любо|куда угодно|куда-нибудь|везде)/i
 const SPLIT = /\s+(?:or|и|или|and)\s+|\s*[/,]\s*/i
 
@@ -245,16 +248,21 @@ const SPLIT = /\s+(?:or|и|или|and)\s+|\s*[/,]\s*/i
  */
 export function requestTrip(text: string): Trip | undefined {
   const t = text.replace(/\s+/g, ' ')
-  const stop = '(?=\\s+(?:on|in|for|between|during|under|below|that|which|with|at|by|departing|leaving|around|before|after|next|this|within|cheaper|no more|до\\s+\\d|на|с|по|за|дешевле|не|чтобы|в\\s+период|в\\s+пределах)(?:\\s|$)|[.,;:?!(]|\\s[—–]\\s|$)'
+  const stop = '(?=\\s+(?:on|in|for|between|during|under|below|that|which|with|at|by|departing|leaving|around|before|after|next|this|within|cheaper|no more|до\\s+\\d|на|с|по|за|дешевле|подешевле|не|чтобы|в\\s+период|в\\s+пределах)(?:\\s|$)|[.,;:?!(]|\\s[—–]\\s|$)'
   const en = t.match(new RegExp(`\\bfrom\\s+(.+?)\\s+to\\s+(.+?)${stop}`, 'i'))
   const ru = t.match(new RegExp(`(?:^|\\s)из\\s+(.+?)\\s+(?:в|во|до|на)\\s+(.+?)${stop}`, 'i'))
   const m = en ?? ru ?? dashTrip(t)
   if (!m) return undefined
+  // "комплект из 4 штук, можно б/у, в Новосибирске", "диван из натуральной кожи в Казани": "из" is "of", no trip
+  // (it5 12-24: a tyre search read as a trip from "4 штук" and "можно б" to Новосибирск). A trip starts at a place
+  // written with a capital, or the request says it travels.
+  if (/^\s*\d/.test(m[1])) return undefined
+  if (!TRAVEL.test(t) && !/^\s*(?:the\s+)?[A-ZА-ЯЁ]/.test(m[1])) return undefined
   const ends = (s: string) =>
     s
       .split(SPLIT)
-      .map((x) => x.replace(/^(?:the|a|an)\s+/i, '').trim())
-      .filter((x) => x && /\p{L}{2,}/u.test(x))
+      .map((x) => x.replace(/^(?:the|a|an)\s+/i, '').replace(/(?:^|\s+)\d.*$/, '').trim())
+      .filter((x) => x && /\p{L}{2,}/u.test(x) && !/^(?:можно|нужн|хочу|please)/i.test(x))
   // "from Dubrovnik or Tivat on days December 26th through December 30th to ...": the start ends at its first other word
   const start = m[1].split(/\s+(?:on|in|for|between|during|at|by|departing|leaving|around|before|after|next|this|within|under|below|на|с|по|за|до)(?:\s|$)/i)[0]
   const from = ends(start).filter((x) => !ANY.test(x))
@@ -500,14 +508,109 @@ export function partName(name: string, request: string): string | undefined {
   return request.toLowerCase().includes(stem) ? undefined : m[0]
 }
 
+const UNITS: Array<[string, string]> = [
+  ['cm', 'см|cm|сантиметр\\p{L}*'],
+  ['mm', 'мм|mm|миллиметр\\p{L}*'],
+  ['in', 'дюйм\\p{L}*|inch(?:es)?|″|"'],
+  ['gb', 'гб|gb|гигабайт\\p{L}*'],
+  ['tb', 'тб|tb|терабайт\\p{L}*'],
+  ['l', 'л(?!\\.\\s?с)|литр\\p{L}*|liters?|litres?'],
+]
+const DIMS: Array<[string, RegExp]> = [
+  ['w', /ширин\p{L}*|width|wide/iu],
+  ['h', /высот\p{L}*|height|tall/iu],
+  ['d', /глубин\p{L}*|depth|deep/iu],
+  ['diag', /диагонал\p{L}*|diagonal|экран\p{L}*|screen/iu],
+  ['len', /длин\p{L}*|length/iu],
+]
+const TYRE = /(?<![\p{N}])(\d{3})\s*\/\s*(\d{2})\s*(?:Z?R|R\s?F?)\s?(\d{2})(?![\p{N}])/giu
+const sizeRe = (alt: string) => new RegExp(`(?<![\\p{L}\\p{N}.,/])(\\d+(?:[.,]\\d+)?)\\s*-?\\s*(?:${alt})(?![\\p{L}])`, 'giu')
+const num = (x: string) => Number(x.replace(',', '.'))
+
+/** The dimension a size is of, by the word just before it ("шириной 45 см", "ширина: 44.8 см") or after ("45 cm wide"). */
+function dimAt(text: string, start: number, end: number): { dim?: string; from: number } {
+  const before = text.slice(Math.max(0, start - 22), start)
+  let best: { dim?: string; from: number } = { from: start }
+  for (const [d, re] of DIMS) {
+    const all = [...before.matchAll(new RegExp(re.source, 'giu'))]
+    const last = all[all.length - 1]
+    if (last && last.index !== undefined) {
+      const from = start - before.length + last.index
+      if (best.dim === undefined || from > best.from) best = { dim: d, from }
+    }
+  }
+  if (best.dim) return best
+  const after = text.slice(end, end + 14)
+  for (const [d, re] of DIMS) if (new RegExp(`^\\s*(?:в\\s+)?(?:${re.source})`, 'iu').test(after)) return { dim: d, from: start }
+  return best
+}
+
+/**
+ * The sizes a request asks for, each as the request writes it (it5 12-24: "шириной 45 см" was lost from a dishwasher
+ * search and 60 cm models came back as fits; "205/55 R16" became "R16" and a 125/70R16 spare was recommended).
+ */
+export function requestSpecs(description: string): Spec[] {
+  const t = description.replace(/\s+/g, ' ')
+  const out: Spec[] = []
+  for (const m of t.matchAll(TYRE)) out.push({ cond: m[0].trim(), unit: 'tyre', values: [num(m[1]), num(m[2]), num(m[3])] })
+  // a price is no size, nor a count of things
+  for (const [unit, alt] of UNITS) {
+    for (const m of t.matchAll(sizeRe(alt))) {
+      if (m.index === undefined) continue
+      const { dim, from } = dimAt(t, m.index, m.index + m[0].length)
+      out.push({ cond: t.slice(from, m.index + m[0].length).trim(), unit, values: [num(m[1])], ...(dim ? { dim } : {}) })
+    }
+  }
+  return out.slice(0, 3)
+}
+
+/** Each size of a unit in a text with its dimension; "44.8x81.5x55 см" gives each number with no dimension, as a set. */
+function sizesIn(text: string, unit: string): Array<{ v: number; dim?: string; set?: boolean }> {
+  const t = text.replace(/\s+/g, ' ')
+  if (unit === 'tyre') return []
+  const alt = UNITS.find((u) => u[0] === unit)?.[1]
+  if (!alt) return []
+  const out: Array<{ v: number; dim?: string; set?: boolean }> = []
+  for (const m of t.matchAll(new RegExp(`((?:\\d+(?:[.,]\\d+)?\\s*[xх×*]\\s*){1,2})(\\d+(?:[.,]\\d+)?)\\s*-?\\s*(?:${alt})(?![\\p{L}])`, 'giu'))) {
+    for (const n of `${m[1]}${m[2]}`.split(/[xх×*]/)) out.push({ v: num(n.trim()), set: true })
+  }
+  const bare = t.replace(new RegExp(`(?:\\d+(?:[.,]\\d+)?\\s*[xх×*]\\s*){1,2}\\d+(?:[.,]\\d+)?\\s*-?\\s*(?:${alt})(?![\\p{L}])`, 'giu'), (x) => ' '.repeat(x.length))
+  for (const m of bare.matchAll(sizeRe(alt))) {
+    if (m.index === undefined) continue
+    out.push({ v: num(m[1]), dim: dimAt(bare, m.index, m.index + m[0].length).dim })
+  }
+  return out
+}
+
+/**
+ * An offer against a size the request asks for: the same size = yes (44.8 cm is 45 cm); only other sizes of that unit,
+ * of the same dimension or of none named = no; a size of another dimension ("высота 85 см") or none at all = unknown.
+ */
+export function checkSpec(spec: Spec, text: string): Verdict {
+  if (!text.trim()) return 'unknown'
+  if (spec.unit === 'tyre') {
+    const sizes = [...text.matchAll(TYRE)].map((m) => [num(m[1]), num(m[2]), num(m[3])])
+    if (!sizes.length) return 'unknown'
+    return sizes.some((s) => s.every((v, i) => v === spec.values[i])) ? 'yes' : 'no'
+  }
+  const want = spec.values[0]
+  const near = (v: number) => Math.abs(v - want) <= Math.max(0.5, want * 0.03)
+  const sizes = sizesIn(text, spec.unit).filter((s) => s.set || !spec.dim || !s.dim || s.dim === spec.dim)
+  if (sizes.some((s) => near(s.v))) return 'yes'
+  // a set of sizes ("60x85x55 см") does not say which is the width
+  const plain = sizes.filter((s) => !s.set)
+  return plain.length && (!spec.dim || plain.some((s) => s.dim === spec.dim) || plain.length === sizes.length) ? 'no' : 'unknown'
+}
+
 /** What code can check in a request: its price limit, dates, trip, earliest year and the things it names. */
 export function requestChecks(description: string, must: string[], item = '', places: string[] = []): Checks {
   const price = priceLimit(description) ?? must.map(priceLimit).find(Boolean)
   const dates = requestDates(description) ?? requestDates(must.filter((m) => datesIn(m).length).join(' - '))
   const trip = requestTrip(description)
   const year = yearMin(description)
+  const specs = requestSpecs(description)
   const named = [item, ...must]
-    .filter((m) => m && !priceLimit(m) && !datesIn(m).length && !isYearCond(m, year))
+    .filter((m) => m && !priceLimit(m) && !datesIn(m).length && !isYearCond(m, year) && !specs.some((sp) => specCovers(sp, m)))
     .map((cond) => ({ cond, tokens: namedTokens(cond, description, places) }))
     .filter((n) => n.tokens.length)
   return {
@@ -516,7 +619,16 @@ export function requestChecks(description: string, must: string[], item = '', pl
     ...(trip ? { trip } : {}),
     ...(year ? { yearMin: year } : {}),
     ...(named.length ? { named } : {}),
+    ...(specs.length ? { specs } : {}),
   }
+}
+
+const flat = (s: string) => s.toLowerCase().replace(/[\s-]+/g, '')
+/** A plan's condition that says (part of) a size the request asks for: "R16" of "205/55 R16", "45 см" of "шириной 45 см". */
+function specCovers(spec: Spec, cond: string): boolean {
+  if (!/\d/.test(cond)) return false
+  if (flat(spec.cond).includes(flat(cond)) || flat(cond).includes(flat(spec.cond))) return true
+  return spec.unit !== 'tyre' && checkSpec({ ...spec, dim: undefined }, cond) === 'yes'
 }
 
 /**
@@ -524,9 +636,11 @@ export function requestChecks(description: string, must: string[], item = '', pl
  * dates each result had to meet), the trip's ends dropped (they are the trip, checked apart), the rest as they were.
  */
 export function withChecks(must: string[], checks: Checks, isDate: (c: string) => boolean): string[] {
-  const rest = must.filter((m) => !(checks.dates && isDate(m)) && !isTripCond(m, checks.trip))
+  const specs = checks.specs ?? []
+  // a size the request asks for, as it writes it, in place of the plan's part of it ("R16" for "205/55 R16")
+  const rest = must.filter((m) => !(checks.dates && isDate(m)) && !isTripCond(m, checks.trip) && !specs.some((sp) => specCovers(sp, m)))
   const price = checks.price && !rest.some(isPriceCond) ? [priceText(checks.price, /[А-Яа-яЁё]/.test(must.join(' ')))] : []
-  return [...rest, ...price, ...(checks.dates ? [checks.dates.text] : [])].slice(0, 6)
+  return [...specs.map((sp) => sp.cond), ...rest, ...price, ...(checks.dates ? [checks.dates.text] : [])].slice(0, 6)
 }
 
 function priceText(p: PriceLimit, ru: boolean): string {
@@ -552,6 +666,12 @@ export function codeVerdict(
   if (checks.price && isPriceCond(cond)) return checkPrice(checks.price, ...priceTexts)
   if (checks.dates && isDate(cond)) return checkDates(checks.dates, ...dateTexts)
   if (checks.yearMin && isYearCond(cond, checks.yearMin)) return checkYear(checks.yearMin, own)
+  const spec = checks.specs?.find((sp) => sp.cond === cond)
+  if (spec) {
+    // the offer's own words; its page saying the size only makes a "no" unsure (menus list "узкие 45 см")
+    const v = checkSpec(spec, own)
+    return v === 'no' && page && checkSpec(spec, page) === 'yes' ? 'unknown' : v
+  }
   const named = checks.named?.find((n) => n.cond === cond)
   if (named && own) {
     const v = checkNamed(named.tokens, own)
@@ -599,6 +719,7 @@ export function codeChecked(cond: string, checks: Checks | undefined, isDate: (c
     (checks.price && isPriceCond(cond)) ||
       (checks.dates && isDate(cond)) ||
       (checks.yearMin && isYearCond(cond, checks.yearMin)) ||
+      checks.specs?.some((sp) => sp.cond === cond) ||
       checks.named?.some((n) => n.cond === cond)
   )
 }

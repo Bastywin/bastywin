@@ -1,7 +1,7 @@
 import { citiesOf, isPlace, searchPlaces } from '../leads/places'
 import type { Prompt } from '../leads/prompts'
 import type { Brief, Hit, Lead, Profile } from '../leads/types'
-import { dayText, requestChecks, withChecks } from './conditions'
+import { dayText, requestChecks, requestTrip, withChecks } from './conditions'
 
 /**
  * Long search ("Create a task" under a chat answer, owner 12-22): prompts for any kind of search, not only buyers:
@@ -145,6 +145,22 @@ export function isPreference(cond: string): boolean {
 }
 
 /**
+ * A thing the request allows, not one it asks for: "можно б/у", "новые или б/у", "used is fine". As a condition every
+ * new offer failed it (it5 12-24: a tyre search's plan had "б/у" as a must for "можно б/у"). It ranks results instead.
+ */
+export function allowedOnly(cond: string, description: string): boolean {
+  const c = cond.trim()
+  if (c.length < 2) return false
+  const e = escapeRe(c)
+  const t = description.replace(/\s+/g, ' ')
+  return [
+    `(?:можно|допустимо|допускается|не против|подойд[её]т|подойдут|сойд[её]т|or even)\\s+(?:и\\s+|даже\\s+)?${e}(?![\\p{L}])`,
+    `(?:нов\\p{L}*|new)\\s+(?:или|or)\\s+${e}(?![\\p{L}])`,
+    `(?<![\\p{L}])${e}\\s+(?:тоже\\s+|also\\s+)?(?:подойд|пойд[её]т|можно|устроит|норм|is fine|are fine|is ok|are ok|ok(?![\\p{L}])|okay|acceptable)`,
+  ].some((r) => new RegExp(r, 'iu').test(t))
+}
+
+/**
  * A condition about the seller's service, not the thing: delivery, warranty, in stock. A list of goods
  * does not say it for each entry; the shop does, for all of them.
  */
@@ -173,8 +189,14 @@ export function latinNames(description: string, plan: string): string[] {
  * used Toyota RAV4 under $22,000" was planned as "any result" and searched for car dealerships).
  */
 const BUY = /\b(?:buy|buying|purchase|for sale)\b|\b(?:under|below|up to)\s*[$€£]\s?\d|[$€£]\s?\d[\d,.]*\s*(?:or less|max)|(?:^|[^а-яё])(?:куп(?:ить|лю|им|ит)|покупк|продаж|билет)/i
+/**
+ * "Где дешевле всего?", "the cheapest 55\" TV": asking for the lowest price is buying (it5 12-24: a tyre search with
+ * "Где дешевле всего?" answered in prose and recommended a spare wheel). The cheapest way to get somewhere is a route,
+ * planned as one.
+ */
+const CHEAPEST = /\b(?:cheapest|lowest price|best price)\b|дешевле\s+всего|где\s+(?:по)?дешевле|сам(?:ый|ая|ое|ые|ого|ую)\s+(?:деш[её]в|недорог|низк)|лучш[а-яё]*\s+цен/i
 export function wantsToBuy(description: string): boolean {
-  return BUY.test(description)
+  return BUY.test(description) || (CHEAPEST.test(description) && !requestTrip(description))
 }
 
 const PRICE_MARK = /₽|руб|\$\s?\d|€\s?\d|\d\s?(?:€|usd|eur|тенге|₸)/g
@@ -274,10 +296,12 @@ export function asPlan(x: unknown, brief: Brief): Profile {
   const item = (said && !genericKind(said) ? said : kinds.slice(0, 3).join(' / ')) || brief.description.trim().slice(0, 60)
   const rk = o.resultKind
   const asked = list(o.must, 5).filter((m) => !placeOnly(m, list(o.places, 6)))
-  const wishes = asked.filter(isPreference)
+  // "можно б/у" allows used ones: a wish like "подешевле", never a condition
+  const allowed = (m: string) => allowedOnly(m, brief.description)
+  const wishes = asked.filter((m) => isPreference(m) || allowed(m))
   const named = latinNames(brief.description, `${item} ${asked.join(' ')}`)
   const places = list(o.places, 6).filter((a) => isPlace(a) && !/^(online|anywhere|везде|онлайн|интернет)$/i.test(a) && !/^(?:any|любо)/i.test(a))
-  const named0 = [...(named.length ? [named.join(' ')] : []), ...asked.filter((m) => !isPreference(m))]
+  const named0 = [...(named.length ? [named.join(' ')] : []), ...asked.filter((m) => !isPreference(m) && !allowed(m))]
   const checks = requestChecks(brief.description, named0, item, places)
   const conds = withChecks(named0, checks, isDateCond)
   return {

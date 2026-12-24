@@ -5,7 +5,7 @@ import type { Prompt } from '../leads/prompts'
 import type { Hit } from '../leads/types'
 import { FindRunner, GOOD_FIT, lookupQuery, townKey } from './pipeline'
 import { placeOf } from '../leads/pipeline'
-import { aboutPlan, asPlan, marketOf, namedMarkets, otherMarket, doubtfulNo, focusText, isDateCond, isRoute, isPreference, latinNames, priceNumber, priceOf, seedQueries, wantsToBuy } from './prompts'
+import { aboutPlan, asPlan, marketOf, namedMarkets, otherMarket, doubtfulNo, focusText, isDateCond, isRoute, isPreference, latinNames, priceNumber, priceOf, seedQueries, wantsToBuy, allowedOnly } from './prompts'
 import { nextDaily, parseAt } from './schedule'
 import { durationText, isTaskRequest, taskContext, taskHint, taskMessage, taskOf, taskReply } from '../../tasks'
 import { templateById, templatesFor } from '../../taskTemplates'
@@ -434,7 +434,8 @@ describe('conditions a small model writes (task test set: a Bosch dishwasher sea
       { description: 'Хочу купить посудомоечную машину Bosch шириной 45 см в Казани, подешевле, с доставкой', hours: 1, maxLeads: 0, mode: 'find' }
     )
     // the kind of thing is no condition (owner 12-24: the small model said "no" to real flights for "flight"); the brand is
-    expect(plan.must).toEqual(['Bosch', 'ширина 45 см', 'с доставкой'])
+    // the size as the request writes it, checked by code (it5 12-24)
+    expect(plan.must).toEqual(['шириной 45 см', 'Bosch', 'с доставкой'])
     expect(plan.triggers).toContain('подешевле')
   })
 
@@ -626,5 +627,26 @@ describe('a shop in another country (12-23 run: a Bosch dishwasher in Kazan gave
     // where the person is is not known: nothing is skipped
     expect(otherMarket('Used Honda Civic under $9,000 in Halifax', ['Halifax'], 'https://www.autotrader.ca/x', 'C$8,500', '')).toBeUndefined()
     expect(otherMarket('Plumber in London with good reviews', ['London'], 'https://www.checkatrade.co.uk/x', '£80', '')).toBeUndefined()
+  })
+})
+
+describe('it5 12-24 tyre and dishwasher plans', () => {
+  const TYRES = 'Нужны зимние шины 205/55 R16, комплект из 4 штук, можно б/у, в Новосибирске. Где дешевле всего?'
+  it('"где дешевле всего" is a purchase (the tyre run answered in prose and recommended a spare wheel)', () => {
+    expect(wantsToBuy(TYRES)).toBe(true)
+    expect(wantsToBuy('What is the cheapest 55" TV in Denver?')).toBe(true)
+    expect(wantsToBuy('Найди репетитора по математике в Казани')).toBe(false)
+  })
+
+  it('"можно б/у" allows used tyres, it does not ask for them; the size is checked whole', () => {
+    expect(allowedOnly('б/у', TYRES)).toBe(true)
+    expect(allowedOnly('б/у', 'Нужны б/у шины R16')).toBe(false)
+    expect(allowedOnly('used', 'a Toyota RAV4, new or used, under $25,000')).toBe(true)
+    expect(allowedOnly('used', 'a used Toyota RAV4 under $25,000')).toBe(false)
+    const plan = asPlan({ item: 'зимние шины', must: ['R16', 'б/у'], places: ['Новосибирск'], resultKind: 'any' }, { description: TYRES } as never)
+    expect(plan.must).toEqual(['205/55 R16'])
+    expect(plan.triggers).toContain('б/у')
+    expect(plan.checks?.trip).toBeUndefined()
+    expect(plan.checks?.specs?.[0].values).toEqual([205, 55, 16])
   })
 })

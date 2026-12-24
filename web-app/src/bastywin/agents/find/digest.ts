@@ -52,7 +52,7 @@ export function ownWords(what: string, name: string): string {
 export function offerDigest(
   p: Profile,
   results: Lead[],
-  o: { ru: boolean; good: number; since?: number; queries: number; pages: number }
+  o: { ru: boolean; good: number; since?: number; queries: number; pages: number; blocked?: string[] }
 ): string {
   const ru = o.ru
   const must = (p.must ?? []).join(', ')
@@ -103,6 +103,10 @@ export function offerDigest(
     out.push(ru ? 'Ближайшие, но страница не подтверждает всё:' : 'Closest, but the page does not confirm everything:')
     out.push(...unsure.slice(0, 3).map(line))
   }
+  // the sites that showed a block page are not covered: the answer says so (it5 12-24: Avito refused the visit and the
+  // answer read as if the whole market had been searched)
+  const blocked = [...new Set(o.blocked ?? [])].slice(0, 6)
+  if (blocked.length) out.push(ru ? `Не прочитаны (сайт не пустил): ${blocked.join(', ')}.` : `Not read (the site refused the visit): ${blocked.join(', ')}.`)
   out.push(ru ? `Запросов: ${o.queries}, прочитано страниц: ${o.pages}.` : `Searches: ${o.queries}, pages read: ${o.pages}.`)
   return out.join('\n')
 }
