@@ -99,4 +99,38 @@ describe('a page a task found, read in a site window', () => {
     expect(engine.opened.length).toBe(before)
     expect(guessed.content).toContain('info@tuning.example')
   })
+
+  it('a purchase in any task visits the shops: each offer kept with its price and link, cheapest first', async () => {
+    const store = new MemoryStore()
+    const asked: string[] = []
+    const tb = taskBrowse({
+      deps: (trace) => deps(new FixtureEngine([]), trace),
+      llm: async () => ({ buying: true, product: 'цифровое пианино', maxPrice: null }),
+      shops: async (_d, q) => {
+        asked.push(`${q.product}|${q.country}`)
+        return {
+          query: q,
+          reads: [],
+          offers: [
+            { site: 'shop.example', title: 'Цифровое пианино Alpha 88', price: 310, currency: 'EUR', url: 'https://shop.example/item/1' },
+            { site: 'shop.example', title: 'Цифровое пианино Beta 61', price: 350, currency: 'EUR', url: 'https://shop.example/item/2' },
+          ],
+          rejected: [],
+          checkedAt: 0,
+        }
+      },
+    })
+    const run = newRun({ description: 'хочу купить цифровое пианино подешевле', hours: 0.5, maxLeads: 0, mode: 'find' }, 0)
+    run.profile = { offer: '', sellerWords: [], summary: '', buyerKind: 'both', segments: ['магазин'], roles: [], triggers: [], areas: [], languages: [], keywords: [], exclude: [], item: 'цифровое пианино', must: [], fields: ['цена'], resultKind: 'offer' }
+    await store.putRun(run)
+    const lines: string[] = []
+    await tb.browse.begin(run, tb.store(store), new AbortController().signal, (l) => lines.push(l))
+    expect(asked[0]).toMatch(/^цифровое пианино\|/)
+    const leads = (await store.leads(run.id)).sort((a, b) => b.fit - a.fit)
+    expect(leads.map((l) => [l.name, l.facts?.[0].value, l.url, l.evidence])).toEqual([
+      ['Цифровое пианино Alpha 88', '310 €', 'https://shop.example/item/1', 'page'],
+      ['Цифровое пианино Beta 61', '350 €', 'https://shop.example/item/2', 'page'],
+    ])
+    expect(lines.at(-1)).toMatch(/: 2 offers kept$/)
+  })
 })

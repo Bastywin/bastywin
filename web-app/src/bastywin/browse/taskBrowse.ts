@@ -7,6 +7,10 @@ import { PageBook, withEvidence } from './evidence'
 import { contactLines, readTaskPage, type TaskPageOptions } from './taskPage'
 import { stepLine, Trace } from './trace'
 import { departureResults, keepResults, tripFlights, tripOf, type TripAsk } from './trips'
+import { buyPrompt, homeCountry, maxPriceOf, productOf, shopCountry } from './intent'
+import { money, searchShops, type BuyQuery, type BuyResult } from './recipes/shops'
+import { cityOf } from './recipes/tutors'
+import { wantsToBuy } from '../agents/find/prompts'
 
 /**
  * Site browsing for every task kind (owner 12-24 11:18-11:20 "build it for everything"), joined to the lead and
@@ -15,7 +19,8 @@ import { departureResults, keepResults, tripFlights, tripOf, type TripAsk } from
  * - open(url): every page a search found is opened in a site window and read as shown, with its contacts page,
  *   contact form and reviews (and on a ticket site, the route and date typed into its form). Human checks and
  *   refusals are never got around: the site is skipped and the log says it is blocked.
- * - begin(run): a trip's own date-entry searches (flights on Kiwi, any two places), each fare its own result.
+ * - begin(run): a trip's own date-entry searches (flights on Kiwi, any two places), each fare its own result;
+ *   a purchase visits the shops of the person's country (the buying recipe), each offer its own result.
  * - end(run): the messages or posts the request asked for, each written from what was read on that page.
  * - store(): results are marked by what their opened page shows; snippet-only ones rank below (evidence.ts).
  *
@@ -39,6 +44,8 @@ export type TaskBrowseOptions = {
   now?: () => number
   /** How pages are read before a task begins (or with no task: the Sales writer reading a lead's site). */
   defaults?: Partial<TaskPageOptions>
+  /** The shop visits for a purchase (default: the country's shop list); tests pass their own. */
+  shops?: (deps: BrowseDeps, q: BuyQuery) => Promise<BuyResult>
 }
 
 type Ctx = { runId: string; store: LeadStore; lang: 'en' | 'ru'; opts: TaskPageOptions; trip?: TripAsk; signal?: AbortSignal; log: (line: string) => void }
@@ -109,8 +116,12 @@ export function taskBrowse(o: TaskBrowseOptions): { browse: TaskBrowse; book: Pa
       }
       // a trip is tickets or fares: not a search for people
       if (!find || run.brief.shops || kind === 'person') return
-      const trip = await tripOf([run.brief.context ?? '', run.brief.description].join('\n').trim(), run.profile?.areas ?? [], new Date((o.now ?? Date.now)()), o.llm).catch(() => undefined)
-      if (!trip || signal.aborted) return
+      const text = [run.brief.context ?? '', run.brief.description].join('\n').trim()
+      const trip = await tripOf(text, run.profile?.areas ?? [], new Date((o.now ?? Date.now)()), o.llm).catch(() => undefined)
+      if (signal.aborted) return
+      // buying something: the shops of the person's country are visited too, each offer with its own price and link
+      if (!trip && kind === 'offer' && (run.brief.watch || wantsToBuy(run.brief.description))) return shopStep(run, text, store, signal, log, lang)
+      if (!trip) return
       ctx.trip = trip
       ctx.opts = { ...ctx.opts, route: { from: trip.from, to: trip.to, date: trip.out, back: trip.back, lang } }
       log(`trip: ${trip.from} → ${trip.to}, ${trip.out}${trip.back ? ` – ${trip.back}` : ''} (${trip.transport}): dates go into each ticket site's own search`)
@@ -131,5 +142,47 @@ export function taskBrowse(o: TaskBrowseOptions): { browse: TaskBrowse; book: Pa
       await writeTaskMessages({ llm: o.llm, now: o.now ?? Date.now, page: (url) => book.get(url)?.text }, run, store, ask, log, signal)
     },
   }
+
+  /** A purchase in any task: the country's shop list (browse/recipes/shops.ts), offers kept as results. */
+  async function shopStep(run: Run, text: string, store: LeadStore, signal: AbortSignal, log: (line: string) => void, lang: 'en' | 'ru') {
+    let product = (run.profile?.item ?? '').trim() || productOf(text)
+    let maxPrice = maxPriceOf(text)?.value
+    if (o.llm) {
+      try {
+        const a = (await o.llm(buyPrompt(text))) as { product?: string; maxPrice?: number | null }
+        if (a.product?.trim()) product = a.product.trim().slice(0, 80)
+        if (!maxPrice && a.maxPrice && a.maxPrice > 0) maxPrice = a.maxPrice
+      } catch {
+        // no model answer: the plan's item
+      }
+    }
+    if (!product) return
+    const q: BuyQuery = { product, country: shopCountry(text, homeCountry()), city: cityOf(text)?.key, maxPrice, text }
+    try {
+      const deps = await o.deps(trace, lang, signal)
+      const r = await (o.shops ?? searchShops)(deps, q)
+      const kept = await keepResults(store, run.id, shopResults(r, lang), product, 'shops', (o.now ?? Date.now)())
+      const blocked = r.reads.filter((x) => x.status !== 'ok').map((x) => `${x.shop.host}: ${x.why ?? x.status}`)
+      log(`shops of ${q.country}: ${kept} offers kept${blocked.length ? `; not read: ${blocked.join('; ')}` : ''}`)
+    } catch (e) {
+      log(`shops not read: ${String((e as Error)?.message ?? e).slice(0, 120)}`)
+    }
+  }
+
   return { browse, book, store: (inner) => withEvidence(inner, book) }
+}
+
+/** Shop offers as results: cheapest first, each with its price and the listing's own link. */
+export function shopResults(r: BuyResult, lang: 'en' | 'ru') {
+  const ru = lang === 'ru'
+  return r.offers.slice(0, 40).map((x, i) => ({
+    key: `shop:${x.url}`,
+    name: x.title,
+    what: [x.site, x.condition === 'used' ? (ru ? 'б/у' : 'used') : x.condition === 'new' ? (ru ? 'новое' : 'new') : ''].filter(Boolean).join(' · '),
+    location: x.location ?? '',
+    fit: Math.max(60, 85 - i),
+    why: '',
+    url: x.url,
+    facts: [{ label: ru ? 'цена' : 'price', value: money(x.price!, x.currency) }],
+  }))
 }

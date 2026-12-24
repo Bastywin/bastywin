@@ -139,6 +139,7 @@ export async function writeTaskMessages(deps: TaskWriterDeps, run: Run, store: L
       log(`message to ${lead.name} not written: ${String((e as Error)?.message ?? e).slice(0, 100)}`)
     }
   }
-  log(`messages written: ${have + written} of ${want} asked${have + written < want ? ` (only ${leads.length} results)` : ''}`)
+  const short = want - have - written
+  log(`messages written: ${have + written} of ${want} asked${short > 0 ? (leads.length < want ? ` (only ${leads.length} results found)` : ` (${short} could not be written)`) : ''}`)
   return written
 }
