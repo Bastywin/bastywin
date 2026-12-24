@@ -50,6 +50,8 @@ export interface Deps {
   busy?(): boolean
   /** Buying tasks: visits every shop on the list in site windows (see browse/recipes/shops.ts). */
   shops?(q: import('../../browse/recipes/shops').BuyQuery, signal?: AbortSignal, onStep?: (line: string) => void): Promise<import('../../browse/recipes/shops').BuyResult>
+  /** Every task: pages opened in site windows, a trip's dates typed into the sites, the asked messages (browse/taskBrowse.ts). */
+  browse?: import('../../browse/taskBrowse').TaskBrowse
 }
 
 /** Tunables; the defaults suit a weak laptop and polite use of the search engines through Tor. */
@@ -340,7 +342,7 @@ export class LeadRunner {
     if (run.brief.website) {
       try {
         const url = /^https?:\/\//.test(run.brief.website) ? run.brief.website : `https://${run.brief.website}`
-        siteText = (await this.deps.fetch(url)).content
+        siteText = (await (this.deps.browse ? this.deps.browse.open(url) : this.deps.fetch(url))).content
         await this.log('read', url)
       } catch (e) {
         await this.log('error', `website: ${errText(e).slice(0, 160)}`)
@@ -403,10 +405,15 @@ export class LeadRunner {
   /** Works until the deadline, the lead limit, a stop or a pause (the signal), or nothing is left to search. */
   async loop(signal: AbortSignal): Promise<Run> {
     let emptyRounds = 0
+    let began = false
     for (;;) {
       if (signal.aborted) return this.run()
       const run = await this.run()
       if (run.status !== 'running') return run
+      if (!began && this.deps.browse) {
+        began = true
+        await this.deps.browse.begin(run, this.deps.store, signal, (t) => void this.log('read', t))
+      }
       if (run.deadline && this.deps.now() >= run.deadline) return this.finish(run, 'time')
       if (run.brief.maxLeads > 0 && run.stats.leads >= run.brief.maxLeads) return this.finish(run, 'leads')
       while (this.deps.busy?.() && !signal.aborted) await this.deps.sleep(5000, signal)
@@ -443,6 +450,7 @@ export class LeadRunner {
     run.note = this.answered === 0 && run.stats.queries > 0 ? 'no_search' : why
     await this.save(run)
     await this.log('info', `finished: ${run.note}`)
+    await this.deps.browse?.end(run, this.deps.store, undefined, (t) => void this.log('info', t)).catch((e) => this.log('error', `messages: ${String(e).slice(0, 160)}`))
     return run
   }
 
@@ -677,7 +685,7 @@ export class LeadRunner {
 
   private async readPage(url: string, quietIfMissing = false): Promise<Page | undefined> {
     try {
-      const page = await this.deps.fetch(url)
+      const page = await (this.deps.browse ? this.deps.browse.open(url) : this.deps.fetch(url))
       await this.log('read', url)
       return page
     } catch (e) {

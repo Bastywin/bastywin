@@ -168,11 +168,17 @@ export class FindRunner {
 
   async loop(signal: AbortSignal): Promise<Run> {
     let emptyRounds = 0
+    let began = false
     for (;;) {
       if (signal.aborted) return this.run()
       const run = await this.run()
       if (run.status !== 'running') return run
       if (run.brief.shops && this.deps.shops) return this.shopRun(run, signal)
+      if (!began && this.deps.browse) {
+        began = true
+        await this.deps.browse.begin(run, this.deps.store, signal, (t) => void this.log('read', t))
+        await this.recount(run)
+      }
       if (run.deadline && this.deps.now() >= run.deadline) return run.schedule ? this.endDay(run) : this.finish(run, 'time')
       if (!run.schedule && run.brief.maxLeads > 0 && (run.stats.good ?? 0) >= run.brief.maxLeads) return this.finish(run, 'leads')
       while (this.deps.busy?.() && !signal.aborted) await this.deps.sleep(5000, signal)
@@ -212,6 +218,7 @@ export class FindRunner {
     await this.save(run)
     await this.log('info', `finished: ${run.note}`)
     await this.checkAlert().catch(() => undefined)
+    await this.deps.browse?.end(run, this.deps.store, undefined, (t) => void this.log('info', t)).catch((e) => this.log('error', `messages: ${errText(e).slice(0, 160)}`))
     await this.summarize().catch((e) => this.log('error', `summary: ${errText(e).slice(0, 160)}`))
     return this.run()
   }
@@ -243,6 +250,7 @@ export class FindRunner {
   private async endDay(run: Run): Promise<Run> {
     const s = run.schedule!
     await this.checkAlert().catch(() => undefined)
+    await this.deps.browse?.end(run, this.deps.store, undefined, (t) => void this.log('info', t)).catch((e) => this.log('error', `messages: ${errText(e).slice(0, 160)}`))
     await this.summarize().catch((e) => this.log('error', `summary: ${errText(e).slice(0, 160)}`))
     const fresh = await this.run()
     const sch = fresh.schedule!
@@ -486,7 +494,7 @@ export class FindRunner {
 
   private async readPage(url: string, quiet = false): Promise<Page | undefined> {
     try {
-      const page = await this.deps.fetch(url)
+      const page = await (this.deps.browse ? this.deps.browse.open(url) : this.deps.fetch(url))
       await this.log('read', url)
       return page
     } catch (e) {

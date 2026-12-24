@@ -8,6 +8,10 @@ import { withJsonRetry } from './leads/llmRetry'
 import { FindRunner } from './find/pipeline'
 import { SCENARIOS, type Scenario } from './scenarios'
 import { linksIn } from '../siteReader'
+import { taskBrowse } from '../browse/taskBrowse'
+import { CdpEngine } from '../browse/__tests__/cdpEngine'
+import { memoryStore, RouteMemory } from '../browse/routes'
+import type { BrowseDeps } from '../browse/engine'
 
 /**
  * The task test set, live (owner 12-22: "test this very extensively ... run it every time"): every scenario in
@@ -17,6 +21,7 @@ import { linksIn } from '../siteReader'
  *   SUITE_LLM=http://127.0.0.1:18081  llama-server (OpenAI API)     SUITE_WEB=http://127.0.0.1:18099  bw_web over Tor
  *   SUITE_MINUTES=20 (per scenario; a daily task splits it over its days)   SUITE_PARALLEL=4   SUITE_ONLY=id,id
  *   SUITE_OUT=/out (one <id>.json per scenario, <id>.json.partial every minute while it runs)
+ *   SUITE_BROWSE=1 (pages opened in Chromium: BROWSE_CDP=http://127.0.0.1:9222, BROWSE_TOR=socks5://..., e2e/browse_chrome.sh)
  */
 const live = process.env.SUITE_LIVE === '1'
 
@@ -71,10 +76,27 @@ function depsFor(store: MemoryStore, counters: { calls: number; ms: number; erro
   }
 }
 
+/**
+ * SUITE_BROWSE=1: every task opens the pages it found in Chromium (BROWSE_CDP, through BROWSE_TOR), as the app does
+ * with its site windows; a site that refuses Tor opens directly only with BROWSE_ALLOW_DIRECT=1. Human checks are
+ * never passed (no one is there to pass them): the site counts as blocked.
+ */
+function withBrowsing(deps: Deps, store: MemoryStore): Deps {
+  if (process.env.SUITE_BROWSE !== '1') return deps
+  const engine = new CdpEngine()
+  const routes = new RouteMemory(memoryStore(), async () => process.env.BROWSE_ALLOW_DIRECT === '1')
+  const tb = taskBrowse({
+    deps: (trace, _lang, signal): BrowseDeps => ({ engine, trace, interactive: true, routes, signal, sleep: (ms) => new Promise((r) => setTimeout(r, ms)), now: () => Date.now() }),
+    fetch: deps.fetch,
+    llm: deps.llm,
+  })
+  return { ...deps, browse: tb.browse, store: tb.store(store) }
+}
+
 async function runScenario(s: Scenario, minutes: number, out: string): Promise<Run> {
   const store = new MemoryStore()
   const counters = { calls: 0, ms: 0, errors: 0 }
-  const deps = depsFor(store, counters)
+  const deps = withBrowsing(depsFor(store, counters), store)
   const t0 = Date.now()
   let run: Run
   if (s.kind === 'leads') {

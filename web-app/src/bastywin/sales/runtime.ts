@@ -10,6 +10,7 @@ import { actionPrompt, asAction, asDetails, detailsPrompt, settingsPrompt, type 
 import { SALES_ID } from './specialist'
 import type { DraftJob, SalesCard } from './types'
 import { DraftRunner } from './writer'
+import { taskBrowse, type TaskBrowse } from '../browse/taskBrowse'
 import { readPage } from '../pageRead'
 import { knownOffline } from '../online'
 import { embedTexts } from '@janhq/core'
@@ -195,6 +196,23 @@ async function searchWritingLibrary(query: string): Promise<LibraryHit[]> {
   return searchCollection(installed.collection, vector, 30, 0.2, 'linear')
 }
 
+let windows: TaskBrowse | undefined
+/** The site windows the writer reads leads' sites in (only the page itself: no contacts or reviews pages). */
+function siteWindows(): TaskBrowse {
+  if (!windows) {
+    const present = () => typeof document !== 'undefined' && document.visibilityState === 'visible' && document.hasFocus()
+    windows = taskBrowse({
+      deps: async (trace, lang, signal) => (await import('../browse/app')).appDeps(trace, lang, signal, present()),
+      fetch: async (u) => {
+        const p = await readPage(u)
+        return { title: p.title ?? '', content: p.content ?? '' }
+      },
+      defaults: { contacts: false, reviews: false },
+    }).browse
+  }
+  return windows
+}
+
 /** Starts (or continues) writing a drafts job; one job writes at a time. */
 export async function startDrafts(jobId: string, modelId?: string): Promise<void> {
   const job = await draftStore.getJob(jobId)
@@ -216,8 +234,9 @@ export async function startDrafts(jobId: string, modelId?: string): Promise<void
       store: draftStore,
       run: (id) => leadStore.getRun(id),
       leads: (id) => leadStore.leads(id),
-      // each business lead's own site, through Tor, before its message (cached a week)
-      readSite: (url) => readSite(url, (u) => readPage(u), { pages: 3, maxChars: 3600 }),
+      // each business lead's own site, opened in hidden site windows through Tor as a person sees it (plain text
+      // when no window opens it; a site that asks for a human check is skipped), before its message (cached a week)
+      readSite: (url) => readSite(url, (u) => siteWindows().open(u).then((p) => ({ url: p.url ?? u, title: p.title, content: p.content, links: p.links ?? [] })), { pages: 3, maxChars: 3600 }),
       examples: searchWritingLibrary,
       now: () => Date.now(),
       sleep: (ms, signal) =>

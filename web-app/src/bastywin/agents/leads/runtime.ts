@@ -16,6 +16,7 @@ import type { Brief, Hit, Profile, Run } from './types'
 import { readPage } from '../../pageRead'
 import { autostartAfterTasks } from '@/bastywin/autostart'
 import { withJsonRetry } from './llmRetry'
+import { taskBrowse } from '../../browse/taskBrowse'
 
 /**
  * Runs Lead Finder searches inside the app: the person's local model, private search through Tor, storage on
@@ -100,19 +101,27 @@ function makeDeps(modelId?: string): Deps {
   const priv = isPrivateSearch(cfg.searchProvider)
   const apiKey = cfg.apiKeys[cfg.searchProvider] || undefined
   const endpoint = cfg.endpoints[cfg.searchProvider] || undefined
+  const llm = withJsonRetry((p) => askModel(p, modelId))
+  const plainRead = async (url: string) => {
+    const p = await readPage(url, { apiKey, provider: cfg.searchProvider, endpoint })
+    return { title: p.title ?? '', content: p.content ?? '' }
+  }
+  // every task opens the pages it found in hidden site windows through Tor (browse/taskBrowse.ts); a site that
+  // refuses Tor is asked about now when the person is at the app, else reported blocked and asked about later
+  const present = () => typeof document !== 'undefined' && document.visibilityState === 'visible' && document.hasFocus()
+  const tb = taskBrowse({ deps: async (trace, lang, signal) => (await import('../../browse/app')).appDeps(trace, lang, signal, present()), fetch: plainRead, llm, now: () => Date.now() })
   return {
-    llm: withJsonRetry((p) => askModel(p, modelId)),
+    browse: tb.browse,
+    llm,
     search: async (q, engine): Promise<Hit[]> => {
       const r = await webSearch(q, 10, apiKey, cfg.searchProvider, endpoint, false, priv ? [engine] : undefined)
       return r.map((x) => ({ title: x.title, url: x.url, snippet: x.snippet ?? '' }))
     },
-    fetch: async (url) => {
-      const p = await readPage(url, { apiKey, provider: cfg.searchProvider, endpoint })
-      return { title: p.title ?? '', content: p.content ?? '' }
-    },
+    fetch: plainRead,
     // private search: each chosen engine asked on its own, so every lead shows which engine found it
     engines: priv ? (cfg.searchEngines?.length ? cfg.searchEngines : ALL_PRIVATE_ENGINES) : [cfg.searchProvider],
-    store: leadStore,
+    // each result marked by what its opened page shows (snippet-only results rank below)
+    store: tb.store(leadStore),
     now: () => Date.now(),
     sleep: (ms, signal) =>
       new Promise((resolve) => {
