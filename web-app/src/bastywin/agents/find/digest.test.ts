@@ -78,4 +78,15 @@ describe('a purchase is answered with prices and links, by code (owner 12-24: co
     expect(withPrice([{ label: 'price', value: '$18,700' }], 'E-Price: $15,999')[0].value).toBe('$18,700')
     expect(withPrice([{ label: 'цена', value: 'Старая цена 45 990 ₽' }], 'Старая цена 45 990 ₽, цена со скидкой 39 990 ₽')[0].value).toBe('39 990 ₽')
   })
+
+  it("a line with no facts says the offer's own route and dates (it3: 'Ryanair flight — $39' said nothing)", () => {
+    const l = lead('Ryanair flight', '$39', 52, 'https://expedia.example/', {
+      facts: [{ label: 'price', value: '$39' }, { label: 'schedule', value: '' }],
+      what: 'Roundtrip flight departing Mon, Aug 3 from Dubrovnik to Rome, returning Mon, Aug 31, priced at $39. Recommended as the cheapest option.',
+      differs: ['December 26–30'],
+    })
+    const text = offerDigest(p, [l], { ru: false, good: 60, queries: 1, pages: 1 })
+    expect(text).toContain('Ryanair flight — $39 · Roundtrip flight departing Mon, Aug 3 from Dubrovnik to Rome, returning Mon, Aug 31, priced at $39 · not December 26–30')
+    expect(text).not.toContain('Recommended')
+  })
 })

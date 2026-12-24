@@ -25,6 +25,23 @@ export function oddPrice(l: Lead, all: Lead[]): boolean {
 }
 
 /**
+ * What the offer says of itself, for a line whose facts are empty ("Ryanair flight — $39" said nothing of where or
+ * when; its description had "departing Mon, Aug 3 from Dubrovnik to Rome, returning Mon, Aug 31"; it3): the model's
+ * own verdicts and remarks cut off.
+ */
+export function ownWords(what: string, name: string): string {
+  const head = what
+    .replace(/\s+/g, ' ')
+    .split(/[.;]\s+(?=(?:condition check|meets? (?:the )?criteria|recommended|found|just found|price is|it is|this (?:is|meets|offer)|соответствует|подходит|рекомендуем)\b)/i)[0]
+    .replace(/\b(?:condition check|meets? (?:the )?criteria)\b.*$/i, '')
+    .replace(/^select\s+/i, '')
+    .trim()
+    .replace(/[.,;:]$/, '')
+  if (!head || head.toLowerCase() === name.trim().toLowerCase()) return ''
+  return head.length > 110 ? `${head.slice(0, 110).replace(/\s+\S*$/, '')}…` : head
+}
+
+/**
  * The answer to a purchase (a ticket, a car, a dishwasher), written by code: the offers that meet everything, cheapest
  * first, each with its price, its key facts and its link; then fares for other dates and what is not confirmed.
  *
@@ -50,6 +67,10 @@ export function offerDigest(
       .filter((f) => f.value && f.value !== priceOf(l.facts)?.value && !/price|cost|fare|цен|стоим|тариф/i.test(f.label))
       .slice(0, 2)
       .map((f) => f.value.slice(0, 60))
+    if (!facts.length && l.what) {
+      const own = ownWords(l.what, l.name)
+      if (own) facts.push(own)
+    }
     const was = l.history?.length ? priceOf(l.history[l.history.length - 1].facts)?.value : undefined
     const fresh = o.since !== undefined && l.foundAt >= o.since ? (ru ? ' · НОВОЕ' : ' · NEW') : ''
     const note = odd.has(l)
