@@ -266,6 +266,8 @@ export type TripOption = {
   meets: boolean
   /** Why it misses the person's limits, in plain words. */
   misses: string[]
+  /** Starts and ends at airports the person named (no ground leg to a nearby airport). */
+  named: boolean
 }
 
 function legMinutes(o: FlightOffer): number {
@@ -295,7 +297,7 @@ export function buildOptions(found: Array<{ s: PlannedSearch; offers: FlightOffe
       if (o.legs.length < 2 || seen.has(key(o))) continue
       seen.add(key(o))
       const misses = judge(o.legs.map((l) => l.minutes), o.price, t, lang)
-      opts.push({ price: o.price, currency: o.currency, out: o, separate: false, openJaw: false, ground: [], groundRu: [], meets: !misses.length, misses })
+      opts.push({ price: o.price, currency: o.currency, out: o, separate: false, openJaw: false, ground: [], groundRu: [], meets: !misses.length, misses, named: true })
     }
   }
   if (t.back) {
@@ -316,13 +318,30 @@ export function buildOptions(found: Array<{ s: PlannedSearch; offers: FlightOffe
         seen.add(k)
         const price = a.o.price + b.o.price
         const misses = judge([legMinutes(a.o), legMinutes(b.o)], price, t, lang)
-        const ground = [a.s.ground?.text, b.s.ground?.text].filter((x): x is string => !!x)
-        const groundRu = [a.s.ground?.textRu, b.s.ground?.textRu].filter((x): x is string => !!x)
-        opts.push({ price, currency: a.o.currency, out: a.o, back: b.o, separate: true, openJaw: a.s.from !== b.s.to, ground, groundRu, meets: !misses.length, misses })
+        const ground = [...new Set([a.s.ground?.text, b.s.ground?.text].filter((x): x is string => !!x))]
+        const groundRu = [...new Set([a.s.ground?.textRu, b.s.ground?.textRu].filter((x): x is string => !!x))]
+        const openJaw = a.s.from !== b.s.to
+        // out of Dubrovnik, back into Tivat (both named): the ground leg between them is said too
+        if (openJaw && !a.s.ground && !b.s.ground) {
+          const between = (NEARBY[a.s.from] ?? []).find((n) => n.slug === b.s.to)
+          if (between) {
+            ground.push(between.ground)
+            groundRu.push(between.groundRu)
+          }
+        }
+        opts.push({ price, currency: a.o.currency, out: a.o, back: b.o, separate: true, openJaw, ground, groundRu, meets: !misses.length, misses, named: !a.s.ground && !b.s.ground })
       }
     }
   }
-  return opts.sort((x, y) => Number(y.meets) - Number(x.meets) || x.price - y.price)
+  opts.sort((x, y) => Number(y.meets) - Number(x.meets) || x.price - y.price)
+  // one line per outbound flight and price: "the same out, another return at the same price" is noise
+  const shown = new Set<string>()
+  return opts.filter((o) => {
+    const k = `${key(o.out)}|${o.price}|${o.meets}`
+    if (shown.has(k)) return false
+    shown.add(k)
+    return true
+  })
 }
 
 export type FlightResult = {
@@ -445,16 +464,29 @@ export function flightAnswer(r: FlightResult, lang: 'en' | 'ru'): string {
     list.forEach((o, i) => lines.push(`${i + 1}. **${o.price} ${o.currency === 'EUR' ? '€' : o.currency}** ${legsText(o, lang)}${o.selfTransfer ? (ru ? ' · самостоятельная пересадка' : ' · self-transfer') : ''} — [kiwi.com](${o.url})`))
   } else {
     const meets = r.options.filter((o) => o.meets)
+    const named = meets.filter((o) => o.named)
+    const nearby = meets.filter((o) => !o.named)
     const others = r.options.filter((o) => !o.meets)
-    if (meets.length) {
-      lines.push(ru ? `**Подходят под ваши условия (${meets.length}), самые дешёвые:**` : `**Within your limits (${meets.length}), cheapest first:**`)
-      meets.slice(0, 5).forEach((o, i) => lines.push(optionLine(o, i + 1, lang)))
-      const fastest = [...meets].sort((a, b) => Math.max(...[a.out, a.back].filter(Boolean).flatMap((x) => x!.legs.map((l) => l.minutes))) - Math.max(...[b.out, b.back].filter(Boolean).flatMap((x) => x!.legs.map((l) => l.minutes))))[0]
-      if (fastest && !meets.slice(0, 5).includes(fastest)) lines.push(ru ? '\n**Самый быстрый из подходящих:**' : '\n**Fastest within your limits:**', optionLine(fastest, 1, lang))
-    } else if (r.options.length) lines.push(ru ? '**В ваши условия ничего не попало.** Ближайшие варианты:' : '**Nothing meets your limits.** The closest options:')
-    if (others.length) {
-      if (meets.length) lines.push('', ru ? '**Дешевле или быстрее, но вне ваших условий:**' : '**Outside your limits (for comparison):**')
-      others.slice(0, meets.length ? 2 : 4).forEach((o, i) => lines.push(optionLine(o, i + 1, lang)))
+    const flyMinutes = (o: TripOption) => Math.max(...[o.out, o.back].filter(Boolean).flatMap((x) => x!.legs.map((l) => l.minutes)))
+    if (named.length) {
+      lines.push(ru ? `**Из названных аэропортов, в ваших условиях (${named.length}), самые дешёвые:**` : `**From the airports you named, within your limits (${named.length}), cheapest first:**`)
+      named.slice(0, 3).forEach((o, i) => lines.push(optionLine(o, i + 1, lang)))
+      const fastest = [...named].sort((a, b) => flyMinutes(a) - flyMinutes(b) || a.price - b.price)[0]
+      if (fastest && !named.slice(0, 3).includes(fastest)) lines.push(ru ? '\n**Самый быстрый из них:**' : '\n**Fastest of them:**', optionLine(fastest, 1, lang))
+    } else if (meets.length) {
+      lines.push(ru ? '**Из названных аэропортов в ваши условия ничего не попало.**' : '**Nothing from the airports you named meets your limits.**')
+    }
+    const cheaperNearby = nearby.filter((o) => !named.length || o.price < named[0].price)
+    if (cheaperNearby.length) {
+      lines.push('', ru ? `**${named.length ? 'Дешевле' : 'Варианты'} через соседние аэропорты (с наземным участком):**` : `**${named.length ? 'Cheaper' : 'Options'} via nearby airports (with a ground leg):**`)
+      cheaperNearby.slice(0, named.length ? 2 : 4).forEach((o, i) => lines.push(optionLine(o, i + 1, lang)))
+    }
+    if (!meets.length && r.options.length) lines.push(ru ? '**В ваши условия ничего не попало.** Ближайшие варианты:' : '**Nothing meets your limits.** The closest options:')
+    const best = meets[0]?.price
+    const cheaperOthers = others.filter((o) => best === undefined || o.price < best)
+    if (cheaperOthers.length) {
+      if (meets.length) lines.push('', ru ? '**Дешевле, но вне ваших условий:**' : '**Cheaper, but outside your limits:**')
+      cheaperOthers.slice(0, meets.length ? 1 : 4).forEach((o, i) => lines.push(optionLine(o, i + 1, lang)))
     }
   }
   if (!r.options.length && !r.oneWay.length) {

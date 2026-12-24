@@ -1,0 +1,108 @@
+/**
+ * Dates in a request, worked out by code (the small model is bad at calendar sums): "27.12", "27 декабря",
+ * "Dec 27", "2026-12-27", "in 2 days", "через 2 дня", "tomorrow", "back 4 days later", "обратно через 4 дня",
+ * "на 4 дня". A date already past this year means next year.
+ */
+
+export const isoDay = (d: Date): string => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+
+export const addDays = (d: Date, n: number): Date => {
+  const x = new Date(d.getFullYear(), d.getMonth(), d.getDate())
+  x.setDate(x.getDate() + n)
+  return x
+}
+
+const MONTHS: Array<[RegExp, number]> = [
+  [/^(jan|янв)/, 0],
+  [/^(feb|фев)/, 1],
+  [/^(mar|мар)/, 2],
+  [/^(apr|апр)/, 3],
+  [/^(may|ма[йя])/, 4],
+  [/^(jun|июн)/, 5],
+  [/^(jul|июл)/, 6],
+  [/^(aug|авг)/, 7],
+  [/^(sep|сен)/, 8],
+  [/^(oct|окт)/, 9],
+  [/^(nov|ноя)/, 10],
+  [/^(dec|дек)/, 11],
+]
+const monthOf = (w: string): number | undefined => MONTHS.find(([re]) => re.test(w.toLowerCase()))?.[1]
+
+const WORD_NUM: Record<string, number> = {
+  one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, a: 1,
+  один: 1, одного: 1, два: 2, двух: 2, три: 3, трёх: 3, трех: 3, четыре: 4, четырёх: 4, четырех: 4, пять: 5, пяти: 5,
+  шесть: 6, шести: 6, семь: 7, семи: 7, восемь: 8, десять: 10, неделю: 7, week: 7,
+}
+const num = (w: string): number | undefined => (/^\d+$/.test(w) ? Number(w) : WORD_NUM[w.toLowerCase()])
+
+function dated(day: number, month: number, year: number | undefined, today: Date): Date | undefined {
+  if (day < 1 || day > 31 || month < 0 || month > 11) return undefined
+  let d = new Date(year ?? today.getFullYear(), month, day)
+  if (year === undefined && d < addDays(today, 0)) d = new Date(today.getFullYear() + 1, month, day)
+  return d
+}
+
+type Found = { at: number; date: Date }
+
+/** Every absolute date in the text, in order. */
+function absolute(text: string, today: Date): Found[] {
+  const out: Found[] = []
+  for (const m of text.matchAll(/\b(\d{4})-(\d{2})-(\d{2})\b/g)) {
+    out.push({ at: m.index ?? 0, date: new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) })
+  }
+  for (const m of text.matchAll(/(?<![\d.])(\d{1,2})[./](\d{1,2})(?:[./](\d{2,4}))?(?![\d.]*\d)/g)) {
+    const y = m[3] ? (m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3])) : undefined
+    const d = dated(Number(m[1]), Number(m[2]) - 1, y, today)
+    if (d) out.push({ at: m.index ?? 0, date: d })
+  }
+  for (const m of text.matchAll(/(?<!\d)(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?([A-Za-zА-Яа-яЁё]{3,})/g)) {
+    const mo = monthOf(m[2])
+    const d = mo === undefined ? undefined : dated(Number(m[1]), mo, undefined, today)
+    if (d) out.push({ at: m.index ?? 0, date: d })
+  }
+  for (const m of text.matchAll(/\b([A-Za-z]{3,})\.?\s+(\d{1,2})(?:st|nd|rd|th)?\b/g)) {
+    const mo = monthOf(m[1])
+    const d = mo === undefined ? undefined : dated(Number(m[2]), mo, undefined, today)
+    if (d) out.push({ at: m.index ?? 0, date: d })
+  }
+  return out.sort((a, b) => a.at - b.at)
+}
+
+export type TripDates = { out?: string; back?: string }
+
+export function parseDates(text: string, today = new Date()): TripDates {
+  const t = text.toLowerCase().replace(/ё/g, 'е')
+  const abs = absolute(text, today)
+  let out: Date | undefined = abs[0]?.date
+  let back: Date | undefined = abs[1]?.date
+  const N = String.raw`(\d+|[a-zа-я]+)`
+  if (!out) {
+    if (/послезавтра|day after tomorrow/.test(t)) out = addDays(today, 2)
+    else if (/завтра|tomorrow/.test(t)) out = addDays(today, 1)
+    else if (/сегодня|today|tonight/.test(t)) out = today
+    else {
+      const m = new RegExp(String.raw`(?:через|in)\s+${N}\s+(?:дн|день|day)`).exec(t)
+      const n = m ? num(m[1]) : undefined
+      if (n !== undefined && !/(обратно|back|return|возвра)[^.]{0,20}$/.test(t.slice(0, m!.index))) out = addDays(today, n)
+    }
+  }
+  if (out && !back) {
+    // "back 4 days later", "обратно через 4 дня", "return after 4 days", "4 days later", "на 4 дня", "for 4 days"
+    const pats = [
+      new RegExp(String.raw`(?:обратно|назад|возвращ\w*|back|return\w*)[^.,;]{0,25}?(?:через|in|after)\s+${N}\s+(?:дн|день|day|недел|week)`),
+      new RegExp(String.raw`${N}\s+(?:дн\w*|days?)\s+(?:спустя|позже|later|after)`),
+      new RegExp(String.raw`(?:на|for)\s+${N}\s+(?:дн|день|day|ноч|night|недел|week)`),
+    ]
+    if (/(?:на|for a)\s+(?:неделю|week)/.test(t)) back = addDays(out, 7)
+    for (const re of back ? [] : pats) {
+      const m = re.exec(t)
+      const n = m ? num(m[1]) : undefined
+      if (n !== undefined) {
+        back = addDays(out, /(недел|week)\S*$/.test(m![0]) ? n * 7 : n)
+        break
+      }
+    }
+  }
+  if (out && back && back < out) back = undefined
+  return { out: out ? isoDay(out) : undefined, back: back ? isoDay(back) : undefined }
+}
