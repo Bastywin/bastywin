@@ -20,6 +20,7 @@ describe('a leads search ends with a short answer (it6 12-24: a bare table, no w
     expect(text).toContain('Написано постов: 1, сообщений: 1')
     expect(text).toContain('Не нашлось: людей, которые сами ищут такую услугу.')
     expect(text).not.toContain('Telegram: View')
+    expect(text).toContain('вступите в них и отвечайте на вопросы')
   })
   it('says so when nothing fits, and asks no people of a business search', () => {
     expect(leadsDigest(run('person'), [], false)).toBe('Nothing that fits was found.')

@@ -46,5 +46,9 @@ export function leadsDigest(run: Run, leads: Lead[], ru: boolean): string {
     forPeople && !groups.length ? (ru ? 'местных сообществ для поста' : 'local groups to post in') : '',
   ].filter(Boolean)
   if (missing.length) lines.push(`${ru ? 'Не нашлось' : 'Not found'}: ${missing.join(ru ? ' и ' : ' or ')}.`)
+  // where they ask instead: inside the chats and groups, which only members read (t.me/s previews and searches show a
+  // channel's news, not its chat's questions: tried on Krasnodar's channels 12-24)
+  if (forPeople && !people.length && groups.length)
+    lines.push(ru ? 'Люди спрашивают внутри этих чатов и групп: вступите в них и отвечайте на вопросы.' : 'People ask inside these groups and chats: join them and answer the questions.')
   return lines.join('\n')
 }
