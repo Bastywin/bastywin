@@ -305,6 +305,13 @@ export function fitsPlace(p: Provider, q: TutorQuery): string | undefined {
   return undefined
 }
 
+/**
+ * A company or a school, not a private tutor (it6 12-24: «ООО «Центр развивающего мышления»» came second among
+ * tutors): listed after the tutors, and said so. An ИП is a person.
+ */
+export const isOrg = (name: string) =>
+  /(?<!\p{L})(ооо|одо|оао|зао|чуп|чтуп|уп|llc|ltd|inc|gmbh)(?!\p{L})|(?<!\p{L})(центр\p{L}*|школ[аы]|студи[яи]|академи[яи]|курсы|агентств\p{L}*|клуб)(?!\p{L})|[«"]/iu.test(name)
+
 export function rankScore(p: Provider): number {
   const r = p.rating ?? 4
   const n = p.reviews ?? 0
@@ -432,7 +439,7 @@ export async function searchTutors(deps: BrowseDeps, q: TutorQuery, opts: { top?
       deps.trace.add('rejected', `${p.name}: ${why}`, p.site)
     } else kept.push(p)
   }
-  kept.sort((a, b) => rankScore(b) - rankScore(a))
+  kept.sort((a, b) => Number(isOrg(a.name)) - Number(isOrg(b.name)) || rankScore(b) - rankScore(a))
   // the best few: their reviews page (repetitors.info), low grades counted, facts quoted
   const top = kept.slice(0, opts.top ?? 4)
   for (const p of top) {
@@ -470,7 +477,7 @@ export async function searchTutors(deps: BrowseDeps, q: TutorQuery, opts: { top?
     p.contact.unshift(`${p.url} (${q.country === 'BY' ? 'кнопка «Выбрать»/«Связаться» на странице' : 'кнопка «Связаться» на странице'})`)
     deps.trace.add('found', `${p.name} — ${p.rating ?? '?'}★, ${p.reviews ?? 0} reviews, from ${p.priceFrom ?? '?'} ${p.currency ?? ''}`, p.site, p.url)
   }
-  kept.sort((a, b) => rankScore(b) - rankScore(a))
+  kept.sort((a, b) => Number(isOrg(a.name)) - Number(isOrg(b.name)) || rankScore(b) - rankScore(a))
   return { query: q, providers: kept, rejected, blocked, pages }
 }
 
@@ -486,7 +493,8 @@ export function tutorAnswer(r: TutorResult, lang: 'en' | 'ru', show = 5): string
     const x = p as Provider & { gradesRead?: number; lowGrades?: number }
     const rating = p.rating ? `${String(p.rating).replace('.', ',')}★` : ''
     const reviews = p.reviews ? (ru ? otzyvy(p.reviews) : `${p.reviews} reviews`) : ''
-    lines.push(`${i + 1}. **${p.name}** — ${[rating, reviews].filter(Boolean).join(', ')}`)
+    const org = isOrg(p.name) ? (ru ? ' (организация, не частный репетитор)' : ' (a company, not a private tutor)') : ''
+    lines.push(`${i + 1}. **${p.name}**${org} — ${[rating, reviews].filter(Boolean).join(', ')}`)
     const stem = subjectStem(q.subject.name)
     const isExam = (s: string) => /(?<!\p{L})(цт|цэ|егэ|огэ)(?!\p{L})|экзам/iu.test(s)
     const ours = p.prices.filter((s) => s.toLowerCase().includes(stem))

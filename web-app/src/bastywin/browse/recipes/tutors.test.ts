@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { cityOf, fitsPlace, otzyvy, subjectStem, profiExtract, profiProfileExtract, repetitorsListExtract, repetitorsReviewsExtract, reviewFacts, subjectOf, tutorAnswer, tutorPages, wantsExam, type TutorQuery } from './tutors'
+import { cityOf, fitsPlace, isOrg, otzyvy, subjectStem, profiExtract, profiProfileExtract, repetitorsListExtract, repetitorsReviewsExtract, reviewFacts, subjectOf, tutorAnswer, tutorPages, wantsExam, type TutorQuery } from './tutors'
 import type { Provider } from '../types'
 
 /** Real pages fetched 2026-12-24 from our Russian server (they time out from abroad), trimmed. */
@@ -121,5 +121,16 @@ describe('tutor catalogues (Belarus)', () => {
     const en = tutorAnswer({ query: q, providers: [], rejected: [], blocked: [blocked[1]], pages: tutorPages(q) }, 'en')
     expect(en).toContain(`⚠ profi-bel.by could not be read (asks to confirm you are human (the page shows a CAPTCHA); not passed): ${bel}`)
     expect(en).not.toContain('open it directly')
+  })
+})
+
+describe('tutors: a company is not a private tutor (it6 12-24)', () => {
+  it('companies and schools are told apart from people; an ИП is a person', () => {
+    expect(isOrg('ООО «Центр развивающего мышления»')).toBe(true)
+    expect(isOrg('Школа программирования Кодик')).toBe(true)
+    expect(isOrg('Учебный центр Альфа')).toBe(true)
+    expect(isOrg('Андрей Викторович Ларькин')).toBe(false)
+    expect(isOrg('ИП Иванова Мария Сергеевна')).toBe(false)
+    expect(isOrg('Ольга Центерова')).toBe(false)
   })
 })

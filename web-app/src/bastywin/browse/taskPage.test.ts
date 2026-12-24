@@ -3,7 +3,7 @@ import { FixtureEngine, fixtureClock } from './__tests__/fixtureEngine'
 import { Trace, stepLine } from './trace'
 import type { BrowseDeps } from './engine'
 import type { SnapField } from './types'
-import { dateForms, dateInRow, formRows, readTaskPage, routeFields, routeWords, type RawRow } from './taskPage'
+import { dateForms, dateInRow, formRows, readTaskPage, routeFields, routeWords, type RawRow, ownLinks } from './taskPage'
 import { taskBrowse } from './taskBrowse'
 import { MemoryStore } from '../agents/leads/memoryStore'
 import { newRun } from '../agents/leads/pipeline'
@@ -198,5 +198,20 @@ describe('a page a task found, read in a site window', () => {
       ['Цифровое пианино Beta 61', '350 €', 'https://shop.example/item/2', 'page'],
     ])
     expect(lines.at(-1)).toMatch(/: 2 offers kept$/)
+  })
+})
+
+describe('a page\'s own links: one per address (it6 12-24)', () => {
+  it('a shop card linking its page three times counts once, with the words of every link; 80 addresses are kept', () => {
+    const cards = Array.from({ length: 100 }, (_, i) => [
+      { href: `https://shop.by/item/${i}`, text: '' },
+      { href: `https://shop.by/item/${i}`, text: 'Хит' },
+      { href: `https://shop.by/item/${i}`, text: `Велосипед ${i}` },
+    ]).flat()
+    const links = ownLinks([{ href: 'https://other.by/x', text: 'elsewhere' }, ...cards], 'https://shop.by/search?q=x')
+    expect(links).toHaveLength(80)
+    expect(links[0]).toEqual({ url: 'https://shop.by/item/0', text: 'Хит · Велосипед 0' })
+    expect(links.at(-1)!.url).toBe('https://shop.by/item/79')
+    expect(links.some((l) => l.url.includes('other.by'))).toBe(false)
   })
 })

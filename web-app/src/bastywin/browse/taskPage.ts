@@ -376,6 +376,24 @@ export function contactLines(p: Pick<TaskPage, 'contacts' | 'address' | 'form' |
 }
 
 /** The text a pipeline reads: the page, then each thing found beside it under its own heading. */
+/**
+ * The page's links to its own site, one per address (it6 12-24: a shop card links its page three times - the picture
+ * with no text, a badge, the name - so 80 href|text pairs covered about 26 products): the words of every link to the
+ * same address are merged, and 80 addresses are kept.
+ */
+export function ownLinks(links: Array<{ href: string; text: string }>, final: string, max = 80): Array<{ url: string; text: string }> {
+  const by = new Map<string, string[]>()
+  for (const l of links) {
+    if (!/^https?:/.test(l.href) || !sameHost(l.href, final)) continue
+    const words = by.get(l.href) ?? (by.size < max ? [] : undefined)
+    if (!words) continue
+    const t = (l.text || '').trim()
+    if (t && !words.some((w) => w === t || w.includes(t))) words.push(t)
+    by.set(l.href, words)
+  }
+  return [...by].map(([url, words]) => ({ url, text: words.join(' · ').slice(0, 280) }))
+}
+
 export function pageContent(p: Omit<TaskPage, 'content' | 'links'>, lang: 'en' | 'ru'): string {
   const ru = lang === 'ru'
   const parts = [`${p.title}\n${p.text}`]
@@ -449,6 +467,6 @@ export async function readTaskPage(deps: BrowseDeps, url: string, opts: TaskPage
       }
     }
   }
-  const links = snap.links.filter((l) => /^https?:/.test(l.href) && sameHost(l.href, final)).slice(0, 80).map((l) => ({ url: l.href, text: l.text }))
+  const links = ownLinks(snap.links, final)
   return { ...page, links, content: pageContent(page, lang) }
 }
