@@ -3,7 +3,7 @@ import { advertises, communityGroup, communityQueries, districtOf, postAge, riva
 import type { Profile } from './types'
 import { namesPlace, partnerName } from './places'
 import { seedQueries } from './prompts'
-import { answerPlace, handleOf, isBot, namedCommunity, namesDomain, townInName } from './pipeline'
+import { answerPlace, firmWords, handleOf, isBot, namedCommunity, namesDomain, sameTown, sameWords, townInName } from './pipeline'
 
 const base = (p: Partial<Profile>): Profile => ({
   offer: '',
@@ -186,5 +186,35 @@ describe("a listing site's own social pages are not the business's (it6 12-24: f
     expect(namesDomain('Ателье Иголка', handleOf('https://vk.com/igolka_perm'))).toBe(true)
     expect(namesDomain('Stoneacre Properties', 'onthemarket.com')).toBe(false)
     expect(namesDomain('Fletcher Properties', 'fletcherprops.com')).toBe(true)
+  })
+})
+
+describe('one firm however pages write it (it6 12-24: Stoneacre ×3, Ирина Куликова ×4, ВЖКК ×2 in one answer)', () => {
+  const same = (a: string, b: string, places: string[] = []) => sameWords(firmWords(a, places), firmWords(b, places))
+  it('matches across alphabets, legal forms, quotes and a tail after a dash or comma', () => {
+    expect(same('IRINA KULIKOVA', 'Ирина Куликова')).toBe(true)
+    expect(same('ИРИНА КУЛИКОВА EVENT', 'IRINA KULIKOVA')).toBe(true)
+    expect(same('City Home', 'City Home - Leeds', ['Leeds'])).toBe(true)
+    expect(same('OK event', 'OK event, ивент-агентство Самара', ['Самара'])).toBe(true)
+    expect(same("Let's Go Leeds Ltd", "Let's Go Leeds Ltd", ['Morley', 'Leeds'])).toBe(true)
+    expect(same('Leeds Property Association for landlords', 'Leeds Property Association', ['Leeds'])).toBe(true)
+    expect(same('Управляющая компания «Центрального района»', 'Управляющая компания Центрального района')).toBe(true)
+    expect(same('МБОУ "Школа № 3 имени Синяка Федора Васильевича"', 'МБОУ "Школа № 3"', ['Ростов-на-Дону'])).toBe(true)
+    expect(same('Детский сад № 170', 'МАДОУ МО г. Краснодар "Детский сад № 170"', ['Краснодар'])).toBe(true)
+  })
+  it('keeps apart firms that only share a start', () => {
+    expect(same('Детский сад №1', 'Детский сад № 17')).toBe(false)
+    expect(same('Детский сад Сказка', 'Детский сад №1')).toBe(false)
+    expect(same('Подслушано Пермь', 'Подслушано Мотовилиха')).toBe(false)
+    expect(same('Smart Group', 'Smart Lettings')).toBe(false)
+    expect(same('Воронеж', 'Воронеж', ['Воронеж'])).toBe(false)
+  })
+  it('one town in any alphabet; regions and compass words do not make two towns one', () => {
+    expect(sameTown('Voronezh', 'Воронежская область, Воронеж')).toBe(true)
+    expect(sameTown('Leeds city centre', 'Leeds')).toBe(true)
+    expect(sameTown('', 'Leeds')).toBe(true)
+    expect(sameTown('Воронежская область', 'Московская область')).toBe(false)
+    expect(sameTown('North Leeds', 'North Shields')).toBe(false)
+    expect(sameTown('Chapel Allerton, Leeds', 'LS15')).toBe(false)
   })
 })

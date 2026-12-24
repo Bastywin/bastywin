@@ -1,7 +1,7 @@
 import { contactsIn, domainOf, mergeContacts, rankEmails } from './contacts'
 import { blockPage, botPageQuery, queryKey, topicKey } from '../find/queries'
 import { anglesPrompt, buyerOptions, leadPrompt, listPrompt, groupTriagePrompt, placeQueries, postsPrompt, postTriagePrompt, profilePrompt, seedQueries, triagePrompt, type Prompt } from './prompts'
-import { cleanProfile, competitorText, healthBusiness, knownCity, namesPlace, onlyRivals, partnerRoles, partnerSegments, peopleSegment, partnerName, privatePeopleProfile, searchPlaces, servesPrivatePeople, tradeText, vendorLead } from './places'
+import { citiesOf, cleanProfile, competitorText, healthBusiness, knownCity, namesPlace, onlyRivals, partnerRoles, partnerSegments, peopleSegment, partnerName, privatePeopleProfile, searchPlaces, servesPrivatePeople, tradeText, vendorLead } from './places'
 import type { Candidate, Contact, Hit, HitKind, Lead, LeadKind, Profile, Query, Run, RunEvent } from './types'
 import { advertises, communityGroup, partnerNote, rivalText, tradeStems, postAge } from './clients'
 
@@ -322,6 +322,43 @@ export function firmName(name: string): string {
     .replace(/[,.]?\s+(llc|l\.l\.c\.|inc|incorporated|ltd|limited|corp|corporation|co|company|plc|gmbh|ооо|ип|ао|пао)\.?$/i, '')
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim()
+}
+
+// legal and official forms, a lone letter ("г." for a town) and the like, in Latin letters
+const FIRM_FORMS = /^(?:[a-z]|ooo|oao|zao|pao|ao|ip|mkp|mup|mbou|mou|gbou|madou|mbdou|mdou|chou|ano|nko|mo|llc|ltd|limited|inc|plc|corp|co|gmbh|company|kompaniya)$/
+
+/**
+ * A firm's name as words in Latin letters, so one firm matches however a page writes it: without legal forms, the
+ * place, quotes, or what follows a dash, bar or comma ("OK event, ивент-агентство Самара" -> ok event).
+ */
+export function firmWords(name: string, places: string[] = []): string[] {
+  const stems = new Set(places.flatMap(placeStems))
+  return latin(name.split(/\s+[-–—|•·]\s+|,\s+/)[0])
+    .split(/[^a-z0-9]+/)
+    .filter((w) => w && !FIRM_FORMS.test(w) && !(w.length >= 4 && stems.has(w.slice(0, 5))))
+}
+
+/** One firm's words: the same, or the shorter (two words at least) begins the longer and the rest has no number ("Детский сад 1" is not "Детский сад 17"). */
+export function sameWords(a: string[], b: string[]): boolean {
+  if (!a.length || !b.length) return false
+  if (a.join(' ') === b.join(' ')) return a.join('').length >= 4
+  const [s, l] = a.length < b.length ? [a, b] : [b, a]
+  return s.length >= 2 && s.every((w, i) => l[i] === w) && !l.slice(s.length).some((w) => /\d/.test(w))
+}
+
+// words a place line shares with others of other towns ("Воронежская область" and "Московская область")
+const PLACE_WORDS = /^(?:oblast[a-z]*|region[a-z]*|respublik[a-z]*|kra[iy]|rayon[a-z]*|district|county|centre|center|central|tsentr[a-z]*|north|south|west|east|severn[a-z]*|yuzhn[a-z]*|zapadn[a-z]*|vostochn[a-z]*|gorod|city|street|ulitsa|road|yorkshire)$/
+
+/** Two place lines naming one town, in any alphabet ("Voronezh" and "Воронежская область, Воронеж"); an empty one names any. */
+export function sameTown(a: string, b: string): boolean {
+  if (!a.trim() || !b.trim()) return true
+  const sb = new Set(placeStems(b))
+  return placeStems(a).some((w) => sb.has(w))
+}
+
+/** A place line's own words as 5-letter Latin stems ("Leeds city centre" -> leeds). */
+function placeStems(s: string): string[] {
+  return latin(s).split(/[^a-z0-9]+/).filter((w) => w.length >= 4 && !PLACE_WORDS.test(w)).map((w) => w.slice(0, 5))
 }
 
 export function normQuery(q: string): string {
@@ -779,15 +816,18 @@ export class LeadRunner {
     }
   }
 
-  /** A lead already found under the same firm name in the same place (or with no place known). */
-  private async sameFirm(name: string, location: string): Promise<Lead | undefined> {
-    const n = firmName(name)
-    if (n.length < 4) return undefined
-    const town = location.toLowerCase().split(',')[0].trim()
+  /**
+   * A lead already found under the same firm name in the same place (or with no place known). Pages write one firm
+   * their own way (it6 12-24: "IRINA KULIKOVA" and "Ирина Куликова", "City Home" and "City Home - Leeds", Stoneacre in
+   * "Chapel Allerton, Leeds", "Leeds" and "LS15"); in a local search every lead is in the area, so the town does not part them.
+   */
+  private async sameFirm(run: Run, name: string, location: string): Promise<Lead | undefined> {
+    const areas = run.profile?.areas ?? []
+    const local = areas.length > 0 && areas.every((a) => !citiesOf(a))
     return (await this.deps.store.leads(this.runId)).find((l) => {
-      if (l.kind === 'group' || firmName(l.name) !== n) return false
-      const t = l.location.toLowerCase().split(',')[0].trim()
-      return !town || !t || t === town
+      if (l.kind === 'group' || !(local || sameTown(location, l.location))) return false
+      const places = [location, l.location, ...areas]
+      return sameWords(firmWords(name, places), firmWords(l.name, places))
     })
   }
 
@@ -909,7 +949,7 @@ export class LeadRunner {
     const own = answer.name ?? ''
     if (!snippetOnly && !namesDomain(own, domain)) contacts = contacts.filter((x) => !SOCIAL_TYPES.has(x.type) || namesDomain(own, handleOf(x.value)))
     if (snippetOnly) contacts = mergeContacts(contacts, [{ type: domain.includes('linkedin') ? 'linkedin' : this.socialType(domain), value: c.url, source: c.url, confidence: 'snippet' }])
-    const existing = (await this.deps.store.getLead(this.runId, key)) ?? (await this.sameFirm(answer.name, placeOf(answer.location)))
+    const existing = (await this.deps.store.getLead(this.runId, key)) ?? (await this.sameFirm(run, answer.name, placeOf(answer.location)))
     if (run.profile!.buyerKind === 'person' && answer.kind !== 'person') {
       await this.log('info', `skipped ${c.url}: a business, but private people buy`)
       return
