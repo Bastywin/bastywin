@@ -273,7 +273,7 @@ export function onlyPeopleBuyers(profile: Profile): boolean {
 
 /** Kinds of organisation, someone to reach (a hotel, an agency, a school): not a person, not a job title. */
 const ORG_SEGMENT =
-  /компани|организац|агентств|гостиниц|отел|клуб|школ|детск|фирм|предприят|офис|магазин|студи|работодател|брокер|сообществ|employer|compan|agenc|hotel|club|school|daycare|firm|office|store|shop|studio|venue|broker|communit|\bgyms?\b/i
+  /компани|организац|агентств|гостиниц|отел|клуб|школ(?!ьни)|детск|фирм|предприят|офис|магазин|студи|работодател|брокер|сообществ|employer|compan|agenc|hotel|club|school|daycare|firm|office|store|shop|studio|venue|broker|communit|\bgyms?\b/i
 /**
  * A segment of private people ("клиенты, ищущие уход за лицом"): found where they ask, not by a search for the segment
  * itself (12-23 test: cut at its comma, it was searched as "клиенты Казань" and gave client-manager job lists).
@@ -291,6 +291,10 @@ export function partnerName(name: string, profile: Profile): boolean {
 }
 
 export function peopleSegment(s: string): boolean {
+  // "клиенты, ищущие помощь ... для школьников" is people whatever its tail names (it4: "школ" in "школьников" made
+  // it a segment to search, "клиенты association Ростов-на-Дону")
+  const head = s.split(/[,(:;—–]| - /)[0]
+  if (head !== s && PEOPLE_SEGMENT.test(head) && !ORG_SEGMENT.test(head)) return true
   return PEOPLE_SEGMENT.test(s) && !ORG_SEGMENT.test(s)
 }
 

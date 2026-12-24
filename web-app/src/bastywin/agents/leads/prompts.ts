@@ -310,7 +310,15 @@ export function listPrompt(profile: Profile, url: string, text: string): Prompt 
 
 /** Searches that need no model: LinkedIn titles in each area, and each segment in each area. */
 // "Restaurants (full-service and casual dining)" -> "Restaurants": searches stay short; "401(k)" keeps its "(k)"
-const short = (s: string) => s.replace(/\s*\([^)]{4,}\)/g, '').split(/[/,;]/)[0].replace(/\s+/g, ' ').trim()
+/** The first part of a list-like value; "б/у", "w/o", "24/7" are one word (it4: "б/у велосипеды" was searched as "б"). */
+const short = (s: string) =>
+  s
+    .replace(/\s*\([^)]{4,}\)/g, '')
+    .replace(/(?<![\p{L}\d])([\p{L}\d]{1,2})\/([\p{L}\d]{1,2})(?![\p{L}\d])/gu, '$1\u2044$2')
+    .split(/[/,;]/)[0]
+    .replace(/\u2044/g, '/')
+    .replace(/\s+/g, ' ')
+    .trim()
 
 /** What private buyers type when they ask in public: their need in their words, never the seller's product name. */
 function needOf(profile: Profile, town: string): string {
@@ -370,9 +378,12 @@ export function seedQueries(profile: Profile, brief: Brief): Array<{ text: strin
       // вконтакте" -> another plumber's group at fit 85): its clients are in the community groups above
       if (ru && !servesPrivatePeople(profile)) out.push({ text: `${needOf(profile, t.toLowerCase())} ${t} вконтакте`.trim(), angle: 'group' })
       else if (!ru) out.push({ text: `${t} reddit`.trim(), angle: 'group' })
-      for (const r of profile.roles.slice(0, 1)) out.push({ text: `${r} ${t} ${ru ? 'группа' : 'facebook group'}`.trim(), angle: 'group' })
+      // a partner's job title + "группа" finds no buyers (it4: "завуч Ростов-на-Дону группа", 0 of 2 kept)
+      if (!servesPrivatePeople(profile)) for (const r of profile.roles.slice(0, 1)) out.push({ text: `${r} ${t} ${ru ? 'группа' : 'facebook group'}`.trim(), angle: 'group' })
     }
-    if (profile.buyerKind !== 'person') {
+    // trade associations gather firms, not a local service's clients or partners (it4: "клиенты association
+    // Ростов-на-Дону" for a tutor read associum.ru and Rostov's chamber of commerce members, 0 names)
+    if (profile.buyerKind !== 'person' && !servesPrivatePeople(profile)) {
       for (const seg of profile.segments.slice(0, 2)) out.push({ text: `${seg} association ${t}`.trim(), angle: 'group' })
       for (const r of profile.roles.slice(0, 1)) out.push({ text: `${r} group ${t}`.trim(), angle: 'group' })
     }

@@ -527,7 +527,15 @@ export function summaryPrompt(
   }
 }
 
-const short = (s: string) => s.replace(/\s*\([^)]{4,}\)/g, '').split(/[/,;]/)[0].replace(/\s+/g, ' ').trim()
+/** The first part of a list-like value; "б/у", "w/o", "24/7" are one word (it4: "б/у велосипеды" was searched as "б"). */
+const short = (s: string) =>
+  s
+    .replace(/\s*\([^)]{4,}\)/g, '')
+    .replace(/(?<![\p{L}\d])([\p{L}\d]{1,2})\/([\p{L}\d]{1,2})(?![\p{L}\d])/gu, '$1\u2044$2')
+    .split(/[/,;]/)[0]
+    .replace(/\u2044/g, '/')
+    .replace(/\s+/g, ' ')
+    .trim()
 
 const TRADE =
   /supplier|wholesale|\bbulk\b|export|import|manufactur|producer|distribut|factory|поставщик|оптов|оптом|экспорт|импорт|производител|изготовител|завод|фабрик|дистрибьют/i
@@ -646,6 +654,11 @@ export function priceNumber(text: string): number {
 const PRICE_LABEL = /price|cost|fare|rate|цен|стоимост|тариф/i
 
 /** The price fact of a result: the field named like a price, else the only field. */
+const WATCH_ASK = /^(?:и\s+|and\s+)?(?:поищи|ищи|следи|последи|проверяй|проверь|смотри|отслеживай|сообщи|напиши|keep|watch|check|look|search|monitor|track|tell|let me know)(?![\p{L}])/iu
+const WATCH_TIME = /недел|(?<![\p{L}])(?:дн\p{L}*|день|суток|ежедневно|каждый)(?![\p{L}])|\b(?:weeks?|days?|daily|every)\b/iu
+const WATCH_INLINE =
+  /,?\s*(?:(?:и\s+)?(?:поищи|ищи|следи|последи)(?:\s+(?:для меня|мне))?\s+)?(?:в течение|на протяжении)\s+(?:недели|\d+\s+(?:дн\p{L}*|суток))(?![\p{L}])|,?\s*\b(?:(?:and\s+)?(?:keep looking|keep searching|watch)\s+)?for (?:a|one|the next(?: \d+)?|\d+) (?:weeks?|days?)\b/giu
+
 /**
  * The request as a search: its asking words dropped ("Find me", "Нужно"), cut at a word, not inside one (owner2: the
  * first search lost "under 100 euro" at 120 characters).
@@ -654,9 +667,16 @@ export function requestQuery(description: string): string {
   const t = description
     .trim()
     .replace(/\s+/g, ' ')
+    // what the agent is to do and for how long is no search: "Поищи для меня в течение недели", "keep looking for a
+    // week" (it4: the whole sentence went into every day's first search)
+    .split(/(?<=[.!?])\s+/)
+    .filter((x, i) => i === 0 || !(WATCH_ASK.test(x) && WATCH_TIME.test(x)))
+    .join(' ')
+    .replace(WATCH_INLINE, '')
+    .replace(/[\s,;]+([.!?]|$)/g, '$1')
     .replace(/[.!?]+$/, '')
     .replace(/^(?:please,?\s+)?(?:can you\s+|could you\s+)?(?:find|search|look|get|show)(?:\s+me)?(?:\s+for)?\s+|^(?:i\s+(?:need|want)|i'?m\s+looking\s+for)\s+(?:to\s+(?:buy|find)\s+)?/i, '')
-    .replace(/^(?:пожалуйста,?\s+)?(?:найди(?:те)?|подбери(?:те)?|ищу|нужно|нужен|нужна|нужны|хочу|помогите\s+найти)(?:\s+мне)?\s+/iu, '')
+    .replace(/^(?:пожалуйста,?\s+)?(?:найди(?:те)?|поищи(?:те)?|подбери(?:те)?|ищу|нужно|нужен|нужна|нужны|хочу|помогите\s+найти)(?:\s+(?:мне|для меня))?\s+/iu, '')
   if (t.length <= 150) return t
   const cut = t.slice(0, 150)
   return cut.slice(0, Math.max(cut.lastIndexOf(' '), 80)).replace(/[,;:]$/, '')

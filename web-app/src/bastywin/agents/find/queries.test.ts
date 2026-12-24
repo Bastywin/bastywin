@@ -55,3 +55,24 @@ describe('no search from a block page (it2: "DDoS-Guard Samara")', () => {
     expect(botPageQuery('маникюр на дому Самара')).toBe(false)
   })
 })
+
+describe('the request as a search (it4: "…до 7000 рублей. Поищи для меня в течение недели" searched every day; "б/у" searched as "б")', () => {
+  it('drops what the agent is to do and for how long, keeps the thing and its conditions', async () => {
+    const { requestQuery } = await import('./prompts')
+    expect(requestQuery('Ищу велосипед очень дёшево: взрослый, можно б/у, в Нижнем Новгороде, до 7000 рублей. Поищи для меня в течение недели.')).toBe(
+      'велосипед очень дёшево: взрослый, можно б/у, в Нижнем Новгороде, до 7000 рублей'
+    )
+    expect(requestQuery('Find me a used road bike in Denver under $400 and keep looking for a week')).toBe('a used road bike in Denver under $400')
+    expect(requestQuery('Найди зимние шины 205/55 R16 в Казани, следи в течение 3 дней')).toBe('зимние шины 205/55 R16 в Казани')
+    // a day in the request is a condition, not a watch
+    expect(requestQuery('Find me tickets from Dubrovnik on days December 26th through December 30th under 100 euro')).toBe('tickets from Dubrovnik on days December 26th through December 30th under 100 euro')
+  })
+
+  it('a used thing stays used in a search built from the plan', async () => {
+    const { seedQueries } = await import('./prompts')
+    const p: Profile = { ...base, languages: ['ru'], item: 'велосипед', resultKind: 'offer', areas: ['Нижний Новгород'], keywords: ['б/у велосипеды', 'велосипед недорого'], must: ['б/у', 'до 7000 рублей'] }
+    const qs = seedQueries(p, { description: 'Ищу велосипед, можно б/у, в Нижнем Новгороде, до 7000 рублей', hours: 1, maxLeads: 0 }).map((q) => q.text)
+    expect(qs).not.toContain('б Нижний Новгород')
+    expect(qs).toContain('б/у велосипеды Нижний Новгород')
+  })
+})

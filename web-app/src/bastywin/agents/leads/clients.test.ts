@@ -85,6 +85,23 @@ describe('who is a client of a local service (ru14: nail studios and handyman gr
     expect(qs.some((q) => q.text.startsWith('подслушано'))).toBe(true)
   })
 
+  it('a local service searches no trade associations or partner job-title groups (it4: "клиенты association Ростов-на-Дону", "завуч … группа")', () => {
+    const tutor = base({
+      offer: 'Репетитор английского для школьников',
+      sellerKinds: ['репетитор английского'],
+      areas: ['Ростов-на-Дону'],
+      buyerKind: 'both',
+      segments: ['клиенты, ищущие помощь в изучении английского языка для школьников', 'школы', 'детские сады', 'детские центры и кружки'],
+      roles: ['завуч', 'администратор детского центра'],
+      keywords: ['репетитор английского'],
+    })
+    const qs = seedQueries(tutor, { description: 'Я репетитор английского в Ростове-на-Дону, ищу учеников-школьников', hours: 1, maxLeads: 0 } as never).map((q) => q.text)
+    expect(qs.filter((q) => /association|ассоциац/i.test(q))).toEqual([])
+    expect(qs.filter((q) => /^(завуч|администратор)/.test(q) && /групп|group/.test(q))).toEqual([])
+    expect(qs.some((q) => q.startsWith('клиенты'))).toBe(false)
+    expect(qs).toContain('школы Ростов-на-Дону')
+  })
+
   it("a local service's list entries are followed only when they are a kind that sends it clients (it3: rival salons looked up)", () => {
     const nails = { ...handy, segments: ['клиенты, ищущие маникюр на дому', 'свадебные и event-агентства', 'фотостудии', 'фитнес-клубы'] } as Profile
     expect(partnerName('Студия красоты Winner', nails)).toBe(false)
