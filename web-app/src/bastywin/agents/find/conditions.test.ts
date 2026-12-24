@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkDates, checkNamed, echoes, checkPrice, checkTrip, checkYear, codeVerdict, datesIn, isTripCond, namedTokens, priceLimit, requestChecks, requestDates, requestTrip, withChecks, yearMin } from './conditions'
+import { checkDates, checkNamed, echoes, unechoed, checkPrice, checkTrip, checkYear, codeVerdict, datesIn, isTripCond, namedTokens, priceLimit, requestChecks, requestDates, requestTrip, withChecks, yearMin } from './conditions'
 import { asPlan, isDateCond, offerMust, seedQueries, specificItem } from './prompts'
 
 const OWNER = 'Find me tickets from Dubrovnik or Tivat on days December 26th through December 30th to any European city that are under 100 euro.'
@@ -75,6 +75,9 @@ describe('conditions the code checks (owner 12-24: his ticket task kept 1 result
     expect(checkTrip(mk, 'Казань — Москва, 10 января, 4 200 ₽')).toBe('no')
     expect(checkTrip(mk, 'Рейс Сочи — Казань, 10 января')).toBe('no')
     expect(checkTrip(mk, 'Перелёт в Казань из Сочи, 10 января')).toBe('no')
+    // the start with another end (it2: a Moscow – St Petersburg fare raised the Kazan alert)
+    expect(checkTrip(mk, 'Москва — Санкт-Петербург, 26 дек, 1 394 ₽')).toBe('no')
+    expect(checkTrip(mk, 'Победа, Москва, вылет 07:05')).toBe('yes')
     // only the end named: it may be from anywhere, the page decides
     expect(checkTrip(mk, 'Авиабилеты в Казань, подходящий вариант Казань')).toBe('unknown')
     // the route as a condition is the trip, checked apart (it2: "маршрут: Москва — Казань" was left to the model)
@@ -181,5 +184,14 @@ describe('conditions the code checks (owner 12-24: his ticket task kept 1 result
     expect(echoes('цены на прямые рейсы', req)).toBe(false)
     expect(echoes('New York (LGA) to Miami, one-way $89, Jan 9', 'One-way flight from New York to Miami on January 10')).toBe(false)
     expect(echoes('one-way New York to Miami on January 10', 'One-way flight from New York to Miami on January 10')).toBe(true)
+  })
+
+  it('a model\'s note with its own verdicts taken out (it2: "Meets criteria: used Toyota RAV4 (No)" passed a Nissan)', () => {
+    const must = ['used Toyota RAV4', '2019 or newer', 'under $22,000', 'near Denver']
+    const note = 'Private Seller. Price: $3,400. Condition: unknown. Mileage: 99,000. Meets criteria: used Toyota RAV4 (No), 2019 or newer (No), under $22,000 (Yes)'
+    expect(unechoed(note, must)).toBe('Private Seller. Price: $3,400. Condition: unknown. Mileage: 99,000.')
+    expect(unechoed('2021 Toyota RAV4 LE, 41k miles, used Toyota RAV4 (yes)', must)).toBe('2021 Toyota RAV4 LE, 41k miles,')
+    const v = codeVerdict('used Toyota RAV4', requestChecks('Find me a used Toyota RAV4, 2019 or newer, under $22,000 near Denver', must), isDateCond, [], [], `Nissan Versa ${unechoed(note, must)}`)
+    expect(v).toBe('no')
   })
 })

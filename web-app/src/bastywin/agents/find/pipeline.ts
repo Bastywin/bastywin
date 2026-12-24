@@ -18,7 +18,7 @@ import { searchPlaces } from '../leads/places'
 import type { Candidate, Contact, Hit, Lead, Profile, Run, RunEvent } from '../leads/types'
 import { aboutPlan, anglesPrompt, asPlan, doubtfulNo, focusText, isRoute, isDateCond, isRu, otherMarket, offerMust, planWords, wantsToBuy, listPrompt, moneyIn, readFacts, placeQueries, planPrompt, priceOf, resultPrompt, seedQueries, summaryPrompt, triagePrompt, withPrice } from './prompts'
 import { nextDaily } from './schedule'
-import { checkDates, checkPrice, checkTrip, codeChecked, codeVerdict, echoes } from './conditions'
+import { checkDates, checkPrice, checkTrip, codeChecked, codeVerdict, echoes, unechoed } from './conditions'
 import { queryKey, uselessQuery } from './queries'
 import { offerDigest } from './digest'
 import { money, shopDigest } from '../../browse/recipes/shops'
@@ -612,10 +612,11 @@ export class FindRunner {
     }
     // the offer's own words as evidence: its name and what it is, never the model's reasons or words that only say
     // the request back ("Поиск билетов ... на 10 января" is no fare for January 10)
-    const said0 = [answer.name, answer.what ?? ''].filter((x) => x && !echoes(x, run.brief.description)).join(' ')
+    const what0 = unechoed(answer.what ?? '', must)
+    const said0 = [answer.name, what0].filter((x) => x && !echoes(x, run.brief.description)).join(' ')
     const said = must.map((m, i) => {
       // a price and a date are read off the offer and compared by code (owner 12-24: the model said "no" to real fares)
-      const code = codeVerdict(m, p.checks, isDateCond, [factLine(facts0), said0, read], [priceOf(facts0)?.value ?? '', said0], `${answer.name} ${answer.what ?? ''}`, read)
+      const code = codeVerdict(m, p.checks, isDateCond, [factLine(facts0), said0, read], [priceOf(facts0)?.value ?? '', said0], `${answer.name} ${what0}`, read)
       if (code) return code
       const a = answer.must?.[i] ?? 'unknown'
       return a === 'no' && doubtfulNo(m, read, p.resultKind === 'business') ? 'unknown' : a
@@ -844,9 +845,11 @@ export class FindRunner {
         }
       }
       const entryFacts = readFacts(p.fields ?? [], e.facts)
-      const own = [name, e.note && !echoes(e.note, run.brief.description) ? e.note : '', e.location ?? ''].join(' ')
+      // the list entry's note as the page has it: the model's own verdicts and the request written back taken out
+      const note0 = unechoed(e.note ?? '', must)
+      const own = [name, note0 && !echoes(note0, run.brief.description) ? note0 : '', e.location ?? ''].join(' ')
       const said = must.map((m, i) => {
-        const code = codeVerdict(m, p.checks, isDateCond, [factLine(entryFacts), own], [priceOf(entryFacts)?.value ?? '', e.note ?? '', name], `${name} ${e.note ?? ''}`)
+        const code = codeVerdict(m, p.checks, isDateCond, [factLine(entryFacts), own], [priceOf(entryFacts)?.value ?? '', note0, name], `${name} ${note0}`)
         if (code) return code
         const a = e.must?.[i] ?? 'unknown'
         // a size or a year the page itself is about counts for its entries ("посудомоечные машины 45 см")

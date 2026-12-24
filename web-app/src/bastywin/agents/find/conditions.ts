@@ -285,6 +285,8 @@ export function checkTrip(trip: Trip, text: string): Verdict {
   const before = low.slice(Math.max(0, s - 6), s)
   if (/(?:\bto|→|->|\bв|\bво|\bдо)\s*$/.test(before) && !/(?:from|из)\s*$/.test(before)) return 'no'
   if (ends.length && Math.min(...ends) < s && !/(?:from|из)\s*$/.test(before)) return 'no'
+  // the start and some other end ("Москва — Санкт-Петербург" for Москва → Казань): another route
+  if (!ends.length && trip.to.length && otherRoute(text)) return 'no'
   return 'yes'
 }
 
@@ -483,5 +485,19 @@ export function codeChecked(cond: string, checks: Checks | undefined, isDate: (c
       (checks.yearMin && isYearCond(cond, checks.yearMin)) ||
       checks.named?.some((n) => n.cond === cond)
   )
+}
+
+/**
+ * A model's note with its own verdicts taken out: the request's conditions written back ("used Toyota RAV4 (No),
+ * 2019 or newer (No)") and any "meets criteria: ..." part (it2 12-24: a Nissan Versa passed as a RAV4 because its
+ * note said "Meets criteria: used Toyota RAV4 (No)"). What is left is what the model read off the page.
+ */
+export function unechoed(note: string, conds: string[]): string {
+  let t = note.replace(/(?:meets?|matches|fits|соответств\p{L}*|подходит)\s*(?:all\s+|the\s+)?(?:criteria|conditions|requirements|услови\p{L}*|критери\p{L}*)?\s*:.*$/isu, ' ')
+  for (const c of conds) {
+    if (c.trim().length < 3) continue
+    t = t.replace(new RegExp(`${c.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*(?:\\((?:yes|no|unknown|да|нет)\\))?`, 'giu'), ' ')
+  }
+  return t.replace(/\s+/g, ' ').trim()
 }
 
