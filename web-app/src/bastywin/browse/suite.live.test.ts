@@ -68,7 +68,7 @@ describe.skipIf(!on)('Browsing scenarios, live', () => {
         const engine = new CdpEngine()
         const trace = new Trace()
         // one person per scenario: asked once per site ("open directly?"), the answer kept for the next checks
-        const routes = new RouteMemory(memoryStore(), async () => process.env.BROWSE_ALLOW_DIRECT === '1')
+        const routes = new RouteMemory(memoryStore(), async () => false, undefined, process.env.BROWSE_ALLOW_DIRECT === '1' ? 'auto' : 'never')
         trace.onStep((st) => console.log(`[${s.id}] ${stepLine(st, s.lang)}`))
         const o: Outcome = { answer: '' }
         const t0 = Date.now()

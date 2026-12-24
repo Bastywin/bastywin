@@ -144,7 +144,7 @@ export class SiteWindow {
       deps.trace.add('blocked', `did not open over Tor: ${why}`, site, url)
       if (!(await deps.routes.afterTor(site, why, deps.interactive))) throw new Blocked(site, `${why}; not opened directly (your choice)`, kind, url)
       route = 'direct'
-      deps.trace.add('note', 'opening directly from your address (you allowed it for this site)', site)
+      deps.trace.add('note', 'opening it directly from your address (it did not open over Tor)', site)
     }
     throw new Blocked(site, 'could not open', kind, url)
   }

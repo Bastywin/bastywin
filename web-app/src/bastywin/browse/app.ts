@@ -83,7 +83,7 @@ const routesFor = (lang: Lang) =>
     // a background task met a site that refuses Tor: it is reported as blocked now, and the person is asked
     // (without waiting); the answer counts from the next run
     void askDirect(lang)(site, why).then((yes) => yes !== undefined && routes?.setChoice(site, yes ? 'direct' : 'no'))
-  }))
+  }, 'auto'))
 
 export function appDeps(trace: Trace, lang: Lang, signal?: AbortSignal, interactive = true): BrowseDeps & { trace: Trace } {
   return {

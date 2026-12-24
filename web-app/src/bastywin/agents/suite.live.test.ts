@@ -98,7 +98,7 @@ function depsFor(store: MemoryStore, counters: { calls: number; ms: number; erro
 function withBrowsing(deps: Deps, store: MemoryStore): Deps {
   if (process.env.SUITE_BROWSE !== '1') return deps
   const engine = new CdpEngine()
-  const routes = new RouteMemory(memoryStore(), async () => process.env.BROWSE_ALLOW_DIRECT === '1')
+  const routes = new RouteMemory(memoryStore(), async () => false, undefined, process.env.BROWSE_ALLOW_DIRECT === '1' ? 'auto' : 'never')
   const tb = taskBrowse({
     deps: (trace, _lang, signal): BrowseDeps => ({ engine, trace, interactive: true, routes, signal, sleep: (ms) => new Promise((r) => setTimeout(r, ms)), now: () => Date.now() }),
     fetch: deps.fetch,
