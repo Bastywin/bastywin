@@ -261,7 +261,8 @@ export function checkTrip(trip: Trip, text: string): Verdict {
   const low = text.toLowerCase()
   const starts = trip.from.map((p) => placeAt(low, p)).filter((i) => i >= 0)
   const ends = trip.to.map((p) => placeAt(low, p)).filter((i) => i >= 0)
-  if (!starts.length && !ends.length) return 'unknown'
+  // none of the trip's places, but a route of its own ("Flight Hartford - Florida", "Boston to Fort Lauderdale")
+  if (!starts.length && !ends.length) return otherRoute(text) ? 'no' : 'unknown'
   if (!starts.length) return 'no'
   const s = Math.min(...starts)
   // "to Dubrovnik", "в Дубровник", "→ Dubrovnik": the start is where the offer goes, not where it leaves
@@ -269,6 +270,20 @@ export function checkTrip(trip: Trip, text: string): Verdict {
   if (/(?:\bto|→|->|\bв|\bво|\bдо)\s*$/.test(before) && !/(?:from|из)\s*$/.test(before)) return 'no'
   if (ends.length && Math.min(...ends) < s && !/(?:from|из)\s*$/.test(before)) return 'no'
   return 'yes'
+}
+
+const NOT_PLACE = /^(?:Airlines?|Airways|Air|Book|Booking|Flights?|Cheap|Deals?|Tickets?|Travel|Fares?|One|Way|Round|Trip|Return|Nonstop|Direct|Economy|Business|First|Class|From|Price|Prices|Sale|Search|Compare|Best|Top|Last|Minute|Авиабилеты|Билеты|Дешевые|Рейс|Рейсы|Цены|Купить)$/i
+/** A text that names a route between two places ("Hartford - Florida", "Boston (BOS) to Fort Lauderdale", "Сочи — Казань"). */
+export function otherRoute(text: string): boolean {
+  const re = /([A-ZА-ЯЁ][\p{L}.]+(?:\s[A-ZА-ЯЁ][\p{L}.]+)?)\s*(?:\([A-Z]{3}\))?\s*(?:-|–|—|→|->|\bto\b)\s*([A-ZА-ЯЁ][\p{L}.]+(?:\s[A-ZА-ЯЁ][\p{L}.]+)?)/gu
+  for (const m of text.matchAll(re)) {
+    // a code ("JFK–MIA") may be the trip's own airport: only names written as words count
+    const place = (w: string) => !NOT_PLACE.test(w) && !/^[A-Z]{2,4}$/.test(w)
+    const a = m[1].split(/\s/).filter(place)
+    const b = m[2].split(/\s/).filter(place)
+    if (a.length && b.length) return true
+  }
+  return false
 }
 
 /** A condition that only names a trip's ends ("from Dubrovnik or Tivat", "to any European city"). */

@@ -82,6 +82,11 @@ describe('conditions the code checks (owner 12-24: his ticket task kept 1 result
     const ny = requestTrip('from New York to Miami')!
     expect(checkTrip(ny, 'Dallas to Miami $89')).toBe('no')
     expect(checkTrip(ny, 'New York - Miami $89')).toBe('yes')
+    // a route of its own, naming none of the trip's places (it1: "Flight Hartford - Florida (BDL - USFL)" was kept)
+    expect(checkTrip(ny, 'Flight Hartford - Florida (BDL - USFL) $177+')).toBe('no')
+    expect(checkTrip(ny, 'Boston (BOS) to Fort Lauderdale (FLL)')).toBe('no')
+    expect(checkTrip(ny, 'Spirit Airlines - Book cheap flights $84')).toBe('unknown')
+    expect(checkTrip(ny, 'JFK–MIA American Airlines $159')).toBe('unknown')
   })
 
   it('writes the conditions once: one date range, the price, no trip ends, no bare kind of thing', () => {
