@@ -146,6 +146,26 @@ export function answerPlace(location: string | undefined): string | undefined {
   return l.length >= 3 && knownCity(l) ? l : undefined
 }
 
+const SOCIAL_TYPES = new Set(['facebook', 'instagram', 'x', 'telegram', 'vk', 'youtube', 'tiktok', 'linkedin'])
+const LAT: Record<string, string> = { а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'e', ж: 'zh', з: 'z', и: 'i', й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'h', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'sch', ъ: '', ы: 'y', ь: '', э: 'e', ю: 'yu', я: 'ya' }
+const latin = (s: string) => [...s.toLowerCase()].map((ch) => LAT[ch] ?? ch).join('')
+
+/** The handle of a social page: facebook.com/StoneacreProperties -> stoneacreproperties. */
+export function handleOf(url: string): string {
+  return (url.replace(/^https?:\/\/(?:www\.|m\.)?[^/]+\/?/i, '').split(/[/?#]/).filter((x) => x && !/^(?:pages|groups|company|profile\.php|people|channel|c|s|user)$/i.test(x))[0] ?? '').toLowerCase()
+}
+
+/** A domain or a handle that carries the business's name ("Stoneacre Properties" -> stoneacre...; "Иголка" -> igolka). */
+export function namesDomain(name: string, where: string): boolean {
+  const w = where.toLowerCase().replace(/[^a-z0-9а-яё]/g, '')
+  if (!w) return false
+  const words = name.split(/[^\p{L}\p{N}]+/u).filter((x) => x.length >= 4 && !/^(?:ltd|limited|properties|property|group|company|компания|агентство|студия|салон|ооо)$/i.test(x))
+  return words.some((x) => {
+    const l = latin(x).replace(/[^a-z0-9]/g, '')
+    return (l.length >= 4 && w.includes(l.slice(0, 5))) || w.includes(x.toLowerCase().slice(0, 5))
+  })
+}
+
 export function namedCommunity(h: { url: string; title: string; snippet: string }): boolean {
   if (!/^https?:\/\/(?:m\.)?(?:vk\.com|ok\.ru)\/(?!id\d|wall|photo|video|feed|search|topic|board|app\d|market|im\b|away|profile|music|clips|story|@)[A-Za-z0-9_.]{3,}\/?(?:$|\?)/i.test(h.url)) return false
   return communityGroup(h.title) || /сообществ|участник|подписчик|групп[аеыу]|паблик|чат(?![\p{L}])|community|members|subscribers/iu.test(`${h.title} ${h.snippet.slice(0, 300)}`)
@@ -884,6 +904,10 @@ export class LeadRunner {
       await this.log('info', `skipped ${c.url}: in another town (${named})`)
       return
     }
+    // a listing site's page shows the site's own social pages (an onthemarket page gave facebook.com/rightmove.co.uk
+    // as a letting agent's; it6 12-24): off the business's own site, a social page counts when its handle is its name
+    const own = answer.name ?? ''
+    if (!snippetOnly && !namesDomain(own, domain)) contacts = contacts.filter((x) => !SOCIAL_TYPES.has(x.type) || namesDomain(own, handleOf(x.value)))
     if (snippetOnly) contacts = mergeContacts(contacts, [{ type: domain.includes('linkedin') ? 'linkedin' : this.socialType(domain), value: c.url, source: c.url, confidence: 'snippet' }])
     const existing = (await this.deps.store.getLead(this.runId, key)) ?? (await this.sameFirm(answer.name, placeOf(answer.location)))
     if (run.profile!.buyerKind === 'person' && answer.kind !== 'person') {

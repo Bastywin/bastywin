@@ -3,7 +3,7 @@ import { advertises, communityGroup, communityQueries, districtOf, postAge, riva
 import type { Profile } from './types'
 import { namesPlace, partnerName } from './places'
 import { seedQueries } from './prompts'
-import { answerPlace, isBot, namedCommunity, townInName } from './pipeline'
+import { answerPlace, handleOf, isBot, namedCommunity, namesDomain, townInName } from './pipeline'
 
 const base = (p: Partial<Profile>): Profile => ({
   offer: '',
@@ -176,5 +176,15 @@ describe("a business's own location decides its town (it6 12-24: a Tolyatti agen
     expect(answerPlace('ул. Ленина, д. 5')).toBeUndefined()
     expect(answerPlace('Россия')).toBeUndefined()
     expect(namesPlace('тольятти', 'Самара')).toBe(false)
+  })
+})
+
+describe("a listing site's own social pages are not the business's (it6 12-24: facebook.com/rightmove.co.uk for Stoneacre Properties)", () => {
+  it('a handle counts when it carries the name, in Latin letters too', () => {
+    expect(namesDomain('Stoneacre Properties', handleOf('https://www.facebook.com/rightmove.co.uk'))).toBe(false)
+    expect(namesDomain('Stoneacre Properties', handleOf('https://www.facebook.com/StoneacreProperties/'))).toBe(true)
+    expect(namesDomain('Ателье Иголка', handleOf('https://vk.com/igolka_perm'))).toBe(true)
+    expect(namesDomain('Stoneacre Properties', 'onthemarket.com')).toBe(false)
+    expect(namesDomain('Fletcher Properties', 'fletcherprops.com')).toBe(true)
   })
 })
