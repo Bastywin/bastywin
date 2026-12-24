@@ -271,6 +271,8 @@ def main() -> int:
     key = Path(a.key).read_text().strip()
     # a run on GitHub comes back as one artifact folder per scenario: OUTDIR/suite-<id>/<id>.json
     files = sorted(p for p in [*Path(a.outdir).glob("*.json"), *Path(a.outdir).glob("suite-*/*.json")] if p.name != "report.json")
+    # the browse cases (id/pass/notes) grade themselves by their own checks: only the agent runs are graded here
+    files = [p for p in files if '"scenario"' in p.read_text()[:4000]]
     with ThreadPoolExecutor(2) as pool:  # the Qwen4 door takes 4 at most, and 401kAI comes first
         reports = list(pool.map(lambda p: grade(p, a.url, key), files))
     ok = sum(r["passed"] for r in reports)

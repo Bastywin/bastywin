@@ -115,3 +115,9 @@ Fixed for it4 (unit-tested on DGX-6, 435 tests pass):
 Hand: all 4 FAIL — ru-nails-clients 1 lead (a hairdresser's VK group), ru-handyman-orders 1 (a SkyscraperCity forum), ru-tutor-students 5 (rival tutoring centres and an HR job page), ru-bakery-messages 0.
 Causes: the handyman and the baker were not seen as serving private people (searches "физические лица Воронеж", "частные лица Тула", LinkedIn "владелец квартиры"); the tutor got the salon's partners (wedding agencies, hotels); RU asks found only salon/tutor directories (23 and 16 "a list of businesses like ours"); a zoon.ru list queued zoon.ru 19 times; list entries of rivals became name searches ("Школа Пифагорум", "Студия красоты Winner"); the group judge rejected "Подслушано Краснодар" and the Krasnodar mothers' chats (0 of 5) and kept a rival tutor's group.
 Fixed for it4: 47b2ce4 trades → partners, handyman/cleaner/baker/dog walker serve private people; 44818ee no "<service> вконтакте"; e788cb3 one queue entry per site per list, directory home page = look up by name, local services follow only partner kinds; fe36b34 two community groups, then one ask; 30dfa7a area community groups kept by code for local services.
+
+### it3 strict grader (run 20:35 UTC, agent cases only)
+2 of 8: en-flight-watch PASS, en-used-rav4 PASS; en-owner-tickets and ru-tickets-watch FAIL "price alert: none"
+(no fare was confirmed on the asked dates: no alert is the honest answer, the grader's alert check counts any price
+under the limit), ru-bakery 0, ru-handyman 1, ru-nails 1, ru-tutor 5 (rivals). Same verdicts as the hand check.
+grade_suite.py now skips the browse cases' files (id/pass/notes: they grade themselves).
