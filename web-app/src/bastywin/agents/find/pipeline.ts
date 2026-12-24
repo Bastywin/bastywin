@@ -888,7 +888,7 @@ export class FindRunner {
       const note0 = unechoed(e.note ?? '', must)
       const own = [name, note0 && !echoes(note0, run.brief.description) ? note0 : '', e.location ?? ''].join(' ')
       const said = must.map((m, i) => {
-        const code = codeVerdict(m, p.checks, isDateCond, [factLine(entryFacts), own], [priceOf(entryFacts)?.value ?? '', note0, name], `${name} ${note0}`)
+        const code = codeVerdict(m, p.checks, isDateCond, [factLine(entryFacts), own], [priceOf(entryFacts)?.value ?? '', note0, name], `${name} ${note0}`, '', pageAbout)
         if (code) return code
         const a = e.must?.[i] ?? 'unknown'
         // a size or a year the page itself is about counts for its entries ("посудомоечные машины 45 см")

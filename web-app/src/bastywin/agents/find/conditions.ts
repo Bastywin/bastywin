@@ -678,6 +678,17 @@ export function checkState(s: State, text: string): Verdict {
   return used ? 'no' : neu ? 'yes' : 'unknown'
 }
 
+/** A list's heading that names this size and no other of its unit ("шины 205/55 R16", "Bosch 45 см", not "45 и 60 см"). */
+export function headingSays(spec: Spec, heading: string): boolean {
+  if (spec.unit === 'tyre') {
+    const sizes = [...heading.matchAll(TYRE)].map((m) => [num(m[1]), num(m[2]), num(m[3])])
+    return sizes.length > 0 && sizes.every((sz) => sz.every((v, i) => v === spec.values[i]))
+  }
+  const want = spec.values[0]
+  const sizes = sizesIn(heading, spec.unit)
+  return sizes.length > 0 && sizes.every((sz) => Math.abs(sz.v - want) <= Math.max(0.5, want * 0.03))
+}
+
 /** What code can check in a request: its price limit, dates, trip, earliest year and the things it names. */
 export function requestChecks(description: string, must: string[], item = '', places: string[] = [], allowed?: (word: string) => boolean): Checks {
   const price = priceLimit(description) ?? must.map(priceLimit).find(Boolean)
@@ -748,7 +759,8 @@ export function codeVerdict(
   dateTexts: string[],
   priceTexts: string[],
   own = '',
-  page = ''
+  page = '',
+  heading = ''
 ): Verdict | undefined {
   if (!checks) return undefined
   if (checks.price && isPriceCond(cond)) return checkPrice(checks.price, ...priceTexts)
@@ -768,6 +780,8 @@ export function codeVerdict(
   if (spec) {
     // the offer's own words; its page saying the size only makes a "no" unsure (menus list "узкие 45 см")
     const v = checkSpec(spec, own)
+    // a list headed with the size ("Посудомоечные машины Bosch 45 см") lists that size: an entry silent on it has it
+    if (v === 'unknown' && heading && headingSays(spec, heading)) return 'yes'
     return v === 'no' && page && checkSpec(spec, page) === 'yes' ? 'unknown' : v
   }
   const named = checks.named?.find((n) => n.cond === cond)

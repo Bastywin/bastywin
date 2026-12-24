@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkDates, checkNamed, partName, echoes, unechoed, checkPrice, checkTrip, checkYear, codeVerdict, datesIn, isTripCond, namedTokens, priceLimit, requestChecks, requestDates, requestTrip, routeInUrl, withChecks, yearMin, requestSpecs, checkSpec, requestAudience, checkAudience, requestState, checkState, isStateCond } from './conditions'
+import { checkDates, checkNamed, partName, echoes, unechoed, checkPrice, checkTrip, checkYear, codeVerdict, datesIn, isTripCond, namedTokens, priceLimit, requestChecks, requestDates, requestTrip, routeInUrl, withChecks, yearMin, requestSpecs, checkSpec, requestAudience, checkAudience, requestState, checkState, isStateCond, headingSays } from './conditions'
 import { asPlan, isDateCond, offerMust, requestQuery, seedQueries, specificItem } from './prompts'
 
 const OWNER = 'Find me tickets from Dubrovnik or Tivat on days December 26th through December 30th to any European city that are under 100 euro.'
@@ -351,5 +351,20 @@ describe('new or used (it5 12-24: new WB bikes listed as meeting «б/у» on th
     expect(withChecks(['iPhone 13', 'с гарантией'], checks, () => false)).toEqual(['б/у', 'iPhone 13', 'с гарантией', 'до 30000 ₽'])
     expect(codeVerdict('б/у', checks, () => false, ['состояние: новое'], [], 'Apple iPhone 13 128 ГБ')).toBe('no')
     expect(codeVerdict('б/у', checks, () => false, [''], [], 'Apple iPhone 13')).toBeUndefined()
+  })
+})
+
+describe('a list headed with the size lists that size (it6 12-24: Bosch entries of a "45 см" category stayed unconfirmed)', () => {
+  const DISH = 'Хочу купить посудомоечную машину Bosch шириной 45 см в Казани, подешевле, с доставкой'
+  it('an entry silent on the size has it; one that says another size does not', () => {
+    const checks = requestChecks(DISH, ['Bosch'], 'посудомоечная машина', ['Казань'])
+    const head = 'посудомоечная машина Bosch 45 см Посудомоечные машины Bosch 45 см - купить по низкой цене на Яндекс Маркете category posudomoyechnyye mashiny bosch 45 sm'
+    expect(headingSays(checks.specs![0], head)).toBe(true)
+    expect(headingSays(checks.specs![0], 'Посудомоечные машины 45 и 60 см')).toBe(false)
+    expect(codeVerdict('шириной 45 см', checks, () => false, [], [], 'Bosch SPV2HKX39E', '', head)).toBe('yes')
+    expect(codeVerdict('шириной 45 см', checks, () => false, [], [], 'Bosch SMV4HVX03E 60 см', '', head)).toBe('no')
+    expect(codeVerdict('шириной 45 см', checks, () => false, [], [], 'Bosch SPV2HKX39E', '', 'Посудомоечные машины Bosch')).toBe('unknown')
+    const tyres = requestChecks('Нужны зимние шины 205/55 R16 в Новосибирске', [], 'зимние шины', ['Новосибирск'])
+    expect(codeVerdict('205/55 R16', tyres, () => false, [], [], 'Goodyear Ice Navi 6', '', 'Зимние шины 205/55 R16 б/у в Новосибирске')).toBe('yes')
   })
 })
