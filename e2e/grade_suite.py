@@ -29,6 +29,12 @@ JUDGE = (
     "related and might help, but not quite (wrong place, missing a key condition, a page about such things rather "
     "than one); no = unrelated, a directory or encyclopedia page, a competitor where clients were asked for, or "
     "anything the person cannot use. "
+    # 12-24 ru14: wedding agencies and four copies of one agency passed a home manicurist's client search
+    "Grade like a careful person checking the list by hand: "
+    "a business in the same trade as the person (or a group for people of that trade) is a competitor: no; "
+    "the same business listed again (another directory card, branch page or spelling) is graded once, the later copies no; "
+    "an organisation that might send clients is at most weak, unless it plainly sends people who need exactly "
+    "this service in this place. "
     'Answer JSON {"grades": [{"i": <number>, "grade": "strong|weak|no", "why": "<6 words>"}]} with one entry per result.'
 )
 
