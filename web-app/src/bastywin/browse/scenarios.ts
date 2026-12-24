@@ -1,7 +1,7 @@
 import type { BrowseIntent } from './intent'
 import type { FlightResult } from './recipes/kiwi'
 import type { TutorResult } from './recipes/tutors'
-import type { BuyResult } from './recipes/shops'
+import { COPY, type BuyResult } from './recipes/shops'
 import { addDays, isoDay } from './dates'
 
 /**
@@ -114,7 +114,7 @@ export const BROWSE_SCENARIOS: BrowseScenario[] = [
       pass = check(n, ok >= 2, `${ok} shops read`) && pass
       pass = check(n, Boolean(o.digests?.[0] && /Дешевле всего сейчас: \*\*[\d.]+ [^*]+\*\*.*\]\(https:/.test(o.digests[0])), 'lowest price with its link') && pass
       pass = check(n, Boolean(o.digests?.[1] && /(Дешевле|Дороже), чем в прошлый раз|Цена не изменилась/.test(o.digests[1])), 'the change since the last check') && pass
-      pass = check(n, (o.shops?.[0]?.offers ?? []).every((x) => !/box only|чехол|case only|ersatz/i.test(x.title)), 'no boxes, cases or parts among the offers') && pass
+      pass = check(n, (o.shops?.[0]?.offers ?? []).every((x) => !/box only|чехол|case only|ersatz|(?<!\p{L})(левый|правый)(?!\p{L})/iu.test(x.title) && !COPY.test(x.title)), 'no boxes, cases, single earbuds, parts or copies among the offers') && pass
       return { pass, notes: n }
     },
   },

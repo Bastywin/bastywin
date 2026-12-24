@@ -113,7 +113,10 @@ export function listingsExtract(doc: Document, pageUrl?: string): { items: RawLi
       return clean(c.textContent).replace(HIDDEN, '').trim()
     }
     const textOf = (a: Element) => visibleText(a)
-    const main = anchors.slice().sort((x, y) => textOf(y).length - textOf(x).length)[0] || anchors[0]
+    const titled = card.querySelector('[class*="title" i], h1, h2, h3, h4, [itemprop="name"]')
+    // the link of the title (Барахолка's longer link under it is its forum section), else the longest link
+    const titleLink = titled && ((titled.matches('a[href]') ? titled : titled.querySelector('a[href]')) || titled.closest('a[href]'))
+    const main = (titleLink && anchors.includes(titleLink) ? titleLink : undefined) || anchors.slice().sort((x, y) => textOf(y).length - textOf(x).length)[0] || anchors[0]
     if (!main) continue
     let link = ''
     try {
@@ -121,7 +124,6 @@ export function listingsExtract(doc: Document, pageUrl?: string): { items: RawLi
     } catch {
       continue
     }
-    const titled = card.querySelector('[class*="title" i], h1, h2, h3, h4, [itemprop="name"]')
     const img = card.querySelector('img[alt]')
     const title = [titled ? visibleText(titled) : '', textOf(main), main.getAttribute('title') || '', img ? clean(img.getAttribute('alt')).replace(/\s*(Image|Bild) \d+ (of|von) \d+$/i, '') : '']
       .map((t) => t.replace(HIDDEN, '').replace(/^(New listing|Neues Angebot|Новое объявление)\s*/i, '').trim())
@@ -250,11 +252,18 @@ export function wordsOf(product: string): string[] {
     .map((w) => (/[а-я]/.test(w) && w.length > 5 ? w.slice(0, Math.max(5, w.length - 2)) : w))
 }
 
+/** A copy sold as one ("копия", "реплика", "1:1", "Premium Copy", the clone chips JL / Airoha / Bluetrum). */
+export const COPY =
+  /(?<!\p{L})(копи[яиюей]|реплик\p{L}*|подделк\p{L}*|клон\p{L}*|аналог|copy|replica|fake|lux|luxe|люкс|имитаци\p{L}*)(?!\p{L})|(?<![\d.])1\s?:\s?1(?![\d.])|(?<!\p{L})(?:чип\p{L}*\s+)?(jl|airoha|huilian|bluetrum|blutrum|jerry)(?!\p{L})/iu
+
+/** Someone buying, not selling ("Куплю …", "WTB"). */
+const WANTED = /^(куплю|покупаю|ищу|buying|wtb|wanted|kaufe|suche|szukam|kupię)(?!\p{L})/iu
+
 /** Services and toys named after the thing ("Ремонт велосипедов", "игрушка велосипед"). */
 const NOT_GOODS = /(?<!\p{L})(ремонт\p{L}*|прокат\p{L}*|аренд\p{L}*|услуг\p{L}*|игрушк\p{L}*|repair\p{L}*|rental|hire|toy|spielzeug|reparatur)(?!\p{L})/iu
 
 const JUNK =
-  /\b(case only|box only|empty box|empty retail box|replacement|left only|right only|(?:left|right) (?:earbud|airpod|pod|side|ear)|earbud only|single earbud|nur (?:links|rechts)|(?:linke[rn]?|rechte[rn]?) (?:ohrhörer|seite|pod|kopfhörer)|(?:mit|nur) (?:linken|rechten) pod|1 ohrhörer|einzelner? ohrhörer|(?:kopfhörer|ohrhörer|earbud|pod)\s+(?:\S+\s+)?(?:links|rechts)|for parts|parts only|charging case only|ear ?tips|ear ?hooks?|cover|skin|sticker|decal|dummy|replica|fake|cleaning|cleaner|holder|lanyard|strap|protective|silicone|casetify|screen protector|tempered glass|ersatz\S*|leerkarton|nur (?:die )?box|hülle|schutzhülle)\b|чехол|^коробк|коробк\S*\s+(?:от|для|из-под)\s|пуст\S*\s+коробк|только\s+коробк|запчаст|муляж|реплик|(?<!\p{L})копи[яиюей](?!\p{L})|(?<!\p{L})аналог(?!\p{L})|(?<![\d.])1\s?:\s?1(?![\d.])|наклейк|только кейс|кейс для|защитн|ремешок|держател|пленк|амбушюр|насадк|накладк|левый наушник|правый наушник|один наушник/iu
+  /\b(case only|box only|empty box|empty retail box|replacement|left only|right only|(?:left|right) (?:earbud|airpod|pod|side|ear)|earbud only|single earbud|nur (?:links|rechts)|(?:linke[rn]?|rechte[rn]?) (?:ohrhörer|seite|pod|kopfhörer)|(?:mit|nur) (?:linken|rechten) pod|1 ohrhörer|einzelner? ohrhörer|(?:kopfhörer|ohrhörer|earbud|pod)\s+(?:\S+\s+)?(?:links|rechts)|for parts|parts only|charging case only|ear ?tips|ear ?hooks?|cover|skin|sticker|decal|dummy|replica|fake|cleaning|cleaner|holder|lanyard|strap|protective|silicone|casetify|screen protector|tempered glass|ersatz\S*|leerkarton|nur (?:die )?box|hülle|schutzhülle)\b|чехол|^коробк|коробк\S*\s+(?:от|для|из-под)\s|пуст\S*\s+коробк|только\s+коробк|запчаст|муляж|(?<!\p{L})(?:левый|правый)(?!\p{L})|(?<![\p{L}\d])[lr]\s+наушник|наклейк|только кейс|кейс для|защитн|ремешок|держател|пленк|амбушюр|насадк|накладк|левый наушник|правый наушник|один наушник/iu
 
 /** "Case for AirPods", "чехол для велосипеда", "катафот на велосипед": the product's name comes after "for". */
 const forThe = (title: string, word: string) =>
@@ -283,7 +292,7 @@ function caseAlone(title: string, words: string[]): boolean {
   const last = Math.max(...words.map((w) => title.lastIndexOf(w)))
   if (last < 0) return false
   const after = title.slice(last).replace(/^\S+\s*/, '')
-  return /^(?:\(?\d\w*\)?\s+)?(?:gen\S*\s+)?(case|cover|hülle|чехол|кейс)\b/iu.test(after)
+  return /^(?:\(?\d\w*\)?\s+)?(?:gen\S*\s+)?(case|cover|hülle|чехол|кейс)(?!\p{L})/iu.test(after)
 }
 
 /** Why a listing is not the thing asked for, or undefined when it is. */
@@ -295,13 +304,18 @@ export function notTheThing(l: Listing, q: BuyQuery): string | undefined {
   const has = (w: string) => title.includes(w) || (/^[a-z]{5,}s$/.test(w) && title.includes(w.slice(0, -1)))
   const missing = words.filter((w) => (/^\d+$/.test(w) ? !new RegExp(`(?<!\\d)${w}(?!\\d)`).test(title) : !has(w)))
   if (missing.length) return `not the thing (no "${missing.join(', ')}" in the title)`
+  if (WANTED.test(title)) return 'someone wants to buy one (a "wanted" ad), not a sale'
+  const copy = COPY.exec(title)
+  if (copy && !COPY.test(asked)) return `a copy ("${copy[0].trim()}"), not the original`
   const junk = JUNK.exec(title)
   if (junk && !asked.includes(junk[0].toLowerCase().trim())) return `an accessory or part ("${junk[0].trim()}"), not the thing`
   const first = words.find((w) => !/^\d+$/.test(w))
   if (first && forThe(title, first) && !/(?<!\p{L})(for|для)\s/u.test(asked)) return 'an accessory for it, not the thing'
   if (first && partOf(title, first)) return 'a part of it, not the thing'
   // the shop's own heading: Kufar files parts, accessories and "wanted" ads apart from the things themselves
-  const filed = l.filed && /спрос|запчаст|аксессуар|услуг|ремонт|wanted|accessor/i.exec(l.filed)
+  // (its top heading can be broad: Kufar files earphones under «Аксессуары для телефонов»; only the sub-heading says "parts")
+  const [top = '', ...sub] = (l.filed ?? '').split(' / ')
+  const filed = /спрос|запчаст|услуг|ремонт|wanted/i.exec(top) ?? /запчаст|аксессуар|accessor|parts/i.exec(sub.join(' '))
   if (filed && !/запчаст|аксессуар|част|деталь|part|accessor/i.test(asked)) return /спрос|wanted/i.test(filed[0]) ? 'someone wants to buy one (a "wanted" ad), not a sale' : `the shop files it under «${l.filed}», not the thing`
   const service = NOT_GOODS.exec(title)
   if (service && !asked.includes(service[0].toLowerCase())) return `a service or a toy ("${service[0]}"), not the thing`
@@ -423,11 +437,13 @@ export async function readShop(deps: BrowseDeps, shop: Shop, q: BuyQuery, url = 
 export function sortOut(reads: ShopRead[], q: BuyQuery, shops: Shop[]): { offers: Listing[]; askPrice: Listing[]; rejected: BuyResult['rejected'] } {
   const offers: Listing[] = []
   const askPrice: Listing[] = []
+  const copies: Listing[] = []
   const rejected: BuyResult['rejected'] = []
   for (const r of reads) {
     for (const l of r.listings) {
       const why = notTheThing(l, q)
       if (why === 'no price shown') askPrice.push(l)
+      if (why?.startsWith('a copy') && l.price) copies.push(l)
       if (why) rejected.push({ title: l.title, site: l.site, why })
       else if (!offers.some((o) => o.url === l.url)) offers.push(l)
     }
@@ -440,6 +456,20 @@ export function sortOut(reads: ShopRead[], q: BuyQuery, shops: Shop[]): { offers
       const o = offers[k]
       if (usd(o.price!, o.currency) < typical / 20) {
         rejected.push({ title: o.title, site: o.site, why: `${money(o.price!, o.currency)} is under a twentieth of the typical price here: most likely a part, an accessory or a toy` })
+        offers.splice(k, 1)
+      }
+    }
+  }
+  // where copies flood a model (AirPods in Belarus: copies at 35-80 р., the real ones from 300 р.), an unmarked
+  // listing at the copies' price is most likely one too: the line is 1.6 times what nine in ten copies ask at most
+  if (isModel(q.product) && copies.length >= 3) {
+    const cs = copies.map((o) => usd(o.price!, o.currency)).sort((a, b) => a - b)
+    const top = cs[Math.min(cs.length - 1, Math.floor(cs.length * 0.9))]
+    const shown = copies.find((o) => usd(o.price!, o.currency) === top)!
+    for (let k = offers.length - 1; k >= 0; k--) {
+      const o = offers[k]
+      if (usd(o.price!, o.currency) <= top * 1.6) {
+        rejected.push({ title: o.title, site: o.site, why: `${money(o.price!, o.currency)} is what the copies of it ask here (most copies up to ${money(shown.price!, shown.currency)}): most likely a copy` })
         offers.splice(k, 1)
       }
     }

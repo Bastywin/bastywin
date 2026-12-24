@@ -154,6 +154,31 @@ describe('shops: Belarus', () => {
   })
 })
 
+describe('shops: a model flooded with copies (AirPods Pro 2 in Belarus, 12-24)', () => {
+  it('puts aside the copies, the single earbuds, the case alone and "wanted" ads; the real ones are left, with their links', async () => {
+    const engine = new FixtureEngine([
+      { match: (u) => u.includes('kufar.by/l?query=airpods'), file: 'kufar-airpods.html' },
+      { match: (u) => u.includes('baraholka.onliner.by/search.php'), file: 'baraholka-airpods.html' },
+      { match: (u) => u.includes('21vek.by/search'), file: '21vek-airpods.html' },
+    ])
+    const deps: BrowseDeps = { engine, trace: new Trace(), interactive: false, routes: { first: async () => 'direct', afterTor: async () => false }, ...fixtureClock() }
+    const r = await searchShops(deps, { product: 'airpods pro 2', country: 'BY', text: 'следи 3 дня за ценой на AirPods Pro 2 и скажи где дешевле' }, 2)
+    expect(r.offers.map((o) => o.price)).toEqual([190, 200, 240, 299.99, 300, 379, 570])
+    expect(r.offers.find((o) => o.site === 'baraholka.onliner.by')?.url).toBe('https://baraholka.onliner.by/viewtopic.php?t=25957928')
+    const why = (t: string) => r.rejected.find((x) => x.title === t)?.why
+    expect(why('Apple AirPods Pro 2 Copy IOS26 чип Blutrum')).toMatch(/copy/)
+    expect(why('Беспроводные наушники Apple AirPods Pro 2 / Белый / Люкс копия')).toMatch(/copy/)
+    expect(why('Apple Airpods Pro 2 Левый')).toMatch(/part/)
+    expect(why('Airpods Pro 2 кейс. Lightning')).toMatch(/case alone/)
+    expect(why('Куплю Apple AirPods Pro 2-3 (с разъемом USB Type-C)')).toMatch(/wanted/)
+    // no word says "copy", the price does: copies here ask up to about 80 р.
+    expect(why('Беспроводные наушники Bingo VT-i11 AirPods Pro 2 (белый)')).toMatch(/copies of it ask/)
+    expect(r.rejected.filter((x) => x.title === 'AirPods Pro 2').every((x) => /copies of it ask/.test(x.why))).toBe(true)
+    // earphones filed under Kufar's broad «Аксессуары для телефонов» are still earphones
+    expect(r.offers.some((o) => o.title.includes('с разъемом USB Type-C') && o.price === 379)).toBe(true)
+  })
+})
+
 describe('shops: a whole search over the saved pages', () => {
   it('visits every shop, answers with the cheapest real offers and links, and says which shops refused', async () => {
     const engine = new FixtureEngine([
