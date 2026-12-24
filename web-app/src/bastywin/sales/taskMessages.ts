@@ -264,6 +264,38 @@ async function post(deps: TaskWriterDeps, run: Run, lead: Lead): Promise<Lead['m
   return { channel: 'post', to: lead.url, subject: r.d.title, body, hook: '', problems: r.problems.length ? r.problems : undefined }
 }
 
+/** A recipient by its own name: "Этажи | Недвижимость" -> "Этажи", "Telegram: View @kazan2" -> "kazan2". */
+export function shortName(name: string): string {
+  const n = name
+    .replace(/^Telegram:\s*(?:View|Launch|Contact)\s*@?/i, '')
+    .split(/\s+[|•·]\s+|\s+[—–-]\s+(?=ВКонтакте|VK\b|Telegram|Facebook|Instagram|Одноклассники|Яндекс|2ГИС|Flamp)/i)[0]
+    .trim()
+  return n || name
+}
+
+const WE = /(?<![\p{L}])(?:у нас|мы|наша|наш|нашей|our|we)(?![\p{L}])/iu
+const I_SAID = /(?<![\p{L}])(?:я\s+(?:сам[аи]?|\p{L}+л[аи]?|занимаюсь|работаю|предлагаю|могу)|мо[яй]\s+компани\p{L}*)(?![\p{L}])/iu
+const I_PAST = /(?<![\p{L}])я\s+(?:\p{L}{2,}л[а]?|сам[а]?)(?![\p{L}])/iu
+const ASK = /рекоменд|посовет|передав|переда[тд]|оставить|визитк|партн[её]р|сотруднич|пробн|попробова|recommend|refer|pass (?:on|along)|partner|a trial|try (?:us|it)/i
+
+/**
+ * What a task letter gets wrong beyond the sales writer's checks (it6 12-24, Kazan cleaning): a team that wrote «у нас»
+ * speaking as «я увидел», «я сам»; a sender of unknown gender in the past tense; "вы упомянули" as if answering; a
+ * partner letter ending on "как вы обычно работаете" with no ask.
+ */
+export function checkLetter(body: string, sender: string, partner: boolean, ru: boolean): string[] {
+  const problems: string[] = []
+  const text = body.replace(/\{\{signature\}\}/g, '')
+  if (WE.test(sender) && I_SAID.test(text)) problems.push('the sender is a team («у нас», «мы»): write «мы», never «я» or «моя компания»')
+  else if (ru && !WE.test(sender) && I_PAST.test(text)) problems.push("it shows the sender's gender («я увидел», «я сам»), which is not known: write «вижу», «обратили внимание»")
+  if (REPLY_WORDS.test(text)) problems.push('it reads like a reply: they wrote nothing to the sender, never "вы упомянули", "you mentioned"')
+  if (partner) {
+    const end = text.trim().split(/\n\s*\n/).filter((x) => x.trim().length > 25).pop() ?? ''
+    if (!ASK.test(end)) problems.push('it ends without the ask: close with one plain question, whether they would recommend the sender to their clients or try it once')
+  }
+  return problems
+}
+
 /** A letter to a business or a person: for a partner, why it gains and a plain ask (it4: no ask, roles mixed up). */
 async function letter(deps: TaskWriterDeps, run: Run, lead: Lead, page: string): Promise<Lead['message'] | null> {
   const language = languageOf(run.brief.description)
@@ -291,10 +323,12 @@ async function letter(deps: TaskWriterDeps, run: Run, lead: Lead, page: string):
       : 'ABOUT THE SENDER is the sender, not the recipient. The sender\'s name and business name are not given: write none, end with {{signature}} only.' +
         (partner ? ' The recipient may be a partner: say why it helps them and their clients, and what exactly you ask.' : ''),
   }
-  const prompt = writePrompt(card, run.profile, lead, channel, language, settings, page)
+  // "Здравствуйте, Этажи | Недвижимость" (it6 12-24): the recipient by its own name, not its page's title
+  const to = { ...lead, name: shortName(lead.name) }
+  const prompt = writePrompt(card, run.profile, to, channel, language, settings, page)
   const known = `${run.brief.description}\n${lead.name}`
   const check = (d: Written) => {
-    const p = checkDraft(d, { ...lead, excerpt: page }, channel, page)
+    const p = [...checkDraft(d, { ...to, excerpt: page }, channel, page), ...checkLetter(d.body, sender, partner, ru)]
     const names = inventedNames(d.body, known, page)
     return names.length ? [...p, `invents names (${names.join(', ')}): the sender's name is not given, leave it out; greet by name only if their page names the person`] : p
   }
