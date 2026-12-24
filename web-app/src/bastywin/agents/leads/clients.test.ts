@@ -74,7 +74,8 @@ describe('who is a client of a local service (ru14: nail studios and handyman gr
   it('a local service searches the people asking first, then their groups, then partners; no LinkedIn (it2)', () => {
     const p = { ...handy, buyerKind: 'person' as const, segments: ['застройщики', 'управляющие компании'], roles: ['HR-менеджер'] }
     const qs = seedQueries(p, { description: HANDY, hours: 1, maxLeads: 0 } as never)
-    expect(qs[0].angle).toBe('forum')
+    expect(qs[0].angle).toBe('group')
+    expect(qs.slice(0, 8).some((q) => q.angle === 'forum')).toBe(true)
     expect(qs.some((q) => q.angle === 'linkedin')).toBe(false)
     const firstSegment = qs.findIndex((q) => q.angle === 'segment')
     const lastAsk = qs.map((q) => q.angle).lastIndexOf('forum')

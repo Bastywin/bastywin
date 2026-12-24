@@ -380,17 +380,28 @@ export function seedQueries(profile: Profile, brief: Brief): Array<{ text: strin
   for (const ex of (brief.examples ?? '').split('\n').map((s) => s.trim()).filter(Boolean).slice(0, 3)) {
     out.push({ text: `${ex} competitors`, angle: 'lookalike' })
   }
-  // a local service for private people: the people asking first, then their community groups, then the partners
-  // who send clients (one town), never LinkedIn job titles. With site windows a run makes only a few searches, so
-  // the first ones decide it (it2 12-24: a handyman's run began with "застройщики Воронеж")
+  // a local service for private people: its community groups and the people asking, then the partners who send
+  // clients (one town), never LinkedIn job titles. With site windows a run makes only a few searches, so the first
+  // ones decide it (it2 12-24: a handyman's run began with "застройщики Воронеж"). Two groups, then an ask: in it3 a
+  // manicurist's 25 minutes went on asks that all found salon directories (its rivals), and the district groups,
+  // where its clients are and can be written to, never ran.
   if (servesPrivatePeople(profile) || profile.buyerKind === 'person') {
-    const rank: Record<string, number> = { forum: 0, group: 1, segment: 2, lookalike: 3 }
     const town = areas[0].split(',')[0].trim()
-    return out
-      .filter((q) => q.angle !== 'linkedin' && (q.angle !== 'segment' || !town || q.text.endsWith(town) || q.text.includes(`${town},`)))
+    const kept = out.filter((q) => q.angle !== 'linkedin' && (q.angle !== 'segment' || !town || q.text.endsWith(town) || q.text.includes(`${town},`)))
+    const groups = kept.filter((q) => q.angle === 'group')
+    const asks = kept.filter((q) => q.angle === 'forum')
+    const mixed: typeof out = []
+    while (groups.length || asks.length) {
+      mixed.push(...groups.splice(0, 2))
+      mixed.push(...asks.splice(0, 1))
+    }
+    const rank: Record<string, number> = { segment: 0, lookalike: 1 }
+    const rest = kept
+      .filter((q) => q.angle !== 'group' && q.angle !== 'forum')
       .map((q, i) => ({ q, i }))
-      .sort((a, b) => (rank[a.q.angle] ?? 4) - (rank[b.q.angle] ?? 4) || a.i - b.i)
+      .sort((a, b) => (rank[a.q.angle] ?? 2) - (rank[b.q.angle] ?? 2) || a.i - b.i)
       .map((x) => x.q)
+    return [...mixed, ...rest]
   }
   return out
 }
