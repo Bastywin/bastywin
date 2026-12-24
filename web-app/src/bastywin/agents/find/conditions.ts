@@ -440,3 +440,31 @@ export function codeVerdict(
   }
   return undefined
 }
+
+const echoStems = (s: string) =>
+  new Set(
+    s
+      .toLowerCase()
+      .replace(/ё/g, 'е')
+      .split(/[^\p{L}]+/u)
+      .filter((w) => w.length >= 3)
+      .map((w) => w.slice(0, 5))
+  )
+/**
+ * A model's words that only say the request back ("Поиск билетов на самолёт Москва — Казань на 10 января" for
+ * "билет на самолёт Москва — Казань на 10 января"): no evidence of a date or a price (it1 12-24: a route page with a
+ * "from" price passed as a fare for January 10 on such words).
+ */
+export function echoes(text: string, request: string): boolean {
+  // a number, a date or a price the request does not have is news ("Jan 9", "$89"), whatever words come with it
+  if (/[$€£₽]|руб|\b(?:usd|eur|rub)\b/i.test(text)) return false
+  const asked = new Set(request.match(/\d+/g) ?? [])
+  if ((text.match(/\d+/g) ?? []).some((n) => !asked.has(n))) return false
+  const t = echoStems(text)
+  if (t.size < 3) return false
+  const r = echoStems(request)
+  let shared = 0
+  for (const w of t) if (r.has(w)) shared++
+  return shared / t.size >= 0.6
+}
+

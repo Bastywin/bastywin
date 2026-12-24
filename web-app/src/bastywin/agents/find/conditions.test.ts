@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkDates, checkNamed, checkPrice, checkTrip, checkYear, codeVerdict, datesIn, isTripCond, namedTokens, priceLimit, requestChecks, requestDates, requestTrip, withChecks, yearMin } from './conditions'
+import { checkDates, checkNamed, echoes, checkPrice, checkTrip, checkYear, codeVerdict, datesIn, isTripCond, namedTokens, priceLimit, requestChecks, requestDates, requestTrip, withChecks, yearMin } from './conditions'
 import { asPlan, isDateCond, offerMust, seedQueries, specificItem } from './prompts'
 
 const OWNER = 'Find me tickets from Dubrovnik or Tivat on days December 26th through December 30th to any European city that are under 100 euro.'
@@ -167,5 +167,14 @@ describe('conditions the code checks (owner 12-24: his ticket task kept 1 result
     expect(v('used Toyota RAV4', '2019 Volkswagen Tiguan')).toBe('no')
     expect(v('2019 or newer', '2017 Toyota RAV4')).toBe('no')
     expect(v('under $22,000', '2021 Toyota RAV4', '$12,999')).toBe('yes')
+  })
+
+  it('words that only say the request back are no evidence (it1: a route page passed as a January 10 fare)', () => {
+    const req = 'Нужно купить билет на самолёт Москва — Казань на 10 января, в одну сторону'
+    expect(echoes('Поиск билетов на самолёт Москва — Казань на 10 января', req)).toBe(true)
+    expect(echoes('Nordwind, 10 января, вылет 22:00, 3 341 ₽, Шереметьево', req)).toBe(false)
+    expect(echoes('цены на прямые рейсы', req)).toBe(false)
+    expect(echoes('New York (LGA) to Miami, one-way $89, Jan 9', 'One-way flight from New York to Miami on January 10')).toBe(false)
+    expect(echoes('one-way New York to Miami on January 10', 'One-way flight from New York to Miami on January 10')).toBe(true)
   })
 })

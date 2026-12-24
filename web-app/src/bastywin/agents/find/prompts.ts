@@ -414,7 +414,7 @@ export function readFacts(fields: string[], facts: unknown): Array<{ label: stri
     Array.isArray(facts) ? facts[i] : facts && typeof facts === 'object' ? (facts as Record<string, unknown>)[f] : undefined
   return fields.map((label, i) => {
     const v = String(at(label, i) ?? '').trim()
-    return { label, value: names.has(v.toLowerCase()) || /^(unknown|n\/a|none|-|не указано|нет данных)$/i.test(v) ? '' : v }
+    return { label, value: names.has(v.toLowerCase()) || /^(?:unknown|n\/?a|none|empty|null|-|—|–|not (?:specified|stated|listed|mentioned|given|available|shown)|unspecified|не указан[аоы]?|нет данных|нет информации|неизвестно)\.?$/i.test(v) ? '' : v }
   })
 }
 

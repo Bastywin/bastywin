@@ -18,7 +18,7 @@ import { searchPlaces } from '../leads/places'
 import type { Candidate, Contact, Hit, Lead, Profile, Run, RunEvent } from '../leads/types'
 import { aboutPlan, anglesPrompt, asPlan, doubtfulNo, focusText, isRoute, isDateCond, isRu, otherMarket, offerMust, planWords, wantsToBuy, listPrompt, moneyIn, readFacts, placeQueries, planPrompt, priceOf, resultPrompt, seedQueries, summaryPrompt, triagePrompt, withPrice } from './prompts'
 import { nextDaily } from './schedule'
-import { checkTrip, codeVerdict } from './conditions'
+import { checkTrip, codeVerdict, echoes } from './conditions'
 import { queryKey, uselessQuery } from './queries'
 import { money, shopDigest } from '../../browse/recipes/shops'
 
@@ -599,9 +599,12 @@ export class FindRunner {
       await this.log('info', `skipped ${answer.name.trim()}: another route`)
       return
     }
+    // the offer's own words as evidence: its name and what it is, never the model's reasons or words that only say
+    // the request back ("Поиск билетов ... на 10 января" is no fare for January 10)
+    const said0 = [answer.name, answer.what ?? ''].filter((x) => x && !echoes(x, run.brief.description)).join(' ')
     const said = must.map((m, i) => {
       // a price and a date are read off the offer and compared by code (owner 12-24: the model said "no" to real fares)
-      const code = codeVerdict(m, p.checks, isDateCond, [factLine(facts0), own, read], [priceOf(facts0)?.value ?? '', own], `${answer.name} ${answer.what ?? ''}`, read)
+      const code = codeVerdict(m, p.checks, isDateCond, [factLine(facts0), said0, read], [priceOf(facts0)?.value ?? '', said0], `${answer.name} ${answer.what ?? ''}`, read)
       if (code) return code
       const a = answer.must?.[i] ?? 'unknown'
       return a === 'no' && doubtfulNo(m, read, p.resultKind === 'business') ? 'unknown' : a
@@ -617,8 +620,11 @@ export class FindRunner {
     const facts = withPrice(facts0, answer.what ?? '', answer.why ?? '')
     const inPlace = this.inPlace(run, `${answer.location ?? ''} ${text.slice(0, 1500)} ${read}`)
     const reach = contacts.some((x) => x.type === 'email' || x.type === 'phone')
+    // a purchase looks for prices: an offer page that shows none (an airline's route page, "цена не указана") is no
+    // good result, whatever else it says (it1 12-24: eight priceless route pages topped a ticket search)
+    const priceless = this.wantsPrice(run) && !priceOf(facts)
     const fit = Math.min(
-      100,
+      priceless ? GOOD_FIT - 1 : 100,
       60 - Math.min(16, (type - 1) * 4) + meets.length * 8 + (inPlace ? 10 : 0) + (reach ? 8 : 0) + facts.filter((f) => f.value).length * 2 -
         (otherDate ? 12 : 0)
     )
@@ -655,6 +661,12 @@ export class FindRunner {
       if (found.length) return { url: origin + paths[i], contacts: found }
     }
     return undefined
+  }
+
+  /** A purchase whose results are compared by price: a price limit, a price alert, or a price among the facts. */
+  private wantsPrice(run: Run): boolean {
+    const p = run.profile!
+    return p.resultKind === 'offer' && Boolean(p.checks?.price || run.brief.alertBelow || (p.fields ?? []).some((f) => /price|cost|fare|цен|стоим|тариф/i.test(f)))
   }
 
   /**
@@ -756,8 +768,9 @@ export class FindRunner {
         }
       }
       const entryFacts = readFacts(p.fields ?? [], e.facts)
+      const own = [name, e.note && !echoes(e.note, run.brief.description) ? e.note : '', e.location ?? ''].join(' ')
       const said = must.map((m, i) => {
-        const code = codeVerdict(m, p.checks, isDateCond, [factLine(entryFacts), about], [priceOf(entryFacts)?.value ?? '', e.note ?? '', name], `${name} ${e.note ?? ''}`)
+        const code = codeVerdict(m, p.checks, isDateCond, [factLine(entryFacts), own], [priceOf(entryFacts)?.value ?? '', e.note ?? '', name], `${name} ${e.note ?? ''}`)
         if (code) return code
         const a = e.must?.[i] ?? 'unknown'
         // a size or a year the page itself is about counts for its entries ("посудомоечные машины 45 см")
