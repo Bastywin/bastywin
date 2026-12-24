@@ -20,7 +20,7 @@ import { aboutPlan, anglesPrompt, asPlan, doubtfulNo, focusText, isRoute, isDate
 import { nextDaily } from './schedule'
 import { checkDates, checkPrice, checkTrip, codeChecked, codeVerdict, echoes, routeInUrl, unechoed } from './conditions'
 import { botPageQuery, queryKey, uselessQuery } from './queries'
-import { offerDigest } from './digest'
+import { oddPrice, offerDigest } from './digest'
 import { money, shopDigest } from '../../browse/recipes/shops'
 
 /**
@@ -239,9 +239,11 @@ export class FindRunner {
     if (!limit) return undefined
     const since = run.schedule?.sessionStart ?? run.startedAt ?? 0
     let best: Run['alert']
-    for (const l of await this.deps.store.leads(this.runId)) {
-      // only a good result: one shown to fit (its route, date, price), never a page that merely shows a number
-      if ((l.seenAt ?? l.foundAt) < since || l.differs?.length || l.fit < GOOD_FIT) continue
+    const all = await this.deps.store.leads(this.runId)
+    for (const l of all) {
+      // only a good result: one shown to fit (its route, date, price), never a page that merely shows a number, nor a
+      // price no one would ask for it (a fee read as the price)
+      if ((l.seenAt ?? l.foundAt) < since || l.differs?.length || l.fit < GOOD_FIT || oddPrice(l, all)) continue
       const p = priceOf(l.facts)
       if (p && p.price < limit && (!best || p.price < best.price)) best = { at: this.deps.now(), name: l.name, value: p.value, price: p.price, url: l.url }
     }

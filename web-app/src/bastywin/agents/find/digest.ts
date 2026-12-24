@@ -1,6 +1,29 @@
 import type { Lead, Profile } from '../leads/types'
 import { priceOf } from './prompts'
 
+const money = (v: string) => (/€|eur/i.test(v) ? 'eur' : /£|gbp/i.test(v) ? 'gbp' : /₽|руб|rub/i.test(v) ? 'rub' : /\$|usd/i.test(v) ? 'usd' : '')
+
+/**
+ * A price no one would ask for this thing: under a twentieth of what the run's other offers of it cost, in the same
+ * money ("$500 Inc. dealer fees" for a 2025 RAV4 among $18,000-22,000 ones; it3 12-24). A fee, a deposit or a
+ * monthly payment read as the price. A cheap fare stays (a €9.99 Ryanair seat among €60-100 ones is a sixth).
+ * Needs four other prices to compare with.
+ */
+export function oddPrice(l: Lead, all: Lead[]): boolean {
+  const p = priceOf(l.facts)
+  if (!p) return false
+  const cur = money(p.value)
+  const others = all
+    .filter((o) => o !== l && o.key !== l.key)
+    .map((o) => priceOf(o.facts))
+    .filter((o): o is { value: string; price: number } => Boolean(o) && money(o!.value) === cur)
+    .map((o) => o.price)
+    .sort((a, b) => a - b)
+  if (others.length < 4) return false
+  const median = others[Math.floor(others.length / 2)]
+  return p.price * 20 < median
+}
+
 /**
  * The answer to a purchase (a ticket, a car, a dishwasher), written by code: the offers that meet everything, cheapest
  * first, each with its price, its key facts and its link; then fares for other dates and what is not confirmed.
@@ -17,9 +40,10 @@ export function offerDigest(
   const ru = o.ru
   const must = (p.must ?? []).join(', ')
   const cost = (l: Lead) => priceOf(l.facts)?.price ?? Infinity
-  const fits = results.filter((l) => l.fit >= o.good && !l.differs?.length).sort((a, b) => cost(a) - cost(b) || b.fit - a.fit)
-  const other = results.filter((l) => l.differs?.length && priceOf(l.facts)).sort((a, b) => cost(a) - cost(b))
-  const unsure = results.filter((l) => l.fit < o.good && !l.differs?.length).sort((a, b) => b.fit - a.fit || cost(a) - cost(b))
+  const odd = new Set(results.filter((l) => oddPrice(l, results)))
+  const fits = results.filter((l) => l.fit >= o.good && !l.differs?.length && !odd.has(l)).sort((a, b) => cost(a) - cost(b) || b.fit - a.fit)
+  const other = results.filter((l) => l.differs?.length && priceOf(l.facts) && !odd.has(l)).sort((a, b) => cost(a) - cost(b))
+  const unsure = results.filter((l) => (l.fit < o.good || odd.has(l)) && !l.differs?.length).sort((a, b) => b.fit - a.fit || cost(a) - cost(b))
   const line = (l: Lead, i: number) => {
     const price = priceOf(l.facts)?.value ?? (ru ? 'цена не указана' : 'no price shown')
     const facts = (l.facts ?? [])
@@ -28,7 +52,11 @@ export function offerDigest(
       .map((f) => f.value.slice(0, 60))
     const was = l.history?.length ? priceOf(l.history[l.history.length - 1].facts)?.value : undefined
     const fresh = o.since !== undefined && l.foundAt >= o.since ? (ru ? ' · НОВОЕ' : ' · NEW') : ''
-    const note = l.differs?.length
+    const note = odd.has(l)
+      ? ru
+        ? ' · цена не похожа на настоящую — проверьте на странице'
+        : ' · the price looks wrong, check the page'
+      : l.differs?.length
       ? ru
         ? ` · не ${l.differs.join(', ')}`
         : ` · not ${l.differs.join(', ')}`

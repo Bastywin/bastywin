@@ -52,4 +52,22 @@ describe('a purchase is answered with prices and links, by code (owner 12-24: co
     expect(text).toContain('не подтверждено: December 26–30')
     expect(text).toContain('https://kiwi.example/')
   })
+
+  it('a price no one would ask for the thing is not a match (it3: "$500 Inc. dealer fees" for a 2025 RAV4)', () => {
+    const car = { must: ['under $22,000'] } as Profile
+    const cars = [
+      lead('2019 RAV4 LE', '$21,423', 64, 'https://a.example/1'),
+      lead('2019 RAV4 XLE', '$20,985', 64, 'https://a.example/2'),
+      lead('2020 RAV4', '$21,900', 64, 'https://a.example/3'),
+      lead('2019 RAV4 Adventure', '$18,700', 64, 'https://a.example/4'),
+      lead('2025 RAV4 LE', '$500 Inc. dealer fees', 64, 'https://a.example/5'),
+    ]
+    const text = offerDigest(car, cars, { ru: false, good: 60, queries: 1, pages: 1 })
+    expect(text.split('\n')[1]).toContain('$18,700')
+    expect(text).toContain('Meet every condition (under $22,000): 4.')
+    expect(text).not.toContain('2025 RAV4 LE')
+    // a cheap fare among dearer ones stays a fare
+    const fares = ['€9.99', '€60', '€72', '€85', '€99'].map((p, i) => lead(`fare ${i}`, p, 66, `https://f.example/${i}`))
+    expect(offerDigest(p, fares, { ru: false, good: 60, queries: 1, pages: 1 }).split('\n')[1]).toContain('€9.99')
+  })
 })
