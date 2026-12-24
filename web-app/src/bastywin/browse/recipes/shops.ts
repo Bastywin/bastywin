@@ -103,7 +103,8 @@ export function listingsExtract(doc: Document, pageUrl?: string): { items: RawLi
       .filter((e) => !Array.from(e.children).some((ch) => clean(ch.textContent)))
       .map((e) => clean(e.textContent))
       .filter((t) => t && t.length <= 160)
-    const anchors = Array.from(card.querySelectorAll('a[href]')).filter((a) => !/^(#|javascript:)/i.test(a.getAttribute('href') || ''))
+    // not the cart, favourites, compare or sign-in links a card carries (Wildberries' longest link is its cart)
+    const anchors = Array.from(card.querySelectorAll('a[href]')).filter((a) => !/^(#|javascript:)/i.test(a.getAttribute('href') || '') && !/\/(lk|cart|basket|korzina|wishlist|favou?rites?|compare|login|signin|auth)(\/|\?|$)/i.test(a.getAttribute('href') || ''))
     if (card.tagName === 'A') anchors.unshift(card)
     // screen-reader words inside links ("Opens in a new window or tab", in the shop's language) are not the title
     const HIDDEN = /Opens in a new window or tab|Wird in neuem Fenster oder Tab geöffnet|S'ouvre dans une nouvelle fenêtre ou un nouvel onglet|Si apre in una nuova finestra o scheda|Se abre en una nueva ventana o pestaña|Otwiera się w nowym oknie lub karcie|Открывается в новом окне или вкладке/gi
@@ -112,7 +113,8 @@ export function listingsExtract(doc: Document, pageUrl?: string): { items: RawLi
       for (const h of Array.from(c.querySelectorAll('.clipped, .sr-only, .visually-hidden, [aria-hidden="true"]'))) h.remove()
       return clean(c.textContent).replace(HIDDEN, '').trim()
     }
-    const textOf = (a: Element) => visibleText(a)
+    // a link drawn over the whole card has no text, only its label (Wildberries)
+    const textOf = (a: Element) => visibleText(a) || clean(a.getAttribute('aria-label'))
     const titled = card.querySelector('[class*="title" i], h1, h2, h3, h4, [itemprop="name"]')
     // the link of the title (Барахолка's longer link under it is its forum section), else the longest link
     const titleLink = titled && ((titled.matches('a[href]') ? titled : titled.querySelector('a[href]')) || titled.closest('a[href]'))
@@ -146,6 +148,34 @@ export function listingsExtract(doc: Document, pageUrl?: string): { items: RawLi
     })
   }
   return { items, pageText: clean(body.textContent).slice(0, 400), title: clean(doc.title) }
+}
+
+/**
+ * DNS: its price tags arrive by a second request that may not come (over Tor it often does not); the card's own
+ * delivery widget carries the price (data-price), so the card is read from there when the tag is missing.
+ */
+export function dnsExtract(doc: Document): RawListing[] {
+  const clean = (s: unknown) =>
+    String(s == null ? '' : s)
+      .replace(/[\s\u00a0]+/g, ' ')
+      .trim()
+  const out: RawListing[] = []
+  for (const card of Array.from(doc.querySelectorAll('.catalog-product'))) {
+    const a = card.querySelector('a.catalog-product__name') as HTMLAnchorElement | null
+    if (!a) continue
+    const tag = clean(card.querySelector('.product-buy__price')?.textContent)
+    const data = card.querySelector('[data-price]')?.getAttribute('data-price')
+    const priceText = /\d/.test(tag) ? tag : data && /^\d+$/.test(data) ? `${data} ₽` : ''
+    if (!priceText) continue
+    let link = ''
+    try {
+      link = new URL(a.getAttribute('href') || '', 'https://www.dns-shop.ru/').href
+    } catch {
+      continue
+    }
+    out.push({ title: clean(a.textContent).replace(/\s*\[[^\]]*\]\s*$/, ''), priceText, shippingText: '', link, condition: 'new', location: '', date: '', seller: '' })
+  }
+  return out
 }
 
 /**
@@ -354,6 +384,7 @@ export function refusal(pageText: string, title: string): string | undefined {
   const t = `${title} ${pageText}`
   if (/request could not be satisfied|request blocked|access denied|403 (error|forbidden)|forbidden/i.test(t)) return 'the shop refused the visit (error 403)'
   if (/tut uns leid|sorry! something went wrong|technischer fehler/i.test(t)) return 'the shop showed an error page instead of results'
+  if (/disable the vpn|отключите vpn|seems there is no connection|похоже, нет соединения/i.test(t)) return 'the shop refused the visit (it asks to turn off the VPN)'
   if (/доступ ограничен|доступ к сайту ограничен|подозрительн\S* активност/i.test(t)) return 'the shop limited access ("доступ ограничен")'
   return undefined
 }
@@ -411,8 +442,8 @@ export type BuyResult = {
 export async function readShop(deps: BrowseDeps, shop: Shop, q: BuyQuery, url = shop.search(q.product, q.city)): Promise<ShopRead> {
   deps.trace.sent(shop.host, q.product, url)
   try {
-    return await withSite(deps, url, { waitFor: shop.waitFor, waitMs: 15_000 }, async (w) => {
-      const fromJson = shop.id === 'kufar' ? await w.extract(kufarExtract).catch(() => []) : []
+    return await withSite(deps, url, { waitFor: shop.waitFor, waitMs: 15_000, refused: (title, text) => refusal(text, title) }, async (w) => {
+      const fromJson = shop.id === 'kufar' ? await w.extract(kufarExtract).catch(() => []) : shop.id === 'dns' ? await w.extract(dnsExtract).catch(() => []) : []
       const page = await w.extract(listingsExtract)
       const raw = fromJson.length ? fromJson : page.items
       if (!raw.length) {

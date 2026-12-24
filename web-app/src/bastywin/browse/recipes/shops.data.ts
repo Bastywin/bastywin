@@ -41,11 +41,12 @@ export const SHOPS: Shop[] = [
   { id: 'baraholka', name: 'Onliner Барахолка', host: 'baraholka.onliner.by', country: 'BY', kind: 'used', currency: 'BYN', live: 'ok', search: (q) => `https://baraholka.onliner.by/search.php?q=${enc(q)}` },
   // Onliner's catalogue has no search results page (its search is a script overlay): not on the list for now
   { id: '21vek', name: '21vek.by', host: '21vek.by', country: 'BY', kind: 'new', currency: 'BYN', live: 'ok', search: (q) => `https://www.21vek.by/search/?term=${enc(q)}` },
-  // Russia
+  // Russia. The big marketplaces are read in their own order (sorted by price, their first page is all cases and
+  // glass); we sort what matches ourselves.
   { id: 'avito', name: 'Авито', host: 'avito.ru', country: 'RU', kind: 'used', currency: 'RUB', live: 'untested', search: (q, city) => `https://www.avito.ru/${AVITO_CITY[city ?? ''] ?? 'rossiya'}?q=${enc(q)}&s=1` },
-  { id: 'ozon', name: 'Ozon', host: 'ozon.ru', country: 'RU', kind: 'new', currency: 'RUB', live: 'untested', search: (q) => `https://www.ozon.ru/search/?text=${enc(q)}&sorting=price` },
-  { id: 'ymarket', name: 'Яндекс Маркет', host: 'market.yandex.ru', country: 'RU', kind: 'compare', currency: 'RUB', live: 'untested', search: (q) => `https://market.yandex.ru/search?text=${enc(q)}&how=aprice` },
-  { id: 'wb', name: 'Wildberries', host: 'wildberries.ru', country: 'RU', kind: 'new', currency: 'RUB', live: 'untested', search: (q) => `https://www.wildberries.ru/catalog/0/search.aspx?search=${enc(q)}&sort=priceup` },
+  { id: 'ozon', name: 'Ozon', host: 'ozon.ru', country: 'RU', kind: 'new', currency: 'RUB', live: 'untested', search: (q) => `https://www.ozon.ru/search/?text=${enc(q)}` },
+  { id: 'ymarket', name: 'Яндекс Маркет', host: 'market.yandex.ru', country: 'RU', kind: 'compare', currency: 'RUB', live: 'untested', search: (q) => `https://market.yandex.ru/search?text=${enc(q)}` },
+  { id: 'wb', name: 'Wildberries', host: 'wildberries.ru', country: 'RU', kind: 'new', currency: 'RUB', live: 'untested', search: (q) => `https://www.wildberries.ru/catalog/0/search.aspx?search=${enc(q)}` },
   { id: 'dns', name: 'DNS', host: 'dns-shop.ru', country: 'RU', kind: 'new', currency: 'RUB', live: 'untested', search: (q) => `https://www.dns-shop.ru/search/?q=${enc(q)}` },
   // Europe
   { id: 'ebay-de', name: 'eBay.de', host: 'ebay.de', country: 'EU', kind: 'used', currency: 'EUR', live: 'ok', search: (q) => `https://www.ebay.de/sch/i.html?_nkw=${enc(q).replace(/%20/g, '+')}&_sop=15`, more: (q) => `https://www.ebay.de/sch/i.html?_nkw=${enc(q).replace(/%20/g, '+')}&_sop=12`, waitFor: 'li.s-card, li.s-item' },

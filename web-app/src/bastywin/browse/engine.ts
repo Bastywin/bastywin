@@ -48,6 +48,11 @@ export type OpenOptions = {
   waitMs?: number
   /** Longest wait for the page to settle (default 30 s). */
   settleMs?: number
+  /**
+   * A refusal page instead of the site ("disable the VPN", error 403): its reason, else undefined. Asked only of
+   * short pages. Over Tor it counts like a failure to open (the person may allow opening directly).
+   */
+  refused?: (title: string, text: string) => string | undefined
 }
 
 export class Blocked extends Error {
@@ -91,7 +96,16 @@ export class SiteWindow {
             await win.close()
             throw new Blocked(site, `asks to confirm you are human (${check.why}); not passed`)
           }
-        } else return win
+        } else {
+          const head = opts.refused && probe.textLen < 2500 ? await win.snapshot({ maxText: 800, maxLinks: 1 }).catch(() => undefined) : undefined
+          const refused = head ? opts.refused!(head.title, head.text) : undefined
+          if (!refused) return win
+          if (route === 'tor' && attempt === 0) why = `${refused} (shown to Tor's address)`
+          else {
+            await win.close()
+            throw new Blocked(site, refused)
+          }
+        }
       } catch (e) {
         if (e instanceof Blocked) throw e
         why = String((e as Error)?.message ?? e).replace(/^Error:\s*/, '').slice(0, 160)

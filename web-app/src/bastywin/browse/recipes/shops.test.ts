@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { buyAnswer, cleanLink, kufarExtract, listingsExtract, notTheThing, parsePrice, refusal, searchShops, sortOut, toListings, wordsOf, type BuyQuery } from './shops'
+import { buyAnswer, cleanLink, dnsExtract, kufarExtract, listingsExtract, readShop, notTheThing, parsePrice, refusal, searchShops, sortOut, toListings, wordsOf, type BuyQuery } from './shops'
 import { SHOPS, shopsFor } from './shops.data'
 import { FixtureEngine, fixtureClock } from '../__tests__/fixtureEngine'
 import { Trace } from '../trace'
@@ -176,6 +176,30 @@ describe('shops: a model flooded with copies (AirPods Pro 2 in Belarus, 12-24)',
     expect(r.rejected.filter((x) => x.title === 'AirPods Pro 2').every((x) => /copies of it ask/.test(x.why))).toBe(true)
     // earphones filed under Kufar's broad «Аксессуары для телефонов» are still earphones
     expect(r.offers.some((o) => o.title.includes('с разъемом USB Type-C') && o.price === 379)).toBe(true)
+  })
+})
+
+describe('shops: Russia (pages saved 12-24 over Tor)', () => {
+  it('DNS: the price from the card when its price tag did not arrive', () => {
+    const d = toListings(dnsExtract(page('dns-iphone15.html')), shop('dns'))
+    expect(d.length).toBeGreaterThanOrEqual(8)
+    expect(d[0]).toMatchObject({ title: '6.1" Смартфон Apple iPhone 15 128 ГБ черный', price: 62999, currency: 'RUB', condition: 'new', url: 'https://www.dns-shop.ru/product/00eb38374882ed20/61-smartfon-apple-iphone-15-128-gb-cernyj/' })
+  })
+
+  it('Wildberries: the product link drawn over the card, not its cart link', () => {
+    const w = toListings(listingsExtract(page('wb-iphone15-cheapest.html'), 'https://www.wildberries.ru/catalog/0/search.aspx?search=iphone%2015').items, shop('wb'))
+    expect(w.length).toBeGreaterThanOrEqual(20)
+    expect(w.find((x) => x.price === 35676)).toMatchObject({ url: 'https://www.wildberries.ru/catalog/1642036955/detail.aspx' })
+    expect(w.every((x) => !/\/lk\//.test(x.url))).toBe(true)
+  })
+
+  it('Ozon refuses Tor ("disable the VPN"): the person is asked about opening it directly, not told "nothing found"', async () => {
+    const engine = new FixtureEngine([{ match: (u) => u.includes('ozon.ru/search'), file: 'ozon-vpn-refused.html' }])
+    const asked: string[] = []
+    const deps: BrowseDeps = { engine, trace: new Trace(), interactive: true, routes: { first: async () => 'tor', afterTor: async (site) => (asked.push(site), false) }, ...fixtureClock() }
+    const r = await readShop(deps, shop('ozon'), { product: 'iphone 15', country: 'RU', text: 'где дешевле iphone 15' })
+    expect(asked).toEqual(['ozon.ru'])
+    expect(r).toMatchObject({ status: 'blocked', why: expect.stringMatching(/turn off the VPN.*not opened directly/) })
   })
 })
 
