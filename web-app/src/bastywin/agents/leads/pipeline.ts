@@ -1,7 +1,7 @@
 import { contactsIn, domainOf, mergeContacts, rankEmails } from './contacts'
 import { blockPage, botPageQuery, queryKey, topicKey } from '../find/queries'
 import { anglesPrompt, buyerOptions, leadPrompt, listPrompt, groupTriagePrompt, placeQueries, postsPrompt, postTriagePrompt, profilePrompt, seedQueries, triagePrompt, type Prompt } from './prompts'
-import { cleanProfile, competitorText, healthBusiness, onlyRivals, partnerRoles, partnerSegments, peopleSegment, partnerName, privatePeopleProfile, searchPlaces, servesPrivatePeople, tradeText, vendorLead } from './places'
+import { cleanProfile, competitorText, healthBusiness, namesPlace, onlyRivals, partnerRoles, partnerSegments, peopleSegment, partnerName, privatePeopleProfile, searchPlaces, servesPrivatePeople, tradeText, vendorLead } from './places'
 import type { Candidate, Contact, Hit, HitKind, Lead, LeadKind, Profile, Query, Run, RunEvent } from './types'
 import { advertises, communityGroup, partnerNote, rivalText, tradeStems, postAge } from './clients'
 
@@ -822,10 +822,7 @@ export class LeadRunner {
     }
     const segment = options[type - 1]
     const place = `${answer.location ?? ''} ${text.slice(0, 1500)}`.toLowerCase()
-    const inArea = [...run.profile!.areas, run.brief.area ?? ''].some((a) => {
-      const w = a.toLowerCase().split(',')[0].trim()
-      return w.length > 2 && place.includes(w)
-    })
+    const inArea = [...run.profile!.areas, run.brief.area ?? ''].some((a) => a.split(',')[0].trim().length > 2 && namesPlace(place, a))
     const reachable = contacts.some((x) => x.type === 'email' || x.type === 'phone')
     // the score: matches a buyer type (earlier types weigh more), in the area, reachable, a reason to call now
     const fit = Math.min(100, 55 - Math.min(15, (type - 1) * 3) + (inArea ? 20 : 0) + (reachable ? 10 : 0) + (answer.whyNow?.trim() ? 10 : 0))
@@ -847,6 +844,12 @@ export class LeadRunner {
     }
     // a business that serves private people: an organisation is a partner that may send clients, below the clients
     const partner = privateClients && !peopleSegment(segment)
+    // a local service's partner in another town sends it no one (it4: wedding salons in Izhevsk and Moscow for an
+    // atelier in Perm's Motovilikha district)
+    if (partner && !inArea && answer.location?.trim() && run.profile!.areas.length) {
+      await this.log('info', `skipped ${c.url}: in another town (${answer.location.trim().slice(0, 40)})`)
+      return
+    }
     if (snippetOnly) contacts = mergeContacts(contacts, [{ type: domain.includes('linkedin') ? 'linkedin' : this.socialType(domain), value: c.url, source: c.url, confidence: 'snippet' }])
     const existing = (await this.deps.store.getLead(this.runId, key)) ?? (await this.sameFirm(answer.name, placeOf(answer.location)))
     if (run.profile!.buyerKind === 'person' && answer.kind !== 'person') {
@@ -1034,10 +1037,7 @@ export class LeadRunner {
     const key = `${postKey(c.url)}#${asker.toLowerCase()}`
     if (await this.deps.store.getLead(this.runId, key)) return
     const place = `${location} ${text.slice(0, 2000)}`.toLowerCase()
-    const inArea = [...run.profile!.areas, run.brief.area ?? ''].some((a) => {
-      const w = a.toLowerCase().split(',')[0].trim()
-      return w.length > 2 && place.includes(w)
-    })
+    const inArea = [...run.profile!.areas, run.brief.area ?? ''].some((a) => a.split(',')[0].trim().length > 2 && namesPlace(place, a))
     const reachable = contacts.some((x) => x.type === 'email' || x.type === 'phone')
     // they said they need it: that is the reason to write now
     const fit = Math.min(100, intentScore + (inArea ? 10 : 0) + (reachable ? 5 : 0)) - (age === 1 ? 15 : 0)

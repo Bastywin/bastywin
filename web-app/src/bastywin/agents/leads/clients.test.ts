@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { advertises, communityGroup, communityQueries, districtOf, postAge, rivalText, tradeStems } from './clients'
 import type { Profile } from './types'
-import { partnerName } from './places'
+import { namesPlace, partnerName } from './places'
 import { seedQueries } from './prompts'
 
 const base = (p: Partial<Profile>): Profile => ({
@@ -123,5 +123,17 @@ describe('who is a client of a local service (ru14: nail studios and handyman gr
   it("a town's community groups are where a local service's clients are (it3: Подслушано and mothers' chats judged not buyers)", () => {
     for (const t of ['Подслушано Краснодар', 'Мамы Краснодара | Чат', 'Барахолка Краснодар', 'Соседи Кировский район Самара', 'ЖК Самолёт Краснодар', 'Highlands Denver Neighbors', 'Denver Moms Group']) expect(communityGroup(t)).toBe(true)
     for (const t of ['Репетитор по английскому языку Краснодар', 'Маникюр Самара | Nice Nails Studio', 'Мастер на час Воронеж']) expect(communityGroup(t)).toBe(false)
+  })
+})
+
+describe('a place named in another case (it4: "в Перми" was not "Пермь", Izhevsk and Moscow salons kept as partners of a Perm atelier)', () => {
+  it('reads declined names, and not another town', () => {
+    expect(namesPlace('свадебный салон в перми, ул. ленина', 'Пермь')).toBe(true)
+    expect(namesPlace('ателье в нижнем новгороде', 'Нижний Новгород')).toBe(true)
+    expect(namesPlace('школа в ростове-на-дону', 'Ростов-на-Дону')).toBe(true)
+    expect(namesPlace('в мотовилихе открылся салон', 'Мотовилиха, Пермь')).toBe(true)
+    expect(namesPlace('свадебный салон «фиеста», ижевск', 'Пермь')).toBe(false)
+    expect(namesPlace('москва, тверская 12', 'Пермь')).toBe(false)
+    expect(namesPlace('a bakery in denver, co', 'Denver')).toBe(true)
   })
 })

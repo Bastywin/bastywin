@@ -428,3 +428,20 @@ export function searchPlaces(profile: Profile, brief: Brief): string[] {
   }
   return [...new Set(out)]
 }
+
+/**
+ * A text names the place: each word of the place by its stem, so declined forms count ("в Перми", "в Нижнем
+ * Новгороде", "Ростове-на-Дону"; it4: an atelier in Perm got partners in Izhevsk and Moscow, "Перми" was not "пермь").
+ */
+export function namesPlace(text: string, place: string): boolean {
+  const t = text.toLowerCase().replace(/ё/g, 'е')
+  const words = place
+    .toLowerCase()
+    .replace(/ё/g, 'е')
+    .split(',')[0]
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((w) => w.length >= 3)
+  if (!words.length) return false
+  const stem = (w: string) => (!/[а-я]/.test(w) ? w : w.length > 5 ? w.slice(0, w.length - 2) : w.length > 3 ? w.slice(0, w.length - 1) : w)
+  return words.every((w) => t.split(/[^\p{L}\p{N}]+/u).some((x) => x.startsWith(stem(w))))
+}
