@@ -325,13 +325,60 @@ const CLONE_CODE = /(?<![\p{L}\d])(?:[a-z]{1,3}-)?i(?:7|9|1\d)s?(?![\p{L}\d])/iu
 const KIDS = /(?<!\p{L})(детск\p{L}*|подростк\p{L}*|kids?|children|child|тр[её]хколес\p{L}*|беговел\p{L}*|tricycle|balance bike)(?!\p{L})/iu
 const AGE_SAID = /(?<!\p{L})(детск|дет[еи]|ребен|ребён|сын|доч|подрост|внук|внуч|kids?|child|son|daughter|teen|взросл|adult|мужск|женск|mens?|womens?)/iu
 /** A child's one, in a search where the person named no age (an unnamed "велосипед" is usually a grown-up's): listed after. */
-export const kidsOne = (o: Listing, q: BuyQuery) => !isModel(q.product) && !AGE_SAID.test(`${q.text} ${q.product}`) && KIDS.test(o.title)
+export const kidsOne = (o: Listing, q: BuyQuery) =>
+  !isModel(q.product) && !AGE_SAID.test(`${q.text} ${q.product}`) && (KIDS.test(o.title) || childWheel(o.title) !== undefined)
 
 /** Someone buying, not selling ("Куплю …", "WTB"). */
 const WANTED = /^(куплю|покупаю|ищу|buying|wtb|wanted|kaufe|suche|szukam|kupię)(?!\p{L})/iu
 
 /** Services and toys named after the thing ("Ремонт велосипедов", "игрушка велосипед"). */
 const NOT_GOODS = /(?<!\p{L})(ремонт\p{L}*|прокат\p{L}*|аренд\p{L}*|услуг\p{L}*|игрушк\p{L}*|repair\p{L}*|rental|hire|toy|spielzeug|reparatur)(?!\p{L})/iu
+
+// (it6 12-24 ru-bike-week: «Горный велосипед Downhill 1:8, оранжевый», 508 ₽, kept at fit 85 for "велосипед взрослый б/у")
+// a scale model, a miniature, a souvenir or a keychain shaped like the thing; the shop's link often says it when the
+// title does not (market.yandex.ru /card/miniatyurnyy-gornyy-velosiped-18-…). Same words as find's PART list (7d08687).
+const MODEL_OF =
+  /(?<!\p{L})(миниатюр\p{L}*|сувенир\p{L}*|брелок\p{L}*|брелоки|статуэтк\p{L}*|фигурк\p{L}*|масштабн\p{L}*\s+модел\p{L}*|сборн\p{L}*\s+модел\p{L}*|miniature|figurine|keychain|key\s*ring|die-?cast|scale\s+model)(?!\p{L})|(?<![\d:.,])1\s?:\s?(?:[5-9]|1[0-2]|16|18|20|24|32|35|36|43|48|64|72|87)(?![\d:])/iu
+const MODEL_SLUG = /(?<![a-z])(miniatyur|miniatjur|miniature|suvenir|souvenir|brelok|keychain|figurk|statuetk|diecast|die-cast)/i
+/** "1:8", «миниатюрный», a souvenir: a model of the thing, not the thing (unless the person asked for one). */
+function modelOf(l: Listing, asked: string): string | undefined {
+  const m = MODEL_OF.exec(l.title)
+  if (m && !MODEL_OF.test(asked)) return m[0].trim()
+  let path = ''
+  try {
+    path = decodeURIComponent(new URL(l.url).pathname)
+  } catch {
+    path = l.url ?? ''
+  }
+  const slug = MODEL_SLUG.exec(path)
+  return slug && !MODEL_OF.test(asked) && !/(миниатюр|сувенир|брелок|модел|miniature|souvenir|keychain)/iu.test(asked) ? slug[0] : undefined
+}
+
+/**
+ * Bicycles: a wheel under 24" is a child's or a teen's size (grown-ups ride 26–29"); a folding bike, a BMX or a
+ * stunt bike with small wheels is a grown-up's. (it6 12-24 ru-bike-week: «Велосипед 20», 2000 ₽, first in the answer
+ * for «взрослый» - no «детский» in the title, only the wheel.)
+ */
+const BIKE = /(?<!\p{L})(велосипед\p{L}*|велик\p{L}*|bikes?|bicycles?|fahrrad\p{L}*|rower\p{L}*)(?!\p{L})/iu
+const GROWN_SMALL_WHEEL = /(?<!\p{L})(складн\p{L}*|folding|bmx|трюков\p{L}*|klapp\p{L}*|самокат\p{L}*|электро\p{L}*|e-?bike)(?!\p{L})/iu
+const SMALL = '(?:1[2-9]|2[0-2])(?:[.,]5)?'
+const WHEEL_INCH = new RegExp(`(?<![\\d.,:/x×-])(${SMALL})\\s*(?:"|″|”|''|ʺ|-?\\s?дюйм\\p{L}*|inch\\p{L}*|in(?!\\p{L}))`, 'iu')
+const FRAME_BEFORE = /(рам\p{L}*|frame|рост\p{L}*|размер\p{L}*)\s*[:\-]?\s*$/iu
+const WHEEL_BARE = new RegExp(
+  `(?<!\\p{L})(?:велосипед\\p{L}*|кол[её]с\\p{L}*|wheels?)\\s+(${SMALL})(?![\\d.,:/x×]|\\s*(?:скорост|ск(?!\\p{L})|sp(?:eed)?|передач|кг|kg|см|cm|мм|mm|л(?!\\p{L})|г(?!\\p{L})|года?|шт))|(?<![\\d.,:/x×-])(${SMALL})\\s*кол[её]с`,
+  'iu',
+)
+/** The wheel size in a bicycle's title when it is a child's or a teen's ("20\"", «Велосипед 20», «колёса 16»), else undefined. */
+export function childWheel(title: string): string | undefined {
+  if (!BIKE.test(title) || GROWN_SMALL_WHEEL.test(title)) return undefined
+  for (const m of title.matchAll(new RegExp(WHEEL_INCH.source, 'giu'))) {
+    if (!FRAME_BEFORE.test(title.slice(0, m.index))) return m[1]
+  }
+  const b = WHEEL_BARE.exec(title)
+  return b ? (b[1] ?? b[2]) : undefined
+}
+const ADULT_SAID = /(?<!\p{L})(взросл|adult|grown|мужск|женск|mens?(?!\p{L})|womens?|ladies)/iu
+const CHILD_SAID = /(?<!\p{L})(детск|дет[еи]|ребен|ребён|сын|доч|подрост|внук|внуч|kids?|child|son|daughter|teen|junior)/iu
 
 const JUNK =
   /\b(case only|box only|empty box|empty retail box|replacement|left only|right only|(?:left|right) (?:earbud|airpod|pod|side|ear)|earbud only|single earbud|nur (?:links|rechts)|(?:linke[rn]?|rechte[rn]?) (?:ohrhörer|seite|pod|kopfhörer)|(?:mit|nur) (?:linken|rechten) pod|1 ohrhörer|einzelner? ohrhörer|(?:kopfhörer|ohrhörer|earbud|pod)\s+(?:\S+\s+)?(?:links|rechts)|for parts|parts only|charging case only|ear ?tips|ear ?hooks?|cover|skin|sticker|decal|dummy|replica|fake|cleaning|cleaner|holder|lanyard|strap|protective|silicone|casetify|screen protector|tempered glass|ersatz\S*|leerkarton|nur (?:die )?box|hülle|schutzhülle)\b|чехол|^коробк|коробк\S*\s+(?:от|для|из-под)\s|пуст\S*\s+коробк|только\s+коробк|запчаст|муляж|(?<!\p{L})(?:левый|правый)(?!\p{L})|(?<![\p{L}\d])[lr]\s+наушник|наклейк|только кейс|кейс для|защитн|ремешок|держател|пленк|амбушюр|насадк|накладк|левый наушник|правый наушник|один наушник/iu
@@ -404,6 +451,9 @@ export function notTheThing(l: Listing, q: BuyQuery): string | undefined {
     const said = opp ? opp[1].exec(title) : null
     if (said && !title.includes(w)) return `not the thing ("${said[0]}" in the title)`
   }
+  const wheel = childWheel(l.title)
+  if (wheel && ADULT_SAID.test(`${q.text} ${q.product}`) && !CHILD_SAID.test(`${q.text} ${q.product}`) && !childWheel(asked))
+    return `a child's or a teen's size (${wheel}" wheels; grown-ups ride 26–29"), not the thing`
   if (WANTED.test(title)) return 'someone wants to buy one (a "wanted" ad), not a sale'
   const copy = COPY.exec(title)
   if (copy && !COPY.test(asked)) return `a copy ("${copy[0].trim()}"), not the original`
@@ -420,6 +470,8 @@ export function notTheThing(l: Listing, q: BuyQuery): string | undefined {
   const [top = '', ...sub] = (l.filed ?? '').split(' / ')
   const filed = /спрос|запчаст|услуг|ремонт|wanted/i.exec(top) ?? /запчаст|аксессуар|accessor|parts/i.exec(sub.join(' '))
   if (filed && !/запчаст|аксессуар|част|деталь|part|accessor/i.test(asked)) return /спрос|wanted/i.test(filed[0]) ? 'someone wants to buy one (a "wanted" ad), not a sale' : `the shop files it under «${l.filed}», not the thing`
+  const model = modelOf(l, asked)
+  if (model) return `a model or souvenir ("${model}"), not the thing`
   const service = NOT_GOODS.exec(title)
   if (service && !asked.includes(service[0].toLowerCase())) return `a service or a toy ("${service[0]}"), not the thing`
   // a listing in another town, when the person named theirs (Барахолка lists all of Belarus)

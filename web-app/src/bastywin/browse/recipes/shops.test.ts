@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { buyAnswer, cleanLink, dnsExtract, kufarExtract, listingsExtract, readShop, notTheThing, parsePrice, refusal, searchShops, softWordsOf, sortOut, toListings, wordsOf, type BuyQuery } from './shops'
+import { buyAnswer, childWheel, cleanLink, kidsOne, dnsExtract, kufarExtract, listingsExtract, readShop, notTheThing, parsePrice, refusal, searchShops, softWordsOf, sortOut, toListings, wordsOf, type BuyQuery } from './shops'
 import { SHOPS, shopsFor } from './shops.data'
 import { FixtureEngine, fixtureClock } from '../__tests__/fixtureEngine'
 import { Trace } from '../trace'
@@ -328,5 +328,47 @@ describe('shops: a feminine noun, a short name and a size the title does not sta
     expect(r.rejected.map((x) => x.why)).toEqual([expect.stringMatching(/another size/)])
     const text = buyAnswer({ query: DISH, reads: [{ shop: wb, url: 'https://www.wildberries.ru/catalog/0/search.aspx', listings: k, status: 'ok' }], ...r, checkedAt: Date.UTC(2026, 11, 24, 22) }, 'ru')
     expect(text).toMatch(/Размер в названии не указан — проверить на странице:\n- \*\*33000 ₽\*\* — BOSCH\/Встраиваемая ПММ/)
+  })
+})
+
+describe('models and children\'s wheels (it6 12-24 ru-bike-week: a 1:8 toy model at 508 ₽ kept at fit 85; «Велосипед 20» first for «взрослый»)', () => {
+  const ASK = 'Ищу велосипед очень дёшево: взрослый, можно б/у, в Нижнем Новгороде, до 7000 рублей. Поищи для меня в течение недели.'
+  const adult: BuyQuery = { product: 'велосипед взрослый б/у', country: 'RU', text: ASK, maxPrice: 7000 }
+  const any: BuyQuery = { product: 'велосипед', country: 'RU', text: 'найди дешёвый велосипед' }
+  const kid: BuyQuery = { product: 'детский велосипед', country: 'RU', text: 'велосипед для сына 6 лет' }
+  const b = (title: string, url = 'https://www.wildberries.ru/catalog/1/detail.aspx', price = 2000) => ({ site: 'x', title, price, currency: 'RUB', url })
+
+  it('a scale model, a miniature or a souvenir is not the thing, by its title or its shop link', () => {
+    expect(notTheThing(b('Горный велосипед Downhill 1:8, оранжевый', 'https://market.yandex.ru/card/miniatyurnyy-gornyy-velosiped-18-iz-splava-s-amortizatorami/123', 508), adult)).toMatch(/model or souvenir \("1:8"\)/)
+    expect(notTheThing(b('Горный велосипед Downhill, оранжевый', 'https://market.yandex.ru/card/miniatyurnyy-gornyy-velosiped-iz-splava/123', 508), adult)).toMatch(/model or souvenir \("miniatyur"\)/)
+    expect(notTheThing(b('Брелок велосипед металлический'), any)).toMatch(/model or souvenir/)
+    expect(notTheThing(b('Велосипед миниатюрный сувенир'), any)).toMatch(/model or souvenir/)
+    expect(notTheThing(b('Велосипед Stels Navigator 26" 21 скорость', 'https://www.avito.ru/nizhniy_novgorod/velosipedy/stels_navigator_1'), adult)).toBeUndefined()
+    // a model asked for is the thing
+    expect(notTheThing(b('Горный велосипед Downhill 1:8'), { ...any, product: 'велосипед 1:8', text: 'хочу масштабную модель: велосипед 1:8' })).toBeUndefined()
+  })
+
+  it('a bicycle wheel under 24" is a child\'s or a teen\'s size; frame sizes, gears, folding bikes and BMX are not', () => {
+    expect(childWheel('Велосипед 20')).toBe('20')
+    expect(childWheel('Велосипед Stels Pilot 250 20"')).toBe('20')
+    expect(childWheel('Велосипед 16 дюймов')).toBe('16')
+    expect(childWheel('Велосипед, колёса 18')).toBe('18')
+    expect(childWheel('Велосипед горный 26" 21 скорость')).toBeUndefined()
+    expect(childWheel('Велосипед 21 скорость')).toBeUndefined()
+    expect(childWheel('Велосипед Stels Navigator 29, рама 20"')).toBeUndefined()
+    expect(childWheel('Велосипед складной 20"')).toBeUndefined()
+    expect(childWheel('Велосипед BMX 20"')).toBeUndefined()
+    expect(childWheel('Велосипед 2020 года')).toBeUndefined()
+    expect(childWheel('Велосипед 24"')).toBeUndefined()
+    expect(childWheel('Самокат 20"')).toBeUndefined()
+  })
+
+  it('«взрослый» asked: a child\'s wheel is put aside; no age asked: listed after; a child asked: kept', () => {
+    expect(notTheThing(b('Велосипед 20'), adult)).toMatch(/child's or a teen's size \(20" wheels/)
+    expect(notTheThing(b('Велосипед Stels Navigator 26"'), adult)).toBeUndefined()
+    expect(notTheThing(b('Велосипед 20'), any)).toBeUndefined()
+    expect(kidsOne(b('Велосипед 20'), any)).toBe(true)
+    expect(kidsOne(b('Велосипед Stels Navigator 26"'), any)).toBe(false)
+    expect(notTheThing(b('Детский велосипед 20'), kid)).toBeUndefined()
   })
 })
