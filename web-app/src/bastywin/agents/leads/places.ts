@@ -101,6 +101,12 @@ const COUNTRIES: Array<{ names: RegExp; cities: string[] }> = [
   },
 ]
 
+/** A big city a text names ("ул. Ленина 5, Тольятти" -> Тольятти), from the countries' city lists. */
+export function knownCity(text: string): string | undefined {
+  for (const c of COUNTRIES) for (const city of c.cities) if (namesPlace(text, city)) return city
+  return undefined
+}
+
 /** The biggest cities of a whole country (a long search goes through them one by one), else undefined. */
 export function citiesOf(area: string): string[] | undefined {
   const a = area.replace(/\(.*?\)/g, '').trim()

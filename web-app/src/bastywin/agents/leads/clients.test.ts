@@ -3,7 +3,7 @@ import { advertises, communityGroup, communityQueries, districtOf, postAge, riva
 import type { Profile } from './types'
 import { namesPlace, partnerName } from './places'
 import { seedQueries } from './prompts'
-import { isBot, namedCommunity, townInName } from './pipeline'
+import { answerPlace, isBot, namedCommunity, townInName } from './pipeline'
 
 const base = (p: Partial<Profile>): Profile => ({
   offer: '',
@@ -166,5 +166,15 @@ describe('a Telegram bot is no group (it6 12-24: "Telegram: Launch @motoviliha25
     expect(isBot('https://t.me/somebot')).toBe(true)
     expect(isBot('https://t.me/motoviliha25', 'Подслушано Мотовилиха')).toBe(false)
     expect(isBot('https://t.me/s/rostov0/', 'Подслушано Ростов-на-Дону')).toBe(false)
+  })
+})
+
+describe("a business's own location decides its town (it6 12-24: a Tolyatti agency's page said Самара in its menu)", () => {
+  it('a big city in the location is used; an address or a country is not', () => {
+    expect(answerPlace('Тольятти')).toBe('Тольятти')
+    expect(answerPlace('ул. Ленина 5, Самара')).toBe('ул. Ленина 5, Самара')
+    expect(answerPlace('ул. Ленина, д. 5')).toBeUndefined()
+    expect(answerPlace('Россия')).toBeUndefined()
+    expect(namesPlace('тольятти', 'Самара')).toBe(false)
   })
 })

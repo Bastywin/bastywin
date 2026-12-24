@@ -1,7 +1,7 @@
 import { contactsIn, domainOf, mergeContacts, rankEmails } from './contacts'
 import { blockPage, botPageQuery, queryKey, topicKey } from '../find/queries'
 import { anglesPrompt, buyerOptions, leadPrompt, listPrompt, groupTriagePrompt, placeQueries, postsPrompt, postTriagePrompt, profilePrompt, seedQueries, triagePrompt, type Prompt } from './prompts'
-import { cleanProfile, competitorText, healthBusiness, namesPlace, onlyRivals, partnerRoles, partnerSegments, peopleSegment, partnerName, privatePeopleProfile, searchPlaces, servesPrivatePeople, tradeText, vendorLead } from './places'
+import { cleanProfile, competitorText, healthBusiness, knownCity, namesPlace, onlyRivals, partnerRoles, partnerSegments, peopleSegment, partnerName, privatePeopleProfile, searchPlaces, servesPrivatePeople, tradeText, vendorLead } from './places'
 import type { Candidate, Contact, Hit, HitKind, Lead, LeadKind, Profile, Query, Run, RunEvent } from './types'
 import { advertises, communityGroup, partnerNote, rivalText, tradeStems, postAge } from './clients'
 
@@ -138,6 +138,12 @@ export function townInName(name: string): string | undefined {
 /** A Telegram bot: t.me/<name>bot, or "Telegram: Launch @<name>bot". */
 export function isBot(url: string, title = ''): boolean {
   return /(?:t\.me|telegram\.me)\/(?:s\/)?[A-Za-z0-9_]*bot\/?(?:[?#]|$)/i.test(url) || /@[A-Za-z0-9_]*bot\b/i.test(title)
+}
+
+/** A location that names a big city ("Тольятти", "ул. Ленина 5, Самара"); a bare address or a small town gives none. */
+export function answerPlace(location: string | undefined): string | undefined {
+  const l = (location ?? '').trim()
+  return l.length >= 3 && knownCity(l) ? l : undefined
 }
 
 export function namedCommunity(h: { url: string; title: string; snippet: string }): boolean {
@@ -841,7 +847,9 @@ export class LeadRunner {
       return
     }
     const segment = options[type - 1]
-    const place = `${answer.location ?? ''} ${text.slice(0, 1500)}`.toLowerCase()
+    // its own location decides; the page's words only when it gives none (it6 12-24: a Tolyatti wedding agency's
+    // Yandex page said "Самара" in its menu and passed as a Samara partner)
+    const place = (answerPlace(answer.location) ?? `${answer.location ?? ''} ${text.slice(0, 1500)}`).toLowerCase()
     const inArea = [...run.profile!.areas, run.brief.area ?? ''].some((a) => a.split(',')[0].trim().length > 2 && namesPlace(place, a))
     const reachable = contacts.some((x) => x.type === 'email' || x.type === 'phone')
     // the score: matches a buyer type (earlier types weigh more), in the area, reachable, a reason to call now
