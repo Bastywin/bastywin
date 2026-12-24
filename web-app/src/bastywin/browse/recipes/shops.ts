@@ -346,11 +346,14 @@ const forThe = (title: string, word: string) =>
  * велосипеда", "Подсветка колес велосипеда"); a bike's own listing names it first ("Велосипед Aist", "Детский
  * велосипед Stels").
  */
-function partOf(title: string, stem: string): boolean {
+function partOf(title: string, stem: string, askedForm?: string): boolean {
   if (!/[а-я]/.test(stem)) return false
   const words = title.split(/[^\p{L}\p{N}-]+/u).filter(Boolean)
   const at = words.findIndex((w) => w.startsWith(stem))
   if (at < 0) return false
+  // (it6 12-24) the word as the person wrote it is the thing itself: «машина» is a feminine noun's own form, not the
+  // genitive that «велосипеда» is («Встраиваемая посудомоечная машина узкая 45 см» was put aside as "a part")
+  if (askedForm && words[at].toLowerCase() === askedForm) return false
   const form = words[at].slice(stem.length)
   return at >= 2 && /^(?:[а-я]{0,2})?(а|у|ом|е|ов|ам|ами|ах)$/.test(form) && !/^(ы|и)$/.test(form)
 }
@@ -366,6 +369,18 @@ function caseAlone(title: string, words: string[]): boolean {
   return /^(?:\(?\d\w*\)?\s+)?(?:gen\S*\s+)?(case|cover|hülle|чехол|кейс)(?!\p{L})/iu.test(after)
 }
 
+/** Short names shops write for a thing («Встраиваемая ПММ SPV6ZMX17E» = посудомоечная машина): the words they stand for count as there. */
+const ALIASES: Array<[RegExp, RegExp, string[]]> = [
+  [/посудомоечн\p{L}*\s+машин/u, /(?<!\p{L})пмм(?!\p{L})/u, ['машин']],
+  [/стиральн\p{L}*\s+машин/u, /(?<!\p{L})(сма|стиралк\p{L}*)(?!\p{L})/u, ['машин']],
+  [/телевизор/u, /(?<!\p{L})(тв|tv)(?!\p{L})/u, ['телевиз']],
+]
+
+/** A unit of size or capacity after a number in the request («45 см», «256 гб», «9 кг»). */
+const SIZE_UNIT = /^(см|мм|м|дюйм\p{L}*|cm|mm|inch|in|гб|тб|gb|tb|л|l|кг|kg|вт|w)$/u
+/** The why of a listing that may be the thing but whose title does not state the size asked. */
+export const UNCONFIRMED = 'the size is not in the title'
+
 /** Why a listing is not the thing asked for, or undefined when it is. */
 export function notTheThing(l: Listing, q: BuyQuery): string | undefined {
   const title = l.title.toLowerCase().replace(/ё/g, 'е')
@@ -373,8 +388,16 @@ export function notTheThing(l: Listing, q: BuyQuery): string | undefined {
   const words = wordsOf(q.product)
   // "airpods" also matches "AirPod", "велосипед" (stem) matches "велосипеды"
   const has = (w: string) => title.includes(w) || (/^[a-z]{5,}s$/.test(w) && title.includes(w.slice(0, -1)))
-  const missing = words.filter((w) => (/^\d+$/.test(w) ? !new RegExp(`(?<!\\d)${w}(?!\\d)`).test(title) : !has(w)))
-  if (missing.length) return `not the thing (no "${missing.join(', ')}" in the title)`
+  const named = new Set(ALIASES.filter(([p, t]) => p.test(q.product.toLowerCase()) && t.test(title)).flatMap(([, , ws]) => ws))
+  const missing = words.filter((w) => !named.has(w) && (/^\d+$/.test(w) ? !new RegExp(`(?<!\\d)${w}(?!\\d)`).test(title) : !has(w)))
+  // (it6 12-24) a size asked («45 см») that the title does not state at all: maybe it, the page says - not put aside
+  const unit = words.find((w) => SIZE_UNIT.test(w))
+  let sizeNote: string | undefined
+  if (missing.length && unit && missing.every((w) => /^\d+([.,]\d+)?$/.test(w) || SIZE_UNIT.test(w))) {
+    const other = new RegExp(`\\d+(?:[.,]\\d+)?\\s*${unit}(?!\\p{L})`, 'u').exec(title)
+    if (other) return `another size (${other[0]}), not the thing`
+    sizeNote = `${UNCONFIRMED} (${words.filter((w) => /^\d+([.,]\d+)?$/.test(w) || SIZE_UNIT.test(w)).join(' ')}): check it on the page`
+  } else if (missing.length) return `not the thing (no "${missing.join(', ')}" in the title)`
   // "взрослый велосипед" asked, «Детский велосипед» listed: the opposite of what was asked
   for (const w of [...softWordsOf(q.product), ...words]) {
     const opp = OPPOSITE.find(([a]) => a.test(w))
@@ -390,7 +413,8 @@ export function notTheThing(l: Listing, q: BuyQuery): string | undefined {
   if (junk && !asked.includes(junk[0].toLowerCase().trim())) return `an accessory or part ("${junk[0].trim()}"), not the thing`
   const first = words.find((w) => !/^\d+$/.test(w))
   if (first && forThe(title, first) && !/(?<!\p{L})(for|для)\s/u.test(asked)) return 'an accessory for it, not the thing'
-  if (first && partOf(title, first)) return 'a part of it, not the thing'
+  const firstForm = first ? q.product.toLowerCase().replace(/ё/g, 'е').split(/[^\p{L}\p{N}]+/u).find((w) => w && stem(w) === first) : undefined
+  if (first && partOf(title, first, firstForm)) return 'a part of it, not the thing'
   // the shop's own heading: Kufar files parts, accessories and "wanted" ads apart from the things themselves
   // (its top heading can be broad: Kufar files earphones under «Аксессуары для телефонов»; only the sub-heading says "parts")
   const [top = '', ...sub] = (l.filed ?? '').split(' / ')
@@ -404,7 +428,7 @@ export function notTheThing(l: Listing, q: BuyQuery): string | undefined {
   if (!/case|кейс|чехол/.test(asked) && caseAlone(title, words)) return 'the case alone, not the thing'
   if (l.price === undefined) return 'no price shown'
   if (q.maxPrice && l.price + (l.shipping ?? 0) > q.maxPrice) return `${l.price + (l.shipping ?? 0)} ${l.currency ?? ''} (over your ${q.maxPrice})`
-  return undefined
+  return sizeNote
 }
 
 /** A model ("airpods pro 2", "iphone 15") rather than a kind of thing ("велосипед"): the usual price can be checked. */
@@ -492,6 +516,8 @@ export type BuyResult = {
   offers: Listing[]
   /** The thing, but no price on the listing ("договорная", or given away): the seller is asked. */
   askPrice?: Listing[]
+  /** Maybe the thing: the title does not state the size asked («45 см»); the person checks it on the page. */
+  unconfirmed?: Listing[]
   rejected: Array<{ title: string; site: string; why: string }>
   checkedAt: number
 }
@@ -523,14 +549,19 @@ export async function readShop(deps: BrowseDeps, shop: Shop, q: BuyQuery, url = 
 
 /** Every shop on the country's list, two at a time; the offers that are the thing, cheapest first. */
 /** The listings that are the thing, and those put aside with why (a model's usual price checked as well). */
-export function sortOut(reads: ShopRead[], q: BuyQuery, shops: Shop[]): { offers: Listing[]; askPrice: Listing[]; rejected: BuyResult['rejected'] } {
+export function sortOut(reads: ShopRead[], q: BuyQuery, shops: Shop[]): { offers: Listing[]; askPrice: Listing[]; unconfirmed: Listing[]; rejected: BuyResult['rejected'] } {
   const offers: Listing[] = []
+  const unconfirmed: Listing[] = []
   const askPrice: Listing[] = []
   const copies: Listing[] = []
   const rejected: BuyResult['rejected'] = []
   for (const r of reads) {
     for (const l of r.listings) {
       const why = notTheThing(l, q)
+      if (why?.startsWith(UNCONFIRMED)) {
+        if (l.price && !unconfirmed.some((o) => o.url === l.url)) unconfirmed.push(l)
+        continue
+      }
       if (why === 'no price shown') askPrice.push(l)
       if (why?.startsWith('a copy') && l.price) copies.push(l)
       if (why) rejected.push({ title: l.title, site: l.site, why })
@@ -579,7 +610,8 @@ export function sortOut(reads: ShopRead[], q: BuyQuery, shops: Shop[]): { offers
   const main = shops[0]?.currency
   // children's ones after, when the person named no age
   offers.sort((a, b) => Number(a.currency !== main) - Number(b.currency !== main) || Number(kidsOne(a, q)) - Number(kidsOne(b, q)) || a.price! + (a.shipping ?? 0) - (b.price! + (b.shipping ?? 0)))
-  return { offers, askPrice, rejected }
+  unconfirmed.sort((a, b) => a.price! + (a.shipping ?? 0) - (b.price! + (b.shipping ?? 0)))
+  return { offers, askPrice, unconfirmed, rejected }
 }
 
 /** Every shop on the country's list, two at a time; the offers that are the thing, cheapest first. */
@@ -606,7 +638,7 @@ export async function searchShops(deps: BrowseDeps, q: BuyQuery, parallel = 2, s
   }
   if (again.length) sorted = sortOut(reads, q, shops)
   for (const x of sorted.rejected.slice(0, 12)) deps.trace.add('rejected', `${x.title.slice(0, 80)}: ${x.why}`, x.site)
-  return { query: q, reads, offers: sorted.offers, askPrice: sorted.askPrice, rejected: sorted.rejected, checkedAt: deps.now() }
+  return { query: q, reads, offers: sorted.offers, askPrice: sorted.askPrice, unconfirmed: sorted.unconfirmed, rejected: sorted.rejected, checkedAt: deps.now() }
 }
 
 const sign = (c?: string) => ({ EUR: '€', USD: '$', GBP: '£', PLN: 'zł', BYN: 'р.', RUB: '₽' } as Record<string, string>)[c ?? ''] ?? c ?? ''
@@ -652,6 +684,10 @@ export function buyAnswer(r: BuyResult, lang: 'en' | 'ru', show = 6): string {
   if (sellers.length) {
     lines.push('', ru ? 'Без цены (договорная или отдают даром) — цену спросить у продавца:' : 'No price on the listing (ask the seller; some give it away):')
     sellers.slice(0, 3).forEach((o) => lines.push(`- ${o.title}${o.location ? ` (${o.location}${o.date ? `, ${o.date}` : ''})` : ''} — [${o.site}](${o.url})`))
+  }
+  if (r.unconfirmed?.length) {
+    lines.push('', ru ? 'Размер в названии не указан — проверить на странице:' : 'The size is not in the title — check it on the page:')
+    r.unconfirmed.slice(0, 3).forEach((o) => lines.push(`- ${offerLine(o, lang)}`))
   }
   lines.push('', ru ? 'По сайтам:' : 'Site by site:')
   for (const s of r.reads) {

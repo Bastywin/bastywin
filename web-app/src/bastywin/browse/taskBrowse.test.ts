@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { FixtureEngine, fixtureClock } from './__tests__/fixtureEngine'
 import { Trace } from './trace'
 import type { BrowseDeps } from './engine'
-import { hasContact, refusedWhy, taskBrowse } from './taskBrowse'
+import { hasContact, refusedWhy, shopResults, taskBrowse } from './taskBrowse'
 import { MemoryStore } from '../agents/leads/memoryStore'
 import { newRun, type Page } from '../agents/leads/pipeline'
 import type { Lead } from '../agents/leads/types'
@@ -161,5 +161,18 @@ describe('a trip inside Russia and its neighbours: Yandex Schedules read by addr
       { label: 'цена', value: '417 ₽' },
       { label: 'отправление', value: '27.12 23:27, Минск-Пасс.' },
     ])
+  })
+})
+
+describe('shop offers as task results (it6 12-24)', () => {
+  it('a listing whose title does not state the size asked comes after the sure ones, and says so', () => {
+    const q = { product: 'посудомоечная машина Bosch 45 см', country: 'RU', text: 'посудомоечная машина Bosch 45 см' }
+    const sure = { site: 'wildberries.ru', title: 'BOSCH/Посудомоечная машина узкая 45 см SPV2HMX42E', price: 39000, currency: 'RUB', url: 'https://www.wildberries.ru/catalog/1/detail.aspx' }
+    const maybe = { site: 'wildberries.ru', title: 'BOSCH/Встраиваемая ПММ SPV6ZMX17E', price: 33000, currency: 'RUB', url: 'https://www.wildberries.ru/catalog/2/detail.aspx' }
+    const res = shopResults({ query: q, reads: [], offers: [sure], unconfirmed: [maybe], rejected: [], checkedAt: 0 }, 'ru')
+    expect(res.map((x) => x.url)).toEqual([sure.url, maybe.url])
+    expect(res[1].fit).toBeLessThan(res[0].fit)
+    expect(res[1].why).toBe('размер в названии не указан — проверить на странице')
+    expect(res[0].why).toBe('')
   })
 })

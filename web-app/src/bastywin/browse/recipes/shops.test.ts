@@ -299,3 +299,34 @@ describe('shops: the thing itself out of stock at a shop of new goods (it6 12-24
     expect(text).not.toContain('цену спросить у продавца')
   })
 })
+
+describe('shops: a feminine noun, a short name and a size the title does not state (it6 12-24, ru-buy-dishwasher)', () => {
+  const DISH: BuyQuery = { product: 'посудомоечная машина Bosch 45 см', country: 'RU', text: 'Хочу купить посудомоечную машину Bosch шириной 45 см в Казани, подешевле, с доставкой' }
+  const l = (title: string, price = 40000) => ({ site: 'wildberries.ru', title, price, currency: 'RUB', url: `https://www.wildberries.ru/catalog/${title.length}${price}/detail.aspx` })
+
+  it('the dishwashers themselves are the thing («машина» is the word as asked, not a genitive)', () => {
+    for (const t of ['BOSCH/Встраиваемая посудомоечная машина узкая 45 см, SPV4HMX10E', 'BOSCH/Посудомоечная машина встраиваемая 45 см SPV2HMX42E', 'BOSCH/Посудомоечная машина узкая 45 см, 10 комплектов, SPS2HKI42E'])
+      expect(notTheThing(l(t), DISH)).toBeUndefined()
+    // a part is still a part
+    expect(notTheThing({ site: 'x', title: 'Гайка передней оси велосипеда', price: 5, currency: 'BYN', url: 'u' }, BIKE)).toMatch(/part/)
+  })
+
+  it('«ПММ» stands for the machine; a title without the size is "check on the page", another size is not it', () => {
+    expect(notTheThing(l('BOSCH/Встраиваемая ПММ SPV6ZMX17E, 10 компл, 42 дБ, A'), DISH)).toMatch(/^the size is not in the title \(45 см\)/)
+    expect(notTheThing(l('BOSCH/Отдельностоящая посудомоечная машина SPS4HMW64Q'), DISH)).toMatch(/^the size is not in the title/)
+    expect(notTheThing(l('BOSCH/Посудомоечная машина 60 см SMV4HVX00E'), DISH)).toMatch(/^another size \(60 см\)/)
+    // an accessory without the size is still an accessory
+    expect(notTheThing(l('Корзина для посудомоечной машины Bosch', 900), DISH)).toMatch(/accessory/)
+  })
+
+  it('sorted: the 45 cm ones offered, the unstated ones apart, cheapest first, and shown with their own heading', () => {
+    const k = [l('BOSCH/Посудомоечная машина встраиваемая 45 см SPV2HMX42E', 39000), l('BOSCH/Отдельностоящая посудомоечная машина SPS4HMW64Q', 35000), l('BOSCH/Встраиваемая ПММ SPV6ZMX17E, 10 компл, 42 дБ, A', 33000), l('BOSCH/Посудомоечная машина 60 см SMV4HVX00E', 30000)]
+    const wb = shopsFor('RU').find((x) => x.host.includes('wildberries')) ?? shop('kufar')
+    const r = sortOut([{ shop: wb, url: '', listings: k, status: 'ok' }], DISH, [wb])
+    expect(r.offers.map((o) => o.price)).toEqual([39000])
+    expect(r.unconfirmed.map((o) => o.price)).toEqual([33000, 35000])
+    expect(r.rejected.map((x) => x.why)).toEqual([expect.stringMatching(/another size/)])
+    const text = buyAnswer({ query: DISH, reads: [{ shop: wb, url: 'https://www.wildberries.ru/catalog/0/search.aspx', listings: k, status: 'ok' }], ...r, checkedAt: Date.UTC(2026, 11, 24, 22) }, 'ru')
+    expect(text).toMatch(/Размер в названии не указан — проверить на странице:\n- \*\*33000 ₽\*\* — BOSCH\/Встраиваемая ПММ/)
+  })
+})
