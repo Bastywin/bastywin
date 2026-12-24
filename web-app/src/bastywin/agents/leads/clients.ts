@@ -1,0 +1,115 @@
+import type { Profile } from './types'
+
+/**
+ * Who counts as a client of a business that serves private people (a manicurist, a handyman, a baker).
+ *
+ * Why (ru14, 12-24): "Я мастер маникюра ... найди клиенток" kept a nail studio's VK group, a forum for nail MASTERS
+ * and event agencies; "мастер на час в Воронеже" kept four handyman groups and a handyman's own ad as "clients". The
+ * profile's rival names were "любой другой город", so nothing caught them. A top agent knows its own trade: anyone who
+ * offers the same service is a competitor, a place where the trade's masters talk is not where clients are, and a
+ * business that could send clients is a partner, shown below the clients themselves.
+ */
+
+const STOP = new Set(
+  (
+    'услуг услуги по на в во и для с со от до мой моя мои свой своих частн выезд выездн дому дом доме домашн город район ' +
+    'лучш недорог быстр качеств работ клиент клиентк заказ заказчик предлаг оказыв занима делаю принима ' +
+    'services service the a an of for at my our in and to with home house city best cheap fast quality private local ' +
+    'offer offering provide providing clients client customers customer'
+  ).split(' ')
+)
+const stem = (w: string) => w.toLowerCase().replace(/ё/g, 'е').slice(0, 5)
+const words = (s: string) => s.split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3)
+
+/** Words that only say "someone who does it" (they mark a provider, they do not say which trade). */
+const GENERIC = new Set(['масте', 'специ', 'компа', 'фирма', 'служб', 'maste', 'speci', 'compa', 'firm', 'exper', 'профе', 'profe'])
+
+/**
+ * The seller's own trade in word stems: what its offer says it does ("Услуги по маникюру на дому" -> маник), plus the
+ * work the request lists ("заменю смеситель, починю кран, соберу мебель" -> смеси, кран, мебел).
+ */
+export function tradeStems(profile: Profile, description = ''): string[] {
+  // what it does, not whom for: "workwear for restaurants" is workwear ("restaurant" is the buyer)
+  const what = (s: string) => s.split(/\s(?:for|to|для|под)\s/i)[0]
+  const own = what(description.match(/(?:^|[.!?]\s*)(?:я|мы|i|we)\s[^.!?]{3,220}/i)?.[0] ?? '')
+  const out = new Set<string>()
+  // the offer's and the kinds' short words count too ("муж на час"); the request's own sentence only its long ones
+  const named = [what(profile.offer), ...(profile.sellerKinds ?? []), ...(profile.rivalNames ?? [])]
+  const short = named.flatMap((s) => s.split(/[^\p{L}\p{N}]+/u)).filter((w) => w.length === 3)
+  for (const w of [...named.flatMap(words), ...words(own), ...short]) {
+    const s = stem(w)
+    if (s.length < 3 || (s.length < 4 && !short.includes(w)) || STOP.has(s) || STOP.has(w.toLowerCase()) || GENERIC.has(s)) continue
+    // places are no trade ("Самаре", "Воронеже")
+    if ([...profile.areas].some((a) => stem(a) === s)) continue
+    out.add(s)
+  }
+  return [...out].slice(0, 12)
+}
+
+/** Says that it offers a service: a studio, a master, prices, booking, call-outs, "I do". */
+const PROVIDER =
+  /студи|салон|мастер(?!-?класс)|служб|сервис|услуг|выезд|вызов|запис|прайс|цены|стоимост|портфолио|опыт работы|работаем|делаю|выполня|принимаю|предлагаю|гарантия|без посредник|муж на час|studio|salon|master|service|repair|book now|booking|appointment|call us|our team|price list|we offer|years of experience|licensed|insured/i
+/** Asks for it: a client, not a seller. */
+const ASKS =
+  /ищу|ищем|нужен|нужна|нужно|нужны|посоветуйте|подскажите|порекомендуйте|кто (?:может|делает|сделает|знает)|где (?:найти|можно)|looking for|need (?:a|an|someone|help)|recommend|anyone know|who can|can anyone/i
+/** A board where clients post jobs for the trade (orders, gigs): a place to find work, not a rival. */
+const ORDERS = /подработк|шабашк|заказы|биржа|вакан|ищу мастера|нужен мастер|\bjobs?\b|\bgigs?\b|\btasks?\b|odd jobs/i
+/** A place where the trade's own masters talk ("Форум для мастеров маникюра", "Ассоциация мастеров"). */
+const GUILD = /для мастеров|мастеров|ассоциац|сообщество мастеров|профессионал|for (?:nail )?(?:techs|technicians|masters|pros|professionals)|association|guild/i
+
+/** A text names the seller's trade. */
+export function namesTrade(text: string, trade: string[]): boolean {
+  const have = new Set(words(text).map(stem))
+  return trade.some((t) => have.has(t))
+}
+
+/**
+ * A rival or the trade's own circle, not a client: it names the seller's trade and offers it (or is where its masters
+ * gather), and does not ask for it; a board of orders for the trade is kept.
+ */
+export function rivalText(text: string, trade: string[]): boolean {
+  if (!trade.length || !namesTrade(text, trade)) return false
+  if (ORDERS.test(text)) return false
+  if (ASKS.test(text.slice(0, 400)) && !PROVIDER.test(text.slice(0, 120))) return false
+  return PROVIDER.test(text) || GUILD.test(text)
+}
+
+/** A client who asks, not a master who advertises ("Муж на час. ВОРОНЕЖ. ... поменять сантехнику"). */
+export function advertises(text: string, trade: string[]): boolean {
+  if (!namesTrade(text, trade)) return false
+  // an ad says what it offers first ("Муж на час. ВОРОНЕЖ. ... кому нужно поменять сантехнику")
+  if (PROVIDER.test(text.slice(0, 120)) && !/^(?:\s*\S+){0,3}\s*(?:ищу|ищем|нужен|нужна|посоветуйте|подскажите|looking for|need)/i.test(text)) return true
+  return !ASKS.test(text.slice(0, 300)) && PROVIDER.test(text)
+}
+
+/** "партнёр, может присылать клиентов" / "partner who can send clients": shown below the clients themselves. */
+export function partnerNote(ru: boolean): string {
+  return ru ? 'партнёр: может присылать клиентов' : 'partner: can send clients'
+}
+
+/**
+ * The district the request names, as people write it in group names: "в Кировском районе" -> "Кировский", "Ленинском"
+ * -> "Ленинский", "Промышленном" -> "Промышленный"; "in the Highlands neighborhood" -> "Highlands".
+ */
+export function districtOf(description: string): string | undefined {
+  const ru = description.match(/([А-ЯЁ][а-яё]+?)(ом|ой|ем|ий|ый|ая|ом)\s+район/)
+  if (ru) {
+    const base = ru[1]
+    return /[кгхжшщч]$/.test(base) ? `${base}ий` : `${base}ый`
+  }
+  const en = description.match(/\b(?:in|near)\s+(?:the\s+)?([A-Z][A-Za-z]+(?:\s[A-Z][A-Za-z]+)?)\s+(?:neighbo(?:u)?rhood|district|area)\b/)
+  return en?.[1]
+}
+
+/** Where a local service's clients gather and can be written to: the town's and district's own community groups. */
+export function communityQueries(ru: boolean, town: string, district?: string): string[] {
+  if (!town) return []
+  return ru
+    ? [
+        ...(district ? [`${district} район ${town} группа`, `подслушано ${district} ${town}`, `соседи ${district} район ${town}`] : []),
+        `подслушано ${town}`,
+        `мамы ${town} чат`,
+        `барахолка ${town} вконтакте`,
+      ]
+    : [...(district ? [`${district} ${town} neighbors facebook group`, `${district} ${town} community group`] : []), `${town} moms facebook group`, `${town} community facebook group`]
+}

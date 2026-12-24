@@ -1,0 +1,61 @@
+import { describe, expect, it } from 'vitest'
+import { advertises, communityQueries, districtOf, rivalText, tradeStems } from './clients'
+import type { Profile } from './types'
+
+const base = (p: Partial<Profile>): Profile => ({
+  offer: '',
+  sellerWords: [],
+  summary: '',
+  buyerKind: 'both',
+  segments: [],
+  roles: [],
+  triggers: [],
+  areas: [],
+  languages: ['ru'],
+  keywords: [],
+  exclude: [],
+  ...p,
+})
+
+// the profiles the small model gave in ru14 (12-24), rival names and all
+const nails = base({ offer: 'Услуги по маникюру на дому', sellerKinds: ['маникюрная студия', 'салон красоты', 'парикмахерская'], rivalNames: ['любой другой город', 'любой другой район'], areas: ['Самара'] })
+const NAILS = 'Я мастер маникюра, принимаю на дому в Самаре, в Кировском районе. Помоги найти клиенток поблизости.'
+const handy = base({ offer: 'Услуги мастера на час', sellerKinds: ['муж на час', 'мастер на час'], areas: ['Воронеж'] })
+const HANDY = 'Я мастер на час в Воронеже: заменю смеситель, починю кран, соберу мебель, повешу полки. Где найти заказчиков?'
+
+describe('who is a client of a local service (ru14: nail studios and handyman groups came back as clients)', () => {
+  it('knows the seller\'s trade from its offer and its own words, not its places', () => {
+    expect(tradeStems(nails, NAILS)).toEqual(expect.arrayContaining(['маник']))
+    expect(tradeStems(nails, NAILS)).not.toContain('самар')
+    expect(tradeStems(handy, HANDY)).toEqual(expect.arrayContaining(['смеси', 'кран', 'мебел', 'муж', 'час']))
+    // the buyer named in an offer is no trade
+    expect(tradeStems(base({ offer: 'workwear for restaurants and hotels' }))).toEqual(['workw'])
+  })
+
+  it('drops the trade\'s studios, masters\' forums and handyman groups, keeps the town\'s own groups and order boards', () => {
+    const tn = tradeStems(nails, NAILS)
+    expect(rivalText('МАНИКЮР | ПЕДИКЮР | ГЕЛЬ-ЛАК | САМАРА | Студия Nice Nails Studio - это качественный маникюр и педикюр в Самаре по доступным ценам', tn)).toBe(true)
+    expect(rivalText('Форум для мастеров маникюра и педикюра. Давайте обсуждать важные для нас вопросы', tn)).toBe(true)
+    expect(rivalText('Подслушано Кировский район Самара. Новости, объявления, вопросы соседей', tn)).toBe(false)
+    expect(rivalText('Ищу мастера маникюра на дому в Кировском районе, посоветуйте!', tn)).toBe(false)
+    const th = tradeStems(handy, HANDY)
+    expect(rivalText('Мастер на час Воронеж. Муж на час Воронеж. Почему мы? Мы ценим Ваше время. Аварийный выезд', th)).toBe(true)
+    expect(rivalText('Мастер Дел - служба бытового ремонта Воронеж. Сборка мебели, замена смесителя. Выезд мастера в день обращения', th)).toBe(true)
+    expect(rivalText('Шабашка сила vrn | Стройка | Ремонт | РАБОТА | Подработка | Мастера | муж на час', th)).toBe(false)
+    expect(rivalText('Воронеж. Спасибо, что приняли меня в группу! Дорогие воронежцы', th)).toBe(false)
+  })
+
+  it('tells a handyman\'s ad from a client asking', () => {
+    const th = tradeStems(handy, HANDY)
+    expect(advertises('Муж на час. ВОРОНЕЖ. Одиноким и не замужнем женщинам, которым нужно поменять сантехнику, розетки, собрать мебель', th)).toBe(true)
+    expect(advertises('Подскажите, кто может собрать шкаф и поменять смеситель в Воронеже? Нужен мастер на час', th)).toBe(false)
+  })
+
+  it('searches the district\'s and town\'s own groups', () => {
+    expect(districtOf(NAILS)).toBe('Кировский')
+    expect(districtOf('живу в Промышленном районе')).toBe('Промышленный')
+    expect(districtOf('a dog walker in the Highlands neighborhood of Denver')).toBe('Highlands')
+    expect(communityQueries(true, 'Самара', 'Кировский')).toEqual(expect.arrayContaining(['подслушано Кировский Самара', 'Кировский район Самара группа']))
+    expect(communityQueries(false, 'Denver', 'Highlands')[0]).toBe('Highlands Denver neighbors facebook group')
+  })
+})

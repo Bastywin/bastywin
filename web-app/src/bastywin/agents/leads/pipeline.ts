@@ -1,7 +1,8 @@
 import { contactsIn, domainOf, mergeContacts, rankEmails } from './contacts'
 import { anglesPrompt, buyerOptions, leadPrompt, listPrompt, groupTriagePrompt, placeQueries, postsPrompt, postTriagePrompt, profilePrompt, seedQueries, triagePrompt, type Prompt } from './prompts'
-import { cleanProfile, competitorText, healthBusiness, onlyRivals, partnerRoles, partnerSegments, privatePeopleProfile, searchPlaces, servesPrivatePeople, vendorLead } from './places'
+import { cleanProfile, competitorText, healthBusiness, onlyRivals, partnerRoles, partnerSegments, peopleSegment, privatePeopleProfile, searchPlaces, servesPrivatePeople, vendorLead } from './places'
 import type { Candidate, Contact, Hit, HitKind, Lead, LeadKind, Profile, Query, Run, RunEvent } from './types'
+import { advertises, partnerNote, rivalText, tradeStems } from './clients'
 
 /**
  * The Lead Finder's work loop, free of the app: the model, search, page reading and storage come in as `Deps`,
@@ -491,8 +492,12 @@ export class LeadRunner {
     const next = places.slice(from, from + LIMITS.placesPerRound)
     run.placeCursor = from + next.length
     await this.save(run)
+    // people in Russia ask on VK and forums, not on reddit (ru14: "ремонт крана Воронеж reddit" x20)
+    const ruProfile = /[А-Яа-яЁё]/.test(`${run.brief.description} ${run.profile!.offer}`)
     const list = [
-      ...(answer?.queries ?? []).filter((q) => q.text).map((q) => ({ text: String(q.text), angle: String(q.angle ?? 'other') })),
+      ...(answer?.queries ?? [])
+        .filter((q) => q.text)
+        .map((q) => ({ text: ruProfile ? String(q.text).replace(/\breddit\b/gi, 'форум').replace(/\bfacebook\b/gi, 'вконтакте') : String(q.text), angle: String(q.angle ?? 'other') })),
       ...placeQueries(run.profile!, next),
     ]
     const added = await this.addQueries(list, run.rounds)
@@ -791,6 +796,13 @@ export class LeadRunner {
       await this.log('info', `skipped ${c.url}: a business like ours, a competitor (${(answer.what ?? '').slice(0, 60)})`)
       return
     }
+    const privateClients = servesPrivatePeople(run.profile!)
+    if (privateClients && rivalText(`${answer.name} ${answer.what ?? ''}`, tradeStems(run.profile!, run.brief.description))) {
+      await this.log('info', `skipped ${c.url}: offers the same service, a competitor (${(answer.what ?? '').slice(0, 60)})`)
+      return
+    }
+    // a business that serves private people: an organisation is a partner that may send clients, below the clients
+    const partner = privateClients && !peopleSegment(segment)
     if (snippetOnly) contacts = mergeContacts(contacts, [{ type: domain.includes('linkedin') ? 'linkedin' : this.socialType(domain), value: c.url, source: c.url, confidence: 'snippet' }])
     const existing = (await this.deps.store.getLead(this.runId, key)) ?? (await this.sameFirm(answer.name, placeOf(answer.location)))
     if (run.profile!.buyerKind === 'person' && answer.kind !== 'person') {
@@ -812,8 +824,8 @@ export class LeadRunner {
       name: answer.name.trim(),
       what: (answer.what ?? '').trim(),
       location: placeOf(answer.location),
-      fit,
-      why: [segment, inArea ? answer.location?.trim() : ''].filter(Boolean).join(' · '),
+      fit: partner ? Math.max(LIMITS.minFit, fit - 15) : fit,
+      why: [partner ? partnerNote(/[А-Яа-яЁё]/.test(run.brief.description)) : '', segment, inArea ? answer.location?.trim() : ''].filter(Boolean).join(' · '),
       whyNow: answer.whyNow?.trim() || undefined,
       url: c.url,
       contacts: rankEmails(mergeContacts(existing?.contacts ?? [], contacts), snippetOnly ? '' : domain),
@@ -881,6 +893,11 @@ export class LeadRunner {
     if (await this.deps.store.getLead(this.runId, key)) return
     if (page) run.stats.pages++
     const text = page ? `${page.title}\n${page.content}` : `${c.title}\n${c.snippet}`
+    // a studio's page, a master's channel, a forum for the trade's masters: rivals, not where clients are (ru14)
+    if (rivalText(`${c.title} ${c.snippet} ${text.slice(0, 600)}`, tradeStems(run.profile!, run.brief.description))) {
+      await this.log('info', `skipped group ${c.title.slice(0, 60)}: the same trade (rivals or its masters)`)
+      return
+    }
     const sub = c.url.match(/reddit\.com\/r\/([A-Za-z0-9_]+)/i)
     const name = sub
       ? `r/${sub[1]}`
@@ -949,6 +966,11 @@ export class LeadRunner {
   private async savePost(run: Run, c: Candidate, asker: string, need: string, location: string, contacts: Contact[], sources: string[], text: string, checkName = true, intentScore = INTENT_SCORE.asks) {
     // a name the page does not show is invented
     if (checkName && !text.toLowerCase().includes(asker.toLowerCase().slice(0, 12))) return
+    // a master of the same trade advertising, not a client asking (ru14: "Муж на час. ВОРОНЕЖ. ...")
+    if (advertises(need, tradeStems(run.profile!, run.brief.description))) {
+      await this.log('info', `skipped ${asker}: an ad of the same trade, not a client`)
+      return
+    }
     const key = `${postKey(c.url)}#${asker.toLowerCase()}`
     if (await this.deps.store.getLead(this.runId, key)) return
     const place = `${location} ${text.slice(0, 2000)}`.toLowerCase()
