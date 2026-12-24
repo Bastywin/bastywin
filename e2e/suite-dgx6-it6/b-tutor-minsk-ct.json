@@ -1,0 +1,135 @@
+{
+ "id": "b-tutor-minsk-ct",
+ "pass": true,
+ "notes": [
+  "ok: read as a tutor search (Minsk, maths, ЦТ/ЦЭ)",
+  "ok: catalogues read (blocked: minsk.repetitors.info: could not open: net::ERR_HTTP2_PROTOCOL_ERROR)",
+  "ok: 3 tutors in the answer",
+  "ok: each with the exact profile link",
+  "ok: each with rating and number of reviews",
+  "ok: reviews read and low grades counted for 3 of the top 3",
+  "ok: no Moscow online tutors (₽, ЕГЭ)",
+  "ok: how to contact each"
+ ],
+ "seconds": 113,
+ "answer": "**Репетиторы: математика, подготовка к ЦТ/ЦЭ, Минск** — проверено на minsk.repetitors.info, profi-bel.by\n\n1. **Андрей Викторович Ларькин** — 4,96★, 90 отзывов\n   - Отзывы: оценки всех 90 посчитаны, оценок 3 и ниже: 2\n   - Из отзыва: «Первое репетиционное тестирование было 49 по физике и 56 баллов по математике.»\n   - Из отзыва: «В итоге ЦТ по физике - 83 балла, по математике еще не знаем результата.<br>Спасибо большое Андрею Викторовичу.»\n   - Очень хвалят\n   - Связаться: телефон на сайте не показан, только через кнопку «Выбрать»/«Связаться» на странице — https://profi-bel.by/profile/LarkinAV/\n2. **ООО «Центр развивающего мышления»** — 5★, 39 отзывов\n   - Отзывы: оценки всех 39 посчитаны, оценок 3 и ниже: 0\n   - Очень хвалят\n   - Связаться: телефон на сайте не показан, только через кнопку «Выбрать»/«Связаться» на странице — https://profi-bel.by/profile/ZaharovaAV40/\n3. **Юрий Александрович Попко** — 4,97★, 35 отзывов\n   - Цена: Полная подготовка к цт.: 30 Br\n   - Отзывы: оценки всех 35 посчитаны, оценок 3 и ниже: 0\n   - Из отзыва: «Результат не заставил себя ждать: в начале года я сдала математику на 38, а в феврале пошла на репетиционное тестирование и сдала его на 82 балла!!!»\n   - Из отзыва: «За 2,5 месяца подняла результат на 30 баллов.»\n   - Очень хвалят\n   - Связаться: телефон на сайте не показан, только через кнопку «Выбрать»/«Связаться» на странице — https://profi-bel.by/profile/PopkoYA2/\n4. **Глеб Денисович Хмыз** — 5★, 27 отзывов\n   - Отзывы: оценки всех 27 посчитаны, оценок 3 и ниже: 0\n   - Очень хвалят\n   - Связаться: телефон на сайте не показан, только через кнопку «Выбрать»/«Связаться» на странице — https://profi-bel.by/profile/KhmyzGD/\n5. **Анастасия Николаевна Барейша** — 4,95★, 22 отзыва\n   - Очень хвалят\n   - Связаться: телефон на сайте не показан, только через кнопку «Выбрать»/«Связаться» на странице — https://profi-bel.by/profile/BareishaAN/\n\n⚠ minsk.repetitors.info не открылся (could not open: net::ERR_HTTP2_PROTOCOL_ERROR): https://minsk.repetitors.info/repetitor/ct-po-matematike/",
+ "steps": [
+  {
+   "at": 1798148795868,
+   "kind": "typed",
+   "text": "математика, ЦТ/ЦЭ, Минск",
+   "site": "minsk.repetitors.info",
+   "url": "https://minsk.repetitors.info/repetitor/ct-po-matematike/"
+  },
+  {
+   "at": 1798148826462,
+   "kind": "blocked",
+   "text": "did not open over Tor: could not open: net::ERR_TIMED_OUT",
+   "site": "minsk.repetitors.info",
+   "url": "https://minsk.repetitors.info/repetitor/ct-po-matematike/"
+  },
+  {
+   "at": 1798148826462,
+   "kind": "note",
+   "text": "opening it directly from your address (it did not open over Tor)",
+   "site": "minsk.repetitors.info"
+  },
+  {
+   "at": 1798148827663,
+   "kind": "note",
+   "text": "the connection broke (net::ERR_HTTP2_PROTOCOL_ERROR): trying once more",
+   "site": "minsk.repetitors.info",
+   "url": "https://minsk.repetitors.info/repetitor/ct-po-matematike/"
+  },
+  {
+   "at": 1798148830253,
+   "kind": "blocked",
+   "text": "could not open: net::ERR_HTTP2_PROTOCOL_ERROR",
+   "site": "minsk.repetitors.info",
+   "url": "https://minsk.repetitors.info/repetitor/ct-po-matematike/"
+  },
+  {
+   "at": 1798148830254,
+   "kind": "typed",
+   "text": "математика, ЦТ/ЦЭ, Минск",
+   "site": "profi-bel.by",
+   "url": "https://profi-bel.by/repetitor/ct/ct-po-matematike/"
+  },
+  {
+   "at": 1798148860647,
+   "kind": "blocked",
+   "text": "did not open over Tor: could not open: net::ERR_TIMED_OUT",
+   "site": "profi-bel.by",
+   "url": "https://profi-bel.by/repetitor/ct/ct-po-matematike/"
+  },
+  {
+   "at": 1798148860648,
+   "kind": "note",
+   "text": "opening it directly from your address (it did not open over Tor)",
+   "site": "profi-bel.by"
+  },
+  {
+   "at": 1798148875244,
+   "kind": "checked",
+   "text": "69 tutors listed",
+   "site": "profi-bel.by",
+   "url": "https://profi-bel.by/repetitor/ct/ct-po-matematike/"
+  },
+  {
+   "at": 1798148882855,
+   "kind": "checked",
+   "text": "Андрей Викторович Ларькин: grades of 90 reviews counted, 2 of 3 or lower; 10 reviews read",
+   "site": "profi-bel.by",
+   "url": "https://profi-bel.by/profile/LarkinAV/"
+  },
+  {
+   "at": 1798148882855,
+   "kind": "found",
+   "text": "Андрей Викторович Ларькин — 4.96★, 90 reviews, from ? BYN",
+   "site": "profi-bel.by",
+   "url": "https://profi-bel.by/profile/LarkinAV/"
+  },
+  {
+   "at": 1798148892302,
+   "kind": "checked",
+   "text": "ООО «Центр развивающего мышления»: grades of 39 reviews counted, 0 of 3 or lower; 10 reviews read",
+   "site": "profi-bel.by",
+   "url": "https://profi-bel.by/profile/ZaharovaAV40/"
+  },
+  {
+   "at": 1798148892302,
+   "kind": "found",
+   "text": "ООО «Центр развивающего мышления» — 5★, 39 reviews, from ? ",
+   "site": "profi-bel.by",
+   "url": "https://profi-bel.by/profile/ZaharovaAV40/"
+  },
+  {
+   "at": 1798148900877,
+   "kind": "checked",
+   "text": "Юрий Александрович Попко: grades of 35 reviews counted, 0 of 3 or lower; 10 reviews read",
+   "site": "profi-bel.by",
+   "url": "https://profi-bel.by/profile/PopkoYA2/"
+  },
+  {
+   "at": 1798148900877,
+   "kind": "found",
+   "text": "Юрий Александрович Попко — 4.97★, 35 reviews, from 30 BYN",
+   "site": "profi-bel.by",
+   "url": "https://profi-bel.by/profile/PopkoYA2/"
+  },
+  {
+   "at": 1798148908652,
+   "kind": "checked",
+   "text": "Глеб Денисович Хмыз: grades of 27 reviews counted, 0 of 3 or lower; 9 reviews read",
+   "site": "profi-bel.by",
+   "url": "https://profi-bel.by/profile/KhmyzGD/"
+  },
+  {
+   "at": 1798148908652,
+   "kind": "found",
+   "text": "Глеб Денисович Хмыз — 5★, 27 reviews, from ? BYN",
+   "site": "profi-bel.by",
+   "url": "https://profi-bel.by/profile/KhmyzGD/"
+  }
+ ]
+}

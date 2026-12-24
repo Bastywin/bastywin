@@ -161,3 +161,35 @@ Fixed for it6 (471 tests pass, both tsc configs clean): b7b54fc sizes from the r
 number + unit with its dimension), "из" + number is no trip, «можно X» ranks instead of filtering, «дешевле всего» =
 purchase, blocked sites named in the answer; 7d08687 adult/child checked by code (offers only), scale models and
 toys are not the thing.
+
+### it5 stopped by heat at 21:45 (8 of 16; one 87 C reading; DGX-6's picture checker shares the GPU, never stopped)
+Guard now: 2 readings in a row >= 85 C or one >= 92 C.
+
+## it6 (72849cd + a1 up to 6fb0d43), started 21:46 UTC, BW_DIRECT=1, 22 cases
+
+### browse
+| case | verdict | notes |
+|---|---|---|
+| b-tutor-minsk-ct | PASS with notes | 5 profi-bel tutors with profile, rating, reviews, quotes, contact; repetitors.info HTTP2 error (not got around); price for 1 of 5; a company among tutors (a1 fixed: cb243de, e110fa5) |
+| d-watch-airpods-3-days | PASS | copies rejected; 21vek «подходящих нет» was right (the original is out of stock, a1 dc058ba now says so); 200 р. used is in kufar's range |
+
+### find re-checks of it5's failures
+| case | verdict | what it gave | why not a top agent's answer |
+|---|---|---|---|
+| ru-used-phone | PASS | 8 refurbished iPhone 13 128 ГБ, ~21 000 ₽, own links | - |
+| ru-winter-tyres | FAIL | 205/55 R16 used winter tyres, Novosibirsk, 15–18 k ₽ (drom) | every link is drom's list page (fixed: 304978a Rust link words, a1 cb243de); "15 000*₽* · yes" (7356ca3) |
+| ru-buy-dishwasher | FAIL | honest "nothing meets all", closest marked "не подтверждено: шириной 45 см" | the shops recipe rejected 12 real Bosch 45 cm on WB as "a part" (a1 daec4cb); list heading "45 см" not used (3fcfe57) |
+| ru-bike-week | FAIL | WB bikes ≤ 7 000 ₽, "взрослый" a condition, «б/у» a wish | a 20" bike first and a 1:8 toy kept (shops; a1 58161ee); "mfreeze" (poster) as an offer, avito/ozon/dns not read and unsaid (4780bfc) |
+
+### local services (writer efd5091; posts/letters before 625a76c/72e7f12)
+| case | verdict | what it gave | why not a top agent's answer |
+|---|---|---|---|
+| ru-tutor-parent-posts | FAIL | 2 parents' TG groups + 2 flea markets, 4 posts with no invented names | posts open with heating/colds tips, "по адресу [имя]", «Буду рад», "Добро пожаловать" titles; no VK parents' groups; a Donetsk school as a partner |
+| ru-atelier-district-posts | FAIL (posts) | real district groups: Подслушано/Барахолка Мотовилиха (VK+TG), Подслушано Пермь | same post faults; a bot as a group; a wedding salon's VK group got a post |
+| ru-cleaning-messages | FAIL (letters) | TG city/parents' groups, Этажи, a kvartirka owner, a renovation crew | a 3-person team writes «я увидел», «я сам»; «вы упомянули»; no ask; Этажи got 3 letters |
+| ru-handyman-orders | PASS with notes | Voronezh TG residents'/mothers' groups, ВЖКК, УК, estate agents | no residents' own asks, no furniture shops; "Управа района" (government) as a partner; ВЖКК three times |
+
+Fixed for it7: 625a76c posts (tip from the trade, contact line by code, no gender, no greeting title), 8d34834
+partner's town in its name, 72e7f12 letters (team voice, no reply, the ask, short recipient name), 89c09f4 one
+message per organisation, no post in a business's group, 1531a2f bots are no groups; a1 2c78fdf, c3a8f6c, 00d56b6,
+d2360a8, 2b02a28.
