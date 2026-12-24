@@ -1,7 +1,7 @@
 import { contactsIn, domainOf, mergeContacts, rankEmails } from './contacts'
 import { botPageQuery, queryKey, topicKey } from '../find/queries'
 import { anglesPrompt, buyerOptions, leadPrompt, listPrompt, groupTriagePrompt, placeQueries, postsPrompt, postTriagePrompt, profilePrompt, seedQueries, triagePrompt, type Prompt } from './prompts'
-import { cleanProfile, competitorText, healthBusiness, onlyRivals, partnerRoles, partnerSegments, peopleSegment, privatePeopleProfile, searchPlaces, servesPrivatePeople, vendorLead } from './places'
+import { cleanProfile, competitorText, healthBusiness, onlyRivals, partnerRoles, partnerSegments, peopleSegment, privatePeopleProfile, searchPlaces, servesPrivatePeople, tradeText, vendorLead } from './places'
 import type { Candidate, Contact, Hit, HitKind, Lead, LeadKind, Profile, Query, Run, RunEvent } from './types'
 import { advertises, partnerNote, rivalText, tradeStems, postAge } from './clients'
 
@@ -371,7 +371,7 @@ export class LeadRunner {
       if (again.segments.length && !onlyRivals(again)) profile = again
       else {
         await this.log('info', 'the buyers came back as rivals again: looking for those who send clients to such a business')
-        profile = { ...profile, segments: partnerSegments(ru, healthBusiness(profile)), roles: partnerRoles(ru, healthBusiness(profile)), buyerKind: 'both' }
+        profile = { ...profile, segments: partnerSegments(ru, healthBusiness(profile), tradeText(profile)), roles: partnerRoles(ru, healthBusiness(profile), tradeText(profile)), buyerKind: 'both' }
       }
     }
     if (servesPrivatePeople(profile)) {

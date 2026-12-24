@@ -169,16 +169,78 @@ export function onlyRivals(profile: Profile): boolean {
  * who buy it for their people or send their own clients to it (the task test set: a Kazan salon's buyers were
  * "владельцы салонов красоты" in every answer of the smallest model). The person sees and can change them.
  */
-export function partnerSegments(ru: boolean, health = false): string[] {
+export function partnerSegments(ru: boolean, health = false, trade = ''): string[] {
   // a clinic's patients come through employers' health plans, schools and brokers, not wedding agencies (12-23 test)
   if (health)
     return ru
       ? ['компании: ДМС и льготы сотрудникам', 'школы и детские сады', 'страховые брокеры', 'спортивные клубы', 'сообщества жителей района']
       : ['employers: staff health benefits', 'schools and daycares', 'HR and benefits brokers', 'community groups', 'gyms and sports clubs']
+  const t = tradeOf(trade)
+  if (t) return ru ? t.ru : t.en
   return ru
     ? ['компании: подарки и льготы сотрудникам', 'свадебные и event-агентства', 'гостиницы', 'фитнес-клубы', 'фотостудии']
     : ['employers: staff perks and gift cards', 'wedding and event agencies', 'hotels', 'fitness clubs', 'schools and daycares']
 }
+
+/**
+ * Who sends clients to each trade that serves private people: those whose own customers need it at the same moment
+ * (it3 12-24: an English tutor in Krasnodar got the salon's partners, wedding agencies and hotels; a handyman got
+ * developers). A salon's, and any other trade's, stay the list above.
+ */
+const TRADES: Array<{ re: RegExp; ru: string[]; en: string[]; rolesRu: string[]; rolesEn: string[] }> = [
+  {
+    re: /репетитор|учител|преподава|подготовк\S* к (?:егэ|огэ|цт|экзам)|tutor|teacher|lessons?\b/i,
+    ru: ['школы', 'детские сады', 'детские центры и кружки', 'родительские сообщества района'],
+    en: ['schools', 'daycares and kindergartens', "children's centres and clubs", 'parent groups of the area'],
+    rolesRu: ['завуч', 'классный руководитель', 'администратор детского центра'],
+    rolesEn: ['school administrator', 'class teacher', "children's centre manager"],
+  },
+  {
+    re: /уборк|клининг|cleaning|\bmaids?\b|housekeep/i,
+    ru: ['агентства недвижимости', 'хозяева квартир посуточно', 'управляющие компании и ТСЖ', 'ремонтные бригады: уборка после ремонта'],
+    en: ['estate agents', 'short-term rental hosts', 'property managers and HOAs', 'renovation crews: after-build cleaning'],
+    rolesRu: ['риелтор', 'управляющий домом', 'прораб'],
+    rolesEn: ['estate agent', 'property manager', 'site foreman'],
+  },
+  {
+    re: /мастер на час|сантехн|электрик|мелк\S* ремонт|бытов\S* ремонт|сборк\S* мебел|ремонт квартир|handyman|plumb|electrician|odd jobs|furniture assembl/i,
+    ru: ['управляющие компании и ТСЖ', 'агентства недвижимости', 'хозяева квартир посуточно', 'мебельные и кухонные магазины'],
+    en: ['property managers and HOAs', 'estate agents', 'short-term rental hosts', 'furniture and kitchen shops'],
+    rolesRu: ['управляющий домом', 'риелтор', 'администратор мебельного магазина'],
+    rolesEn: ['property manager', 'estate agent', 'furniture store manager'],
+  },
+  {
+    re: /торт|кондитер|выпечк|пекар|десерт|кейтеринг|\bcakes?\b|baker|pastr|dessert|cater/i,
+    ru: ['организаторы праздников', 'кафе без своих десертов', 'свадебные агентства', 'детские аниматоры'],
+    en: ['party planners', 'cafes without their own desserts', 'wedding agencies', "children's party hosts"],
+    rolesRu: ['организатор праздников', 'управляющий кафе', 'свадебный организатор'],
+    rolesEn: ['party planner', 'cafe manager', 'wedding planner'],
+  },
+  {
+    re: /ателье|портн|швея|пошив|подгонк|tailor|alteration|seamstress/i,
+    ru: ['свадебные салоны', 'магазины одежды без подгонки', 'театры и танцевальные студии'],
+    en: ['bridal shops', 'clothing stores without alterations', 'theatres and dance studios'],
+    rolesRu: ['администратор свадебного салона', 'управляющий магазином одежды'],
+    rolesEn: ['bridal shop manager', 'clothing store manager'],
+  },
+  {
+    re: /автосервис|авторемонт|шиномонтаж|car repair|auto repair|mechanic/i,
+    ru: ['автосалоны с пробегом', 'страховые агенты', 'такси и каршеринг'],
+    en: ['used-car dealers', 'insurance agents', 'taxi and car-sharing firms'],
+    rolesRu: ['менеджер автосалона', 'страховой агент'],
+    rolesEn: ['used-car dealer', 'insurance agent'],
+  },
+  {
+    re: /груминг|выгул|передержк|кинолог|dog walk|groom|pet sitt/i,
+    ru: ['ветклиники', 'зоомагазины', 'кинологические клубы'],
+    en: ['vets', 'pet shops', 'dog training clubs'],
+    rolesRu: ['администратор ветклиники', 'управляющий зоомагазином'],
+    rolesEn: ['vet clinic manager', 'pet shop manager'],
+  },
+]
+const tradeOf = (text: string) => (text.trim() ? TRADES.find((t) => t.re.test(text)) : undefined)
+/** The words a profile says its trade in. */
+export const tradeText = (p: Profile) => [p.offer, ...(p.sellerKinds ?? []), ...(p.sellerWords ?? []), ...(p.keywords ?? []).slice(0, 4)].join(' ')
 
 /** A clinic, a dentist, a doctor: those who send it clients are other organisations than a salon's. */
 const HEALTH_KIND = /стоматолог|клиник|врач|медицин|ортодонт|педиатр|\bdent|clinic|doctor|medical|orthodont|pediatric|physio|chiropract/i
@@ -188,7 +250,7 @@ export function healthBusiness(profile: Profile): boolean {
 }
 
 /** Buyers named as private people by their need ("клиенты, ищущие уход за лицом", "patients looking for a dentist"). */
-const PEOPLE_SEGMENT = /клиент|ищущ|люди|жител|пациент|покупател|people|clients?|customers?|patients?|looking for|seeking|residents|locals/i
+const PEOPLE_SEGMENT = /клиент|ищущ|нуждающ|люди|жител|пациент|покупател|физическ\S* лиц|частн\S* (?:лиц|владельц|клиент)|владельц\S* (?:квартир|жиль|дом)|родител|people|clients?|customers?|patients?|looking for|seeking|residents|locals|homeowners|households|parents|private individuals/i
 
 /**
  * A business that serves private people (a salon, a clinic, a tutor) whose profile names only those people (or its
@@ -252,19 +314,19 @@ export function privatePeopleProfile(profile: Profile, ru: boolean): Profile {
   const generated = `${ru ? 'клиенты, ищущие' : 'people looking for'} ${want.charAt(0).toLowerCase()}${want.slice(1)}`
   const people = asking.length || !want ? asking.slice(0, 2) : [generated]
   const health = healthBusiness(profile)
-  const segments = [...new Set([...people, ...orgs.slice(0, 3), ...partnerSegments(ru, health)])].slice(0, 8)
+  const segments = [...new Set([...people, ...orgs.slice(0, 3), ...partnerSegments(ru, health, tradeText(profile))])].slice(0, 8)
   // people ask for the kind of place ("посоветуйте салон красоты Казань"), not for "уход за лицом": it leads the asks
   const kind = profile.sellerKinds?.[0]?.trim()
   const keywords = kind ? [kind, ...profile.keywords.filter((k) => k.toLowerCase() !== kind.toLowerCase())] : profile.keywords
   // what the model said to leave out for such a business is what it does itself ("массаж", "маникюр"): a business
   // NAMED so is a rival too, not only a "салон красоты" (12-22 soak: "Массажный салон Playboy" was a lead). Names
   // only: a wedding agency that writes "маникюр невесты" in what it does still sends clients.
-  return { ...profile, rivalNames: profile.exclude.slice(0, 8), segments, keywords, roles: partnerRoles(ru, health), buyerKind: 'both' }
+  return { ...profile, rivalNames: profile.exclude.slice(0, 8), segments, keywords, roles: partnerRoles(ru, health, tradeText(profile)), buyerKind: 'both' }
 }
 
 /** Kinds of business whose clients are private people: a salon, a clinic, a tutor, a cafe. */
 const PEOPLE_KIND =
-  /салон|студи|клиник|стоматолог|парикмахер|барбер|маникюр|косметолог|массаж|фитнес|\bспа\b|кафе|ресторан|репетитор|автосервис|химчистк|ателье|\bsalon|\bspa\b|clinic|dentist|dental|studio|\bgym\b|fitness|cafe|restaurant|tutor|barber|\bnail|massage/i
+  /салон|студи|клиник|стоматолог|парикмахер|барбер|маникюр|косметолог|массаж|фитнес|\bспа\b|кафе|ресторан|репетитор|автосервис|химчистк|ателье|мастер на час|сантехн|электрик|мелк\S* ремонт|бытов\S* ремонт|сборк\S* мебел|уборк|клининг|кондитер|торт|груминг|выгул|няня|\bsalon|\bspa\b|clinic|dentist|dental|studio|\bgym\b|fitness|cafe|restaurant|tutor|barber|\bnail|massage|handyman|plumb|electrician|house ?clean|\bmaids?\b|cakes?\b|dog walk|groom|nanny|tailor/i
 
 /**
  * A "segment" that is only a job title with no kind of business ("менеджер по маркетингу", "marketing manager"): the
@@ -280,8 +342,10 @@ export function staffSegment(s: string): boolean {
   return STAFF_RU.test(s.trim()) || STAFF_EN.test(s.trim())
 }
 
-export function partnerRoles(ru: boolean, health = false): string[] {
+export function partnerRoles(ru: boolean, health = false, trade = ''): string[] {
   if (health) return ru ? ['HR-менеджер', 'менеджер по ДМС', 'директор школы'] : ['HR manager', 'benefits manager', 'school principal']
+  const t = tradeOf(trade)
+  if (t) return ru ? t.rolesRu : t.rolesEn
   return ru ? ['HR-менеджер', 'менеджер по персоналу', 'организатор свадеб'] : ['HR manager', 'office manager', 'event planner']
 }
 

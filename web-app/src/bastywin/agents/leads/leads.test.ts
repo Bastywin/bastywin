@@ -359,6 +359,26 @@ describe('a business that serves private people (task test set: a Kazan salon\'s
     expect(competitorText('Гостиница Ногай', ['косметический салон', 'массаж'])).toBe(false)
   })
 
+  it('those who send clients are chosen by trade (it3: a tutor got wedding agencies and hotels; a handyman got developers)', async () => {
+    const tutor = { ...salon(['клиенты, ищущие обучение английскому языку для школьников и взрослых', 'школьники']), offer: 'Репетитор английского языка', sellerWords: ['репетитор'], sellerKinds: ['репетитор английского'], keywords: ['английский для школьников'] }
+    const { made } = await runWith([tutor], 'Я репетитор английского в Краснодаре, ищу учеников')
+    expect(made.profile!.segments).toEqual(expect.arrayContaining(['школы', 'детские центры и кружки']))
+    expect(made.profile!.segments).not.toContain('свадебные и event-агентства')
+    expect(made.profile!.segments).not.toContain('гостиницы')
+    const handy = {
+      ...salon(['физические лица, нуждающиеся в срочном ремонте', 'частные владельцы жилья']),
+      offer: 'Ремонт сантехники и мелкий бытовой ремонт',
+      sellerWords: ['сантехник'],
+      sellerKinds: ['мастер на час', 'услуги ремонта', 'сантехнические работы'],
+      roles: ['владелец квартиры', 'домохозяйка'],
+      keywords: ['починка крана', 'замена смесителя'],
+    }
+    const h = await runWith([handy], 'Я мастер на час в Воронеже: заменю смеситель, починю кран, соберу мебель. Где найти заказчиков?')
+    expect(h.made.profile!.segments[0]).toBe('клиенты, ищущие ремонт сантехники и мелкий бытовой ремонт')
+    expect(h.made.profile!.segments).toEqual(expect.arrayContaining(['управляющие компании и ТСЖ', 'агентства недвижимости']))
+    expect(h.made.profile!.roles).toContain('риелтор')
+  })
+
   it('looks for those who send clients when the model names rivals twice', async () => {
     const { made } = await runWith([salon(['владельцы салонов красоты']), salon(['салоны красоты Казани'])])
     expect(made.profile!.segments).toContain('свадебные и event-агентства')
