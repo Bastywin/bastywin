@@ -107,6 +107,19 @@ describe('posts and letters say only what the person gave (it4 12-24: «ател
     expect(inventedNames('Меня зовут [имя], телефон [телефон]. Об этом писали в «Подслушано Мотовилиха».', known)).toEqual([])
   })
 
+  it('a post opens with a tip from the trade, names no gender, has no greeting for a title (it6 12-24)', async () => {
+    const { checkPost } = await import('./taskMessages')
+    const g = { name: 'Барахолка Ростов-на-Дону', location: 'Ростов-на-Дону' } as Lead
+    const sender = 'Я репетитор по английскому для детей в Ростове-на-Дону.'
+    const heating = 'Как правило, в осенне-зимний период важно следить за отоплением и утеплением окон, чтобы избежать лишних затрат. Я репетитор по английскому языку для детей в Ростове-на-Дону. Я помогаю детям осваивать английский язык в игровой и интересной форме, без зубрёжки и скучных правил. Если появятся вопросы по подготовке к школьным контрольным, буду рад помочь.'
+    const p = checkPost({ title: 'Добро пожаловать в группу', body: heating }, sender, g).join(' | ')
+    expect(p).toContain("not about the sender's trade")
+    expect(p).toContain('the title is a greeting')
+    expect(p).toContain("sender's gender")
+    const good = 'Совет родителям: десять минут английских мультфильмов в день помогают ребёнку привыкнуть к звучанию языка, а новые слова лучше повторять вслух вечером. Я репетитор по английскому для детей в Ростове-на-Дону, занимаюсь с младшими и средними школьниками, на занятиях много разговора и игр. Если хотите попробовать, с удовольствием помогу подобрать удобное время.'
+    expect(checkPost({ title: 'Английский дома: простой совет', body: good }, sender, g)).toEqual([])
+  })
+
   it('a post is to the members, not a reply', async () => {
     const { checkPost } = await import('./taskMessages')
     const g = { name: 'Подслушано Ростов-на-Дону', location: 'Ростов-на-Дону' } as Lead
@@ -128,7 +141,7 @@ describe('posts and letters say only what the person gave (it4 12-24: «ател
       lead('Telegram: Launch @rostov_bot', 'group', 59, 'https://t.me/rostov_bot', 'opened'),
     ])
       await store.putLead(l)
-    const clean = 'Совет родителям: десять минут английских мультфильмов в день помогают ребёнку привыкнуть к звучанию языка. Я репетитор по английскому для детей в Ростове-на-Дону, занимаюсь с младшими и средними школьниками, на занятиях много разговора и игр. Если хотите попробовать, напишите мне в личные сообщения или по телефону [телефон], подберём удобное время.'
+    const clean = 'Совет родителям: десять минут английских мультфильмов в день помогают ребёнку привыкнуть к звучанию языка. Я репетитор по английскому для детей в Ростове-на-Дону, занимаюсь с младшими и средними школьниками, на занятиях много разговора и игр. Если хотите попробовать, подберём удобное время и начнём с короткого знакомства.'
     const prompts: Prompt[] = []
     const llm = async (p: Prompt) => {
       prompts.push(p)
@@ -146,6 +159,9 @@ describe('posts and letters say only what the person gave (it4 12-24: «ател
     expect(msg('МамаЧат | Ростов-на-Дону')).toMatchObject({ channel: 'post', to: 'https://t.me/mamachat_rnd', subject: 'Английский для детей' })
     expect(msg('МамаЧат | Ростов-на-Дону')!.body).not.toContain('Ольга')
     expect(msg('Подслушано Ростов-на-Дону')?.channel).toBe('post')
+    // the way to reach the sender is written by code (it6: "связаться со мной по адресу [имя]")
+    expect(msg('Подслушано Ростов-на-Дону')!.body).toMatch(/\n\nПишите в личные сообщения или звоните: \[телефон\]\.$/)
+    expect(msg('Подслушано Ростов-на-Дону')!.problems).toBeUndefined()
     expect(msg('Мамы Ростова На Дону')).toBeUndefined()
     expect(msg('Школа №86')).toBeUndefined()
     expect(msg('Telegram: Launch @rostov_bot')).toBeUndefined()

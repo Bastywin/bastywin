@@ -140,25 +140,53 @@ export function inventedNames(text: string, known: string, theirs = ''): string[
 }
 
 const PARTNER = /^(?:партн[её]р|partner)(?![\p{L}])/iu
-const placeholders = (ru: boolean) => (ru ? '[имя], [телефон], [адрес]' : '[name], [phone], [address]')
+/**
+ * How to reach the sender, written by code at the end of a post: the model wrote "связаться со мной по адресу [имя]"
+ * (it6 12-24). The person fills in the placeholders.
+ */
+export function contactLine(sender: string, ru: boolean): string {
+  const phone = sender.match(/(?:\+?\d[\d\s()-]{8,}\d)/)?.[0]
+  return ru ? `Пишите в личные сообщения${phone ? ` или звоните: ${phone}` : ' или звоните: [телефон]'}.` : `Message me directly${phone ? ` or call ${phone}` : ' or call [phone]'}.`
+}
 
-/** A post for a local group, to its members: one useful line, who the sender is, how to reach; facts from the request only. */
+/** The trade words of the sender's own text: its content words, places (capitalised) and the agent ask aside. */
+function tradeWords(sender: string): string[] {
+  return [
+    ...new Set(
+      (sender.match(/[\p{L}-]{4,}/gu) ?? [])
+        .filter((w) => !/^[A-ZА-ЯЁ]/.test(w) || /^[A-ZА-ЯЁ]{2,}$/.test(w))
+        .map((w) => w.toLowerCase().replace(/ё/g, 'е').slice(0, 5))
+        .filter((w) => !TRADE_STOP.has(w))
+    ),
+  ]
+}
+const TRADE_STOP = new Set(['котор', 'чтобы', 'хочу', 'нужно', 'очень', 'всего', 'можно', 'через', 'местн', 'групп', 'клиен', 'наход', 'which', 'would', 'their', 'there', 'about', 'local', 'group', 'clien', 'find', 'with', 'from', 'that', 'this', 'для', 'мене', 'меня'])
+
+const GREETING_TITLE = /^(?:добро пожаловать|привет|здравствуйте|всем привет|welcome|hello|hi\b|greetings)/i
+const GENDERED = /(?<![\p{L}])(?:буду\s+рад[аы]?|рад[аы]?\s+(?:помочь|познаком)|я\s+(?:готов[аы]?|рад[аы]?)|готов[аы]?\s+помочь)(?![\p{L}])/iu
+const GENDER_GIVEN = /(?<![\p{L}])(?:рад|рада|готов|готова|работал[а]?|сделал[а]?|сама|сам|мастерица|швея|няня|мама|папа)(?![\p{L}])/iu
+
+/** A post for a local group, to its members: one useful line from the trade, who the sender is; facts from the request only. */
 export function postPrompt(sender: string, group: Lead, language: string): Prompt {
   const ru = language === 'Russian' || language === 'Ukrainian'
   const about = (group.excerpt || group.what || '').replace(/\s+/g, ' ').slice(0, 400)
+  const trade = tradeWords(sender).slice(0, 6)
   return {
     system:
       "You write one post for a local online group (a VK group, a Telegram chat), from the person in ABOUT THE SENDER " +
       "to the group's members (neighbours, parents, residents of the area). It must be welcome there, not an ad.\n" +
-      "- First one useful line for these members from the sender's trade: a practical tip, a common mistake, a " +
-      'seasonal reminder.\n' +
+      "- Start with one practical tip these members can use, about the sender's own trade (what ABOUT THE SENDER does), " +
+      'never about weather, heating, colds or holidays.\n' +
       '- Then who the sender is and what they offer, in one or two sentences, only from ABOUT THE SENDER.\n' +
-      `- Then how to reach the sender. Where ABOUT THE SENDER gives no name, phone or address, write a placeholder: ${placeholders(ru)}.\n` +
+      '- Do not write how to reach the sender: the app adds that line.\n' +
       '- Never invent a name, a business name, an address, a price or an offer that ABOUT THE SENDER does not give.\n' +
       '- It is a post to everyone, not a reply: never "you mentioned", "вы упомянули", "вы писали"; never address one person.\n' +
-      `- 60-120 words, plain and friendly, no exclamation marks, no hashtags. Write in ${language}.\n` +
-      '- title: 3-8 words.',
-    user: `ABOUT THE SENDER: ${sender.slice(0, 600)}\n\nTHE GROUP: ${group.name}${group.location ? ` (${group.location})` : ''}${group.members ? `, ${group.members}` : ''}${about ? `\nWhat it is: ${about}` : ''}`,
+      (ru ? "- The sender's gender is not known: never «рад/рада», «готов/готова»; write «с удовольствием помогу», «пишите».\n" : '') +
+      `- 50-110 words, plain and friendly, no exclamation marks, no hashtags. Write in ${language}.\n` +
+      '- title: 3-8 words naming the tip or the offer, never a greeting or "welcome".',
+    user:
+      `ABOUT THE SENDER: ${sender.slice(0, 600)}\n\nTHE GROUP: ${group.name}${group.location ? ` (${group.location})` : ''}${group.members ? `, ${group.members}` : ''}${about ? `\nWhat it is: ${about}` : ''}` +
+      (trade.length ? `\n\nThe tip is about: ${trade.join(', ')}…` : ''),
     schema: { type: 'object', properties: { title: { type: 'string' }, body: { type: 'string' } }, required: ['title', 'body'], additionalProperties: false },
     maxTokens: 450,
     temperature: 0.6,
@@ -169,12 +197,22 @@ export function postPrompt(sender: string, group: Lead, language: string): Promp
 export function checkPost(d: { title: string; body: string }, sender: string, group: Lead): string[] {
   const problems: string[] = []
   const words = d.body.split(/\s+/).filter(Boolean).length
-  if (words < 45) problems.push(`too short (${words} words): 60-120 words`)
-  if (words > 150) problems.push(`too long (${words} words): 60-120 words`)
+  if (words < 40) problems.push(`too short (${words} words): 50-110 words`)
+  if (words > 140) problems.push(`too long (${words} words): 50-110 words`)
   if (REPLY_WORDS.test(d.body)) problems.push('it reads like a reply to someone: write a post to all the members, never "you mentioned"')
   if (/!/.test(d.body + d.title)) problems.push('has exclamation marks')
   const names = inventedNames(`${d.title}\n${d.body}`, `${sender}\n${group.name}\n${group.location ?? ''}`)
-  if (names.length) problems.push(`invents names the sender did not give (${names.join(', ')}): write a placeholder such as [имя] instead`)
+  if (names.length) problems.push(`invents names the sender did not give (${names.join(', ')}): leave every name out`)
+  // it6 12-24: every post opened with a heating, colds or holiday tip
+  const trade = tradeWords(sender)
+  const opening = d.body
+    .replace(/^\s*(?:всем привет|привет(?:ствую)?(?: всем)?|здравствуйте|добрый (?:день|вечер)|hello everyone|hi (?:all|everyone)|hello)[^.\n]*[.\n]\s*/i, '')
+    .split(/(?<=[.?])\s+/)[0]
+  const openStems = new Set((opening.match(/[\p{L}-]{4,}/gu) ?? []).map((w) => w.toLowerCase().replace(/ё/g, 'е').slice(0, 5)))
+  if (trade.length && !trade.some((w) => openStems.has(w))) problems.push(`the first lines are not about the sender's trade: open with a practical tip about ${trade.slice(0, 4).join(', ')}`)
+  if (GREETING_TITLE.test(d.title.trim())) problems.push('the title is a greeting: name the tip or the offer')
+  if (GENDERED.test(d.body) && !GENDER_GIVEN.test(sender)) problems.push("it says the sender's gender («рад», «готов»), which is not known: write «с удовольствием помогу», «пишите»")
+  if (/\[(?:имя|телефон|адрес|name|phone|address)\]/i.test(d.body)) problems.push('it writes contact details: leave them out, the app adds them')
   return problems
 }
 
@@ -221,7 +259,9 @@ async function post(deps: TaskWriterDeps, run: Run, lead: Lead): Promise<Lead['m
   const sender = senderText(run.brief.description)
   const r = await draft(deps, postPrompt(sender, lead, language), (d) => checkPost(d, sender, lead))
   if (!r) return r === null ? null : undefined
-  return { channel: 'post', to: lead.url, subject: r.d.title, body: r.d.body.trim(), hook: '', problems: r.problems.length ? r.problems : undefined }
+  const ru = language === 'Russian' || language === 'Ukrainian'
+  const body = `${r.d.body.trim()}\n\n${contactLine(sender, ru)}`
+  return { channel: 'post', to: lead.url, subject: r.d.title, body, hook: '', problems: r.problems.length ? r.problems : undefined }
 }
 
 /** A letter to a business or a person: for a partner, why it gains and a plain ask (it4: no ask, roles mixed up). */
