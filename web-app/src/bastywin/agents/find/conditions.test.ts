@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkDates, checkNamed, echoes, unechoed, checkPrice, checkTrip, checkYear, codeVerdict, datesIn, isTripCond, namedTokens, priceLimit, requestChecks, requestDates, requestTrip, routeInUrl, withChecks, yearMin } from './conditions'
+import { checkDates, checkNamed, partName, echoes, unechoed, checkPrice, checkTrip, checkYear, codeVerdict, datesIn, isTripCond, namedTokens, priceLimit, requestChecks, requestDates, requestTrip, routeInUrl, withChecks, yearMin } from './conditions'
 import { asPlan, isDateCond, offerMust, requestQuery, seedQueries, specificItem } from './prompts'
 
 const OWNER = 'Find me tickets from Dubrovnik or Tivat on days December 26th through December 30th to any European city that are under 100 euro.'
@@ -150,7 +150,7 @@ describe('conditions the code checks (owner 12-24: his ticket task kept 1 result
     expect(checkNamed(['Toyota', 'RAV4'], '2019 Toyota RAV4 LE, $15,999, 64,659 miles')).toBe('yes')
     expect(checkNamed(['Toyota', 'RAV4'], '2019 Volkswagen Tiguan $12,966')).toBe('no')
     expect(checkNamed(['Toyota', 'RAV4'], '2020 Ford F-150 XL')).toBe('no')
-    expect(checkNamed(['Toyota', 'RAV4'], '2026 Toyota 4Runner 2.4L')).toBe('unknown')
+    expect(checkNamed(['Toyota', 'RAV4'], '2026 Toyota 4Runner 2.4L')).toBe('no')
     const tyres = 'Нужны зимние шины 205/55 R16, комплект из 4 штук, можно б/у, в Новосибирске'
     expect(namedTokens('шины 205/55 R16', tyres)).toEqual(['205/55', 'R16'])
     expect(checkNamed(['205/55', 'R16'], 'Triangle PL01 SnowLink 215/65 R16')).toBe('no')
@@ -200,6 +200,19 @@ describe('conditions the code checks (owner 12-24: his ticket task kept 1 result
     expect(checkPrice({ max: 22000, cur: 'USD' }, '25,893')).toBe('no')
     expect(checkPrice({ max: 22000, cur: 'USD' }, '18 900')).toBe('yes')
     expect(checkPrice({ max: 22000, cur: 'USD' }, '', 'Mileage: 99,000')).toBe('unknown')
+    // another model of the make is no match; a part named after the thing is no offer of it (it3, used RAV4)
+    expect(checkNamed(['Toyota', 'RAV4'], '2025 Toyota Corolla LE · 42K mi · $19,998')).toBe('no')
+    expect(checkNamed(['Toyota', 'RAV4'], '2019 Toyota Sienna XLE')).toBe('no')
+    expect(checkNamed(['Toyota', 'RAV4'], 'Used 2019 Toyota RAV 4 XLE')).toBe('unknown')
+    expect(checkNamed(['Toyota', 'RAV4'], 'Certified 2020 Toyota Rav-4 LE')).toBe('unknown')
+    expect(checkNamed(['Toyota', 'RAV4'], 'Toyota Certified Used Vehicles, Denver')).toBe('unknown')
+    const rav = 'Find me a used Toyota RAV4, 2019 or newer, under $22,000 near Denver'
+    expect(partName('2019-2024 Toyota Rav4 Oem black carpeted floor mat', rav)).toBeTruthy()
+    expect(partName('2019 to 2022 Toyota Rav-4 Rack and Pinion', rav)).toBeTruthy()
+    expect(partName('2021 Toyota RAV4 XLE AWD', rav)).toBeUndefined()
+    expect(partName('Чехлы на сиденья Toyota RAV4', 'Куплю б/у Toyota RAV4')).toBeTruthy()
+    expect(partName('Зимние шины 205/55 R16 на дисках', 'Нужны зимние шины 205/55 R16, комплект')).toBeUndefined()
+    expect(partName('Seat covers for RAV4', 'seat covers for a Toyota RAV4')).toBeUndefined()
     // a route in airport or city codes (it3: aviasales' Kazan → Moscow page kept for Moscow → Kazan)
     const mk = { from: ['Москва'], to: ['Казань'] }
     expect(checkTrip(mk, routeInUrl('https://www.aviasales.ru/routes/kzn/mow'))).toBe('no')

@@ -468,11 +468,36 @@ export function checkNamed(tokens: string[], text: string): Verdict {
     const other = text.match(new RegExp(`(?<![\\p{L}\\p{N}])${shape(t)}(?![\\p{L}\\p{N}])`, 'u'))
     if (other && other[0].toLowerCase() !== t.toLowerCase()) return 'no'
   }
+  // the make named with another model after it ("2019 Toyota Sienna", "Toyota Corolla" for a Toyota RAV4; it3)
+  const [make, model] = tokens
+  if (model && /\p{L}/u.test(model) && present.includes(make) && !present.includes(model)) {
+    const after = text.match(new RegExp(`(?<![\\p{L}\\p{N}])${make.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}\\s+([\\p{L}\\p{N}][\\p{L}\\p{N}-]*)`, 'iu'))?.[1]
+    const next = (after ?? '').replace(/-/g, '').toLowerCase()
+    const m = model.replace(/-/g, '').toLowerCase()
+    if (next.length >= 3 && !m.startsWith(next) && !next.startsWith(m) && !MAKE_WORDS.test(next)) return 'no'
+  }
   if (present.length) return 'unknown'
   // none of them: "no" when the offer names some other make (a Latin word with a capital, or a model with digits)
   const other = text.replace(/\b(?:19|20)\d\d\b/g, ' ').match(/(?<![\p{L}])[A-Z][A-Za-z]{2,}|(?<![\p{L}\p{N}])[A-Za-z]+\d+[A-Za-z\d]*/gu) ?? []
   const generic = /^(?:Used|New|For|Sale|The|And|With|Price|Buy|Best|Cheap|Car|Cars|Flight|Flights|Ticket|Tickets|Shop|Store|Online|Free|Auto|Motors?|Sales|Dealer|Inc|LLC|Ltd|Co)$/
   return other.some((w) => !generic.test(w)) ? 'no' : 'unknown'
+}
+
+/** Words that may follow a make without naming a model ("Toyota Certified", "Toyota of Denver"). */
+const MAKE_WORDS = /^(?:certified|preowned|owned|used|new|dealer|dealership|motors?|sales|center|centre|financial|parts|service|hybrid|select|approved|vehicles?|cars?|suvs?|trucks?|inventory|for|and|the|with|from|near|in|of|price|market)$/i
+
+/**
+ * A part or an accessory named after the thing (it3: "2019-2024 Toyota Rav4 OEM floor mat $100", "Rack and Pinion"
+ * kept as RAV4 cars): the offer's own name has a part word the request does not.
+ */
+const PART =
+  /(?<![\p{L}])(oem|floor\s*mats?|rack\s+and\s+pinion|bumpers?|headlights?|head\s*lamps?|tail\s*lights?|taillights?|side\s+mirrors?|grilles?|fenders?|hub\s*caps?|seat\s+covers?|roof\s+(?:rack|rails?|box)|cargo\s+(?:liner|mat|tray|cover|net)|(?:tow|trailer)\s+hitch|key\s*fob|for\s+parts|parts\s+only|parting\s+out|part\s+out|die-?cast|toy|чехл\p{L}*|чехол|коврик\p{L}*|запчаст\p{L}*|бампер\p{L}*|колпак\p{L}*|рейлинг\p{L}*|фаркоп\p{L}*|на\s+разбор|в\s+разбор\p{L}*|игрушк\p{L}*)(?![\p{L}])|(?<![\d:])1\s?:\s?(?:18|24|32|36|43|64)(?!\d)/iu
+export function partName(name: string, request: string): string | undefined {
+  const m = name.match(PART)
+  if (!m) return undefined
+  const word = m[0].toLowerCase()
+  const stem = word.replace(/\s+/g, ' ').slice(0, Math.max(4, Math.min(6, word.length)))
+  return request.toLowerCase().includes(stem) ? undefined : m[0]
 }
 
 /** What code can check in a request: its price limit, dates, trip, earliest year and the things it names. */

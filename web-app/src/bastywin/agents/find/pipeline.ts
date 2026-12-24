@@ -18,7 +18,7 @@ import { searchPlaces } from '../leads/places'
 import type { Candidate, Contact, Hit, Lead, Profile, Run, RunEvent } from '../leads/types'
 import { aboutPlan, anglesPrompt, asPlan, doubtfulNo, focusText, isRoute, isDateCond, isRu, otherMarket, offerMust, planWords, wantsToBuy, listPrompt, moneyIn, readFacts, placeQueries, planPrompt, priceOf, resultPrompt, seedQueries, summaryPrompt, triagePrompt, withPrice } from './prompts'
 import { nextDaily } from './schedule'
-import { checkDates, checkPrice, checkTrip, codeChecked, codeVerdict, echoes, routeInUrl, unechoed } from './conditions'
+import { checkDates, checkPrice, checkTrip, codeChecked, codeVerdict, echoes, partName, routeInUrl, unechoed } from './conditions'
 import { botPageQuery, queryKey, uselessQuery } from './queries'
 import { oddPrice, offerDigest } from './digest'
 import { entryLink } from './links'
@@ -607,6 +607,11 @@ export class FindRunner {
       await this.log('info', `skipped ${c.url}: names only what we look for ("${answer.name.trim()}")`)
       return
     }
+    const part = p.resultKind === 'offer' ? partName(answer.name, run.brief.description) : undefined
+    if (part) {
+      await this.log('info', `skipped ${answer.name.trim()}: a part or an accessory ("${part}"), not the thing`)
+      return
+    }
     const must = p.must ?? []
     const facts0 = readFacts(p.fields ?? [], answer.facts)
     const own = `${answer.name} ${answer.what ?? ''} ${answer.why ?? ''}`
@@ -839,6 +844,11 @@ export class FindRunner {
       if (!plausibleName(name, text)) continue
       // "math tutor" is what we look for, not one of them (a directory's own search page)
       if (this.genericName(p, name)) continue
+      // a part or an accessory named after the thing ("Toyota RAV4 floor mat")
+      if (p.resultKind === 'offer' && partName(name, run.brief.description)) {
+        offTopic++
+        continue
+      }
       // checked like a page of its own: a condition it fails drops it (and the search for it)
       // the entry's own words only: the rest of the list names other entries (Kuppersberg is no Bosch)
       const about = `${name} ${e.note ?? ''} ${e.location ?? ''}`
