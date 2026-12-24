@@ -192,8 +192,10 @@ export function priceIn(text: string): { amount: number; cur: string } | undefin
 
 /** A price against a limit; money the limit does not name is the limit's money. */
 export function checkPrice(limit: PriceLimit, ...texts: string[]): Verdict {
-  for (const t of texts) {
-    const p = t ? priceIn(t) : undefined
+  for (const [i, t] of texts.entries()) {
+    // the first text is the price fact itself: a bare number there ("25,893") is in the limit's money
+    const bare = i === 0 && t && /^\s*(?:от|from)?\s*\d[\d\s.,]*\s*$/i.test(t) ? priceAmount(t.replace(/^\D+/, '')) : NaN
+    const p = t ? (priceIn(t) ?? (Number.isFinite(bare) && bare > 0 ? { amount: bare, cur: '' } : undefined)) : undefined
     if (!p) continue
     const from = p.cur || limit.cur
     const to = limit.cur || p.cur
