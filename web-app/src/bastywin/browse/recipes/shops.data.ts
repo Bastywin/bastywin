@@ -1,0 +1,59 @@
+/**
+ * Where things are sold, per country (owner 12-24: "for buying you need the list of places where these items are
+ * sold"). One entry per shop: its search page with the words in it, cheapest first where the shop can sort, and
+ * whether it sells new things, used things (people's ads), or compares shops' prices.
+ *
+ * `live` says what we know from a real visit: 'ok' (read on 2026-12-24), 'refused' (the shop answered with an
+ * error page to Tor's address), 'untested' (no visit yet: live tests are on hold, owner 12-24 12:11).
+ */
+
+export type ShopCountry = 'BY' | 'RU' | 'EU' | 'US'
+
+export type Shop = {
+  id: string
+  name: string
+  host: string
+  country: ShopCountry
+  kind: 'new' | 'used' | 'compare'
+  /** The search page for these words; `city` is the person's city key (minsk, moskva…) where the shop has one. */
+  search: (q: string, city?: string) => string
+  /**
+   * A second results page to read when the first (cheapest first) holds only things that are not the thing: on eBay
+   * the cheapest are empty boxes and cases, so the best-match page is read too.
+   */
+  more?: (q: string, city?: string) => string
+  /** A selector that shows the results are on the page (else the page is read once it settles). */
+  waitFor?: string
+  /** The currency a bare "р." or no sign means on this shop. */
+  currency: string
+  live: 'ok' | 'refused' | 'untested'
+}
+
+const enc = encodeURIComponent
+
+/** Avito's city part of the address. */
+const AVITO_CITY: Record<string, string> = { moskva: 'moskva', msk: 'moskva', spb: 'sankt-peterburg', kazan: 'kazan', ekb: 'ekaterinburg', nsk: 'novosibirsk', nn: 'nizhniy_novgorod' }
+
+export const SHOPS: Shop[] = [
+  // Belarus
+  { id: 'kufar', name: 'Kufar', host: 'kufar.by', country: 'BY', kind: 'used', currency: 'BYN', live: 'untested', search: (q, city) => `https://www.kufar.by/l${city ? `/r~${city}` : ''}?query=${enc(q)}&sort=prc.a` },
+  { id: 'baraholka', name: 'Onliner Барахолка', host: 'baraholka.onliner.by', country: 'BY', kind: 'used', currency: 'BYN', live: 'untested', search: (q) => `https://baraholka.onliner.by/search.php?q=${enc(q)}` },
+  { id: 'onliner', name: 'Onliner Каталог', host: 'catalog.onliner.by', country: 'BY', kind: 'compare', currency: 'BYN', live: 'untested', search: (q) => `https://catalog.onliner.by/search?query=${enc(q)}` },
+  { id: '21vek', name: '21vek.by', host: '21vek.by', country: 'BY', kind: 'new', currency: 'BYN', live: 'untested', search: (q) => `https://www.21vek.by/search/?term=${enc(q)}` },
+  // Russia
+  { id: 'avito', name: 'Авито', host: 'avito.ru', country: 'RU', kind: 'used', currency: 'RUB', live: 'untested', search: (q, city) => `https://www.avito.ru/${AVITO_CITY[city ?? ''] ?? 'rossiya'}?q=${enc(q)}&s=1` },
+  { id: 'ozon', name: 'Ozon', host: 'ozon.ru', country: 'RU', kind: 'new', currency: 'RUB', live: 'untested', search: (q) => `https://www.ozon.ru/search/?text=${enc(q)}&sorting=price` },
+  { id: 'ymarket', name: 'Яндекс Маркет', host: 'market.yandex.ru', country: 'RU', kind: 'compare', currency: 'RUB', live: 'untested', search: (q) => `https://market.yandex.ru/search?text=${enc(q)}&how=aprice` },
+  { id: 'wb', name: 'Wildberries', host: 'wildberries.ru', country: 'RU', kind: 'new', currency: 'RUB', live: 'untested', search: (q) => `https://www.wildberries.ru/catalog/0/search.aspx?search=${enc(q)}&sort=priceup` },
+  { id: 'dns', name: 'DNS', host: 'dns-shop.ru', country: 'RU', kind: 'new', currency: 'RUB', live: 'untested', search: (q) => `https://www.dns-shop.ru/search/?q=${enc(q)}` },
+  // Europe
+  { id: 'ebay-de', name: 'eBay.de', host: 'ebay.de', country: 'EU', kind: 'used', currency: 'EUR', live: 'untested', search: (q) => `https://www.ebay.de/sch/i.html?_nkw=${enc(q).replace(/%20/g, '+')}&_sop=15`, more: (q) => `https://www.ebay.de/sch/i.html?_nkw=${enc(q).replace(/%20/g, '+')}&_sop=12`, waitFor: 'li.s-card, li.s-item' },
+  { id: 'idealo', name: 'idealo', host: 'idealo.de', country: 'EU', kind: 'compare', currency: 'EUR', live: 'ok', search: (q) => `https://www.idealo.de/preisvergleich/MainSearchProductCategory.html?q=${enc(q).replace(/%20/g, '+')}` },
+  { id: 'amazon-de', name: 'Amazon.de', host: 'amazon.de', country: 'EU', kind: 'new', currency: 'EUR', live: 'refused', search: (q) => `https://www.amazon.de/s?k=${enc(q).replace(/%20/g, '+')}&s=price-asc-rank` },
+  { id: 'olx-pl', name: 'OLX.pl', host: 'olx.pl', country: 'EU', kind: 'used', currency: 'PLN', live: 'refused', search: (q) => `https://www.olx.pl/oferty/q-${enc(q.trim().replace(/\s+/g, '-'))}/?search%5Border%5D=filter_float_price:asc` },
+  // USA and elsewhere
+  { id: 'ebay', name: 'eBay', host: 'ebay.com', country: 'US', kind: 'used', currency: 'USD', live: 'ok', search: (q) => `https://www.ebay.com/sch/i.html?_nkw=${enc(q).replace(/%20/g, '+')}&_sop=15`, more: (q) => `https://www.ebay.com/sch/i.html?_nkw=${enc(q).replace(/%20/g, '+')}&_sop=12`, waitFor: 'li.s-card, li.s-item' },
+  { id: 'amazon', name: 'Amazon', host: 'amazon.com', country: 'US', kind: 'new', currency: 'USD', live: 'untested', search: (q) => `https://www.amazon.com/s?k=${enc(q).replace(/%20/g, '+')}&s=price-asc-rank` },
+]
+
+export const shopsFor = (country: ShopCountry): Shop[] => SHOPS.filter((s) => s.country === country)

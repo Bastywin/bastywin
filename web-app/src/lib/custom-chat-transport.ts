@@ -1500,12 +1500,18 @@ export class CustomChatTransport implements ChatTransport<UIMessage> {
       if (options.trigger === 'submit-message' && webSearchActive() && !isSalesThread(threadId) && !isTranslateThread(threadId)) {
         const { selectedModel, selectedProvider } = this.resolveTurnModelSelection(options.messages, options.trigger)
         const model = selectedProvider === 'llamacpp' ? selectedModel?.id : undefined
-        const stream = await browseReply(extractLatestUserText(options.messages), (p) => askModel(p, model), options.abortSignal, () =>
-          this.releaseStream(threadId, myGeneration)
+        const stream = await browseReply(
+          extractLatestUserText(options.messages),
+          (p) => askModel(p, model),
+          options.abortSignal,
+          () => this.releaseStream(threadId, myGeneration),
+          { threadId, model }
         ).catch((e) => {
           console.warn('[bastywin] browsing agent failed to start, answering normally', e)
           return undefined
         })
+        // a purchase over days answers with its task's card; the others stream their steps, then the answer
+        if (typeof stream === 'string') return this.textOnlyStream(stream, threadId, myGeneration)
         if (stream) return stream
       }
       return await this.openStream(options, threadId, myGeneration)

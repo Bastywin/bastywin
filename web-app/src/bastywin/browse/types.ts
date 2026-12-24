@@ -127,6 +127,8 @@ export type Listing = {
   price?: number
   currency?: string
   priceText?: string
+  /** Delivery cost when the listing shows one (0 = free delivery). */
+  shipping?: number
   condition?: 'new' | 'used'
   location?: string
   seller?: string

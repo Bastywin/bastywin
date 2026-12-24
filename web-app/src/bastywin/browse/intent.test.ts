@@ -54,3 +54,18 @@ describe('reading a browsing request', () => {
     expect(await readIntent('найди лучшего репетитора по математике в Минске, подготовка к ЦТ/ЦЭ', today)).toMatchObject({ kind: 'tutors', query: { country: 'BY', city: 'minsk', exam: true } })
   })
 })
+
+describe('reading a purchase', () => {
+  it('finds the thing, the place, the days, and whether to watch the price or keep looking', async () => {
+    const keep = await readIntent('ищу велосипед очень дёшево в Минске, ищи неделю', today)
+    expect(keep).toMatchObject({ kind: 'buy', lang: 'ru', mode: 'keep', days: 7, query: { product: 'велосипед', country: 'BY', city: 'minsk' } })
+    const watch = await readIntent('следи 3 дня за ценой на iPhone 15 128GB и скажи где дешевле', today, undefined, 'BY')
+    expect(watch).toMatchObject({ kind: 'buy', mode: 'watch', days: 3, query: { product: 'iphone 15 128gb', country: 'BY' } })
+    const once = await readIntent('find the cheapest airpods pro 2 under 200 €', today, undefined, 'EU')
+    expect(once).toMatchObject({ kind: 'buy', lang: 'en', mode: 'once', query: { product: 'airpods pro 2', country: 'EU', maxPrice: 200 } })
+    // the small model may name the thing better, and may say it is no purchase at all
+    const named = await readIntent('где дешевле купить наушники эпл аирподс про второе поколение', today, async () => ({ buying: true, product: 'AirPods Pro 2', maxPrice: null }), 'RU')
+    expect(named).toMatchObject({ kind: 'buy', query: { product: 'AirPods Pro 2', country: 'RU' } })
+    expect(await readIntent('почему бензин такой дешёвый в этом году?', today, async () => ({ buying: false, product: '', maxPrice: null }))).toBeUndefined()
+  })
+})

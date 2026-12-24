@@ -123,6 +123,14 @@ function makeDeps(modelId?: string): Deps {
       const s = useAppState.getState()
       return Boolean(s.streamingContent) || Object.keys(s.streamingContents ?? {}).length > 0
     },
+    // buying tasks: the shops themselves, in hidden site windows through Tor (browse/recipes/shops.ts)
+    shops: async (q, signal, onStep) => {
+      const [{ searchShops }, { appDeps }, { Trace, stepLine }] = await Promise.all([import('../../browse/recipes/shops'), import('../../browse/app'), import('../../browse/trace')])
+      const lang = /[а-яё]/i.test(q.text) ? 'ru' : 'en'
+      const trace = new Trace()
+      if (onStep) trace.onStep((st) => onStep(stepLine(st, lang)))
+      return searchShops(appDeps(trace, lang, signal, false), q)
+    },
   }
 }
 
@@ -334,6 +342,8 @@ export async function addTask(
     daily?: { at: string; days: number; sessionHours: number }
     watch?: boolean
     alertBelow?: number
+    /** Buying from the shop list (browsing agent): each run visits the shops themselves. */
+    shops?: Run['brief']['shops']
   },
   from?: { threadId?: string; model?: string }
 ): Promise<Run> {
@@ -347,6 +357,7 @@ export async function addTask(
       mode: 'find',
       watch: request.watch || undefined,
       alertBelow: request.alertBelow && request.alertBelow > 0 ? request.alertBelow : undefined,
+      shops: request.shops,
     },
     Date.now()
   )

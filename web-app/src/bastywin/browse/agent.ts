@@ -2,6 +2,7 @@ import type { BrowseDeps } from './engine'
 import type { BrowseIntent } from './intent'
 import { flightAnswer, searchFlights } from './recipes/kiwi'
 import { searchTutors, tutorAnswer } from './recipes/tutors'
+import { buyAnswer, searchShops } from './recipes/shops'
 import { didBlock, saveDid, type Trace } from './trace'
 
 /**
@@ -25,6 +26,7 @@ export async function runBrowse(intent: BrowseIntent, deps: BrowseDeps & { trace
   let text: string
   if (intent.kind === 'ask') text = intent.question
   else if (intent.kind === 'flights') text = flightAnswer(await searchFlights(deps, intent.trip, lang, 2), lang)
+  else if (intent.kind === 'buy') text = buyAnswer(await searchShops(deps, intent.query, 2), lang)
   else text = tutorAnswer(await searchTutors(deps, intent.query, { top: 4 }), lang)
   const summary = summaryOf(deps.trace, lang)
   const didId = intent.kind === 'ask' ? '' : saveDid(deps.trace, lang, summary)

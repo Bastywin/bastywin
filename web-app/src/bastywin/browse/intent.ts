@@ -2,6 +2,8 @@ import type { Prompt } from '../agents/leads/prompts'
 import { parseDates } from './dates'
 import { KIWI_PLACES, kiwiPlace, type KiwiPlace, type Trip } from './recipes/kiwi'
 import { cityOf, subjectOf, wantsExam, type TutorQuery } from './recipes/tutors'
+import type { BuyQuery } from './recipes/shops'
+import type { ShopCountry } from './recipes/shops.data'
 
 /**
  * What a request asks the browsing agent to do, read mostly by code. The small local model is asked only one short
@@ -14,6 +16,11 @@ export type Llm = (p: Prompt) => Promise<unknown>
 export type BrowseIntent =
   | { kind: 'flights'; trip: Trip; lang: Lang }
   | { kind: 'tutors'; query: TutorQuery; lang: Lang }
+  /**
+   * Buying: once (the cheapest now, from every shop on the list), or a task over days: "watch" reports the lowest
+   * price and its change every day, "keep" reports only the listings that are new since the last check.
+   */
+  | { kind: 'buy'; query: BuyQuery; lang: Lang; mode: 'once' | 'watch' | 'keep'; days?: number }
   /** Something is missing; the answer is this one question. */
   | { kind: 'ask'; question: string; lang: Lang }
 
@@ -23,12 +30,86 @@ const FLIGHT_WORDS = /\b(flights?|fly|flying|airfares?|plane|air tickets?)\b|а�
 /** "tickets" / "билеты" alone is a flight only between two places ("билеты из Минска в Стамбул", not "в театр"). */
 const TICKET_WORDS = /\btickets?\b|(?<!\p{L})билет/iu
 const TUTOR_WORDS = /репетитор|\btutors?\b|\btutoring\b/i
+const BUY_WORDS = /(?<!\p{L})(купить|куплю|покупк\p{L}*|дешев\p{L}*|дёшев\p{L}*|недорог\p{L}*|подешевле|за ценой|цен[аыуе] на|где дешевле|б\/у|продажа)(?!\p{L})|\b(buy|cheap|cheapest|cheaper|price of|prices? for|for sale|second[- ]hand|bargain)\b/iu
 
 /** The kind of request, by its words only (no model). */
-export function kindOf(text: string): 'flights' | 'tutors' | undefined {
+export function kindOf(text: string): 'flights' | 'tutors' | 'buy' | undefined {
   if (TUTOR_WORDS.test(text)) return 'tutors'
   if (FLIGHT_WORDS.test(text)) return 'flights'
   if (TICKET_WORDS.test(text) && (splitPlaces(text) || /(?:from|из)\s+\p{Lu}\p{L}+[^.]{0,40}?\s(?:to|в|во)\s+\p{Lu}/u.test(text))) return 'flights'
+  if (BUY_WORDS.test(text)) return 'buy'
+  return undefined
+}
+
+/** "ищи неделю", "следи 3 дня", "for 5 days", "a week" -> days. */
+export function daysOf(text: string): number | undefined {
+  const t = norm(text)
+  if (/(?<!\p{L})(неделю|недели)(?!\p{L})|\b(a|one|for a) week\b/u.test(t)) return 7
+  const m = /(?<!\p{L})(?:на\s+|в течение\s+|for\s+)?(\d+|один|два|две|три|четыре|пять|шесть|семь|one|two|three|four|five|six|seven|ten|десять)\s+(?:дн\p{L}*|день|days?|суток)(?!\p{L})/u.exec(t)
+  if (!m) return undefined
+  const words: Record<string, number> = { один: 1, два: 2, две: 2, три: 3, четыре: 4, пять: 5, шесть: 6, семь: 7, десять: 10, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, ten: 10 }
+  const n = /^\d+$/.test(m[1]) ? Number(m[1]) : words[m[1]]
+  return n && n > 0 && n <= 30 ? n : undefined
+}
+
+const COMMAND = /(?<!\p{L})(найди|найти|поищи|ищу|ищи|хочу|купить|куплю|где|можно|мне|пожалуйста|следи|последи|отслеживай|за ценой|ценой|цену|цены|на|и|скажи|сообщи|дешевле|подешевле|очень|дешево|дёшево|недорого|самый|самые|дешевый|дешевая|дешевое|дешевые|лучше|в|во|для|с|find|me|please|buy|cheap|cheapest|cheaper|watch|track|the|a|an|price|prices|of|for|and|tell|where|is|it|in|keep|looking|search|look|days?|week|неделю|недели|дн\p{L}*|день|суток)(?!\p{L})/giu
+
+/** The thing to type into a shop's search box, by code: the request without its command words, cities and times. */
+export function productOf(text: string): string {
+  let t = norm(text).replace(/[,.!?;:«»"()]/g, ' ')
+  for (const c of Object.values({ ...CITY_WORDS })) t = t.replace(c, ' ')
+  // "3 дня", "for 5 days", "under 200 €": times and budgets are not the thing
+  t = t.replace(/(?<!\p{L})(\d+|один|два|две|три|четыре|пять|шесть|семь|десять|one|two|three|four|five|six|seven|ten)\s+(дн\p{L}*|день|суток|days?|weeks?|недел\p{L}*)(?!\p{L})/gu, ' ')
+  t = t.replace(/(?<!\p{L})(до|не дороже|under|below|max|up to)\s*\d[\d\s]*(€|\$|eur\p{L}*|евро|руб\p{L}*|р\.|br|byn|usd|долл\p{L}*)?/gu, ' ')
+  t = t.replace(COMMAND, ' ')
+  return t.replace(/\s+/g, ' ').trim()
+}
+
+/** City names (in any case) removed from the product words. */
+const CITY_WORDS = {
+  minsk: /(?<!\p{L})минск\p{L}*|\bminsk\b/giu,
+  moscow: /(?<!\p{L})москв\p{L}*|\bmoscow\b/giu,
+  spb: /(?<!\p{L})(санкт-)?петербург\p{L}*|(?<!\p{L})питер\p{L}*/giu,
+  other: /(?<!\p{L})(гомел|брест|гродн|витебск|могил[её]в|казан|екатеринбург|новосибирск)\p{L}*/giu,
+}
+
+const BUY_SCHEMA = {
+  type: 'object',
+  properties: { buying: { type: 'boolean' }, product: { type: 'string' }, maxPrice: { type: ['number', 'null'] } },
+  required: ['buying', 'product', 'maxPrice'],
+  additionalProperties: false,
+}
+
+/** The one model question for a purchase: is it one, and what to type into a shop's search box. */
+export function buyPrompt(text: string): Prompt {
+  return {
+    system:
+      'You read a request to a shopping assistant. "buying": true only if the person wants to buy something or find its price. ' +
+      '"product": the thing itself as a short shop search query in the language of the request (brand, model, kind; no city, no dates, no words like cheap), ' +
+      'for example "велосипед", "airpods pro 2", "iPhone 15 128GB". "maxPrice": the highest price they named, else null.',
+    user: text.slice(0, 600),
+    schema: BUY_SCHEMA,
+    maxTokens: 120,
+    temperature: 0,
+  }
+}
+
+/** The country whose shop list to use: the city named, else the computer's own place (time zone), else by language. */
+export function shopCountry(text: string, home?: ShopCountry): ShopCountry {
+  const c = cityOf(text)
+  if (c) return c.country
+  if (/(?<!\p{L})(беларус|белорус|рб)(?!\p{L})/iu.test(text)) return 'BY'
+  if (/(?<!\p{L})(росси|рф)(?!\p{L})/iu.test(text)) return 'RU'
+  if (home) return home
+  return langOf(text) === 'ru' ? 'RU' : 'US'
+}
+
+/** Where this computer is, by its time zone (no address is looked up). */
+export function homeCountry(tz = Intl.DateTimeFormat().resolvedOptions().timeZone ?? ''): ShopCountry | undefined {
+  if (/Minsk/.test(tz)) return 'BY'
+  if (/Moscow|Kaliningrad|Samara|Yekaterinburg|Omsk|Novosibirsk|Krasnoyarsk|Irkutsk|Yakutsk|Vladivostok|Magadan|Kamchatka|Volgograd|Saratov|Ulyanovsk|Astrakhan|Kirov/.test(tz)) return 'RU'
+  if (/^America\//.test(tz)) return 'US'
+  if (/^Europe\//.test(tz)) return 'EU'
   return undefined
 }
 
@@ -135,9 +216,29 @@ function asked(lang: Lang, ru: string, en: string): BrowseIntent {
 }
 
 /** Reads a request into what to browse, or undefined when it is not a request the browsing agent handles. */
-export async function readIntent(text: string, today = new Date(), llm?: Llm): Promise<BrowseIntent | undefined> {
+export async function readIntent(text: string, today = new Date(), llm?: Llm, home?: ShopCountry): Promise<BrowseIntent | undefined> {
   const kind = kindOf(text)
   const lang = langOf(text)
+  if (kind === 'buy') {
+    let product = productOf(text)
+    let maxPrice = maxPriceOf(text)?.value
+    if (llm) {
+      try {
+        const a = (await llm(buyPrompt(text))) as { buying?: boolean; product?: string; maxPrice?: number | null }
+        if (a.buying === false) return undefined
+        if (a.product?.trim()) product = a.product.trim().slice(0, 80)
+        if (!maxPrice && a.maxPrice && a.maxPrice > 0) maxPrice = a.maxPrice
+      } catch {
+        // no model: the words by code
+      }
+    }
+    if (!product) return asked(lang, 'Что именно найти? Напишите вещь или модель.', 'What exactly should I look for? Name the thing or the model.')
+    const country = shopCountry(text, home)
+    const city = cityOf(text)?.key
+    const days = daysOf(text)
+    const watch = /(?<!\p{L})(следи|последи|отслеживай|мониторь)|\b(watch|track|monitor)\b/iu.test(text)
+    return { kind: 'buy', lang, mode: days ? (watch ? 'watch' : 'keep') : 'once', days, query: { product, country, city, maxPrice, text } }
+  }
   if (kind === 'tutors') {
     const c = cityOf(text)
     if (!c) return asked(lang, 'В каком городе искать репетитора (Минск, Гомель, Москва…)?', 'Which city should I look for a tutor in?')

@@ -30,6 +30,11 @@ export type Brief = {
   watch?: boolean
   /** find, price watch: tell the person when an offer is below this price. */
   alertBelow?: number
+  /**
+   * find, buying (owner 12-24): every run visits each shop on the country's list itself (no web search) and reports
+   * the lowest price and its change (watch), or only the listings that are new since the last run (keep looking).
+   */
+  shops?: { product: string; country: 'BY' | 'RU' | 'EU' | 'US'; city?: string; maxPrice?: number; keep?: boolean }
 }
 
 export type BuyerKind = 'business' | 'person' | 'both'
@@ -132,6 +137,8 @@ export type Run = {
   summaries?: Array<{ at: number; text: string }>
   /** find, price watch: the cheapest offer below the person's price, when one was found. */
   alert?: { at: number; name: string; value: string; price: number; url: string }
+  /** find, buying: the lowest offer of each run, oldest first (the change since the last run is reported). */
+  lows?: Array<{ at: number; price: number; currency: string; title: string; site: string; url: string }>
 }
 
 export type QueryStatus = 'pending' | 'done' | 'failed'

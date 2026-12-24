@@ -18,6 +18,7 @@ import { searchPlaces } from '../leads/places'
 import type { Candidate, Contact, Hit, Lead, Profile, Run, RunEvent } from '../leads/types'
 import { aboutPlan, anglesPrompt, asPlan, doubtfulNo, focusText, isRoute, isDateCond, isRu, otherMarket, offerMust, planWords, wantsToBuy, listPrompt, moneyIn, readFacts, placeQueries, planPrompt, priceOf, resultPrompt, seedQueries, summaryPrompt, triagePrompt, withPrice } from './prompts'
 import { nextDaily } from './schedule'
+import { money, shopDigest } from '../../browse/recipes/shops'
 
 /**
  * Long search: a task started from a chat answer ("Create a task", owner 12-22) that searches the web for a
@@ -102,6 +103,14 @@ export class FindRunner {
   /** Works out what to look for, then starts at once (the card shows the plan; no review step). */
   async plan(signal?: AbortSignal): Promise<Run> {
     const run = await this.run()
+    if (run.brief.shops) {
+      // buying from the shop list: nothing to work out, the shops are visited directly (no model, no web search)
+      const s = run.brief.shops
+      run.profile = { offer: '', sellerWords: [], summary: s.product, buyerKind: 'both', segments: [], roles: [], triggers: [], areas: s.city ? [s.city] : [], languages: [], keywords: [], exclude: [], item: s.product, must: [], fields: ['price'], resultKind: 'offer' }
+      await this.save(run)
+      await this.log('info', `${s.keep ? 'keep looking' : 'price watch'}: ${s.product} · shops of ${s.country}${s.maxPrice ? ` · up to ${s.maxPrice}` : ''}`)
+      return this.start()
+    }
     const plan = asPlan(await this.deps.llm(planPrompt(run.brief)), run.brief)
     if (signal?.aborted) return run
     if (!plan.areas.length && run.brief.area?.trim()) plan.areas = [run.brief.area.trim()]
@@ -133,7 +142,7 @@ export class FindRunner {
     } else run.deadline = run.deadline ?? now + run.brief.hours * 3600_000
     run.status = 'running'
     await this.save(run)
-    if ((await this.deps.store.queries(this.runId)).length === 0) await this.addQueries(seedQueries(run.profile, run.brief), 0)
+    if (!run.brief.shops && (await this.deps.store.queries(this.runId)).length === 0) await this.addQueries(seedQueries(run.profile, run.brief), 0)
     return run
   }
 
@@ -163,6 +172,7 @@ export class FindRunner {
       if (signal.aborted) return this.run()
       const run = await this.run()
       if (run.status !== 'running') return run
+      if (run.brief.shops && this.deps.shops) return this.shopRun(run, signal)
       if (run.deadline && this.deps.now() >= run.deadline) return run.schedule ? this.endDay(run) : this.finish(run, 'time')
       if (!run.schedule && run.brief.maxLeads > 0 && (run.stats.good ?? 0) >= run.brief.maxLeads) return this.finish(run, 'leads')
       while (this.deps.busy?.() && !signal.aborted) await this.deps.sleep(5000, signal)
@@ -197,7 +207,8 @@ export class FindRunner {
 
   private async finish(run: Run, why: 'time' | 'leads' | 'exhausted'): Promise<Run> {
     run.status = 'done'
-    run.note = this.answered === 0 && run.stats.queries > 0 ? 'no_search' : why
+    // a buying task with every shop unreadable says so as well
+    run.note = (this.answered === 0 && run.stats.queries > 0) || (run.brief.shops && run.note === 'no_search') ? 'no_search' : why
     await this.save(run)
     await this.log('info', `finished: ${run.note}`)
     await this.checkAlert().catch(() => undefined)
@@ -237,7 +248,7 @@ export class FindRunner {
     const sch = fresh.schedule!
     sch.done = s.done + 1
     fresh.deadline = undefined
-    const offline = this.answered === 0 && run.stats.queries > 0
+    const offline = run.brief.shops ? fresh.note === 'no_search' : this.answered === 0 && run.stats.queries > 0
     if (sch.done >= sch.days) {
       fresh.status = 'done'
       fresh.note = offline ? 'no_search' : 'schedule'
@@ -252,9 +263,61 @@ export class FindRunner {
     return fresh
   }
 
+  /**
+   * A buying task's run: every shop on the list visited in site windows, each offer kept (its price history grows
+   * day by day), then the report written by code: the lowest price and its change, or only the new listings.
+   */
+  private async shopRun(run: Run, signal: AbortSignal): Promise<Run> {
+    const s = run.brief.shops!
+    const lang = this.ru(run) ? 'ru' : 'en'
+    const r = await this.deps.shops!({ product: s.product, country: s.country, city: s.city, maxPrice: s.maxPrice, text: run.brief.description }, signal, (line) => void this.log('read', line))
+    if (signal.aborted) return this.run()
+    const before = new Set((await this.deps.store.leads(this.runId)).map((l) => l.key))
+    for (const o of r.offers.slice(0, 60)) {
+      const key = `shop:${o.url}`
+      const existing = await this.deps.store.getLead(this.runId, key)
+      const facts = [{ label: lang === 'ru' ? 'цена' : 'price', value: money(o.price!, o.currency) }]
+      const changed = existing?.facts?.[0] && existing.facts[0].value !== facts[0].value
+      await this.deps.store.putLead({
+        key,
+        runId: this.runId,
+        kind: 'business',
+        name: o.title,
+        what: [o.site, o.condition === 'used' ? (lang === 'ru' ? 'б/у' : 'used') : o.condition === 'new' ? (lang === 'ru' ? 'новое' : 'new') : ''].filter(Boolean).join(' · '),
+        location: o.location ?? '',
+        fit: 80,
+        why: '',
+        url: o.url,
+        contacts: [],
+        people: [],
+        sources: [o.url],
+        query: s.product,
+        engine: o.site,
+        foundAt: existing?.foundAt ?? this.deps.now(),
+        facts,
+        seenAt: this.deps.now(),
+        history: changed ? [...(existing!.history ?? []), { at: existing!.seenAt ?? existing!.foundAt, facts: existing!.facts! }].slice(-14) : existing?.history,
+      })
+      if (!existing) await this.log('lead', `${o.title} — ${facts[0].value} (${o.site})`)
+    }
+    await this.recount(run)
+    const fresh = await this.run()
+    const prev = fresh.lows?.[fresh.lows.length - 1]
+    const low = r.offers[0]
+    if (low) fresh.lows = [...(fresh.lows ?? []), { at: this.deps.now(), price: low.price!, currency: low.currency ?? '', title: low.title, site: low.site, url: low.url }].slice(-30)
+    const text = shopDigest(r, { lang, keep: s.keep, prev, isNew: (o) => !before.has(`shop:${o.url}`), day: fresh.schedule ? fresh.schedule.done + 1 : undefined, days: fresh.schedule?.days })
+    fresh.summary = text
+    if (fresh.schedule) fresh.summaries = [...(fresh.summaries ?? []), { at: this.deps.now(), text }]
+    if (r.reads.length && r.reads.every((x) => x.status === 'blocked')) fresh.note = 'no_search'
+    await this.save(fresh)
+    return fresh.schedule ? this.endDay(fresh) : this.finish(fresh, 'exhausted')
+  }
+
   /** The short answer at the end: the best three, why, and what is still to ask (a daily run: what changed). */
   async summarize(): Promise<string | undefined> {
     const run = await this.run()
+    // a buying task's report is written by code in shopRun
+    if (run.brief.shops) return run.summary
     const all = await this.deps.store.leads(this.runId)
     const since = run.schedule?.sessionStart ?? 0
     // a daily run sums up what it saw today

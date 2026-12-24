@@ -48,6 +48,8 @@ export interface Deps {
   sleep(ms: number, signal?: AbortSignal): Promise<void>
   /** True while the person is chatting: the agent leaves the model to them. */
   busy?(): boolean
+  /** Buying tasks: visits every shop on the list in site windows (see browse/recipes/shops.ts). */
+  shops?(q: import('../../browse/recipes/shops').BuyQuery, signal?: AbortSignal, onStep?: (line: string) => void): Promise<import('../../browse/recipes/shops').BuyResult>
 }
 
 /** Tunables; the defaults suit a weak laptop and polite use of the search engines through Tor. */
