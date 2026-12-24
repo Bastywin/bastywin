@@ -1,4 +1,4 @@
-import type { Route, SiteEngine } from './types'
+import type { Route, SiteEngine } from '../types'
 
 /**
  * The site window for tests and the live suite: a real Chromium (the engine of WebView2, the app's browser on

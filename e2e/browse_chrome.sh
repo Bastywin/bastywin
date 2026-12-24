@@ -1,6 +1,6 @@
 #!/bin/bash
 # The live browsing tests' "site window": a normal Chromium (the engine of WebView2, the app's browser on Windows)
-# under Xvfb, with the DevTools port on 127.0.0.1 for web-app/src/bastywin/browse/cdpEngine.ts. No automation or
+# under Xvfb, with the DevTools port on 127.0.0.1 for web-app/src/bastywin/browse/__tests__/cdpEngine.ts. No automation or
 # stealth flags (owner 12-24: never get around bot checks); --no-sandbox only because it runs as root in a container.
 #   browse_chrome.sh start [PORT] [IMAGE]    browse_chrome.sh stop
 # Chromium comes from the Playwright cache (~/.cache/ms-playwright/chromium-*/chrome-linux*/chrome).

@@ -99,6 +99,9 @@ export function kiwiPlace(city: string, country?: string): KiwiPlace {
 
 export type Sort = 'price' | 'duration'
 
+/** "eur" / "EUR" -> "€" (prices as people write them). */
+export const curSign = (c?: string): string => ({ eur: '€', usd: '$', gbp: '£', rub: '₽', byn: 'Br' } as Record<string, string>)[(c ?? 'eur').toLowerCase()] ?? (c ?? '').toUpperCase()
+
 /** A Kiwi result page: round trip with `back`, one way without (Kiwi's "no-return"). Prices in EUR. */
 export function kiwiUrl(from: string, to: string, out: string, back: string | undefined, sort: Sort, currency = 'eur'): string {
   return `https://www.kiwi.com/en/search/results/${from}/${to}/${out}/${back ?? 'no-return'}?currency=${currency}&sortBy=${sort}`
@@ -229,11 +232,11 @@ export function planSearches(t: Trip): PlannedSearch[] {
   for (const f of t.from) {
     for (const to of t.to) {
       if (t.back) {
-        add({ url: kiwiUrl(f.slug, to.slug, t.out, t.back, 'price'), kind: 'round', from: f.slug, to: to.slug, label: `${f.name} ⇄ ${to.name}, ${t.out} – ${t.back}, cheapest first` })
-        add({ url: kiwiUrl(f.slug, to.slug, t.out, t.back, 'duration'), kind: 'round', from: f.slug, to: to.slug, label: `${f.name} ⇄ ${to.name}, ${t.out} – ${t.back}, fastest first` })
+        add({ url: kiwiUrl(f.slug, to.slug, t.out, t.back, 'price', t.currency), kind: 'round', from: f.slug, to: to.slug, label: `${f.name} ⇄ ${to.name}, ${t.out} – ${t.back}, cheapest first` })
+        add({ url: kiwiUrl(f.slug, to.slug, t.out, t.back, 'duration', t.currency), kind: 'round', from: f.slug, to: to.slug, label: `${f.name} ⇄ ${to.name}, ${t.out} – ${t.back}, fastest first` })
       }
-      add({ url: kiwiUrl(f.slug, to.slug, t.out, undefined, 'price'), kind: 'out', from: f.slug, to: to.slug, label: `${f.name} → ${to.name}, ${t.out}, one way` })
-      if (t.back) add({ url: kiwiUrl(to.slug, f.slug, t.back, undefined, 'price'), kind: 'back', from: to.slug, to: f.slug, label: `${to.name} → ${f.name}, ${t.back}, one way` })
+      add({ url: kiwiUrl(f.slug, to.slug, t.out, undefined, 'price', t.currency), kind: 'out', from: f.slug, to: to.slug, label: `${f.name} → ${to.name}, ${t.out}, one way` })
+      if (t.back) add({ url: kiwiUrl(to.slug, f.slug, t.back, undefined, 'price', t.currency), kind: 'back', from: to.slug, to: f.slug, label: `${to.name} → ${f.name}, ${t.back}, one way` })
     }
   }
   if (t.nearby !== false) {
@@ -242,8 +245,8 @@ export function planSearches(t: Trip): PlannedSearch[] {
       for (const n of NEARBY[f.slug] ?? []) {
         if (named.has(n.slug)) continue
         for (const to of t.to) {
-          add({ url: kiwiUrl(n.slug, to.slug, t.out, undefined, 'price'), kind: 'out', from: n.slug, to: to.slug, label: `${nameOf(n.slug)} → ${to.name}, ${t.out}, one way (nearby airport)`, ground: { at: 'from', text: n.ground, textRu: n.groundRu } })
-          if (t.back) add({ url: kiwiUrl(to.slug, n.slug, t.back, undefined, 'price'), kind: 'back', from: to.slug, to: n.slug, label: `${to.name} → ${nameOf(n.slug)}, ${t.back}, one way (nearby airport)`, ground: { at: 'to', text: n.ground, textRu: n.groundRu } })
+          add({ url: kiwiUrl(n.slug, to.slug, t.out, undefined, 'price', t.currency), kind: 'out', from: n.slug, to: to.slug, label: `${nameOf(n.slug)} → ${to.name}, ${t.out}, one way (nearby airport)`, ground: { at: 'from', text: n.ground, textRu: n.groundRu } })
+          if (t.back) add({ url: kiwiUrl(to.slug, n.slug, t.back, undefined, 'price', t.currency), kind: 'back', from: to.slug, to: n.slug, label: `${to.name} → ${nameOf(n.slug)}, ${t.back}, one way (nearby airport)`, ground: { at: 'to', text: n.ground, textRu: n.groundRu } })
         }
       }
     }
@@ -420,7 +423,7 @@ const legsText = (o: FlightOffer, lang: 'en' | 'ru') => o.legs.map((l) => legTex
 function optionLine(o: TripOption, i: number, lang: 'en' | 'ru'): string {
   const ru = lang === 'ru'
   const parts: string[] = []
-  const cur = o.currency === 'EUR' ? '€' : o.currency
+  const cur = curSign(o.currency)
   if (!o.separate) {
     parts.push(`${i}. **${o.price} ${cur}** ${ru ? 'туда-обратно, один заказ' : 'round trip, one booking'}`)
     parts.push(`   - ${ru ? 'Туда' : 'Out'}: ${legText(o.out.legs[0], lang)}`)
@@ -451,7 +454,7 @@ export function flightAnswer(r: FlightResult, lang: 'en' | 'ru'): string {
   const dates = t.back ? `${dmy(t.out)} – ${dmy(t.back)}` : dmy(t.out)
   const limits = [
     t.maxMinutes ? (ru ? `до ${t.maxMinutes / 60} ч в одну сторону` : `max ${t.maxMinutes / 60} h each way`) : '',
-    t.maxPrice ? (ru ? `до ${t.maxPrice} ${t.currency ?? '€'}` : `max ${t.maxPrice} ${t.currency ?? '€'}`) : '',
+    t.maxPrice ? (ru ? `до ${t.maxPrice} ${curSign(t.currency)}` : `max ${t.maxPrice} ${curSign(t.currency)}`) : '',
   ].filter(Boolean)
   const lines: string[] = [
     `**${route}, ${dates}**${limits.length ? ` (${limits.join(', ')})` : ''} — ${ru ? `проверено на kiwi.com в ${time}, цены могут меняться` : `checked on kiwi.com at ${time}; prices change`}`,
@@ -461,7 +464,7 @@ export function flightAnswer(r: FlightResult, lang: 'en' | 'ru'): string {
     const ok = r.oneWay.filter((o) => !judge([legMinutes(o)], o.price, t, lang).length)
     const list = (ok.length ? ok : r.oneWay).slice(0, 5)
     if (!ok.length && r.oneWay.length) lines.push(ru ? 'В ваши условия ничего не попало; самые дешёвые варианты:' : 'Nothing meets your limits; the cheapest offers:')
-    list.forEach((o, i) => lines.push(`${i + 1}. **${o.price} ${o.currency === 'EUR' ? '€' : o.currency}** ${legsText(o, lang)}${o.selfTransfer ? (ru ? ' · самостоятельная пересадка' : ' · self-transfer') : ''} — [kiwi.com](${o.url})`))
+    list.forEach((o, i) => lines.push(`${i + 1}. **${o.price} ${curSign(o.currency)}** ${legsText(o, lang)}${o.selfTransfer ? (ru ? ' · самостоятельная пересадка' : ' · self-transfer') : ''} — [kiwi.com](${o.url})`))
   } else {
     const meets = r.options.filter((o) => o.meets)
     const named = meets.filter((o) => o.named)

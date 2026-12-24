@@ -1,8 +1,11 @@
-/** A chat answer split into markdown and job cards (```bastywin-leads|drafts|media <id>```). */
-export type CardKind = 'leads' | 'drafts' | 'media'
+/**
+ * A chat answer split into markdown and job cards (```bastywin-leads|drafts|media <id>```), and the browsing
+ * agent's collapsed "What I did" (```bastywin-did <id>```).
+ */
+export type CardKind = 'leads' | 'drafts' | 'media' | 'did'
 export type CardSegment = { type: 'md'; content: string } | { type: 'card'; kind: CardKind; id: string }
 
-const CARD = /```bastywin-(leads|drafts|media)\s*\n\s*([A-Za-z0-9_-]{4,64})\s*\n?```/g
+const CARD = /```bastywin-(leads|drafts|media|did)\s*\n\s*([A-Za-z0-9_-]{4,64})\s*\n?```/g
 
 export function splitBastywinCards(content: string): CardSegment[] {
   const out: CardSegment[] = []

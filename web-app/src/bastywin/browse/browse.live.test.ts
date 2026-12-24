@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { mkdirSync, writeFileSync } from 'node:fs'
-import { CdpEngine } from './cdpEngine'
+import { CdpEngine } from './__tests__/cdpEngine'
 import type { BrowseDeps } from './engine'
 import { Trace, stepLine } from './trace'
 import { flightAnswer, kiwiPlace, searchFlights } from './recipes/kiwi'

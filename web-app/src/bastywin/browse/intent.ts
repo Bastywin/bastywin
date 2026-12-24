@@ -1,0 +1,179 @@
+import type { Prompt } from '../agents/leads/prompts'
+import { parseDates } from './dates'
+import { KIWI_PLACES, kiwiPlace, type KiwiPlace, type Trip } from './recipes/kiwi'
+import { cityOf, subjectOf, wantsExam, type TutorQuery } from './recipes/tutors'
+
+/**
+ * What a request asks the browsing agent to do, read mostly by code. The small local model is asked only one short
+ * JSON question when code cannot find the places of a trip (a city that is not in our table).
+ */
+
+export type Lang = 'en' | 'ru'
+export type Llm = (p: Prompt) => Promise<unknown>
+
+export type BrowseIntent =
+  | { kind: 'flights'; trip: Trip; lang: Lang }
+  | { kind: 'tutors'; query: TutorQuery; lang: Lang }
+  /** Something is missing; the answer is this one question. */
+  | { kind: 'ask'; question: string; lang: Lang }
+
+export const langOf = (text: string): Lang => (/[а-яё]/i.test(text) ? 'ru' : 'en')
+
+const FLIGHT_WORDS = /\b(flights?|fly|flying|airfares?|plane|air tickets?)\b|авиа|перел[её]т|(?<!\p{L})рейс|самол[её]т/iu
+/** "tickets" / "билеты" alone is a flight only between two places ("билеты из Минска в Стамбул", not "в театр"). */
+const TICKET_WORDS = /\btickets?\b|(?<!\p{L})билет/iu
+const TUTOR_WORDS = /репетитор|\btutors?\b|\btutoring\b/i
+
+/** The kind of request, by its words only (no model). */
+export function kindOf(text: string): 'flights' | 'tutors' | undefined {
+  if (TUTOR_WORDS.test(text)) return 'tutors'
+  if (FLIGHT_WORDS.test(text)) return 'flights'
+  if (TICKET_WORDS.test(text) && (splitPlaces(text) || /(?:from|из)\s+\p{Lu}\p{L}+[^.]{0,40}?\s(?:to|в|во)\s+\p{Lu}/u.test(text))) return 'flights'
+  return undefined
+}
+
+const norm = (s: string) => s.toLowerCase().replace(/ё/g, 'е')
+
+type Mention = { at: number; end: number; place: KiwiPlace }
+
+/** Places from our table named in the text ("Dubrovnik", "Дубровника", "TIV"), in order. */
+export function placesIn(text: string): Mention[] {
+  const t = norm(text)
+  const out: Mention[] = []
+  for (const p of KIWI_PLACES) {
+    const names = [p.name, p.ru].map(norm)
+    for (const n of names) {
+      // Russian cases change the ending: match the stem (all but the last 1-2 letters) followed by letters
+      const stem = /[а-я]/.test(n) && n.length >= 4 && /[аяоеиыь]$/.test(n) ? n.slice(0, -1) : n
+      const re = new RegExp(`(?<!\\p{L})${stem.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\p{L}{0,3}(?!\\p{L})`, 'gu')
+      for (const m of t.matchAll(re)) out.push({ at: m.index ?? 0, end: (m.index ?? 0) + m[0].length, place: p })
+    }
+    for (const c of p.codes) {
+      for (const m of text.matchAll(new RegExp(`(?<![A-Za-z])${c}(?![A-Za-z])`, 'g'))) out.push({ at: m.index ?? 0, end: (m.index ?? 0) + 3, place: p })
+    }
+  }
+  out.sort((a, b) => a.at - b.at || b.end - a.end)
+  // one mention per spot, and Milan's codes (MXP, BGY) count as Milan
+  return out.filter((m, i) => !out.slice(0, i).some((o) => m.at < o.end && o.at < m.end))
+}
+
+const TO_MARK = /(?<!\p{L})(to|into|towards|в|во|до|на)(?!\p{L})|→|->|—|–|\s-\s/u
+const OR_MARK = /(?<!\p{L})(or|and|или|либо|и)(?!\p{L})|,|\//u
+
+/** "from A or B to C" / "из A или B в C": places before the first "to" are where from, the rest where to. */
+export function splitPlaces(text: string): { from: KiwiPlace[]; to: KiwiPlace[] } | undefined {
+  const ms = placesIn(text)
+  if (ms.length < 2) return undefined
+  const groups: KiwiPlace[][] = [[ms[0].place]]
+  for (let i = 1; i < ms.length; i++) {
+    const between = norm(text.slice(ms[i - 1].end, ms[i].at))
+    if (TO_MARK.test(between) && !(OR_MARK.test(between) && groups.length > 1)) groups.push([ms[i].place])
+    else groups[groups.length - 1].push(ms[i].place)
+  }
+  if (groups.length < 2) return undefined
+  const uniq = (xs: KiwiPlace[]) => xs.filter((x, i) => xs.findIndex((y) => y.slug === x.slug) === i)
+  return { from: uniq(groups[0]), to: uniq(groups[1]) }
+}
+
+/** "max 5 h each way", "не дольше 5 часов", "under 5 hours", "до 4,5 ч" -> minutes. */
+export function maxFlightMinutes(text: string): number | undefined {
+  const t = norm(text)
+  const n = String.raw`(\d+(?:[.,]\d+)?)`
+  const unit = String.raw`\s*(?:h|hrs?|hours?|ч|час\p{L}*)(?!\p{L})`
+  const res = [
+    new RegExp(String.raw`(?:max(?:imum)?|up to|under|less than|no more than|at most|within|не\s+(?:более|больше|дольше)|до|максимум|макс\.?)\s*${n}${unit}`, 'u'),
+    new RegExp(String.raw`${n}${unit}\s*(?:max(?:imum)?|максимум|or less|или меньше)`, 'u'),
+    new RegExp(String.raw`(?:≤|<=|<)\s*${n}${unit}`, 'u'),
+  ]
+  for (const re of res) {
+    const m = re.exec(t)
+    if (m) return Math.round(Number(m[1].replace(',', '.')) * 60)
+  }
+  return undefined
+}
+
+/** "under 200 €", "до 200 евро", "budget $300", "не дороже 150 eur" -> { value, currency }. */
+export function maxPriceOf(text: string): { value: number; currency: string } | undefined {
+  const t = norm(text)
+  const cur = String.raw`(€|eur\p{L}*|euro\p{L}*|евро|\$|usd|dollars?|доллар\p{L}*|byn|br(?!\p{L})|руб\p{L}*|₽|rub)`
+  const n = String.raw`(\d[\d\s]{0,6}(?:[.,]\d+)?)`
+  const lead = String.raw`(?:under|below|less than|max(?:imum)?|up to|no more than|at most|budget(?: of| is)?|до|не\s+дороже|дешевле|бюджет\p{L}*|максимум|в пределах)\s*`
+  const m = new RegExp(lead + n + String.raw`\s*` + cur, 'u').exec(t) ?? new RegExp(lead + cur + String.raw`\s*` + n, 'u').exec(t)
+  if (!m) return undefined
+  const [a, b] = /\d/.test(m[1]) ? [m[1], m[2]] : [m[2], m[1]]
+  const value = Number(a.replace(/\s/g, '').replace(',', '.'))
+  const c = /€|eur|евро/.test(b) ? 'eur' : /\$|usd|doll|долл/.test(b) ? 'usd' : /byn|br/.test(b) ? 'byn' : 'rub'
+  return value > 0 ? { value, currency: c } : undefined
+}
+
+const PLACE_SCHEMA = {
+  type: 'object',
+  properties: {
+    from: { type: 'array', items: { type: 'object', properties: { city: { type: 'string' }, country: { type: 'string' } }, required: ['city', 'country'], additionalProperties: false }, maxItems: 4 },
+    to: { type: 'array', items: { type: 'object', properties: { city: { type: 'string' }, country: { type: 'string' } }, required: ['city', 'country'], additionalProperties: false }, maxItems: 4 },
+  },
+  required: ['from', 'to'],
+  additionalProperties: false,
+}
+
+/** The one model question: where from and where to, as English city and country names. */
+export function placesPrompt(text: string): Prompt {
+  return {
+    system:
+      'You read a travel request. Return the departure cities ("from") and destination cities ("to") the person named, ' +
+      'in English, each with its country in English (for example {"city":"Tivat","country":"Montenegro"}). ' +
+      'Several cities joined by "or" all go in the same list. Do not add cities that are not in the request.',
+    user: text.slice(0, 600),
+    schema: PLACE_SCHEMA,
+    maxTokens: 200,
+    temperature: 0,
+  }
+}
+
+function asked(lang: Lang, ru: string, en: string): BrowseIntent {
+  return { kind: 'ask', question: lang === 'ru' ? ru : en, lang }
+}
+
+/** Reads a request into what to browse, or undefined when it is not a request the browsing agent handles. */
+export async function readIntent(text: string, today = new Date(), llm?: Llm): Promise<BrowseIntent | undefined> {
+  const kind = kindOf(text)
+  const lang = langOf(text)
+  if (kind === 'tutors') {
+    const c = cityOf(text)
+    if (!c) return asked(lang, 'В каком городе искать репетитора (Минск, Гомель, Москва…)?', 'Which city should I look for a tutor in?')
+    return { kind: 'tutors', lang, query: { text, country: c.country, city: c.key, subject: subjectOf(text), exam: wantsExam(text) } }
+  }
+  if (kind !== 'flights') return undefined
+  const d = parseDates(text, today)
+  let places = splitPlaces(text)
+  if (!places && llm) {
+    try {
+      const a = (await llm(placesPrompt(text))) as { from?: Array<{ city: string; country: string }>; to?: Array<{ city: string; country: string }> }
+      const conv = (xs?: Array<{ city: string; country: string }>) => (xs ?? []).filter((x) => x?.city).map((x) => kiwiPlace(x.city, x.country))
+      const from = conv(a.from)
+      const to = conv(a.to)
+      if (from.length && to.length) places = { from, to }
+    } catch {
+      // model not available: ask the person instead
+    }
+  }
+  if (!places) return asked(lang, 'Откуда и куда лететь? Напишите города, например «из Тивата в Милан».', 'Where from and where to? Name the cities, for example "Tivat to Milan".')
+  if (!d.out) return asked(lang, 'На какую дату вылет (и когда обратно)?', 'Which day do you fly out (and when back)?')
+  const price = maxPriceOf(text)
+  const oneWay = /one[- ]way|в одну сторону|без обратного/i.test(text)
+  return {
+    kind: 'flights',
+    lang,
+    trip: {
+      from: places.from,
+      to: places.to,
+      out: d.out,
+      back: oneWay ? undefined : d.back,
+      maxMinutes: maxFlightMinutes(text),
+      maxPrice: price?.value,
+      // the budget's currency is the one Kiwi shows prices in, so the budget is compared like for like
+      currency: price?.currency ?? 'eur',
+      nearby: true,
+    },
+  }
+}
