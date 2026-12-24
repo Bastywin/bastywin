@@ -178,7 +178,7 @@ describe('task test set: a scripted run of each find task', () => {
       // searches: the request itself first for offers; a Russian request gets no English filler words
       const queries = w.sent.map((q) => q.split(':').slice(1).join(':'))
       expect(queries.length).toBeGreaterThan(0)
-      if (planned.profile!.resultKind === 'offer') expect(queries).toContain(s.request.slice(0, 120))
+      if (planned.profile!.resultKind === 'offer') expect(queries).toContain(s.request.trim().slice(0, 120).trim())
       if (s.lang === 'ru') for (const q of queries) expect(q).not.toMatch(EN_FILLER)
       // the summary is asked for in the request's language, once a day for daily tasks
       expect(w.summaryLangs.length).toBe(s.days ?? 1)

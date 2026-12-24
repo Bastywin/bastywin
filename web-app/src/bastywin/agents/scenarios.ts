@@ -321,4 +321,20 @@ export const SCENARIOS: Scenario[] = [
       'its date, route, airline or ticket site, a price under 100 EUR and a link to the offer. Pages without a ' +
       'price for those days, other dates, or prices over 100 EUR do not count.',
   },
+  {
+    // the same task with the month the owner meant (Telegram 12-24 13:36 CET: "I'm in December"), two hours
+    id: 'en-owner-tickets-dbv-tiv-dec',
+    template: 'watch',
+    lang: 'en',
+    kind: 'find',
+    request:
+      'Find me tickets from Dubrovnik or Tivat on days December 26th through December 30th to any European city that are under 100 euro.',
+    watch: true,
+    alertBelow: 100,
+    expect: { minResults: 4, minUseful: 3, priceShare: 0.5 },
+    good:
+      'Concrete flights from Dubrovnik (DBV) or Tivat (TIV) to European cities on December 26-30, 2026, each with ' +
+      'its date, route, airline or ticket site, a price under 100 EUR and a link to the offer. Pages without a ' +
+      'price for those days, other dates, or prices over 100 EUR do not count.',
+  },
 ]
