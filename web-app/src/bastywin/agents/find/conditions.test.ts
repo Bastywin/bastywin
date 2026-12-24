@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkDates, checkNamed, partName, echoes, unechoed, checkPrice, checkTrip, checkYear, codeVerdict, datesIn, isTripCond, namedTokens, priceLimit, requestChecks, requestDates, requestTrip, routeInUrl, withChecks, yearMin, requestSpecs, checkSpec } from './conditions'
+import { checkDates, checkNamed, partName, echoes, unechoed, checkPrice, checkTrip, checkYear, codeVerdict, datesIn, isTripCond, namedTokens, priceLimit, requestChecks, requestDates, requestTrip, routeInUrl, withChecks, yearMin, requestSpecs, checkSpec, requestAudience, checkAudience } from './conditions'
 import { asPlan, isDateCond, offerMust, requestQuery, seedQueries, specificItem } from './prompts'
 
 const OWNER = 'Find me tickets from Dubrovnik or Tivat on days December 26th through December 30th to any European city that are under 100 euro.'
@@ -286,5 +286,29 @@ describe('sizes the request asks for (it5 12-24: "шириной 45 см" lost, 
     expect(requestTrip('как добраться из москвы в казань')).toEqual({ from: ['москвы'], to: ['казань'] })
     expect(requestTrip('Из Москвы в Казань подешевле')).toEqual({ from: ['Москвы'], to: ['Казань'] })
     expect(requestTrip('used RAV4 from 2019 to 2022')).toBeUndefined()
+  })
+})
+
+describe('who the thing is for (it5 12-24: an adult bike search kept a 20" children\'s bike and 1:8 toy models)', () => {
+  const BIKE = 'Ищу велосипед очень дёшево: взрослый, можно б/у, в Нижнем Новгороде, до 7000 рублей. Поищи для меня в течение недели.'
+  it('reads it off the request and checks the offer\'s own words', () => {
+    const a = requestAudience(BIKE)!
+    expect(a).toEqual({ cond: 'взрослый', who: 'adult' })
+    expect(checkAudience(a, 'Велосипед детский Stels Pilot 20"')).toBe('no')
+    expect(checkAudience(a, 'Велосипед подростковый 24')).toBe('no')
+    expect(checkAudience(a, 'Велосипед складной взрослый')).toBe('yes')
+    expect(checkAudience(a, 'Велосипед городской Stels Navigator')).toBe('unknown')
+    expect(requestAudience('Нужен самокат для ребёнка 7 лет')).toMatchObject({ who: 'child' })
+    expect(requestAudience('Нужны зимние шины 205/55 R16')).toBeUndefined()
+    const checks = requestChecks(BIKE, ['до 7000 рублей'], 'велосипед', ['Нижний Новгород'])
+    expect(withChecks(['до 7000 рублей'], checks, () => false)).toEqual(['взрослый', 'до 7000 рублей'])
+    expect(codeVerdict('взрослый', checks, () => false, [], [], 'Велосипед детский 20')).toBe('no')
+    expect(codeVerdict('взрослый', checks, () => false, [], [], 'Велосипед городской')).toBeUndefined()
+  })
+
+  it('a scale model or a toy is not the thing', () => {
+    expect(partName('Горный велосипед Downhill 1:8, оранжевый', BIKE)).toBe('1:8')
+    expect(partName('Миниатюрный велосипед из сплава', BIKE)).toBe('Миниатюрный')
+    expect(partName('Велосипед Stels 26"', BIKE)).toBeUndefined()
   })
 })

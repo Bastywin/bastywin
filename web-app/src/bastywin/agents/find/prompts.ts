@@ -303,6 +303,8 @@ export function asPlan(x: unknown, brief: Brief): Profile {
   const places = list(o.places, 6).filter((a) => isPlace(a) && !/^(online|anywhere|везде|онлайн|интернет)$/i.test(a) && !/^(?:any|любо)/i.test(a))
   const named0 = [...(named.length ? [named.join(' ')] : []), ...asked.filter((m) => !isPreference(m) && !allowed(m))]
   const checks = requestChecks(brief.description, named0, item, places)
+  // who a thing is for is a condition of a purchase ("взрослый велосипед"), not of a tutor "для ребёнка"
+  if (checks.audience && rk !== 'offer' && !brief.watch && !wantsToBuy(brief.description)) delete checks.audience
   const conds = withChecks(named0, checks, isDateCond)
   return {
     offer: String(o.goal ?? '').trim() || brief.description.trim().slice(0, 160),

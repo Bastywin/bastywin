@@ -19,7 +19,9 @@ export type Trip = { from: string[]; to: string[] }
 export type Named = { cond: string; tokens: string[] }
 /** A size the request asks for: a tyre size ("205/55 R16" = [205, 55, 16]) or a number with its unit ("шириной 45 см"). */
 export type Spec = { cond: string; unit: string; values: number[]; dim?: string }
-export type Checks = { price?: PriceLimit; dates?: DateRange; trip?: Trip; yearMin?: number; named?: Named[]; specs?: Spec[] }
+/** Who the thing is for, when the request says it: "взрослый велосипед" is no children's bike. */
+export type Audience = { cond: string; who: 'adult' | 'child' }
+export type Checks = { price?: PriceLimit; dates?: DateRange; trip?: Trip; yearMin?: number; named?: Named[]; specs?: Spec[]; audience?: Audience }
 export type Verdict = 'yes' | 'no' | 'unknown'
 
 const MONTHS: Array<[number, RegExp]> = [
@@ -499,7 +501,7 @@ const MAKE_WORDS = /^(?:certified|preowned|owned|used|new|dealer|dealership|moto
  * kept as RAV4 cars): the offer's own name has a part word the request does not.
  */
 const PART =
-  /(?<![\p{L}])(oem|floor\s*mats?|rack\s+and\s+pinion|bumpers?|headlights?|head\s*lamps?|tail\s*lights?|taillights?|side\s+mirrors?|grilles?|fenders?|hub\s*caps?|seat\s+covers?|roof\s+(?:rack|rails?|box)|cargo\s+(?:liner|mat|tray|cover|net)|(?:tow|trailer)\s+hitch|key\s*fob|for\s+parts|parts\s+only|parting\s+out|part\s+out|die-?cast|toy|чехл\p{L}*|чехол|коврик\p{L}*|запчаст\p{L}*|бампер\p{L}*|колпак\p{L}*|рейлинг\p{L}*|фаркоп\p{L}*|на\s+разбор|в\s+разбор\p{L}*|игрушк\p{L}*)(?![\p{L}])|(?<![\d:])1\s?:\s?(?:18|24|32|36|43|64)(?!\d)/iu
+  /(?<![\p{L}])(oem|floor\s*mats?|rack\s+and\s+pinion|bumpers?|headlights?|head\s*lamps?|tail\s*lights?|taillights?|side\s+mirrors?|grilles?|fenders?|hub\s*caps?|seat\s+covers?|roof\s+(?:rack|rails?|box)|cargo\s+(?:liner|mat|tray|cover|net)|(?:tow|trailer)\s+hitch|key\s*fob|for\s+parts|parts\s+only|parting\s+out|part\s+out|die-?cast|toy|чехл\p{L}*|чехол|коврик\p{L}*|запчаст\p{L}*|бампер\p{L}*|колпак\p{L}*|рейлинг\p{L}*|фаркоп\p{L}*|на\s+разбор|в\s+разбор\p{L}*|игрушк\p{L}*|миниатюр\p{L}*|сувенир\p{L}*|брелок\p{L}*|miniature|figurine|keychain)(?![\p{L}])|(?<![\d:])1\s?:\s?(?:[5-9]|1[0-2]|16|18|20|24|32|35|36|43|48|64|72|87)(?!\d)/iu
 export function partName(name: string, request: string): string | undefined {
   const m = name.match(PART)
   if (!m) return undefined
@@ -602,6 +604,30 @@ export function checkSpec(spec: Spec, text: string): Verdict {
   return plain.length && (!spec.dim || plain.some((s) => s.dim === spec.dim) || plain.length === sizes.length) ? 'no' : 'unknown'
 }
 
+const CHILD = /(?<![\p{L}])(?:детск\p{L}*|для\s+дет\p{L}*|реб[её]н\p{L}*|подростк\p{L}*|малыш\p{L}*|kids?|child(?:ren)?(?:'s)?|junior|toddlers?|boys?(?:'s?)?|girls?(?:'s?)?)(?![\p{L}])/iu
+const ADULT = /(?<![\p{L}])(?:взросл\p{L}*|мужск\p{L}*|женск\p{L}*|adults?|men'?s|women'?s|unisex)(?![\p{L}])/iu
+const ADULT_ASK = /(?<![\p{L}])(?:взросл\p{L}*|для\s+взросл\p{L}*|adults?|grown-?ups?)(?![\p{L}])/iu
+
+/** "взрослый", "for adults", "детский", "for my son's ... kids": who the thing is for, when the request says so. */
+export function requestAudience(description: string): Audience | undefined {
+  const a = description.match(ADULT_ASK)
+  const c = description.match(CHILD)
+  if (a && !c) return { cond: a[0], who: 'adult' }
+  if (c && !a) return { cond: c[0], who: 'child' }
+  return undefined
+}
+
+/**
+ * An offer against who it is for (it5 12-24: an adult bike search kept children's bikes): its own words naming the other
+ * audience only = no; naming this one = yes; neither = unknown (most adult bikes never say "adult").
+ */
+export function checkAudience(a: Audience, text: string): Verdict {
+  const child = CHILD.test(text)
+  const adult = ADULT.test(text)
+  if (a.who === 'adult') return adult ? 'yes' : child ? 'no' : 'unknown'
+  return child ? 'yes' : adult ? 'no' : 'unknown'
+}
+
 /** What code can check in a request: its price limit, dates, trip, earliest year and the things it names. */
 export function requestChecks(description: string, must: string[], item = '', places: string[] = []): Checks {
   const price = priceLimit(description) ?? must.map(priceLimit).find(Boolean)
@@ -609,6 +635,7 @@ export function requestChecks(description: string, must: string[], item = '', pl
   const trip = requestTrip(description)
   const year = yearMin(description)
   const specs = requestSpecs(description)
+  const audience = requestAudience(description)
   const named = [item, ...must]
     .filter((m) => m && !priceLimit(m) && !datesIn(m).length && !isYearCond(m, year) && !specs.some((sp) => specCovers(sp, m)))
     .map((cond) => ({ cond, tokens: namedTokens(cond, description, places) }))
@@ -620,6 +647,7 @@ export function requestChecks(description: string, must: string[], item = '', pl
     ...(year ? { yearMin: year } : {}),
     ...(named.length ? { named } : {}),
     ...(specs.length ? { specs } : {}),
+    ...(audience ? { audience } : {}),
   }
 }
 
@@ -640,7 +668,10 @@ export function withChecks(must: string[], checks: Checks, isDate: (c: string) =
   // a size the request asks for, as it writes it, in place of the plan's part of it ("R16" for "205/55 R16")
   const rest = must.filter((m) => !(checks.dates && isDate(m)) && !isTripCond(m, checks.trip) && !specs.some((sp) => specCovers(sp, m)))
   const price = checks.price && !rest.some(isPriceCond) ? [priceText(checks.price, /[А-Яа-яЁё]/.test(must.join(' ')))] : []
-  return [...specs.map((sp) => sp.cond), ...rest, ...price, ...(checks.dates ? [checks.dates.text] : [])].slice(0, 6)
+  // who it is for, unless a condition already says it ("взрослый велосипед")
+  const aud = checks.audience
+  const audience = aud && !rest.some((m) => new RegExp(aud.cond.slice(0, 5), 'iu').test(m)) ? [aud.cond] : []
+  return [...specs.map((sp) => sp.cond), ...audience, ...rest, ...price, ...(checks.dates ? [checks.dates.text] : [])].slice(0, 6)
 }
 
 function priceText(p: PriceLimit, ru: boolean): string {
@@ -666,6 +697,11 @@ export function codeVerdict(
   if (checks.price && isPriceCond(cond)) return checkPrice(checks.price, ...priceTexts)
   if (checks.dates && isDate(cond)) return checkDates(checks.dates, ...dateTexts)
   if (checks.yearMin && isYearCond(cond, checks.yearMin)) return checkYear(checks.yearMin, own)
+  // who it is for: only the offer's own words, and only a yes or a no (an adult bike rarely says "adult")
+  if (checks.audience && own && cond.slice(0, 5).toLowerCase() === checks.audience.cond.slice(0, 5).toLowerCase()) {
+    const v = checkAudience(checks.audience, own)
+    return v === 'unknown' ? undefined : v
+  }
   const spec = checks.specs?.find((sp) => sp.cond === cond)
   if (spec) {
     // the offer's own words; its page saying the size only makes a "no" unsure (menus list "узкие 45 см")
