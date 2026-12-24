@@ -389,3 +389,10 @@ describe('a business that serves private people (task test set: a Kazan salon\'s
     expect(made.profile!.roles).not.toContain('владелец салона')
   })
 })
+
+describe('a link copied out of HTML is the same page (it6 12-24: one drom list read twice, once with "&amp;")', () => {
+  it('keys "&amp;" as "&"', () => {
+    const plain = 'https://baza.drom.ru/wheel/tire/?condition=used&sectionHeight=55&sectionWidth=205'
+    expect(urlKey(plain.replace(/&/g, '&amp;'))).toBe(urlKey(plain))
+  })
+})

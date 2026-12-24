@@ -8,6 +8,7 @@ import {
   looksLikeList,
   normQuery,
   placeOf,
+  plainUrl,
   plausibleName,
   SNIPPET_ONLY,
   urlKey,
@@ -570,6 +571,7 @@ export class FindRunner {
   }
 
   private async readPage(url: string, quiet = false): Promise<Page | undefined> {
+    url = plainUrl(url)
     const host = domainOf(url)
     if (this.blockedHosts.has(host)) return undefined
     try {
@@ -933,7 +935,7 @@ export class FindRunner {
         await this.log('info', `skipped ${name} (listed on ${domainOf(c.url)}): not ${fails.join(', ')}`)
         continue
       }
-      const site = (e.website ?? '').trim()
+      const site = plainUrl(e.website ?? '')
       if (!otherDate && /^(https?:\/\/)?[a-z0-9-]+(\.[a-z0-9-]+)+/i.test(site) && !NEVER.test(domainOf(site))) {
         const url = /^https?:\/\//.test(site) ? site : `https://${site}`
         if (await this.deps.store.hasSeen(this.runId, urlKey(url))) continue

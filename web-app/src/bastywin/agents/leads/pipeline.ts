@@ -290,13 +290,19 @@ export const SNIPPET_ONLY = /(?:^|\.)(?:linkedin\.com|facebook\.com|instagram\.c
 
 export function urlKey(url: string): string {
   try {
-    const u = new URL(url)
+    // a link copied out of a page's HTML keeps its "&amp;" (it6 12-24: one drom list read twice, once that way)
+    const u = new URL(plainUrl(url))
     const params = [...u.searchParams].filter(([k]) => !/^utm_|^fbclid$|^gclid$|^ref$/.test(k))
     const q = params.map(([k, v]) => `${k}=${v}`).join('&')
     return `${u.hostname.replace(/^www\./, '').toLowerCase()}${u.pathname.replace(/\/+$/, '')}${q ? '?' + q : ''}`
   } catch {
     return url.trim().toLowerCase()
   }
+}
+
+/** A URL as written in HTML ("?a=1&amp;b=2") made plain ("?a=1&b=2"). */
+export function plainUrl(url: string): string {
+  return url.trim().replace(/&amp;/gi, '&')
 }
 
 /**
@@ -803,6 +809,7 @@ export class LeadRunner {
   }
 
   private async readPage(url: string, quietIfMissing = false): Promise<Page | undefined> {
+    url = plainUrl(url)
     const host = domainOf(url)
     if (this.blockedHosts.has(host)) return undefined
     try {
@@ -1217,7 +1224,7 @@ export class LeadRunner {
       // its own trade in the name is a rival, whatever partner word it shares (it4: "Мастерская Александра
       // Мастерские по ремонту одежды" passed as a partner of an atelier by "одежды" of "магазины одежды")
       if (local && rivalText(e.name, trade)) continue
-      const site = (e.website ?? '').trim()
+      const site = plainUrl(e.website ?? '')
       if (/^(https?:\/\/)?[a-z0-9-]+(\.[a-z0-9-]+)+/i.test(site)) {
         const url = /^https?:\/\//.test(site) ? site : `https://${site}`
         // the list's own site, its home page ("zoon.ru" for each firm of a zoon.ru list): no site of the entry's;
