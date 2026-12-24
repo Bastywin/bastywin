@@ -625,11 +625,15 @@ export function priceNumber(text: string): number {
 const PRICE_LABEL = /price|cost|fare|rate|цен|стоимост|тариф/i
 
 /** The price fact of a result: the field named like a price, else the only field. */
+const DIFFERENCE = /\b(?:below|above|under|over|less|more|off|cheaper|lower|higher)\s+(?:similar|average|market|the\s+(?:average|market)|than|retail|list)|\b(?:save|saving|savings|discount)\b|\bprice\s+drop|дешевле\s+(?:рынка|средн|аналог)|ниже\s+(?:рынка|средн)|выше\s+(?:рынка|средн)|скидк|экономия/i
 export function priceOf(facts: Array<{ label: string; value: string }> | undefined): { value: string; price: number } | undefined {
   const f = (facts ?? []).find((x) => x.value && PRICE_LABEL.test(x.label)) ?? (facts?.length === 1 && facts[0].value ? facts[0] : undefined)
   if (!f) return undefined
-  const price = priceNumber(f.value)
-  return Number.isFinite(price) && price > 0 ? { value: f.value, price } : undefined
+  // a difference is no price ("$1,343 below similar cars", "save $50"): the part that is the price, if any
+  const value = DIFFERENCE.test(f.value) ? f.value.split(/[;()]|,\s|\s[-–—]\s/).find((x) => /\d/.test(x) && !DIFFERENCE.test(x))?.trim() : f.value
+  if (!value) return undefined
+  const price = priceNumber(value)
+  return Number.isFinite(price) && price > 0 ? { value, price } : undefined
 }
 
 /**

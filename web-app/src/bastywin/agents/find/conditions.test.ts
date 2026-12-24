@@ -77,6 +77,9 @@ describe('conditions the code checks (owner 12-24: his ticket task kept 1 result
     expect(checkTrip(mk, 'Перелёт в Казань из Сочи, 10 января')).toBe('no')
     // only the end named: it may be from anywhere, the page decides
     expect(checkTrip(mk, 'Авиабилеты в Казань, подходящий вариант Казань')).toBe('unknown')
+    // the route as a condition is the trip, checked apart (it2: "маршрут: Москва — Казань" was left to the model)
+    expect(isTripCond('маршрут: Москва — Казань', mk)).toBe(true)
+    expect(isTripCond('тип поездки: в одну сторону', mk)).toBe(false)
     expect(requestTrip('cheap flight New York - Miami on January 10')).toEqual({ from: ['New York'], to: ['Miami'] })
     expect(requestTrip('Москва — лучший город, ищу репетитора')).toBeUndefined()
   })

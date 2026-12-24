@@ -269,6 +269,9 @@ describe('ready-made tasks (owner 12-22: a buyer that watches prices, a searcher
     expect(priceOf([{ label: 'airline', value: 'S7' }, { label: 'price', value: '4 990 ₽' }])).toEqual({ value: '4 990 ₽', price: 4990 })
     expect(priceOf([{ label: 'стоимость', value: 'от 3 400 руб.' }])?.price).toBe(3400)
     expect(priceOf([{ label: 'airline', value: 'S7' }, { label: 'stops', value: '1' }])).toBeUndefined()
+    // a difference is no price (it2: "$1,343 below similar cars" read as a RAV4's price)
+    expect(priceOf([{ label: 'price', value: '$1,343 below similar cars' }])).toBeUndefined()
+    expect(priceOf([{ label: 'price', value: '$15,727 (great deal, $2,000 below market)' }])?.price).toBe(15727)
     expect(priceOf(undefined)).toBeUndefined()
   })
 

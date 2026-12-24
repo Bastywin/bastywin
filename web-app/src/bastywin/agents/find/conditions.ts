@@ -306,6 +306,8 @@ export function otherRoute(text: string): boolean {
 export function isTripCond(cond: string, trip?: Trip): boolean {
   if (!trip) return false
   const low = cond.toLowerCase()
+  // "маршрут: Москва — Казань", "route New York - Miami": a start and an end named together is the trip itself
+  if (trip.to.length && trip.from.some((p) => placeAt(low, p) >= 0) && trip.to.some((p) => placeAt(low, p) >= 0)) return true
   if (/(?:^|\s)(?:from|to|из|в|до)\s/.test(` ${low}`) && [...trip.from, ...trip.to].some((p) => placeAt(low, p) >= 0)) return true
   return ANY.test(low.replace(/^(?:to|в|до)\s+/, '')) && /city|cities|город|europe|европ|country|стран/i.test(low)
 }
