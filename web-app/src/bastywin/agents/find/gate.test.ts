@@ -41,6 +41,8 @@ describe('a site window\'s fares meet the same checks (it2 12-24: US–Dubrovnik
         await s.putLead({ ...lead('b', 'kiwi.com: Dubrovnik → Kraków 06:00', 'Dubrovnik DBV → Kraków KRK, Sat 26 Dec, Ryanair', '29 €'), runId: run.id })
         await s.putLead({ ...lead('c', 'kiwi.com: Dubrovnik → any European city 9:15', 'Ryanair 9:15 – 11:05, 1h 50m', '45 €'), runId: run.id })
         await s.putLead({ ...lead('d', 'kiwi.com: Tivat → Belgrade 14:00', 'Tivat TIV → Belgrade BEG, Jan 3', '60 €'), runId: run.id })
+        // the same fare under another address is one fare
+        await s.putLead({ ...lead('b2', 'kiwi.com: Dubrovnik → Kraków 06:00', 'Dubrovnik DBV → Kraków KRK, Sat 26 Dec, Ryanair', '29 €'), url: 'https://fares.example/?ref=2', runId: run.id })
         // a results page's row with airport codes only: its address names the search (it2: Kiwi's real fares)
         await s.putLead({
           ...lead('e', 'Ryanair: DBV→STN 10:05–12:00', 'kiwi.com · one way', '37 €'),
@@ -88,6 +90,7 @@ describe('a site window\'s fares meet the same checks (it2 12-24: US–Dubrovnik
     expect(by('c')!.fit).toBeLessThan(GOOD_FIT)
     expect(by('d')?.differs).toEqual(['December 26–30'])
     expect(by('e')?.fit).toBeGreaterThanOrEqual(GOOD_FIT)
+    expect(by('b2')).toBeUndefined()
     expect(store.events.some((e) => e.text.includes('over the price limit ($660)'))).toBe(true)
   })
 })

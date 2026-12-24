@@ -733,6 +733,10 @@ export class FindRunner {
               await this.log('info', `skipped ${l.name} (from a site window): ${ok}`)
               return
             }
+            // the same offer at the same price under another address is one offer (it2: two market cards each)
+            const same = (x: Lead) => x.name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+            const price = priceOf(ok.facts)?.price
+            if (price !== undefined && (await t.leads(ok.runId)).some((x) => x.key !== ok.key && same(x) === same(ok) && priceOf(x.facts)?.price === price)) return
             return t.putLead(ok)
           }
         const v = Reflect.get(t, k, r)
