@@ -3,6 +3,7 @@ import { advertises, communityGroup, communityQueries, districtOf, postAge, riva
 import type { Profile } from './types'
 import { namesPlace, partnerName } from './places'
 import { seedQueries } from './prompts'
+import { namedCommunity } from './pipeline'
 
 const base = (p: Partial<Profile>): Profile => ({
   offer: '',
@@ -135,5 +136,16 @@ describe('a place named in another case (it4: "в Перми" was not "Перм�
     expect(namesPlace('свадебный салон «фиеста», ижевск', 'Пермь')).toBe(false)
     expect(namesPlace('москва, тверская 12', 'Пермь')).toBe(false)
     expect(namesPlace('a bakery in denver, co', 'Denver')).toBe(true)
+  })
+})
+
+describe('a VK community under its short name is a group (it4: vk.com/mama_rostovdon read as a business, "not one business")', () => {
+  it('tells a community from a person or a post by what the search shows', () => {
+    expect(namedCommunity({ url: 'https://vk.com/mama_rostovdon', title: 'Мамы Ростова-на-Дону | ВКонтакте', snippet: 'Сообщество для мам Ростова. 12 400 участников' })).toBe(true)
+    expect(namedCommunity({ url: 'https://vk.com/podslushano_motovilikha', title: 'Подслушано Мотовилиха', snippet: '' })).toBe(true)
+    expect(namedCommunity({ url: 'https://m.vk.com/rnd_chat', title: 'Ростов чат', snippet: 'Чат жителей' })).toBe(true)
+    expect(namedCommunity({ url: 'https://vk.com/ivan.petrov', title: 'Иван Петров | ВКонтакте', snippet: 'Ростов-на-Дону, РГУ' })).toBe(false)
+    expect(namedCommunity({ url: 'https://vk.com/wall-123_456', title: 'Подслушано Ростов', snippet: '' })).toBe(false)
+    expect(namedCommunity({ url: 'https://vk.com/id12345', title: 'Мама Ростов', snippet: 'группа' })).toBe(false)
   })
 })

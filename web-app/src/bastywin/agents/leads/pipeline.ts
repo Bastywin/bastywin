@@ -125,6 +125,16 @@ export function isGroup(url: string): boolean {
   return GROUP_URL.test(url) && !/\/comments\//.test(url)
 }
 
+/**
+ * A VK or OK community under its short name (vk.com/mama_rostovdon), told from a person's page by what the search
+ * shows of it (it4 12-24: "Мамы Ростова-на-Дону" went to the business reader and was skipped as "not one business";
+ * only vk.com/club123 and vk.com/public123 counted as groups).
+ */
+export function namedCommunity(h: { url: string; title: string; snippet: string }): boolean {
+  if (!/^https?:\/\/(?:m\.)?(?:vk\.com|ok\.ru)\/(?!id\d|wall|photo|video|feed|search|topic|board|app\d|market|im\b|away|profile|music|clips|story|@)[A-Za-z0-9_.]{3,}\/?(?:$|\?)/i.test(h.url)) return false
+  return communityGroup(h.title) || /сообществ|участник|подписчик|групп[аеыу]|паблик|чат(?![\p{L}])|community|members|subscribers/iu.test(`${h.title} ${h.snippet.slice(0, 300)}`)
+}
+
 /** One key per group, whichever of its pages a search returned (r/Austin, r/Austin/top, a Facebook group's post). */
 export function groupKey(url: string): string {
   const r = url.match(/reddit\.com\/r\/([A-Za-z0-9_]+)/i)
@@ -619,7 +629,7 @@ export class LeadRunner {
       const k = urlKey(h.url)
       if (await this.deps.store.hasSeen(this.runId, k)) continue
       // groups and communities: places to post in, judged by who their members are
-      if (isGroup(h.url)) {
+      if (isGroup(h.url) || namedCommunity(h)) {
         const gk = groupKey(h.url)
         if (await this.deps.store.hasSeen(this.runId, gk)) continue
         await this.deps.store.markSeen(this.runId, [k, gk])
