@@ -55,9 +55,14 @@ export function profilePrompt(brief: Brief, siteText?: string, insist = false, r
       'sellerKinds: 2-5 names that businesses of the SAME kind as this one go by (for a beauty salon: "beauty salon", ' +
       '"nail studio", "spa"); they are competitors and are never buyers. ' +
       'segments and roles describe BUYERS only, never sellers and never businesses like this one. When this business ' +
-      'serves private people (a salon, a clinic, a tutor, a shop), the buyers are those people (buyerKind person or ' +
-      'both), and as organisations list those that buy it for their people or send clients to it: employers (staff ' +
-      'perks, gift certificates), wedding and event agencies, hotels, fitness clubs, schools. Never describe buyers ' +
+      'serves private people (a salon, a handyman, a tutor, a clinic, a shop), the buyers are those people (buyerKind ' +
+      'person or both); as organisations list only those whose OWN customers need this service at the same moment ' +
+      'and who would send them on, matched to this trade: home repairs → property managers, homeowners\' associations, ' +
+      'estate agents, landlords, furniture and kitchen shops; beauty → bridal salons, photo studios, hairdressers or ' +
+      'gyms without that service; tutoring → schools, kindergartens, children\'s centres; cakes and catering → party ' +
+      'organisers, cafes without their own desserts; car repair → used-car dealers, insurers; pet care → vets, pet ' +
+      'shops. Never builders, developers or manufacturers, and never employers\' HR, unless they hire this very ' +
+      'service themselves. Never describe buyers ' +
       'by age, sex or income ("women 25-55", "high-income men"): nobody can be searched for that way; describe private ' +
       'buyers by the need they post about ("people looking for a manicurist in Kazan"). ' +
       'roles: job titles of the people who decide to buy, as they write them on LinkedIn ("retirement plan advisor", ' +
