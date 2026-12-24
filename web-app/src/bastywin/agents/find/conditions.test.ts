@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkDates, checkNamed, partName, echoes, unechoed, checkPrice, checkTrip, checkYear, codeVerdict, datesIn, isTripCond, namedTokens, priceLimit, requestChecks, requestDates, requestTrip, routeInUrl, withChecks, yearMin, requestSpecs, checkSpec, requestAudience, checkAudience, requestState, checkState, isStateCond, headingSays } from './conditions'
+import { checkDates, checkNamed, partName, echoes, unechoed, checkPrice, checkTrip, checkYear, codeVerdict, datesIn, isTripCond, namedTokens, priceLimit, requestChecks, requestDates, requestTrip, routeInUrl, withChecks, yearMin, requestSpecs, checkSpec, requestAudience, checkAudience, requestState, checkState, isStateCond, headingSays, requestQuantity, checkQuantity } from './conditions'
 import { asPlan, isDateCond, offerMust, requestQuery, seedQueries, specificItem } from './prompts'
 
 const OWNER = 'Find me tickets from Dubrovnik or Tivat on days December 26th through December 30th to any European city that are under 100 euro.'
@@ -270,7 +270,7 @@ describe('sizes the request asks for (it5 12-24: "шириной 45 см" lost, 
     expect(checks.specs?.[0].cond).toBe('205/55 R16')
     expect((checks.named ?? []).some((n) => n.cond === 'R16')).toBe(false)
     const must = withChecks(['R16', 'б/у'], checks, () => false)
-    expect(must).toEqual(['205/55 R16', 'б/у'])
+    expect(must).toEqual(['205/55 R16', 'комплект из 4 штук', 'б/у'])
     expect(codeVerdict('205/55 R16', checks, () => false, [], [], 'Шина 125/70R16')).toBe('no')
     const dish = requestChecks(DISH, ['Bosch', 'с доставкой'], 'посудомоечная машина', ['Казань'])
     expect(withChecks(['Bosch', 'с доставкой'], dish, () => false)).toEqual(['шириной 45 см', 'Bosch', 'с доставкой'])
@@ -366,5 +366,34 @@ describe('a list headed with the size lists that size (it6 12-24: Bosch entries 
     expect(codeVerdict('шириной 45 см', checks, () => false, [], [], 'Bosch SPV2HKX39E', '', 'Посудомоечные машины Bosch')).toBe('unknown')
     const tyres = requestChecks('Нужны зимние шины 205/55 R16 в Новосибирске', [], 'зимние шины', ['Новосибирск'])
     expect(codeVerdict('205/55 R16', tyres, () => false, [], [], 'Goodyear Ice Navi 6', '', 'Зимние шины 205/55 R16 б/у в Новосибирске')).toBe('yes')
+  })
+})
+
+describe('how many in one go (it6 12-24: every drom tyre skipped as "not a set of 4" on the model\'s word)', () => {
+  const TYRES = 'Нужны зимние шины 205/55 R16, комплект из 4 штук, можно б/у, в Новосибирске. Где дешевле всего?'
+  const q = requestQuantity(TYRES)!
+  it('reads the count the request asks for', () => {
+    expect(q).toEqual({ cond: 'комплект из 4 штук', n: 4 })
+    expect(requestQuantity('winter tyres 205/55 R16, set of 4, Leeds')?.n).toBe(4)
+    expect(requestQuantity('Нужны 2 шт. стоек амортизатора')?.n).toBe(2)
+    expect(requestQuantity('iPhone 13 128 ГБ б/у в Москве')).toBeUndefined()
+    expect(requestQuantity('Зимние шины 205/55 R16')).toBeUndefined()
+  })
+  it('the same count is a yes, another a no, none said is unknown', () => {
+    expect(checkQuantity(q, 'Nokian Hakkapeliitta 9 205/55 R16 б/у 4 шт, 12 000 ₽')).toBe('yes')
+    expect(checkQuantity(q, 'Комплект из 4 шин Dunlop Winter Maxx')).toBe('yes')
+    expect(checkQuantity(q, 'Dunlop SP Winter Ice 01, 2 шт., 6 000 ₽')).toBe('no')
+    expect(checkQuantity(q, 'Dunlop Winter Maxx WM02, 205/55 R16, цена 21 000 ₽')).toBe('unknown')
+  })
+  it("a shop's stock and a price per piece say nothing of the set", () => {
+    expect(checkQuantity(q, 'Michelin X-Ice North 4, в наличии: 12 шт, 7 600 ₽')).toBe('unknown')
+    expect(checkQuantity(q, 'Cordiant Snow Cross 2, 5 900 ₽ за 1 шт')).toBe('unknown')
+    expect(checkQuantity(q, 'Yokohama iceGuard 4 шт, в наличии 8 шт')).toBe('yes')
+  })
+  it('code answers it, never the model; a list headed with the count lists sets', () => {
+    const checks = requestChecks(TYRES, ['205/55 R16', 'комплект из 4 штук'], 'зимние шины')
+    expect(checks.named?.some((n) => n.cond === 'комплект из 4 штук')).toBeFalsy()
+    expect(codeVerdict('комплект из 4 штук', checks, () => false, [''], [''], 'Dunlop Winter Maxx WM02, 205/55 R16')).toBe('unknown')
+    expect(codeVerdict('комплект из 4 штук', checks, () => false, [''], [''], 'Dunlop Winter Maxx WM02', '', 'Шины 205/55 R16, комплект 4 шт')).toBe('yes')
   })
 })

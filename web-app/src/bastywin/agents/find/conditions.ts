@@ -23,7 +23,8 @@ export type Spec = { cond: string; unit: string; values: number[]; dim?: string 
 export type Audience = { cond: string; who: 'adult' | 'child' }
 /** New or used, when the request asks for one of them only ("куплю б/у iPhone", "a brand new RAV4"). */
 export type State = { want: 'used' | 'new' }
-export type Checks = { price?: PriceLimit; dates?: DateRange; trip?: Trip; yearMin?: number; named?: Named[]; specs?: Spec[]; audience?: Audience; state?: State }
+export type Quantity = { cond: string; n: number }
+export type Checks = { price?: PriceLimit; dates?: DateRange; trip?: Trip; yearMin?: number; named?: Named[]; specs?: Spec[]; audience?: Audience; state?: State; quantity?: Quantity }
 export type Verdict = 'yes' | 'no' | 'unknown'
 
 const MONTHS: Array<[number, RegExp]> = [
@@ -678,6 +679,36 @@ export function checkState(s: State, text: string): Verdict {
   return used ? 'no' : neu ? 'yes' : 'unknown'
 }
 
+// "комплект из 4 штук", "набор из 6", "4 шт", "set of 4", "4 pcs", "4-pack"
+const QTY = /(?:комплект\p{L}*|набор\p{L}*)\s+(?:из\s+)?(\d{1,3})(?:\s*(?:штук\p{L}*|шт(?![\p{L}])\.?))?|(?<![\p{N}/.,])(\d{1,3})\s*(?:шт(?![\p{L}])\.?|штук\p{L}*)|set\s+of\s+(\d{1,3})|(?<![\p{N}/.,])(\d{1,3})\s*(?:pcs|pieces|-?pack)(?![\p{L}])/iu
+const qtyOf = (m: RegExpMatchArray) => Number(m[1] ?? m[2] ?? m[3] ?? m[4])
+
+/** How many the request wants in one go ("комплект из 4 штук", "set of 4"), when two or more. */
+export function requestQuantity(description: string): Quantity | undefined {
+  const m = description.match(QTY)
+  if (!m || qtyOf(m) < 2) return undefined
+  return { cond: m[0].trim(), n: qtyOf(m) }
+}
+
+/** The condition that says this count ("комплект из 4 штук", "4 шт"). */
+export function isQtyCond(cond: string, q: Quantity): boolean {
+  const m = cond.match(QTY)
+  return Boolean(m && qtyOf(m) === q.n)
+}
+
+/**
+ * An offer against the count asked for, by its own words (it6 12-24: every drom tyre was skipped as "not a set of 4"
+ * on the model's word, the list filtered to sets of 4 included). The same count is a yes, another a no, none said is
+ * unknown. A shop's stock ("в наличии 12 шт") and a price per piece ("за 1 шт") say nothing of the set.
+ */
+export function checkQuantity(q: Quantity, text: string): Verdict {
+  const counts = [...text.matchAll(new RegExp(QTY.source, 'giu'))]
+    .filter((m) => !/(?:наличи\p{L}*|остал\p{L}*|склад\p{L}*|stock|available|за|per|price for)\s*:?\s*$/iu.test(text.slice(Math.max(0, (m.index ?? 0) - 16), m.index)))
+    .map(qtyOf)
+  if (!counts.length) return 'unknown'
+  return counts.includes(q.n) ? 'yes' : 'no'
+}
+
 /** A list's heading that names this size and no other of its unit ("шины 205/55 R16", "Bosch 45 см", not "45 и 60 см"). */
 export function headingSays(spec: Spec, heading: string): boolean {
   if (spec.unit === 'tyre') {
@@ -698,8 +729,9 @@ export function requestChecks(description: string, must: string[], item = '', pl
   const specs = requestSpecs(description)
   const audience = requestAudience(description)
   const state = requestState(description, allowed)
+  const quantity = requestQuantity(description)
   const named = [item, ...must]
-    .filter((m) => m && !samePrice(m, price) && !datesIn(m).length && !isYearCond(m, year) && !specs.some((sp) => specCovers(sp, m)))
+    .filter((m) => m && !samePrice(m, price) && !datesIn(m).length && !isYearCond(m, year) && !specs.some((sp) => specCovers(sp, m)) && !(quantity && isQtyCond(m, quantity)))
     .map((cond) => ({ cond, tokens: namedTokens(cond, description, places) }))
     .filter((n) => n.tokens.length)
   return {
@@ -711,6 +743,7 @@ export function requestChecks(description: string, must: string[], item = '', pl
     ...(specs.length ? { specs } : {}),
     ...(audience ? { audience } : {}),
     ...(state ? { state } : {}),
+    ...(quantity ? { quantity } : {}),
   }
 }
 
@@ -730,7 +763,12 @@ export function withChecks(must: string[], checks: Checks, isDate: (c: string) =
   const specs = checks.specs ?? []
   // a size the request asks for, as it writes it, in place of the plan's part of it ("R16" for "205/55 R16")
   const rest = must.filter(
-    (m) => !(checks.dates && isDate(m)) && !isTripCond(m, checks.trip) && !specs.some((sp) => specCovers(sp, m)) && (isPriceCond(m) || !samePrice(m, checks.price))
+    (m) =>
+      !(checks.dates && isDate(m)) &&
+      !isTripCond(m, checks.trip) &&
+      !specs.some((sp) => specCovers(sp, m)) &&
+      !(checks.quantity && isQtyCond(m, checks.quantity)) &&
+      (isPriceCond(m) || !samePrice(m, checks.price))
   )
   const price = checks.price && !rest.some(isPriceCond) ? [priceText(checks.price, /[А-Яа-яЁё]/.test(must.join(' ')))] : []
   // who it is for, unless a condition already says it ("взрослый велосипед")
@@ -739,7 +777,8 @@ export function withChecks(must: string[], checks: Checks, isDate: (c: string) =
   // new or used, unless a condition already says it
   const ru = /[А-Яа-яЁё]/.test(must.join(' '))
   const state = checks.state && !rest.some(isStateCond) ? [checks.state.want === 'used' ? (ru ? 'б/у' : 'used') : ru ? 'новый' : 'new'] : []
-  return [...specs.map((sp) => sp.cond), ...audience, ...state, ...rest, ...price, ...(checks.dates ? [checks.dates.text] : [])].slice(0, 6)
+  const quantity = checks.quantity ? [checks.quantity.cond] : []
+  return [...specs.map((sp) => sp.cond), ...quantity, ...audience, ...state, ...rest, ...price, ...(checks.dates ? [checks.dates.text] : [])].slice(0, 6)
 }
 
 function priceText(p: PriceLimit, ru: boolean): string {
@@ -775,6 +814,11 @@ export function codeVerdict(
   if (checks.audience && own && cond.slice(0, 5).toLowerCase() === checks.audience.cond.slice(0, 5).toLowerCase()) {
     const v = checkAudience(checks.audience, own)
     return v === 'unknown' ? undefined : v
+  }
+  // how many in one go: the offer's own words and facts, else a list headed with the count; never the model's word
+  if (checks.quantity && isQtyCond(cond, checks.quantity)) {
+    const v = checkQuantity(checks.quantity, `${own} ${dateTexts[0] ?? ''}`)
+    return v === 'unknown' && heading && checkQuantity(checks.quantity, heading) === 'yes' ? 'yes' : v
   }
   const spec = checks.specs?.find((sp) => sp.cond === cond)
   if (spec) {
