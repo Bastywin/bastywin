@@ -4,7 +4,7 @@ import { MemoryStore } from './leads/memoryStore'
 import { LeadRunner, newRun, type Deps } from './leads/pipeline'
 import type { Prompt } from './leads/prompts'
 import type { Hit, Run } from './leads/types'
-import { withJsonRetry } from './leads/llmRetry'
+import { parseModelJson, withJsonRetry } from './leads/llmRetry'
 import { FindRunner } from './find/pipeline'
 import { SCENARIOS, type Scenario } from './scenarios'
 import { linksIn, readSite } from '../siteReader'
@@ -64,7 +64,7 @@ function depsFor(store: MemoryStore, counters: { calls: number; ms: number; erro
         })
         const j = (await r.json()) as { choices: Array<{ message: { content: string } }> }
         const text = j.choices[0].message.content
-        return p.schema ? JSON.parse(text) : text
+        return p.schema ? parseModelJson(text) : text
       } catch (e) {
         counters.errors++
         throw e

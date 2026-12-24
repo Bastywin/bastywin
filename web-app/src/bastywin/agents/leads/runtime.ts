@@ -15,7 +15,7 @@ import type { Prompt } from './prompts'
 import type { Brief, Hit, Profile, Run } from './types'
 import { readPage } from '../../pageRead'
 import { autostartAfterTasks } from '@/bastywin/autostart'
-import { withJsonRetry } from './llmRetry'
+import { parseModelJson, withJsonRetry } from './llmRetry'
 import { taskBrowse } from '../../browse/taskBrowse'
 
 /**
@@ -93,7 +93,7 @@ export async function askModel(p: Prompt, modelId?: string, signal?: AbortSignal
   )
   const text = res.choices?.[0]?.message?.content ?? ''
   if (!p.schema) return text
-  return JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1))
+  return parseModelJson(text)
 }
 
 function makeDeps(modelId?: string): Deps {
