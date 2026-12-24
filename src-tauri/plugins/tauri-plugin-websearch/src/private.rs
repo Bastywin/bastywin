@@ -416,12 +416,14 @@ pub fn meta_refresh(html: &str, base: &reqwest::Url) -> Option<reqwest::Url> {
     (matches!(to.scheme(), "http" | "https") && to != *base).then_some(to)
 }
 
-/// Links to other pages of the same site, with their visible text: at most 80, each once.
+/// Links to other pages of the same site, with their visible text: at most 80 pages, each once. A page linked several
+/// times keeps all its links' words (a shop's card links its picture with no text, a "Суперцена −4%" badge and then
+/// the product's name: with the first text only, a list's entries never found their own pages; it5 12-24, entero.ru).
 pub fn site_links(html: &str, base: &reqwest::Url) -> Vec<PageLink> {
     let host = |u: &reqwest::Url| u.host_str().unwrap_or_default().trim_start_matches("www.").to_ascii_lowercase();
     let home = host(base);
-    let mut seen = std::collections::HashSet::new();
-    let mut out = vec![];
+    let mut seen: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    let mut out: Vec<PageLink> = vec![];
     for c in re(r#"(?is)<a\b[^>]*?href\s*=\s*["']([^"'#]+)[^"']*["'][^>]*>(.*?)</a>"#).captures_iter(&drop_invisible(html)) {
         let Ok(mut link) = base.join(decode_entities(&c[1]).trim()) else { continue };
         if !matches!(link.scheme(), "http" | "https") || host(&link) != home {
@@ -431,13 +433,22 @@ pub fn site_links(html: &str, base: &reqwest::Url) -> Vec<PageLink> {
         let text = clean(&c[2]);
         // one entry per page: www. or not, trailing slash or not
         let key = |u: &reqwest::Url| format!("{}{}?{}", host(u), u.path().trim_end_matches('/'), u.query().unwrap_or(""));
-        if key(&link) == key(base) || !seen.insert(key(&link)) {
+        if key(&link) == key(base) {
             continue;
         }
-        out.push(PageLink { url: link.to_string(), text: text.chars().take(80).collect() });
-        if out.len() >= 80 {
-            break;
+        if let Some(&i) = seen.get(&key(&link)) {
+            let had = &out[i].text;
+            if !text.is_empty() && !had.to_lowercase().contains(&text.to_lowercase()) {
+                let joined = if had.is_empty() { text } else { format!("{had} {text}") };
+                out[i].text = joined.chars().take(160).collect();
+            }
+            continue;
         }
+        if out.len() >= 80 {
+            continue;
+        }
+        seen.insert(key(&link), out.len());
+        out.push(PageLink { url: link.to_string(), text: text.chars().take(80).collect() });
     }
     out
 }
@@ -805,7 +816,24 @@ mod tests {
             <a href="/menu">Menu again</a></nav><script>var a='<a href="/secret">x</a>'</script>"#;
         let links = site_links(html, &base);
         let got: Vec<(&str, &str)> = links.iter().map(|l| (l.url.as_str(), l.text.as_str())).collect();
-        assert_eq!(got, vec![("https://www.rioja.com/about-us", "About us"), ("https://rioja.com/menu", "Menu")]);
+        assert_eq!(got, vec![("https://www.rioja.com/about-us", "About us"), ("https://rioja.com/menu", "Menu Menu again")]);
+    }
+
+    #[test]
+    fn a_page_linked_several_times_keeps_all_its_words() {
+        let base = reqwest::Url::parse("https://entero.ru/list/4/bosch/").unwrap();
+        let html = r#"<div class="card"><a href="/item/382718"><img src="x.jpg"></a><a href="/item/382718">Суперцена −4%</a>
+            <a href="/item/382718">Посудомоечная машина Bosch SPV2HKX39E</a><span>35 990 р.</span></div>
+            <div class="card"><a href="/item/373164"></a><a href="/item/373164">Посудомоечная машина Bosch SMS26AW00Q</a></div>"#;
+        let links = site_links(html, &base);
+        let got: Vec<(&str, &str)> = links.iter().map(|l| (l.url.as_str(), l.text.as_str())).collect();
+        assert_eq!(
+            got,
+            vec![
+                ("https://entero.ru/item/382718", "Суперцена −4% Посудомоечная машина Bosch SPV2HKX39E"),
+                ("https://entero.ru/item/373164", "Посудомоечная машина Bosch SMS26AW00Q"),
+            ]
+        );
     }
 
     #[test]
