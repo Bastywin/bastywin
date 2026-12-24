@@ -102,6 +102,13 @@ export function districtOf(description: string): string | undefined {
 }
 
 /** Where a local service's clients gather and can be written to: the town's and district's own community groups. */
+/** A town's or district's own community: its neighbours, parents, flea market, residents' chat. */
+const COMMUNITY =
+  /подслушано|соседи|мам[аыо]|мамочк|родител|барахолк|жител|микрорайон|(?<![\p{L}])район|(?<![\p{L}])жк(?![\p{L}])|типичн|neighbo|\bmoms?\b|\bmums?\b|parents|residents|community|buy\s*(?:and|&|\/)\s*sell|swap/iu
+export function communityGroup(text: string): boolean {
+  return COMMUNITY.test(text)
+}
+
 export function communityQueries(ru: boolean, town: string, district?: string): string[] {
   if (!town) return []
   return ru

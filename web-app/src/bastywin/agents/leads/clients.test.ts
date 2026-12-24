@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { advertises, communityQueries, districtOf, postAge, rivalText, tradeStems } from './clients'
+import { advertises, communityGroup, communityQueries, districtOf, postAge, rivalText, tradeStems } from './clients'
 import type { Profile } from './types'
 import { partnerName } from './places'
 import { seedQueries } from './prompts'
@@ -92,5 +92,10 @@ describe('who is a client of a local service (ru14: nail studios and handyman gr
     expect(partnerName('Свадебное агентство Лаванда', nails)).toBe(true)
     expect(partnerName('RYABOV EVENT', nails)).toBe(true)
     expect(partnerName('Фотостудия Свет', nails)).toBe(true)
+  })
+
+  it("a town's community groups are where a local service's clients are (it3: Подслушано and mothers' chats judged not buyers)", () => {
+    for (const t of ['Подслушано Краснодар', 'Мамы Краснодара | Чат', 'Барахолка Краснодар', 'Соседи Кировский район Самара', 'ЖК Самолёт Краснодар', 'Highlands Denver Neighbors', 'Denver Moms Group']) expect(communityGroup(t)).toBe(true)
+    for (const t of ['Репетитор по английскому языку Краснодар', 'Маникюр Самара | Nice Nails Studio', 'Мастер на час Воронеж']) expect(communityGroup(t)).toBe(false)
   })
 })

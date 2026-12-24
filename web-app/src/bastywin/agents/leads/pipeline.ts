@@ -3,7 +3,7 @@ import { botPageQuery, queryKey, topicKey } from '../find/queries'
 import { anglesPrompt, buyerOptions, leadPrompt, listPrompt, groupTriagePrompt, placeQueries, postsPrompt, postTriagePrompt, profilePrompt, seedQueries, triagePrompt, type Prompt } from './prompts'
 import { cleanProfile, competitorText, healthBusiness, onlyRivals, partnerRoles, partnerSegments, peopleSegment, partnerName, privatePeopleProfile, searchPlaces, servesPrivatePeople, tradeText, vendorLead } from './places'
 import type { Candidate, Contact, Hit, HitKind, Lead, LeadKind, Profile, Query, Run, RunEvent } from './types'
-import { advertises, partnerNote, rivalText, tradeStems, postAge } from './clients'
+import { advertises, communityGroup, partnerNote, rivalText, tradeStems, postAge } from './clients'
 
 /**
  * The Lead Finder's work loop, free of the app: the model, search, page reading and storage come in as `Deps`,
@@ -902,6 +902,14 @@ export class LeadRunner {
   /** Keeps groups whose members are our buyers; earlier buyer types score higher. */
   private async triageGroups(run: Run, groups: Candidate[]): Promise<Candidate[]> {
     const keep: Candidate[] = []
+    // a local service: its town's or district's community groups are where its clients are (it3 12-24: the model
+    // called "Подслушано Краснодар" and the Krasnodar mothers' chats not buyers, 0 of 5, and kept a rival tutor's group)
+    if (servesPrivatePeople(run.profile!) || run.profile!.buyerKind === 'person') {
+      const local = groups.filter((g) => communityGroup(`${g.title} ${g.snippet.slice(0, 160)}`) && this.namesArea(run, `${g.title} ${g.snippet}`))
+      keep.push(...local.map((g) => ({ ...g, guess: 75 })))
+      groups = groups.filter((g) => !local.includes(g))
+      if (local.length) await this.log('info', `groups: ${local.length} community groups of the area kept`)
+    }
     for (let i = 0; i < groups.length; i += LIMITS.triageBatch) {
       const batch = groups.slice(i, i + LIMITS.triageBatch)
       const answer = (await this.deps.llm(groupTriagePrompt(run.profile!, batch))) as { types?: number[] }
