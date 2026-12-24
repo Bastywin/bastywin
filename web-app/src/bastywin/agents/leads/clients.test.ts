@@ -78,5 +78,8 @@ describe('who is a client of a local service (ru14: nail studios and handyman gr
     const firstSegment = qs.findIndex((q) => q.angle === 'segment')
     const lastAsk = qs.map((q) => q.angle).lastIndexOf('forum')
     if (firstSegment >= 0) expect(firstSegment).toBeGreaterThan(lastAsk)
+    // the service's own name + "вконтакте" finds rivals' groups (ru14): its clients' community groups instead
+    expect(qs.some((q) => /вконтакте$/.test(q.text) && !/барахолка/.test(q.text))).toBe(false)
+    expect(qs.some((q) => q.text.startsWith('подслушано'))).toBe(true)
   })
 })

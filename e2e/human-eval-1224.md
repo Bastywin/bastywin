@@ -1,0 +1,112 @@
+# Human evaluation 2026-12-24 (rixtrema-42 as evaluator; yardstick: a top agent such as Claude or Perplexity with browsing)
+
+## Qwen4 judge vs human
+- sb2: judge 5/10 PASS. sb3 (first 8): judge 8/8 PASS. The judge is lenient: it counts pages on the topic, not
+  concrete offers.
+
+## Hand checks
+- ru-tickets-watch (Moscow-Kazan, 10 Jan, one way): returns "from" prices off route pages (tutu.ru airline pages,
+  rivatravel), not flights on 10 Jan, but the summary claims they match the date. Human: FAIL (no concrete flight,
+  date unverified).
+- ru-buy-dishwasher (Bosch 45 cm, Kazan, cheap, delivery): the top results are other brands from a category page,
+  with no prices. The Bosch items found are SMV (60 cm, not 45 cm) and link to another product (an Oasis page).
+  Human: FAIL.
+- sb2 weak runs (coffee Nairobi, honey, workwear): 2 leads in 30 min.
+  - Coffee read 119 list pages; their names were not followed up.
+  - Honey: 44 pages "no readable text" (JavaScript pages, or sites blocking Tor).
+
+## General gaps (not test-specific)
+1. Price/offer tasks stop at aggregator "from" prices; dated offers are never opened.
+2. Model/spec checks are missing (brand, width): the wrong models get through.
+3. Links can point to the wrong item.
+4. List pages give names that are never turned into leads.
+5. JavaScript-only or Tor-blocked pages are dropped silently.
+6. The first search is cut at 120 characters ("under 100 euro" was lost from the owner's request).
+
+## Owner's ticket task, December 26-30 (owner2), compared with my own search
+- My reference (Ryanair fare finder, read 12-24 ~12:55 UTC): 26 Dec DBV-KRK 29.79 EUR (FR5916); 27 Dec DBV-STN
+  36.99 EUR (FR5966); 27 Dec DBV-DUB 32.82 EUR (FR3881). Ryanair has nothing from TIV.
+- Likely but unconfirmed (sites block automated reading): TIV-BEG with Air Serbia / Air Montenegro at about 40-60
+  EUR; DBV-ZAG with Croatia Airlines from 48 EUR.
+
+## owner2: the owner's December task (en-owner-tickets-dbv-tiv-dec, 120 min, DGX-6 GPU, ended 14:37 UTC)
+Judge: FAIL (1 result, 0 useful). Hand check: FAIL.
+- The only result is "Turkish Airlines, $700-800 with a long layover in Istanbul", taken from a TripAdvisor forum thread. It has no date, no DBV/TIV departure and a price 7x the limit. The summary still calls it "the best result".
+- Real answer (Ryanair fare finder, 12:55 UTC): 26 Dec DBV-KRK EUR 29.79 FR5916; 27 Dec DBV-STN EUR 36.99 FR5966; 27 Dec DBV-DUB EUR 32.82 FR3881.
+- Why it missed (from the run's events, 84 searches, 446 pages, 743 model calls, 45 model errors):
+  1. Its must-list was built as "flight; under 100 euro; December 26th; December 30th". Real flights were then rejected as "not flight": DBV-ZAG on kayak x9, JU 601, TK 1054, DBV-LCY, and Air Montenegro routes. A flight failing the "flight" check means the filter is broken. A date range was also read as two separate dates, each one required.
+  2. It never opened a Dubrovnik/Tivat departures fare page with dates and prices (Ryanair "flights-from-dubrovnik", airline timetables, fare finders). It opened route pages for London->Dubrovnik and US->Europe (wrong direction) plus generic "best flight search engine" articles.
+  3. 118 pages "no readable text" (JS fare pages), 81 Tor 403s.
+  4. Its queries looped ("flight booking forums Dubrovnik Tivat ..." many times, "flight flight Dubrovnik Tivat") and kept "2024" in one query.
+  5. It read a Vecernji article on Ryanair EUR 15 fares from Dubrovnik (January), but did not use it.
+- Compared with a Claude/Perplexity-level agent: those give 3+ dated flights under EUR 100 with booking links. This run gives none.
+
+## sb3b: the 4 cases stopped earlier for heat (DGX-6 GPU, ended 15:09 UTC)
+Judge: 4/4 PASS. Hand check: 2 PASS with notes, 2 FAIL.
+- en-flight-watch (NY->Miami Jan 10): FAIL. Every price is a "from" price on a route page with other dates (Sep 10, Mar 15, Jan 22, Feb 6, Jan 5). Not one result is a Jan 10 flight. The summary says "$229 price found for one-way on Jan 10", which is false: that is Kayak's generic LGA-MIA route price. This is the same failure as ru-tickets-watch and the owner's December task.
+- en-used-rav4 (2019+, under $22k, Denver): FAIL. Only 1 real RAV4 listing: a 2019 LE, $15,999, 64,659 mi, at a carsforsale.com dealer page. The other "results" are not RAV4s (Tiguan, F-150, Volvo XC90, Ioniq at $0, 4Runner at $125 auction bid), and they get the same fit score as the RAV4. The two other RAV4s point at a Craigslist search page, not a listing, and "2025 RAV4 Hybrid $16,950" is not believable. A Claude/Perplexity-level agent gives 3+ real RAV4 listings with links.
+- en-plumber (licensed, tankless, good reviews, Denver): PASS with notes. Real Denver plumbing firms with sites and phones (King Rooter, DEFT, Denver Water Heaters, A Clear Choice 4.9, Applewood 4.8). Notes: "licensed" and "tankless" are taken from the firms' own claims. Review evidence is thin (no review counts). One result's name doesn't match its site (Goodfellas -> sunshineplumbingheating.com).
+- en-olive-oil-suppliers (Spain, cold-pressed, bulk to US): PASS with notes. Aperoliva states bulk export to the USA. PONS, spainoil.com and Iberica Export are plausible exporters, with contacts. Noise: Artajo EUR 16.30 and Albert EUR 6.49 are retail bottle prices, not bulk. "Aceites de las Heras price 14.584,25 EUR (Importe recibido)" is a subsidy notice read as a price.
+
+## ru14: the Photo Story session's 14 everyday cases (branch suite-ru-everyday c279616, 30 min each, DGX-6 GPU, ended 17:12 UTC)
+Judge (a1's strict grade_suite.py): 1/14 PASS (ru-nails-clients). Hand check: 0/14.
+- ru-nails-clients (judge PASS): by hand FAIL. The results are a competing nail studio's VK group, a Facebook group for nail MASTERS (competitors, not clients), and event agencies (AllAdvertising, EventPROkat, Reverence, Zyikova event) that have nothing to do with manicure clients in Kirovsky district. No summary.
+- ru-winter-tyres: FAIL. No priced 205/55 R16 sets. Two shops share the same 2gis URL. The rest are tyres of the wrong size (215/65 R16, 225/65 R17, 265/65 R17) taken from a vc.ru "best tyres" article.
+- ru-handyman-orders: FAIL. The "clients" are forum usernames from old forumhouse/otvet.mail.ru threads with no contacts, plus competitors' VK groups.
+- ru-tickets-dbv-milan / en-tickets-dbv-milan: FAIL (1 result: a 23 h bus; and 0 results). Same price-and-date weakness as owner2.
+- Others as the judge says: no prices or links (ru-used-phone, ru-bike-week, en-bike-week), messages not written (ru-cleaning, ru-atelier, ru-bakery), too few exact matches (ru-tutor-*).
+
+## it1 — improved find pipeline (e3ba594), 4 of 6 cases (stopped after batch 1 for it2), DGX-6 GPU, 30 min
+
+Strict grader: 4/4 PASS. Hand check (top-agent reference):
+
+| case | hand | why |
+|---|---|---|
+| ru-tickets-watch | FAIL | top 8 were airline route pages with no price at all (agent.ru, tutu); tutu "от 3 341 ₽" marked as meeting "10 января" because the model's reason only repeated the request; aviasales "от 1 695 ₽" route minimums kept (date unknown) |
+| en-used-rav4 | PASS with notes | 7+ real RAV4 listings with prices from autostoday/craigslist (vs 1 in sb3b); still a MAZDA3, a Rogue, a Compass and a VW dealer passed as a RAV4 (it1 code lacked the make/model check, which is in 251bb91) |
+| en-plumber | PASS | licensed Denver plumbers, tankless installation stated, contacts |
+| en-flight-watch | FAIL | top result a flight-tracking API ("AeroAPI $0.050/result"), which also raised the price alert; the one real Jan 10 fare (AA $815, priceline) ranked below dateless fares; summary said "no result meets every condition" |
+
+Fixes since (all general, unit-tested on DGX-6, 403 tests pass):
+- 1f7450b route written with a dash ("Москва — Казань") read as the trip; an offer naming only the end is unknown, not another route
+- 15a0831 the same search in other words is made once; offer searches never look for comparison sites / forums / search engines (owner2: 84 searches, most one search reworded)
+- 5b0a5ca dates and prices read only from the offer (facts, name, page), never from the model's echo of the request; "не указана/Empty" is no fact; a priced task's offer with no price is no good result
+- c323acd an offer not shown to fit what code checks (route, date, price, make, year) ranks last, is never good and never raises the alert
+- 393afbc suite runs cases in the order asked
+- 92f00a1 merged a1's browse-ru14 (site windows for every task, kiwi forms, shop lists)
+
+## it2 batch 1 — merged agent with site browsing (393afbc), DGX-6, Tor-only Chromium, 30 min
+
+Strict grader 3/4. Hand 1/4:
+
+| case | hand | why |
+|---|---|---|
+| en-flight-watch | PASS with notes | Kiwi's form over Tor gave 15 real one-way Jan 10 fares (Frontier EWR→MIA 105 €, JetBlue+Frontier JFK→MIA 155 €...) — top-agent quality; but the alert went to a trip.com static row ($37, asked date stamped on it) |
+| en-owner-tickets-dbv-tiv-dec | FAIL | kayak.com's static US→DBV round trips ($660+, March) kept at fit 80 with the asked date stamped; Kiwi 0 offers ("any European city" typed into its form); alert on a Dublin (DUB) airport page "15 € - 328 €" |
+| ru-tickets-watch | FAIL | aviasales rows for 27 дек / 24 дек KZN→MOW / Самара—Казань / 13 янв all stamped "10.01" at fit 80; alert on a Moscow→St Petersburg fare 1 394 ₽ |
+| en-used-rav4 | FAIL | a Nissan Versa, F-150, Honda CRX passed "used Toyota RAV4" because the model's note said "Meets criteria: used Toyota RAV4 (No)"; a RAV4 at "25,893" (no $) not compared with the $22,000 limit |
+
+Fixed for it3: 28dc2f6 + 711e26a site-window fares meet price/route/date checks (route from row/facts/results URL, never the stamped name); a1 e46b536 (rows only from the form's own results, real row dates, Kiwi /anywhere/) and 24c63ee (day ranges, one-way on each day); 0a60742 model verdicts and request echoes stripped from notes, a start with another end is another route; 9adff26 bare-number price facts in the request's money; ed51db6 price differences are no price; d4cc6ed code-written purchase answer with prices + links; bc37253 leads: posts 2+ years old dropped; 2a55743 leads: no reworded/board-swapped repeats; 5728b9a trips: last day + airport departures searches.
+
+## it2 batch 2 (393afbc) — stopped after it, the rest moved to it3
+
+Strict grader (8 cases) 5/8. Hand:
+- ru-nails-clients (judge PASS): hand FAIL — wedding/event agencies (acceptable partners) and three LinkedIn HR managers; no woman asking for a manicurist; only 16 searches (site windows slow).
+- ru-handyman-orders: FAIL — property developers (застройщики) as "clients"; first search was "застройщики Воронеж".
+- ru-buy-dishwasher (judge FAIL on duplicates): hand PASS with notes — 5 real Bosch 45 cm offers with prices on market.yandex.ru; two listed twice under two card addresses.
+- en-olive-oil-suppliers (judge PASS): weak — asoliva/europages lists of Spanish exporters, no contacts, 3 searches in 30 min.
+
+Fixed for it3/it4: dfc030c local-service seeds asks → community groups → partners, no LinkedIn, no block-page searches; 2ac33b4 partner types by trade in the profile prompt (checked live: handyman → flat owners, management companies, estate agents, furniture buyers); f82462a same offer + price from a window kept once; a1 381cb9c plain read first, windows only when needed, refused hosts skipped per run (throughput).
+
+## it3 (ba37f55 + a1 24c63ee/e46b536/381cb9c), DGX-6 GPU, Tor-only Chromium, 30 min, parallel 4 — batch 1 + a1's 4 browse cases
+
+Hand (top-agent yardstick):
+- a-flights-dbv-tiv-milan (a1): PASS — Kiwi read; nothing from DBV/TIV within 5 h each way (said so), 30 options via Tirana with the ground leg named, 11 exact Kiwi links.
+- b-tutor-minsk-ct, c-bike-minsk-keep, d-watch-airpods-3-days (a1): NOT RUN — every .by site (minsk.repetitors.info, profi-bel.by, kufar.by, baraholka.onliner.by, 21vek.by) refuses Tor (curl over the same Tor: no answer in 40 s). Tor-only by the owner's rule; no direct or RU-server route in this run.
+- en-flight-watch: PASS — 15 real one-way Jan 10 Kiwi fares (Frontier EWR→MIA 107 €, ...), alert at 107 €, exact links.
+- en-used-rav4: PASS with notes — 8 listings meet everything (craigslist 2025 RAV4 Hybrid $16,950, Edmunds 2019 $18,700, Autolist 2020 $20,790...); but links were the list/search page, a VIN report's comparables carried the report's address, Groove's "Market Price" shown instead of its E-Price, parts (floor mat $100, rack and pinion) and a Corolla/Sienna were kept low.
+- en-owner-tickets-dbv-tiv-dec: FAIL (honest) — "Nothing meets every condition"; only Expedia airport-page fares without dates ($37 Ryanair DBV→STN) and cheapflights season rows wrongly marked "other date". Kiwi's anywhere page gave 0 fares (a1 found why: Kiwi's results page takes one place only).
+- ru-tickets-watch: FAIL — every ticket form "gave no results" (aviasales, tutu, airports.ru, rasp.ru, avticket); only route-page "от" prices; aviasales' Kazan → Moscow page kept for Moscow → Kazan.
+
+Fixed for it4 (unit-tested on DGX-6, 435 tests pass):
+1ca1fc6 a season covering the asked days is "not confirmed", not another date; f79b6ed + 071410d routes written in airport/city codes are checked (DBV→STN, /routes/kzn/mow, MOW1001KZN1), a list of another route is skipped before the model reads it; 29d7b3b a price under 1/20 of the run's median is no match and no alert; 37f39a6 the request as a search is no longer cut at 120 characters; 3a8355b the price paid (E-Price, sale price) over a market/old price; 04cb32d list entries get their own page among the page's links (code match, never a model-written link); 242695f another model of the asked make and parts/accessories named after the thing are no offer of it; 47b2ce4 leads: partners chosen by trade (tutor → schools, children's centres; handyman → property managers, estate agents...), handyman/cleaner/baker/dog walker seen as serving private people. a1: 2ee49a7 Kiwi destination grid for "anywhere"; d58a42b the page tried is named when a site does not open; c046ede Yandex Schedules for trips inside Russia and neighbours (dated rows with prices and order links); 9149fae Yandex's check page counts as blocked.

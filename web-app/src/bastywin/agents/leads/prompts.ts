@@ -366,8 +366,10 @@ export function seedQueries(profile: Profile, brief: Brief): Array<{ text: strin
   for (const area of areas.slice(0, 1)) {
     const t = area.split(',')[0].trim()
     if (profile.buyerKind !== 'business') {
-      if (ru) out.push({ text: `${needOf(profile, t.toLowerCase())} ${t} вконтакте`.trim(), angle: 'group' })
-      else out.push({ text: `${t} reddit`.trim(), angle: 'group' })
+      // a local service's own name with "вконтакте" finds its rivals' groups (ru14: "ремонт смесителя Воронеж
+      // вконтакте" -> another plumber's group at fit 85): its clients are in the community groups above
+      if (ru && !servesPrivatePeople(profile)) out.push({ text: `${needOf(profile, t.toLowerCase())} ${t} вконтакте`.trim(), angle: 'group' })
+      else if (!ru) out.push({ text: `${t} reddit`.trim(), angle: 'group' })
       for (const r of profile.roles.slice(0, 1)) out.push({ text: `${r} ${t} ${ru ? 'группа' : 'facebook group'}`.trim(), angle: 'group' })
     }
     if (profile.buyerKind !== 'person') {
