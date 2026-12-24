@@ -3,7 +3,7 @@ import { FixtureEngine, fixtureClock } from './__tests__/fixtureEngine'
 import { Trace, stepLine } from './trace'
 import type { BrowseDeps } from './engine'
 import type { SnapField } from './types'
-import { dateForms, readTaskPage, routeFields } from './taskPage'
+import { dateForms, dateInRow, formRows, readTaskPage, routeFields, routeWords, type RawRow } from './taskPage'
 import { taskBrowse } from './taskBrowse'
 import { MemoryStore } from '../agents/leads/memoryStore'
 import { newRun } from '../agents/leads/pipeline'
@@ -13,7 +13,8 @@ const SITE = [
   { match: (u: string) => u === 'https://tuning.example/', file: 'task-home.html' },
   { match: (u: string) => u === 'https://tuning.example/kontakty/', file: 'task-contacts.html' },
   { match: (u: string) => u === 'https://tuning.example/otzyvy/', file: 'task-reviews.html' },
-  { match: (u: string) => u.startsWith('https://bus.example/'), file: 'task-route.html' },
+  { match: (u: string) => u.startsWith('https://bus.example/'), file: 'task-route.html', submit: { url: 'https://bus.example/search?from=ostrava&to=brno', file: 'task-route-results.html' } },
+  { match: (u: string) => u.startsWith('https://static.example/'), file: 'task-route.html' },
   { match: (u: string) => u.startsWith('https://check.example/'), file: 'task-captcha.html' },
 ]
 const deps = (engine: FixtureEngine, trace = new Trace()): BrowseDeps => ({ engine, trace, interactive: false, routes: { first: async () => 'direct', afterTor: async () => false }, ...fixtureClock() })
@@ -53,14 +54,55 @@ describe('a page a task found, read in a site window', () => {
     expect(dateForms('2026-12-25').forms).toContain('25 декабря 2026')
   })
 
-  it('types the route and date into a ticket site form (shown to the person) and reads every departure', async () => {
+  it('types the route and date into a ticket site form (shown to the person); keeps only the rows the search gave for the route and day', async () => {
     const engine = new FixtureEngine(SITE)
     const trace = new Trace()
-    const p = await readTaskPage(deps(engine, trace), 'https://bus.example/ostrava-brno', { contacts: false, reviews: false, lang: 'ru', route: { from: 'Острава', to: 'Брно', date: '2026-12-25', lang: 'ru' } })
+    const p = await readTaskPage(deps(engine, trace), 'https://bus.example/ostrava-brno', { contacts: false, reviews: false, lang: 'ru', route: { from: 'Острава', to: 'Брно', date: '2026-12-25', lang: 'ru', fromNames: ['Острава', 'Ostrava'], toNames: ['Брно', 'Brno'] } })
     expect(trace.steps.find((s) => s.kind === 'typed')?.text).toBe('Острава → Брно, 25.12.2026')
     expect(p.route?.entered).toBe(true)
-    expect(p.route?.departures.map((d) => `${d.dep}-${d.arr} ${d.price} ${d.currency}`)).toEqual(['06:40-09:05 12 EUR', '10:15-12:40 9 EUR', '18:30-20:55 14 EUR'])
-    expect(p.content).toContain('[Рейсы Острава → Брно на 25.12.2026')
+    expect(p.final).toBe('https://bus.example/search?from=ostrava&to=brno')
+    // the page's own "popular" rows (another route, March) are not results; Прага is another start; 26.12 another day;
+    // the rows have no date of their own: the results header's 25.12.2026
+    expect(p.route?.departures.map((d) => `${d.date} ${d.dep}-${d.arr} ${d.price} ${d.currency} | ${d.route}`)).toEqual([
+      '2026-12-25 06:40-09:05 12 EUR | Острава ÚAN → Брно, Grand · RegioJet',
+      '2026-12-25 10:15-12:40 9 EUR | Острава ÚAN → Брно, Zvonařka · FlixBus',
+    ])
+    expect(trace.steps.map((s) => s.text)).toContain('2 departures for Острава → Брно (left out: 1 for other places, 1 on other dates)')
+    expect(p.content).toContain('25.12 · Острава ÚAN 06:40 → Брно, Grand 09:05')
+    expect(p.content).not.toContain('на 25.12.2026')
+  })
+
+  it('a form that gives nothing new (only the page\'s own listings): nothing is kept, and that is said', async () => {
+    const engine = new FixtureEngine(SITE)
+    const trace = new Trace()
+    const p = await readTaskPage(deps(engine, trace), 'https://static.example/', { contacts: false, reviews: false, lang: 'ru', route: { from: 'Острава', to: 'Брно', date: '2026-12-25', lang: 'ru' } })
+    expect(p.route?.entered).toBe(false)
+    expect(p.route?.departures).toEqual([])
+    expect(trace.steps.some((s) => s.kind === 'note' && s.text === 'the form gave no results')).toBe(true)
+  })
+
+  it('a row: its own date (never the asked one), its own route words, the start named before the end', () => {
+    expect(dateInRow('Sat, Mar 20 · 10:05 ORD → 14:20 DBV', '2026-12-26')).toBe('2027-03-20')
+    expect(dateInRow('27 дек · 06:40 → 09:05', '2027-01-10')).toBe('2026-12-27')
+    expect(dateInRow('вт, 29.12 · 07:10', '2026-12-26')).toBe('2026-12-29')
+    expect(dateInRow('06:40 → 09:05 · 12.50 €', '2026-12-26')).toBeUndefined()
+    expect(routeWords('Острава ÚAN 06:40 → Брно 09:05 · 2 ч 25 мин · 12 €')).toBe('Острава ÚAN → Брно')
+    const row = (text: string): RawRow => ({ times: (text.match(/\d\d:\d\d/g) ?? []).slice(0, 2), price: /\$\d+|\d+ €/.exec(text)?.[0] ?? '', text, link: '' })
+    const ask = { from: 'Дубровник', to: 'Милан', date: '2026-12-26', lang: 'ru' as const, fromNames: ['Дубровник', 'Dubrovnik', 'DBV'], toNames: ['Милан', 'Milan', 'MXP', 'BGY'] }
+    const r = formRows(
+      [
+        row('Sat, Mar 20 · 10:05 ORD Chicago O\'Hare → 14:20 DBV Dubrovnik · $660'),
+        row('26 Dec · 10:05 DBV Dubrovnik → 11:45 BGY Milan Bergamo · 49 €'),
+        row('10:05 BGY Milan → 11:45 DBV Dubrovnik · 52 €'),
+      ],
+      [],
+      ask,
+      '',
+      'fly.example',
+      'https://fly.example/r'
+    )
+    expect(r.departures.map((d) => [d.date, d.route])).toEqual([['2026-12-26', 'DBV Dubrovnik → BGY Milan Bergamo']])
+    expect([r.otherPlace, r.otherDate]).toEqual([2, 0])
   })
 
   it('a human check is never got around: the site is skipped as blocked, not read another way', async () => {
@@ -88,9 +130,15 @@ describe('a page a task found, read in a site window', () => {
     expect(lines[0]).toMatch(/^trip: Острава → Брно, 2026-12-25 \(bus\)/)
     await tb.browse.open('https://bus.example/ostrava-brno')
     const leads = await s.leads(run.id)
-    expect(leads.map((l) => l.name).sort()).toEqual(['bus.example: Острава → Брно 06:40–09:05', 'bus.example: Острава → Брно 10:15–12:40', 'bus.example: Острава → Брно 18:30–20:55'])
+    expect(leads.map((l) => l.name).sort()).toEqual(['bus.example: Острава ÚAN → Брно, Grand · RegioJet 06:40–09:05', 'bus.example: Острава ÚAN → Брно, Zvonařka · FlixBus 10:15–12:40'])
     expect(leads.every((l) => l.evidence === 'page')).toBe(true)
-    expect(leads.find((l) => l.name.includes('10:15'))?.fit).toBe(80)
+    const cheap = leads.find((l) => l.name.includes('10:15'))!
+    expect(cheap.fit).toBe(80)
+    // the row's own route and date in one fact, as Kiwi's fares have it
+    expect(cheap.facts).toEqual([
+      { label: 'цена', value: '9 €' },
+      { label: 'рейс', value: 'Острава ÚAN → Брно, Zvonařka · FlixBus 25.12 10:15–12:40' },
+    ])
     // the piano tuner's page: its contacts link was followed; "/contacts" guessed later opens nothing new
     const tb2 = taskBrowse({ deps: (trace) => deps(engine, trace) })
     await tb2.browse.open('https://tuning.example/')
@@ -98,6 +146,23 @@ describe('a page a task found, read in a site window', () => {
     const guessed = await tb2.browse.open('https://tuning.example/contacts')
     expect(engine.opened.length).toBe(before)
     expect(guessed.content).toContain('info@tuning.example')
+  })
+
+  it('no one place to go to ("куда угодно", "any European city"): nothing typed into ticket forms as a place', async () => {
+    const engine = new FixtureEngine(SITE)
+    const store = new MemoryStore()
+    const lines: string[] = []
+    const tb = taskBrowse({ deps: (trace) => deps(engine, trace), now: () => Date.UTC(2026, 11, 24, 9) })
+    const run = newRun({ description: 'билет на автобус из Остравы куда угодно 25 декабря', hours: 0.5, maxLeads: 0, mode: 'find' }, Date.UTC(2026, 11, 24, 9))
+    run.profile = { offer: '', sellerWords: [], summary: '', buyerKind: 'both', segments: ['автобус'], roles: [], triggers: [], areas: ['Острава'], languages: [], keywords: [], exclude: [], item: 'билет на автобус', must: [], fields: ['цена'], resultKind: 'offer' }
+    await store.putRun(run)
+    const s = tb.store(store)
+    await tb.browse.begin(run, s, new AbortController().signal, (l) => lines.push(l))
+    expect(lines[0]).toMatch(/^trip: Острава → куда угодно, 2026-12-25 \(bus\): no one place to go to/)
+    const page = await tb.browse.open('https://bus.example/ostrava-brno')
+    expect(page.content).not.toContain('Рейсы, которые сайт показал')
+    expect(engine.opened.map((o) => o.url)).not.toContain('https://bus.example/search?from=ostrava&to=brno')
+    expect(await s.leads(run.id)).toEqual([])
   })
 
   it('a purchase in any task visits the shops: each offer kept with its price and link, cheapest first', async () => {

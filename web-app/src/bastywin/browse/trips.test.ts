@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { departureResults, flightResults, transportOf, tripOf } from './trips'
-import { planSearches, type FlightResult } from './recipes/kiwi'
+import { anywhereIn, departureResults, flightResults, transportOf, tripFlights, tripOf } from './trips'
+import { countryOfSlug, kiwiDestinationsExtract, planSearches, type FlightResult } from './recipes/kiwi'
+import { FixtureEngine, fixtureClock } from './__tests__/fixtureEngine'
+import { Trace } from './trace'
+import type { BrowseDeps } from './engine'
 import type { FlightOffer } from './types'
 
 const today = new Date(Date.UTC(2026, 11, 24, 9))
@@ -28,6 +31,64 @@ describe('a trip in any task: the route and date go into the sites', () => {
     const ow = await tripOf('flights Dubrovnik to Milan December 26-30, one way', ['Dubrovnik', 'Milan'], today)
     expect(ow).toMatchObject({ back: undefined })
     expect(ow?.flexOut).toBeUndefined()
+  })
+
+  it('a region, a country or "anywhere" as the destination: no place to type into a form, Kiwi\'s anywhere page', async () => {
+    expect(anywhereIn('tickets from Dubrovnik or Tivat to any European city under 100 euro')).toEqual({ region: 'Europe' })
+    expect(anywhereIn('fly anywhere in Europe next week')).toEqual({ region: 'Europe' })
+    expect(anywhereIn('билеты из Тивата в любой город Европы до 100 евро')).toEqual({ region: 'Europe' })
+    expect(anywhereIn('улететь из Тивата куда угодно 26 декабря')).toEqual({ region: undefined })
+    expect(anywhereIn('билеты из Тивата в Милан')).toBeUndefined()
+    const llm = async () => ({
+      from: [
+        { name: 'Dubrovnik', city: 'Dubrovnik', country: 'Croatia' },
+        { name: 'Tivat', city: 'Tivat', country: 'Montenegro' },
+      ],
+      to: { name: 'any European city', city: '', country: '', kind: 'region' },
+    })
+    const t = await tripOf('tickets from Dubrovnik or Tivat to any European city under 100 euro, December 26-30', [], today, llm)
+    expect(t).toMatchObject({ from: 'Dubrovnik', toKind: 'anywhere', region: 'Europe', fromMore: [{ name: 'Tivat', city: 'Tivat', country: 'Montenegro' }], maxPrice: 100, currency: 'eur', out: '2026-12-26', back: '2026-12-30', flexOut: true })
+    // the model calling "any European city" a place does not make it one
+    const odd = await tripOf('tickets from Dubrovnik to any European city on December 26', [], today, async () => ({ from: [{ name: 'Dubrovnik', city: 'Dubrovnik', country: 'Croatia' }], to: { name: 'any European city', city: 'any European city', country: '', kind: 'place' } }))
+    expect(odd).toMatchObject({ toKind: 'anywhere', region: 'Europe' })
+    // a named city with "any" elsewhere in the request stays one place
+    const one = await tripOf('flights from Ostrava to Brno on December 27, any airport there will do', [], today, async () => ({ from: [{ name: 'Ostrava', city: 'Ostrava', country: 'Czechia' }], to: { name: 'Brno', city: 'Brno', country: 'Czechia', kind: 'place' } }))
+    expect(one).toMatchObject({ to: 'Brno', toKind: 'place' })
+    // a country: its own address on Kiwi
+    const c = await tripOf('flights from Tivat to Italy on December 27', [], today, async () => ({ from: [{ name: 'Tivat', city: 'Tivat', country: 'Montenegro' }], to: { name: 'Italy', city: '', country: 'Italy', kind: 'country' } }))
+    expect(c).toMatchObject({ toKind: 'country', toEn: { country: 'Italy' } })
+    // no model answer: the plan's start, anywhere
+    expect(await tripOf('билеты из Тивата куда угодно 26 декабря', ['Тиват'], today)).toMatchObject({ from: 'Тиват', toKind: 'anywhere' })
+  })
+
+  it('Kiwi\'s anywhere page: each destination with its price is one result, the region\'s countries and the budget only', async () => {
+    expect(countryOfSlug('barcelona-spain')).toBe('spain')
+    expect(countryOfSlug('sarajevo-bosnia-and-herzegovina')).toBe('bosnia-and-herzegovina')
+    expect(countryOfSlug('dubai-united-arab-emirates')).toBeUndefined()
+    const engine = new FixtureEngine([{ match: (u) => u.includes('/search/results/dubrovnik-croatia/anywhere/'), file: 'task-kiwi-anywhere.html' }])
+    const trace = new Trace()
+    const deps: BrowseDeps = { engine, trace, interactive: false, routes: { first: async () => 'direct', afterTor: async () => false }, ...fixtureClock() }
+    const ask = await tripOf('tickets from Dubrovnik or Tivat to any European city under 100 euro on December 26', [], today, async () => ({
+      from: [
+        { name: 'Dubrovnik', city: 'Dubrovnik', country: 'Croatia' },
+        { name: 'Tivat', city: 'Tivat', country: 'Montenegro' },
+      ],
+      to: { name: 'any European city', kind: 'region' },
+    }))
+    const r = await tripFlights(deps, ask!)
+    // both starting places asked on the anywhere page (Tivat's has no saved page here: it does not open)
+    expect(engine.opened.map((o) => o.url)).toEqual(expect.arrayContaining([expect.stringContaining('/search/results/dubrovnik-croatia/anywhere/2026-12-26/no-return'), expect.stringContaining('/search/results/tivat-montenegro/anywhere/2026-12-26/no-return')]))
+    // Dubai is outside Europe, London over 100 €
+    expect(r.results.map((k) => [k.name, k.facts])).toEqual([
+      ['Dubrovnik → Barcelona Spain', [{ label: 'price', value: '45 €' }, { label: 'flight', value: 'Dubrovnik → Barcelona Spain 26.12' }]],
+      ['Dubrovnik → Milan Italy', [{ label: 'price', value: '62 €' }, { label: 'flight', value: 'Dubrovnik → Milan Italy 26.12' }]],
+    ])
+    expect(r.results[0]).toMatchObject({ url: 'https://www.kiwi.com/en/search/results/dubrovnik-croatia/barcelona-spain/2026-12-26/no-return', what: 'kiwi.com · one way, the lowest price for the day', why: '' })
+    // a page Kiwi does not show is said, and Kiwi is not asked again in that run (as for any two places)
+    expect(r.note).toBe('2 destinations, 1 outside Europe, 1 over 100; blocked: could not open: net::ERR_TIMED_OUT')
+    // the page's own links to its search are not destinations
+    const doc = new DOMParser().parseFromString('<a href="/en/search/results/dubrovnik-croatia/anywhere/2026-12-26/no-return">Anywhere from 20 €</a>', 'text/html')
+    expect(kiwiDestinationsExtract(doc).items).toEqual([])
   })
 
   it('no date or no trip: nothing to type in, the search alone answers', async () => {
@@ -60,16 +121,16 @@ describe('a trip in any task: the route and date go into the sites', () => {
     expect(list.every((x) => x.key.startsWith('trip:'))).toBe(true)
     const d = departureResults(
       [
-        { site: 'bus.example', url: 'https://bus.example/r', date: '2026-12-25', dep: '06:40', arr: '09:05', price: 12, currency: 'EUR', priceText: '12 €', text: 'RegioJet' },
-        { site: 'bus.example', url: 'https://bus.example/r', date: '2026-12-25', dep: '10:15', arr: '12:40', price: 9, currency: 'EUR', priceText: '9 €', text: 'FlixBus' },
-        { site: 'bus.example', url: 'https://bus.example/r', date: '2026-12-25', text: 'no time, no price' },
+        { site: 'bus.example', url: 'https://bus.example/r', date: '2026-12-25', dep: '06:40', arr: '09:05', price: 12, currency: 'EUR', priceText: '12 €', text: 'Острава ÚAN 06:40 → Брно 09:05 RegioJet 12 €', route: 'Острава ÚAN → Брно RegioJet' },
+        { site: 'bus.example', url: 'https://bus.example/r', dep: '10:15', arr: '12:40', price: 9, currency: 'EUR', priceText: '9 €', text: 'Острава 10:15 → Брно 12:40 FlixBus 9 €', route: 'Острава → Брно FlixBus' },
+        { site: 'bus.example', url: 'https://bus.example/r', date: '2026-12-25', text: 'no time, no price', route: '' },
       ],
-      { from: 'Острава', to: 'Брно' },
       'ru'
     )
-    expect(d.map((x) => [x.name, x.fit, x.facts?.[1].value])).toEqual([
-      ['bus.example: Острава → Брно 06:40–09:05', 72, '25.12 06:40 → 09:05'],
-      ['bus.example: Острава → Брно 10:15–12:40', 80, '25.12 10:15 → 12:40'],
+    // named and dated from the row; a row with no date of its own gets no date fact (never the asked day)
+    expect(d.map((x) => [x.name, x.fit, x.facts?.[1]])).toEqual([
+      ['bus.example: Острава ÚAN → Брно RegioJet 06:40–09:05', 72, { label: 'рейс', value: 'Острава ÚAN → Брно RegioJet 25.12 06:40–09:05' }],
+      ['bus.example: Острава → Брно FlixBus 10:15–12:40', 70, { label: 'маршрут', value: 'Острава → Брно FlixBus 10:15–12:40' }],
     ])
   })
 })

@@ -2,8 +2,8 @@ import type { Prompt } from '../agents/leads/prompts'
 import type { LeadStore } from '../agents/leads/pipeline'
 import type { Lead } from '../agents/leads/types'
 import { parseDates } from './dates'
-import type { Llm } from './intent'
-import { curSign, kiwiPlace, legText, searchFlights, type FlightResult, type Trip } from './recipes/kiwi'
+import { maxPriceOf, type Llm } from './intent'
+import { countrySlug, curSign, EUROPE, kiwiPlace, legText, searchAnywhere, searchFlights, type Destination, type FlightResult, type Trip } from './recipes/kiwi'
 import type { BrowseDeps } from './engine'
 import type { Departure } from './taskPage'
 import type { FlightOffer } from './types'
@@ -31,6 +31,30 @@ export type TripAsk = {
   flexOut?: boolean
   transport: Transport
   lang: 'en' | 'ru'
+  /**
+   * What the destination is: one place, a country, or a region / "anywhere" ("any European city", "куда угодно"). Only
+   * one place is typed into a ticket site's form; the others go to Kiwi's anywhere page.
+   */
+  toKind?: 'place' | 'country' | 'anywhere'
+  /** A region named for "anywhere" ("Europe"): only its countries are kept. */
+  region?: string
+  /** More starting places joined by "or" ("from Dubrovnik or Tivat"). */
+  fromMore?: Array<{ name: string; city: string; country: string }>
+  /** The highest price named, in its currency (Kiwi shows prices in it). */
+  maxPrice?: number
+  currency?: string
+}
+
+const ANYWHERE = /(?<!\p{L})(?:anywhere|any(?:\s+\p{L}+)?\s+(?:city|cities|destination|destinations|place|places|airport|country)|wherever|somewhere|куда угодно|куда-нибудь|куда-то|в люб\S*\s+(?:\p{L}+\s+)?(?:город|страну|точку|место|направлени)\S*|люб\S*\s+(?:город|направлени|мест)\S*)(?!\p{L})/iu
+const REGIONS: Array<[RegExp, string]> = [[/europ|европ/i, 'Europe']]
+
+/** A destination that is no one place: "any European city", "anywhere in Europe", "куда угодно", "в любой город Европы". */
+export function anywhereIn(text: string): { region?: string } | undefined {
+  const m = ANYWHERE.exec(text)
+  if (!m) return undefined
+  // the region named beside it ("any European city", "в любой город Европы", "anywhere in Europe")
+  const near = text.slice(Math.max(0, m.index - 40), m.index + m[0].length + 40)
+  return { region: REGIONS.find(([re]) => re.test(near))?.[1] }
 }
 
 const TRIP_WORDS = /билет|ticket|рейс|flight|перел[её]т|авиа|\bfly\b|лететь|полететь|автобус|\bbus\b|coach|поезд|\btrain\b|электричк|маршрутк|ехать|поехать|доехать|добраться|travel to|get to|туда и обратно|round trip|one way|в одну сторону/i
@@ -44,17 +68,26 @@ export function transportOf(text: string): Transport {
 }
 
 const place = { type: 'object', properties: { name: { type: 'string' }, city: { type: 'string' }, country: { type: 'string' } }, required: ['name', 'city', 'country'], additionalProperties: false }
+const dest = {
+  type: 'object',
+  properties: { name: { type: 'string' }, city: { type: 'string' }, country: { type: 'string' }, kind: { type: 'string', enum: ['place', 'country', 'region', 'anywhere'] } },
+  required: ['name', 'city', 'country', 'kind'],
+  additionalProperties: false,
+}
 
 /** The one model question for a trip: where from and where to, as named and in English. */
 export function tripPrompt(text: string): Prompt {
   return {
     system:
-      'You read a travel request. Return where the trip starts ("from") and where it goes ("to"): "name" is the place ' +
-      'as the request names it, in the request\'s language, in the nominative case (for example "Минск", not ' +
-      '"Минска"); "city" and "country" are the same place in English. Only places the request names.',
+      'You read a travel request. Return where the trip starts ("from": every starting place the request names, ' +
+      'several when joined by "or") and where it goes ("to"): "name" is the place as the request names it, in the ' +
+      'request\'s language, in the nominative case (for example "Минск", not "Минска"); "city" and "country" are the ' +
+      'same place in English. "kind" of "to": "place" for a city or airport, "country" for a whole country (city ' +
+      'empty), "region" for a part of the world ("any European city": country empty, city empty), "anywhere" when ' +
+      'any destination will do. Only places the request names.',
     user: text.slice(0, 600),
-    schema: { type: 'object', properties: { from: place, to: place }, required: ['from', 'to'], additionalProperties: false },
-    maxTokens: 160,
+    schema: { type: 'object', properties: { from: { type: 'array', items: place, minItems: 1, maxItems: 4 }, to: dest }, required: ['from', 'to'], additionalProperties: false },
+    maxTokens: 260,
     temperature: 0,
   }
 }
@@ -64,31 +97,58 @@ export function tripPrompt(text: string): Prompt {
  * nothing to enter, and the search alone answers). `areas` are the places the task's plan named.
  */
 export async function tripOf(text: string, areas: string[], today: Date, llm?: Llm): Promise<TripAsk | undefined> {
-  // a ticket or a way of travelling, and two places: "репетитор - математика завтра" is no trip
-  if (!TRIP_WORDS.test(text) || (!ROUTE.test(text) && areas.length < 2)) return undefined
+  // a ticket or a way of travelling, and two places (or a start and "anywhere"): "репетитор - математика завтра" is no trip
+  const any = anywhereIn(text)
+  if (!TRIP_WORDS.test(text) || (!ROUTE.test(text) && !any && areas.length < 2)) return undefined
   const d = parseDates(text, today)
   if (!d.out) return undefined
   const lang = /[а-яё]/i.test(text) ? 'ru' : 'en'
   const oneWay = /one[- ]way|в одну сторону|без обратного/i.test(text)
   const returns = /обратн|назад|возвра|\bback\b|\breturn|round[- ]trip|туда[- ]и[- ]обратно|туда-обратно/i.test(text)
   const flexOut = !oneWay && !returns && !!d.back
-  const base = { out: d.out, back: oneWay ? undefined : d.back, ...(flexOut ? { flexOut } : {}), transport: transportOf(text), lang } as const
+  const budget = maxPriceOf(text)
+  const base = {
+    out: d.out,
+    back: oneWay ? undefined : d.back,
+    ...(flexOut ? { flexOut } : {}),
+    transport: transportOf(text),
+    lang,
+    ...(budget ? { maxPrice: budget.value, currency: budget.currency } : {}),
+  } as const
   const plan = areas.map((a) => a.split(',')[0].trim()).filter(Boolean)
   const planned = plan.length >= 2 && plan[0].toLowerCase() !== plan[1].toLowerCase()
+  type P = { name?: string; city?: string; country?: string; kind?: string }
   if (llm) {
     try {
-      const a = (await llm(tripPrompt(text))) as { from?: { name?: string; city?: string; country?: string }; to?: { name?: string; city?: string; country?: string } }
-      const en = (x?: { city?: string; country?: string }) => (x?.city?.trim() ? { city: x.city.trim(), country: (x.country ?? '').trim() } : undefined)
-      const from = a.from?.name?.trim() || a.from?.city?.trim()
+      const a = (await llm(tripPrompt(text))) as { from?: P | P[]; to?: P }
+      const froms = (Array.isArray(a.from) ? a.from : a.from ? [a.from] : []).filter((x) => (x.name || x.city)?.trim())
+      const en = (x?: P) => (x?.city?.trim() ? { city: x.city.trim(), country: (x.country ?? '').trim() } : undefined)
+      const first = froms[0]
+      const from = first?.name?.trim() || first?.city?.trim()
+      const more = froms
+        .slice(1)
+        .filter((x) => named(text, x.name?.trim() || x.city?.trim() || '') && en(x))
+        .map((x) => ({ name: (x.name || x.city)!.trim(), ...en(x)! }))
+      // a city the request names ("from Ostrava to Brno, any airline") stays one place; "any European city" never is one
+      const toName = a.to?.name?.trim() || a.to?.city?.trim() || ''
+      const onePlace = (!a.to?.kind || a.to.kind === 'place') && !!toName && named(text, toName) && !anywhereIn(toName)
+      const kind = onePlace ? 'place' : any || a.to?.kind === 'region' || a.to?.kind === 'anywhere' ? 'anywhere' : a.to?.kind === 'country' && a.to.country?.trim() ? 'country' : 'place'
+      if (from && named(text, from) && kind !== 'place') {
+        // "any European city": no place to type into a form; Kiwi's anywhere page (or the country's) instead
+        const region = any?.region ?? (a.to?.kind === 'region' ? REGIONS.find(([re]) => re.test(`${a.to?.name} ${a.to?.city}`))?.[1] : undefined)
+        const to = kind === 'country' ? a.to!.country!.trim() : (a.to?.name?.trim() || (lang === 'ru' ? 'куда угодно' : 'anywhere'))
+        return { ...base, from, to, fromEn: en(first), toKind: kind, ...(region ? { region } : {}), ...(kind === 'country' ? { toEn: { city: '', country: a.to!.country!.trim() } } : {}), ...(more.length ? { fromMore: more } : {}) }
+      }
       const to = a.to?.name?.trim() || a.to?.city?.trim()
-      if (from && to && from.toLowerCase() !== to.toLowerCase() && named(text, from) && named(text, to)) return { ...base, from, to, fromEn: en(a.from), toEn: en(a.to) }
+      if (from && to && from.toLowerCase() !== to.toLowerCase() && named(text, from) && named(text, to)) return { ...base, from, to, fromEn: en(first), toEn: en(a.to), toKind: 'place', ...(more.length ? { fromMore: more } : {}) }
       // the model's names are not the request's own words: the plan's places, still with the English names for Kiwi
-      if (planned && en(a.from) && en(a.to)) return { ...base, from: plan[0], to: plan[1], fromEn: en(a.from), toEn: en(a.to) }
+      if (planned && !any && en(first) && en(a.to)) return { ...base, from: plan[0], to: plan[1], fromEn: en(first), toEn: en(a.to), toKind: 'place' }
     } catch {
       // no model answer: the plan's places
     }
   }
-  if (planned) return { ...base, from: plan[0], to: plan[1] }
+  if (any && plan.length) return { ...base, from: plan[0], to: lang === 'ru' ? 'куда угодно' : 'anywhere', toKind: 'anywhere', ...(any.region ? { region: any.region } : {}) }
+  if (planned) return { ...base, from: plan[0], to: plan[1], toKind: 'place' }
   return undefined
 }
 
@@ -169,36 +229,85 @@ export function flightResults(r: FlightResult, lang: 'en' | 'ru'): Kept[] {
   return out
 }
 
-/** A ticket site's departures for the day typed into its form, each its own result. */
-export function departureResults(list: Departure[], ask: { from: string; to: string }, lang: 'en' | 'ru'): Kept[] {
+/**
+ * A ticket site's departures after the route and date were typed into its form, each its own result, named from
+ * the row's own words (its stations, carrier), dated from the row or the results header, never from the ask.
+ */
+export function departureResults(list: Departure[], lang: 'en' | 'ru'): Kept[] {
   const ru = lang === 'ru'
   const priced = list.filter((d) => d.dep && (d.price !== undefined || d.priceText))
   const cheapest = Math.min(...priced.map((d) => d.price ?? Infinity))
   return priced.slice(0, 30).map((d) => ({
-    key: `trip:${d.site}|${d.date}|${d.dep}|${d.arr ?? ''}|${d.price ?? d.priceText}`,
-    name: `${d.site}: ${ask.from} → ${ask.to} ${d.dep}${d.arr ? `–${d.arr}` : ''}`,
+    key: `trip:${d.site}|${d.date ?? 'date?'}|${d.dep}|${d.arr ?? ''}|${d.price ?? d.priceText}|${d.route}`,
+    name: `${d.site}: ${d.route} ${d.dep}${d.arr ? `–${d.arr}` : ''}`.trim(),
     what: d.text.slice(0, 120),
-    location: `${ask.from} — ${ask.to}`,
-    fit: d.price !== undefined && d.price === cheapest ? 80 : 72,
-    why: '',
+    location: d.route,
+    fit: (d.price !== undefined && d.price === cheapest ? 80 : 72) - (d.date ? 0 : 10),
+    why: d.date ? '' : ru ? 'дата на сайте не указана' : 'the site shows no date for it',
     url: d.url,
+    // the row's own route and date in one line ("Острава ÚAN → Брно 25.12 06:40–09:05"), as Kiwi's fares have it; a
+    // row with no date of its own gets no date at all (the asked day is never written in)
     facts: [
       { label: ru ? 'цена' : 'price', value: d.priceText ?? (d.price !== undefined ? money(d.price, d.currency ?? '') : '') },
-      { label: ru ? 'отправление' : 'departs', value: `${d.date.split('-').reverse().slice(0, 2).join('.')} ${d.dep}${d.arr ? ` → ${d.arr}` : ''}` },
+      d.date
+        ? { label: ru ? 'рейс' : 'departs', value: `${d.route} ${d.date.split('-').reverse().slice(0, 2).join('.')} ${d.dep}${d.arr ? `–${d.arr}` : ''}`.trim() }
+        : { label: ru ? 'маршрут' : 'route', value: `${d.route} ${d.dep}${d.arr ? `–${d.arr}` : ''}`.trim() },
     ],
   }))
 }
 
-/** Flights for the trip on Kiwi (any two places: Kiwi's address is built from the English names). */
-export async function tripFlights(deps: BrowseDeps, ask: TripAsk, currency?: string): Promise<{ results: Kept[]; result?: FlightResult }> {
-  if (!ask.fromEn || !ask.toEn) return { results: [] }
+/** Kiwi's destinations for a region or "anywhere": each destination with its lowest price for a day, cheapest first. */
+export function anywhereResults(list: Destination[], region: string | undefined, lang: 'en' | 'ru'): Kept[] {
+  const ru = lang === 'ru'
+  return list.slice(0, 30).map((d, i) => ({
+    key: `trip:kiwi|anywhere|${d.from}|${(d.slug ?? d.name).toLowerCase()}|${d.date ?? ''}|${d.price}`,
+    name: `${d.from} → ${d.name}${d.carriers.length ? ` (${d.carriers.join(' + ')})` : ''}`,
+    what: `kiwi.com · ${d.url.includes('/no-return') ? (ru ? 'в одну сторону' : 'one way') : ru ? 'туда-обратно' : 'round trip'}, ${ru ? 'самая низкая цена на день' : 'the lowest price for the day'}`,
+    location: `${d.from} — ${d.name}`,
+    fit: Math.max(55, 85 - i),
+    why: region && !d.country ? (ru ? `страна не указана: проверьте, что это ${region}` : `the page does not say the country: check it is in ${region}`) : '',
+    url: d.url,
+    facts: [
+      { label: ru ? 'цена' : 'price', value: money(d.price, d.currency) },
+      // the route and the day the page showed, in one line as Kiwi's fares have it ("Dubrovnik → Barcelona 26.12")
+      { label: ru ? 'рейс' : 'flight', value: `${d.from} → ${d.name}${d.date ? ` ${d.date.split('-').reverse().slice(0, 2).join('.')}` : ''}` },
+    ],
+  }))
+}
+
+/** Every day from a to b (ISO dates), both included, at most `max`. */
+function days(a: string, b: string | undefined, max: number): string[] {
+  const out: string[] = []
+  for (let d = new Date(`${a}T12:00:00Z`); out.length < max && (!b || d <= new Date(`${b}T12:00:00Z`)); d.setUTCDate(d.getUTCDate() + 1)) {
+    out.push(d.toISOString().slice(0, 10))
+    if (!b) break
+  }
+  return out
+}
+
+/** Flights for the trip on Kiwi: any two places (addresses from the English names), or a region / "anywhere". */
+export async function tripFlights(deps: BrowseDeps, ask: TripAsk, currency?: string): Promise<{ results: Kept[]; result?: FlightResult; note?: string }> {
+  if (!ask.fromEn) return { results: [] }
+  const from = [kiwiPlace(ask.fromEn.city, ask.fromEn.country), ...(ask.fromMore ?? []).map((x) => kiwiPlace(x.city, x.country))]
+  const cur = (currency ?? ask.currency ?? 'eur').toLowerCase()
+  if (ask.toKind === 'anywhere' || ask.toKind === 'country') {
+    const country = ask.toKind === 'country' && ask.toEn?.country ? countrySlug(ask.toEn.country) : undefined
+    const base = { from, days: ask.flexOut || !ask.back ? days(ask.out, ask.flexOut ? ask.back : undefined, 5) : [ask.out], back: ask.flexOut ? undefined : ask.back, currency: cur, maxPrice: ask.maxPrice }
+    let r = await searchAnywhere(deps, { ...base, to: country ?? 'anywhere', countries: country ? [country] : ask.region === 'Europe' ? EUROPE : undefined })
+    // a country Kiwi does not take as a destination: its anywhere page, that country's places only
+    if (country && !r.destinations.length && !r.blocked.length) r = await searchAnywhere(deps, { ...base, to: 'anywhere', countries: [country] })
+    const note = `${r.destinations.length} destinations${r.dropped.region ? `, ${r.dropped.region} outside ${country ?? ask.region}` : ''}${r.dropped.price ? `, ${r.dropped.price} over ${ask.maxPrice}` : ''}${r.blocked.length ? `; blocked: ${r.blocked[0]}` : ''}`
+    return { results: anywhereResults(r.destinations, country ?? ask.region, ask.lang), note }
+  }
+  if (!ask.toEn) return { results: [] }
   const trip: Trip = {
-    from: [kiwiPlace(ask.fromEn.city, ask.fromEn.country)],
+    from,
     to: [kiwiPlace(ask.toEn.city, ask.toEn.country)],
     out: ask.out,
     back: ask.back,
     flexOut: ask.flexOut,
-    currency: currency ?? 'eur',
+    maxPrice: ask.maxPrice,
+    currency: cur,
     nearby: true,
   }
   const result = await searchFlights(deps, trip, ask.lang, 2)

@@ -4,7 +4,8 @@ import type { Run } from '../agents/leads/types'
 import { askedWriting, writeTaskMessages } from '../sales/taskMessages'
 import { Blocked, hostOf, type BrowseDeps } from './engine'
 import { PageBook, withEvidence } from './evidence'
-import { contactLines, readTaskPage, type TaskPageOptions } from './taskPage'
+import { contactLines, readTaskPage, type RouteAsk, type TaskPageOptions } from './taskPage'
+import { kiwiPlace } from './recipes/kiwi'
 import { stepLine, Trace } from './trace'
 import { departureResults, keepResults, tripFlights, tripOf, type TripAsk } from './trips'
 import { buyPrompt, homeCountry, maxPriceOf, productOf, shopCountry } from './intent'
@@ -50,6 +51,21 @@ export type TaskBrowseOptions = {
 
 type Ctx = { runId: string; store: LeadStore; lang: 'en' | 'ru'; opts: TaskPageOptions; trip?: TripAsk; signal?: AbortSignal; log: (line: string) => void }
 
+/** What a ticket site's form gets, and every way its rows may name the places (as named, English, airport codes). */
+export function routeAsk(trip: TripAsk): RouteAsk {
+  const names = (named: string, en?: { city: string; country: string }) => {
+    const out = [named]
+    if (en?.city) out.push(en.city, ...kiwiPlace(en.city, en.country).codes)
+    return [...new Set(out.filter(Boolean))]
+  }
+  const days: string[] = []
+  for (let d = new Date(`${trip.out}T12:00:00Z`); days.length < 31; d.setUTCDate(d.getUTCDate() + 1)) {
+    days.push(d.toISOString().slice(0, 10))
+    if (!trip.flexOut || !trip.back || days[days.length - 1] >= trip.back) break
+  }
+  return { from: trip.from, to: trip.to, date: trip.out, back: trip.back, lang: trip.lang, fromNames: names(trip.from, trip.fromEn), toNames: names(trip.to, trip.toEn), days }
+}
+
 /** A guessed contacts address ("/contacts", "/kontakty"): the pipelines try a few when a page shows no phone. */
 const GUESSED = /^\/(contact|contacts|kontakty|kontakt|contact-us|contacts-us)\/?$/i
 
@@ -86,7 +102,7 @@ export function taskBrowse(o: TaskBrowseOptions): { browse: TaskBrowse; book: Pa
         book.put({ url, final: p.final, text: p.content, via: 'window', departures: p.route?.departures.length })
         if (origin && opts.contacts) contactsOf.set(origin, p.contactsPage ? `[${p.contactsPage}]\n${contactLines(p, lang)}` : '')
         if (ctx && p.route?.entered && p.route.departures.length) {
-          const kept = await keepResults(ctx.store, ctx.runId, departureResults(p.route.departures, p.route.ask, lang), `${p.route.ask.from} → ${p.route.ask.to}`, hostOf(p.final), (o.now ?? Date.now)())
+          const kept = await keepResults(ctx.store, ctx.runId, departureResults(p.route.departures, lang), `${p.route.ask.from} → ${p.route.ask.to}`, hostOf(p.final), (o.now ?? Date.now)())
           ctx.log(`${hostOf(p.final)}: ${kept} departures kept`)
         }
         return { title: p.title, content: p.content, url: p.final, links: p.links }
@@ -123,14 +139,19 @@ export function taskBrowse(o: TaskBrowseOptions): { browse: TaskBrowse; book: Pa
       if (!trip && kind === 'offer' && (run.brief.watch || wantsToBuy(run.brief.description))) return shopStep(run, text, store, signal, log, lang)
       if (!trip) return
       ctx.trip = trip
-      ctx.opts = { ...ctx.opts, route: { from: trip.from, to: trip.to, date: trip.out, back: trip.back, lang } }
-      log(`trip: ${trip.from} → ${trip.to}, ${trip.out}${trip.back ? ` – ${trip.back}` : ''} (${trip.transport}): dates go into each ticket site's own search`)
+      const place = !trip.toKind || trip.toKind === 'place'
+      // only one place can be typed into a ticket site's form: "any European city" leaves those sites to the search
+      if (place) ctx.opts = { ...ctx.opts, route: routeAsk(trip) }
+      log(
+        `trip: ${trip.from} → ${trip.to}, ${trip.out}${trip.back ? ` – ${trip.back}` : ''} (${trip.transport}): ` +
+          (place ? "dates go into each ticket site's own search" : `${trip.toKind === 'country' ? 'a country' : 'no one place'} to go to: Kiwi's anywhere page; ticket sites by the search only`)
+      )
       if (trip.transport !== 'flight' && trip.transport !== 'any') return
       try {
         const deps = await o.deps(trace, lang, signal)
         const r = await tripFlights(deps, trip)
         const kept = await keepResults(store, run.id, r.results, `${trip.from} → ${trip.to}`, 'kiwi.com', (o.now ?? Date.now)())
-        log(`kiwi.com: ${kept} fares kept${r.result?.blocked.length ? ` (blocked: ${r.result.blocked.map((b) => b.why).join('; ')})` : ''}`)
+        log(`kiwi.com: ${kept} fares kept${r.note ? ` (${r.note})` : ''}${r.result?.blocked.length ? ` (blocked: ${r.result.blocked.map((b) => b.why).join('; ')})` : ''}`)
       } catch (e) {
         log(`kiwi.com not read: ${String((e as Error)?.message ?? e).slice(0, 120)}`)
       }

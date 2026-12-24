@@ -11,11 +11,17 @@ import type { SnapButton, SnapField, Snapshot } from './types'
  * the search snippet. Code does the work, no model; the words typed into a site are shown in "What I did".
  */
 
-/** A trip to type into a ticket site's own form: places as the person named them, dates as yyyy-mm-dd. */
-export type RouteAsk = { from: string; to: string; date: string; back?: string; lang: 'en' | 'ru' }
+/**
+ * A trip to type into a ticket site's own form: places as the person named them, dates as yyyy-mm-dd. `fromNames` and
+ * `toNames` are every way a row may name them (as named, in English, airport codes); `days` every day asked.
+ */
+export type RouteAsk = { from: string; to: string; date: string; back?: string; lang: 'en' | 'ru'; fromNames?: string[]; toNames?: string[]; days?: string[] }
 
-/** One departure as a ticket site lists it after the route and date were typed in. */
-export type Departure = { site: string; url: string; date: string; dep?: string; arr?: string; price?: number; currency?: string; priceText?: string; text: string }
+/**
+ * One departure as a ticket site lists it after the route and date were typed in: its date from its own row or the
+ * results header (undefined: the site does not say), `route` the row's own words for where it goes.
+ */
+export type Departure = { site: string; url: string; date?: string; dep?: string; arr?: string; price?: number; currency?: string; priceText?: string; text: string; route: string }
 
 export type TaskPage = {
   /** The address asked for, and where the window ended. */
@@ -219,6 +225,108 @@ export function ratingExtract(doc: Document): { rating?: number; count?: number 
 const hasForm = (s: Pick<Snapshot, 'fields'>) => s.fields.some((f) => f.tag === 'textarea') && s.fields.some((f) => /mail|phone|tel|телефон|почт|имя|name/i.test(`${f.type} ${f.name} ${f.label}`))
 const sameHost = (a: string, b: string) => hostOf(a) === hostOf(b)
 
+const MONTHS: Array<[RegExp, number]> = [
+  [/^(jan|янв)/i, 1], [/^(feb|фев)/i, 2], [/^(mar|мар)/i, 3], [/^(apr|апр)/i, 4], [/^(may|ма[йя])/i, 5], [/^(jun|июн)/i, 6],
+  [/^(jul|июл)/i, 7], [/^(aug|авг)/i, 8], [/^(sep|сен)/i, 9], [/^(oct|окт)/i, 10], [/^(nov|ноя)/i, 11], [/^(dec|дек)/i, 12],
+]
+const MON = String.raw`(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|янв|фев|мар|апр|ма[йя]|июн|июл|авг|сен|окт|ноя|дек)\p{L}*\.?`
+const NOT_MONEY = String.raw`(?!\s?(?:€|\$|£|₽|р\.|руб|Br\b|BYN|EUR|USD|zł|Kč|CZK|грн))`
+const ROW_TIME = /(?<![\d:])(?:[01]?\d|2[0-3]):[0-5]\d(?![\d:])/g
+const ROW_PRICE = /(?:€|\$|£|zł|Br|BYN|руб\.?|р\.|₽|EUR|USD|PLN|GBP|RUB|CZK|Kč)\s?\d[\d\s.,]*|\d[\d\s.,]*\s?(?:€|\$|£|zł|Br|BYN|руб\.?|р\.|₽|EUR|USD|PLN|GBP|RUB|CZK|Kč)/g
+const CURRENCY_CODES = /^(EUR|USD|GBP|PLN|RUB|BYN|CZK|UAH|KZT|CHF|SEK|NOK|DKK|HUF|RON|BGN|TRY|VIP|WIFI|USB)$/
+
+/** The first date a row (or a results header) writes, as yyyy-mm-dd; the year from `near` when the row has none. */
+export function dateInRow(text: string, near: string): string | undefined {
+  const [ny, nm] = near.split('-').map(Number)
+  const iso = (y: number | undefined, m: number, d: number) => {
+    if (!(m >= 1 && m <= 12 && d >= 1 && d <= 31)) return undefined
+    // "Mar 20" asked about in December is next March
+    const year = y ? (y < 100 ? 2000 + y : y) : m < nm - 6 ? ny + 1 : m > nm + 6 ? ny - 1 : ny
+    return `${year}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`
+  }
+  const found: Array<{ at: number; date?: string }> = []
+  const a = /(\d{4})-(\d{2})-(\d{2})/.exec(text)
+  if (a) found.push({ at: a.index, date: iso(Number(a[1]), Number(a[2]), Number(a[3])) })
+  const b = new RegExp(String.raw`(?<![\d.:,])(\d{1,2})[./](\d{1,2})(?:[./](\d{2,4}))?(?![\d:])` + NOT_MONEY).exec(text)
+  if (b) found.push({ at: b.index, date: iso(b[3] ? Number(b[3]) : undefined, Number(b[2]), Number(b[1])) })
+  const c = new RegExp(String.raw`(?<!\d)(\d{1,2})\s+${MON}(?:\s+(\d{4}))?`, 'iu').exec(text)
+  if (c) found.push({ at: c.index, date: iso(c[3] ? Number(c[3]) : undefined, MONTHS.find(([re]) => re.test(c[2]))![1], Number(c[1])) })
+  const d = new RegExp(String.raw`(?<!\p{L})${MON}\s+(\d{1,2})(?!\d)(?:,?\s+(\d{4}))?`, 'iu').exec(text)
+  if (d) found.push({ at: d.index, date: iso(d[3] ? Number(d[3]) : undefined, MONTHS.find(([re]) => re.test(d[1]))![1], Number(d[2])) })
+  return found.filter((x) => x.date).sort((x, y) => x.at - y.at)[0]?.date
+}
+
+/** Where a row first names a place (as named, in English, or its airport code), else -1. */
+export function mentionAt(text: string, names: string[]): number {
+  let best = -1
+  for (const n of names) {
+    const name = n.trim()
+    if (!name) continue
+    let at = -1
+    if (/^[A-Z]{3}$/.test(name)) at = new RegExp(`(?<![A-Za-z])${name}(?![A-Za-z])`).exec(text)?.index ?? -1
+    else {
+      const word = name.split(/[^\p{L}\p{N}]+/u).sort((x, y) => y.length - x.length)[0] ?? ''
+      if (word.length < 3) continue
+      const stem = word.toLowerCase().replace(/ё/g, 'е').slice(0, Math.max(3, Math.min(5, word.length - 1)))
+      at = new RegExp(`(?<!\\p{L})${stem.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'iu').exec(text.replace(/ё/g, 'е'))?.index ?? -1
+    }
+    if (at >= 0 && (best < 0 || at < best)) best = at
+  }
+  return best
+}
+
+/** A row's own words for where it goes: without its times, prices, dates and durations. */
+export function routeWords(text: string): string {
+  return text
+    .replace(ROW_TIME, ' ')
+    .replace(ROW_PRICE, ' ')
+    .replace(/\d{4}-\d{2}-\d{2}|(?<![\d:])\d{1,2}[./]\d{1,2}(?:[./]\d{2,4})?/g, ' ')
+    .replace(new RegExp(String.raw`(?<!\p{L})(?:(?:mon|tue|wed|thu|fri|sat|sun|пн|вт|ср|чт|пт|сб|вс)\p{L}*\.?,?\s+)?(?:\d{1,2}\s+${MON}|${MON}\s+\d{1,2})(?!\d)(?:,?\s+\d{4})?`, 'giu'), ' ')
+    .replace(/(?<![\p{L}\d])\d+\s*(?:h|hr|hrs|m|min|ч|час\p{L}*|мин)(?!\p{L})\.?/giu, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/^[\s,·|–—→-]+|[\s,·|–—→-]+$/g, '')
+    .slice(0, 80)
+}
+
+export type RawRow = { times: string[]; price: string; text: string; link: string }
+
+/**
+ * The rows a form search really gave for the asked trip (owner's 12-24 run: a site's own static listings of other
+ * routes and months were kept as departures on the asked day): rows that were on the page before the search are
+ * not results; a row must name the start (and the end) itself, the first airport code it names must be the
+ * start's; its date is its own or the results header's, and a date outside the asked days is not kept.
+ */
+export function formRows(rows: RawRow[], before: RawRow[], ask: RouteAsk, header: string, site: string, pageUrl: string): { departures: Departure[]; fresh: number; otherPlace: number; otherDate: number } {
+  const norm = (t: string) => t.replace(/\s+/g, ' ').trim().toLowerCase()
+  const seen = new Set(before.map((r) => norm(r.text)))
+  const fresh = rows.filter((r) => !seen.has(norm(r.text)))
+  const fromNames = ask.fromNames?.length ? ask.fromNames : [ask.from]
+  const toNames = ask.toNames?.length ? ask.toNames : [ask.to]
+  const fromCodes = fromNames.filter((n) => /^[A-Z]{3}$/.test(n))
+  const days = ask.days?.length ? ask.days : [ask.date, ...(ask.back ? [ask.back] : [])]
+  const headerDate = dateInRow(header, ask.date)
+  const out: Departure[] = []
+  let otherPlace = 0
+  let otherDate = 0
+  for (const r of fresh) {
+    const f = mentionAt(r.text, fromNames)
+    const t = mentionAt(r.text, toNames)
+    const codes = (r.text.match(/(?<![A-Za-z])[A-Z]{3}(?![A-Za-z])/g) ?? []).filter((c) => !CURRENCY_CODES.test(c))
+    if (f < 0 || t < 0 || t < f || (fromCodes.length && codes.length && !fromCodes.includes(codes[0]))) {
+      otherPlace++
+      continue
+    }
+    const date = dateInRow(r.text, ask.date) ?? headerDate
+    if (date && !days.includes(date)) {
+      otherDate++
+      continue
+    }
+    const p = r.price ? parsePrice(r.price, '') : undefined
+    out.push({ site, url: r.link || pageUrl, date, dep: r.times[0], arr: r.times[1], price: p?.value, currency: p?.currency || undefined, priceText: r.price || undefined, text: r.text, route: routeWords(r.text) })
+  }
+  return { departures: out, fresh: fresh.length, otherPlace, otherDate }
+}
+
 /** Types the route and date into the site's own form, picks its suggestions, sends it, reads the departures. */
 async function enterRoute(deps: BrowseDeps, w: SiteWindow, snap: Snapshot, ask: RouteAsk): Promise<NonNullable<TaskPage['route']>> {
   const site = w.site
@@ -226,6 +334,8 @@ async function enterRoute(deps: BrowseDeps, w: SiteWindow, snap: Snapshot, ask: 
   const d = dateForms(ask.date)
   deps.trace.sent(site, `${ask.from} → ${ask.to}, ${d.dmy}`, snap.url)
   const out: NonNullable<TaskPage['route']> = { ask, entered: false, url: snap.url, departures: [] }
+  // what the page lists before the search (a site's own "popular routes"): never results of it
+  const before = await w.extract(departuresExtract).catch(() => ({ items: [] as RawRow[] }))
   for (const [field, value] of [
     [f.from, ask.from],
     [f.to, ask.to],
@@ -244,15 +354,16 @@ async function enterRoute(deps: BrowseDeps, w: SiteWindow, snap: Snapshot, ask: 
   const btn = submitButton(snap.buttons, f.from.form)
   const sent = btn ? await w.act({ kind: 'click', id: btn.id }, 25_000) : await w.act({ kind: 'submit', id: f.to.id }, 25_000)
   if (!sent.ok) return { ...out, note: `the search form did not send: ${sent.error ?? ''}` }
-  const after = await w.snapshot({ maxText: 200, maxLinks: 1 })
+  const after = await w.snapshot({ maxText: 600, maxLinks: 1 })
   out.url = after.url
-  const page = await w.extract(departuresExtract).catch(() => ({ items: [] as Array<{ times: string[]; price: string; text: string; link: string }> }))
-  out.departures = page.items.map((x) => {
-    const p = x.price ? parsePrice(x.price, '') : undefined
-    return { site, url: x.link || after.url, date: ask.date, dep: x.times[0], arr: x.times[1], price: p?.value, currency: p?.currency || undefined, priceText: x.price || undefined, text: x.text }
-  })
+  const page = await w.extract(departuresExtract).catch(() => ({ items: [] as RawRow[] }))
+  const rows = formRows(page.items, before.items, ask, [after.title, ...after.headings].join(' · '), site, after.url)
+  // the same rows as before typing (a page's own listings, or nothing): no result of this search is kept (said in the trace)
+  if (!rows.fresh) return { ...out, note: 'the form gave no results' }
+  out.departures = rows.departures
   out.entered = true
-  deps.trace.add('checked', `${out.departures.length} departures on ${d.dmy}`, site, after.url)
+  const left = [rows.otherPlace ? `${rows.otherPlace} for other places` : '', rows.otherDate ? `${rows.otherDate} on other dates` : ''].filter(Boolean)
+  deps.trace.add('checked', `${out.departures.length} departures for ${ask.from} → ${ask.to}${left.length ? ` (left out: ${left.join(', ')})` : ''}`, site, after.url)
   return out
 }
 
@@ -275,9 +386,11 @@ export function pageContent(p: Omit<TaskPage, 'content' | 'links'>, lang: 'en' |
     parts.push(`[${ru ? 'Отзывы' : 'Reviews'} — ${p.reviews.url ?? p.final}]\n${[head, p.reviews.text ?? ''].filter(Boolean).join('\n')}`)
   }
   if (p.route?.entered) {
-    const d = dateForms(p.route.ask.date).dmy
-    const lines = p.route.departures.slice(0, 30).map((x) => `${x.dep ?? ''}–${x.arr ?? ''} · ${x.priceText ?? ''} · ${x.text.slice(0, 140)}`)
-    parts.push(`[${ru ? `Рейсы ${p.route.ask.from} → ${p.route.ask.to} на ${d}` : `Departures ${p.route.ask.from} → ${p.route.ask.to} on ${d}`} — ${p.route.url}]\n${lines.join('\n') || (ru ? 'сайт не показал рейсов на эту дату' : 'the site listed no departures for this date')}`)
+    // each row as the site wrote it (its own date, or none): the asked date is never written in for it
+    // each row with the date the site showed for it (in the row or its results header), never the asked one
+    const day = (x: Departure) => (x.date ? x.date.split('-').reverse().slice(0, 2).join('.') : ru ? 'дата не указана' : 'date not shown')
+    const lines = p.route.departures.slice(0, 30).map((x) => `${day(x)} · ${x.text.slice(0, 180)}`)
+    parts.push(`[${ru ? 'Рейсы, которые сайт показал после поиска в его форме' : 'Departures the site listed after a search in its form'} — ${p.route.url}]\n${lines.join('\n') || (ru ? 'сайт не показал подходящих рейсов' : 'the site listed no matching departures')}`)
   }
   return parts.join('\n\n')
 }

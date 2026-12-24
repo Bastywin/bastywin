@@ -16,7 +16,8 @@ export class FixtureEngine implements SiteEngine {
   private seq = 0
 
   constructor(
-    private pages: Array<{ match: (url: string) => boolean; file: string }>,
+    /** `submit`: a search form sent on this page shows that page at that address (no scripts run in these tests). */
+    private pages: Array<{ match: (url: string) => boolean; file: string; submit?: { url: string; file: string } }>,
     private torBlocked: string[] = []
   ) {}
 
@@ -28,6 +29,19 @@ export class FixtureEngine implements SiteEngine {
     if (!page) throw new Error('could not open: net::ERR_TIMED_OUT')
     const html = readFileSync(join(__dirname, '..', 'fixtures', page.file), 'utf8')
     const dom = new JSDOM(html, { url, runScripts: 'outside-only', pretendToBeVisual: true })
+    if (page.submit) {
+      const next = page.submit
+      dom.window.document.addEventListener(
+        'submit',
+        (e: Event) => {
+          e.preventDefault()
+          const body = readFileSync(join(__dirname, '..', 'fixtures', next.file), 'utf8')
+          dom.reconfigure({ url: next.url })
+          dom.window.document.documentElement.innerHTML = body.replace(/^[\s\S]*?<html[^>]*>/i, '').replace(/<\/html>[\s\S]*$/i, '')
+        },
+        true
+      )
+    }
     const id = `f${++this.seq}`
     this.wins.set(id, dom)
     return { id, loaded: true }

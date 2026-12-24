@@ -424,6 +424,149 @@ export async function searchFlights(deps: BrowseDeps, t: Trip, lang: 'en' | 'ru'
   return { trip: t, options, oneWay, searched: plan, blocked: [...blockedSites].map(([site, why]) => ({ site, why })), checkedAt: deps.now() }
 }
 
+// ---- a region, a country or "anywhere" as the destination
+
+/** Countries of Europe as Kiwi's addresses write them (the last part of "barcelona-spain"). */
+export const EUROPE = [
+  'albania', 'andorra', 'austria', 'belarus', 'belgium', 'bosnia-and-herzegovina', 'bulgaria', 'croatia', 'cyprus', 'czechia',
+  'czech-republic', 'denmark', 'estonia', 'finland', 'france', 'germany', 'greece', 'hungary', 'iceland', 'ireland', 'italy',
+  'kosovo', 'latvia', 'liechtenstein', 'lithuania', 'luxembourg', 'malta', 'moldova', 'monaco', 'montenegro', 'netherlands',
+  'north-macedonia', 'norway', 'poland', 'portugal', 'romania', 'russia', 'san-marino', 'serbia', 'slovakia', 'slovenia',
+  'spain', 'sweden', 'switzerland', 'turkey', 'ukraine', 'united-kingdom',
+]
+
+/** A country as the last part of Kiwi's place addresses ("Bosnia and Herzegovina" -> "bosnia-and-herzegovina"). */
+export const countrySlug = (country: string): string => norm(country).replace(/\s+/g, '-')
+
+/** The country part of a Kiwi place address, when it is one of `countries` ("barcelona-spain" -> "spain"). */
+export function countryOfSlug(slug: string, countries: string[] = EUROPE): string | undefined {
+  return countries.filter((c) => slug === c || slug.endsWith(`-${c}`)).sort((a, b) => b.length - a.length)[0]
+}
+
+/**
+ * The destinations a Kiwi "anywhere" (or country) page links to, each with its price (runs in the page). Kiwi's
+ * destination cards link to the search for that place; no other markup of theirs is assumed.
+ */
+export function kiwiDestinationsExtract(doc: Document): { items: Array<{ slug: string; date: string; text: string; price: string }> } {
+  const clean = (s: unknown) =>
+    String(s == null ? '' : s)
+      .replace(/[​-‏⁠﻿]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+  const PRICE = /(?:€|\$|£|₽)\s?\d[\d\s.,]*|\d[\d\s.,]*\s?(?:€|\$|£|₽|EUR|USD|GBP|RUB)/
+  // the card's words with a space between its parts ("Barcelona" "Spain" "from 45 €" are separate blocks)
+  const words = (el: Element): string => {
+    const out: string[] = []
+    const walk = (n: Node) => {
+      if (n.nodeType === 3) out.push(n.nodeValue || '')
+      else if (n.nodeType === 1 && !/^(SCRIPT|STYLE|SVG)$/i.test((n as Element).tagName)) n.childNodes.forEach(walk)
+    }
+    walk(el)
+    return clean(out.join(' '))
+  }
+  const items: Array<{ slug: string; date: string; text: string; price: string }> = []
+  for (const a of Array.from(doc.querySelectorAll('a[href*="/search/results/"]'))) {
+    const m = /\/search\/results\/([^/?#]+)\/([^/?#]+)(?:\/(\d{4}-\d{2}-\d{2}))?/.exec(a.getAttribute('href') || '')
+    if (!m || m[2] === 'anywhere') continue
+    let card: Element | null = a
+    for (let i = 0; i < 4 && card && !PRICE.test(words(card)); i++) card = card.parentElement
+    if (!card) continue
+    const t = words(card)
+    const pm = PRICE.exec(t)
+    if (!pm || t.length > 300) continue
+    items.push({ slug: m[2], date: m[3] || '', text: t.slice(0, 160), price: clean(pm[0]) })
+  }
+  return { items }
+}
+
+/** One destination with its lowest price found on Kiwi for one day (a region or "anywhere" search). */
+export type Destination = { slug?: string; name: string; country?: string; price: number; currency: string; date?: string; url: string; from: string; carriers: string[] }
+
+export type AnywhereSearch = {
+  from: KiwiPlace[]
+  /** 'anywhere', or a country's address part ("italy"). */
+  to: string
+  days: string[]
+  back?: string
+  currency?: string
+  /** Keep only destinations in these countries (a region: Europe), when the page says the country. */
+  countries?: string[]
+  maxPrice?: number
+}
+
+const titleOf = (slug: string) => slug.split('-')[0].replace(/^\p{L}/u, (c) => c.toUpperCase())
+
+/** Reads one "anywhere" page: result cards (destination = where the first leg lands) and destination cards. */
+export async function readAnywhere(deps: BrowseDeps, url: string, from: KiwiPlace, day: string): Promise<Destination[]> {
+  return withSite(deps, url, { waitFor: '[data-test="ResultCardWrapper"], [data-test="NoResultsWrapper"], a[href*="/search/results/"]', waitMs: 35_000 }, async (w) => {
+    const cards = await w.extract(kiwiExtract)
+    const links = await w.extract(kiwiDestinationsExtract)
+    const out: Destination[] = []
+    for (const o of toOffers(cards.offers, url, 'anywhere')) {
+      const leg = o.legs[0]
+      if (!leg?.to) continue
+      out.push({ name: leg.to, price: o.price, currency: o.currency, date: leg.depAt?.slice(0, 10) || day, url, from: leg.from || from.name, carriers: leg.carriers })
+    }
+    for (const x of links.items) {
+      const digits = x.price.replace(/[^\d]/g, '')
+      if (!digits) continue
+      const cur = /€|EUR/.test(x.price) ? 'EUR' : /\$|USD/.test(x.price) ? 'USD' : /£|GBP/.test(x.price) ? 'GBP' : /₽|RUB/.test(x.price) ? 'RUB' : 'EUR'
+      const words = x.text.replace(x.price, '').replace(/\b(from|od|от|ab|dès|desde)\b/gi, '').trim()
+      out.push({ slug: x.slug, name: words.slice(0, 60) || titleOf(x.slug), price: Number(digits), currency: cur, date: x.date || day, url: `https://www.kiwi.com/en/search/results/${from.slug}/${x.slug}/${x.date || day}/no-return`, from: from.name, carriers: [] })
+    }
+    return out
+  })
+}
+
+/**
+ * A region, a country or "anywhere" as the destination (owner's "any European city"): Kiwi's anywhere page for each
+ * starting place and day; each destination with its lowest price is one result, the region's countries only.
+ */
+export async function searchAnywhere(deps: BrowseDeps, a: AnywhereSearch, parallel = 2): Promise<{ destinations: Destination[]; searched: string[]; blocked: string[]; dropped: { region: number; price: number } }> {
+  const plan: Array<{ url: string; from: KiwiPlace; day: string }> = []
+  for (const f of a.from) {
+    for (const day of a.days.slice(0, 5)) plan.push({ url: kiwiUrl(f.slug, a.to, day, a.back, 'price', a.currency), from: f, day })
+  }
+  const found: Destination[] = []
+  const blocked: string[] = []
+  const queue = [...plan]
+  await Promise.all(
+    Array.from({ length: Math.min(parallel, queue.length) }, async () => {
+      for (let s = queue.shift(); s && !deps.signal?.aborted; s = queue.shift()) {
+        if (blocked.length) return
+        deps.trace.sent(KIWI, `${s.from.name} → ${a.to === 'anywhere' ? 'anywhere' : a.to}, ${s.day}${a.back ? ` – ${a.back}` : ', one way'}`, s.url)
+        try {
+          const got = await readAnywhere(deps, s.url, s.from, s.day)
+          found.push(...got)
+          deps.trace.add('checked', `${got.length} destinations: ${s.from.name}, ${s.day}`, KIWI, s.url)
+        } catch (e) {
+          if (e instanceof Blocked) {
+            blocked.push(e.why)
+            deps.trace.add('blocked', e.why, KIWI, s.url)
+          } else deps.trace.add('note', `could not read: ${String((e as Error)?.message ?? e).slice(0, 120)}`, KIWI, s.url)
+        }
+      }
+    })
+  )
+  const dropped = { region: 0, price: 0 }
+  const best = new Map<string, Destination>()
+  for (const d of found) {
+    const country = d.slug ? countryOfSlug(d.slug, a.countries ?? EUROPE) : undefined
+    if (a.countries && d.slug && !country) {
+      dropped.region++
+      continue
+    }
+    if (a.maxPrice && d.price > a.maxPrice) {
+      dropped.price++
+      continue
+    }
+    const k = `${d.from}|${(d.slug ?? d.name).toLowerCase()}|${d.date ?? ''}`
+    const was = best.get(k)
+    if (!was || d.price < was.price) best.set(k, { ...d, country })
+  }
+  return { destinations: [...best.values()].sort((x, y) => x.price - y.price), searched: plan.map((p) => p.url), blocked, dropped }
+}
+
 // ---- the answer
 
 const dmy = (iso: string) => {
