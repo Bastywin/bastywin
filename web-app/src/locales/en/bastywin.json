@@ -392,6 +392,11 @@
     "logHint": "Everything the agent did, newest first. Search lines show the exact words sent through Tor.",
     "noLeadsYet": "No leads yet: the first ones usually appear within a few minutes.",
     "filter": "Filter leads",
+    "evidence": {"snippet": "not opened: from the search result only", "opened": "page opened, but no price, contact or date on it"},
+    "notOpened": "not checked",
+    "message": "Message written from their page",
+    "copyMessage": "Copy",
+    "copied": "Copied",
     "conf": {
       "page": "on their page",
       "snippet": "from a search result",

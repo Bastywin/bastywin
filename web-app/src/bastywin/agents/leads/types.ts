@@ -30,6 +30,11 @@ export type Brief = {
   watch?: boolean
   /** find, price watch: tell the person when an offer is below this price. */
   alertBelow?: number
+  /**
+   * find, buying (owner 12-24): every run visits each shop on the country's list itself (no web search) and reports
+   * the lowest price and its change (watch), or only the listings that are new since the last run (keep looking).
+   */
+  shops?: { product: string; country: 'BY' | 'RU' | 'EU' | 'US'; city?: string; maxPrice?: number; keep?: boolean }
 }
 
 export type BuyerKind = 'business' | 'person' | 'both'
@@ -134,6 +139,8 @@ export type Run = {
   summaries?: Array<{ at: number; text: string }>
   /** find, price watch: the cheapest offer below the person's price, when one was found. */
   alert?: { at: number; name: string; value: string; price: number; url: string }
+  /** find, buying: the lowest offer of each run, oldest first (the change since the last run is reported). */
+  lows?: Array<{ at: number; price: number; currency: string; title: string; site: string; url: string }>
 }
 
 export type QueryStatus = 'pending' | 'done' | 'failed'
@@ -238,6 +245,15 @@ export type Lead = {
   /** find, daily: when it was last seen, and its facts on earlier days when they changed (a price that moved). */
   seenAt?: number
   history?: Array<{ at: number; facts: Array<{ label: string; value: string }> }>
+  /**
+   * What the result rests on (site browsing, owner 12-24): 'page' = its page was opened and shows the price,
+   * contact or date; 'opened' = opened, but none of them on it; 'snippet' = only a search result (ranked below).
+   */
+  evidence?: 'page' | 'opened' | 'snippet'
+  /** What its opened page did not bear out (a price the page does not show), or why it was not opened. */
+  unverified?: string[]
+  /** The message or post the request asked for, written from what was read on this result's own page. */
+  message?: { channel: string; to: string; subject: string; body: string; hook: string; problems?: string[] }
 }
 
 export type LeadKind = 'business' | 'person' | 'group'

@@ -1,0 +1,643 @@
+import { Blocked, withSite, type BrowseDeps } from '../engine'
+import type { Listing } from '../types'
+import { shopsFor, type Shop, type ShopCountry } from './shops.data'
+import { BY_CITIES, RU_CITIES } from './tutors'
+
+/**
+ * Buying: every shop on the person's country list is visited (its own search page, cheapest first), the listings
+ * are read off the page, the ones that are not the thing (a case, an empty box, spare parts) or over the budget are
+ * put aside with why, and the answer gives the cheapest with price, shop and exact link, plus which shops could not
+ * be read and why.
+ */
+
+type RawListing = {
+  title: string
+  priceText: string
+  shippingText: string
+  link: string
+  condition: string
+  location: string
+  date: string
+  seller: string
+  /** The shop's own heading for it, when it has one (Kufar: «Велозапчасти», «Спрос» = someone wants to buy). */
+  filed?: string
+}
+
+/**
+ * Reads the listings of any shop's results page: the price tags are found, the repeated blocks around them are the
+ * cards, and each card gives its title, price, delivery, link, condition, place and date. Runs inside the page
+ * (self-contained). Also returns the start of the page text, to tell an error page from "no results".
+ */
+export function listingsExtract(doc: Document, pageUrl?: string): { items: RawListing[]; pageText: string; title: string } {
+  const clean = (s: unknown) =>
+    String(s == null ? '' : s)
+      .replace(/[\s   ]+/g, ' ')
+      .replace(/[⁦-⁩​-‏]/g, '')
+      .trim()
+  // ƃ and Ҕ: the Belarusian rouble's sign as Onliner and 21vek draw it (their fonts); "р." elsewhere
+  const CUR = String.raw`(?:€|\$|£|zł|Br|BYN|бел\.?\s?руб\.?|руб\.?|р\.|₽|ƃ|Ҕ|EUR|USD|PLN|GBP|RUB)`
+  const NUM = String.raw`(?:\d{1,3}(?:[ \u00a0\u202f\u2009.,]\d{3})+(?:\s?[.,]\d{1,2})?|\d+(?:\s?[.,]\d{1,2})?)`
+  const PRICE = new RegExp(String.raw`(?:${CUR}\s?${NUM})|(?:${NUM}\s?${CUR})`)
+  // ",39 Ҕ" is the end of "520 ,39 Ҕ" (the shop splits the number); "от 25,59 Ҕ/мес" is an instalment, not the price
+  const isPrice = (t: string) => t.length >= 2 && t.length <= 48 && PRICE.test(t) && !/^[.,]/.test(t) && !/\/\s?мес|в месяц|per month|\/\s?mo\b|\/\s?monat|mtl\./i.test(t)
+  const body = doc.body
+  if (!body) return { items: [], pageText: '', title: clean(doc.title) }
+  const base = pageUrl || (doc.location && doc.location.href) || ''
+  // the smallest elements that hold one price tag ("$1.99", "1 299 р.", "ab 199,00 €")
+  const priceEls: Element[] = []
+  for (const el of Array.from(body.querySelectorAll('*'))) {
+    if (/^(SCRIPT|STYLE|NOSCRIPT|SVG|OPTION|SELECT|INPUT|TEXTAREA)$/i.test(el.tagName)) continue
+    const t = clean(el.textContent)
+    if (!isPrice(t)) continue
+    if (Array.from(el.children).some((ch) => isPrice(clean(ch.textContent)))) continue
+    priceEls.push(el)
+  }
+  const sig = (el: Element) =>
+    el.tagName +
+    '.' +
+    Array.from(el.classList)
+      .filter((c) => !/\d/.test(c))
+      .sort()
+      .slice(0, 3)
+      .join('.')
+  const hasPrice = (x: Element) => priceEls.some((q) => x.contains(q))
+  const linkOf = (x: Element) =>
+    Array.from(x.querySelectorAll('a[href]')).find((a) => {
+      const h = a.getAttribute('href') || ''
+      return h && !h.startsWith('#') && !/^javascript:/i.test(h)
+    })
+  // a card: a block repeated beside its siblings (same tag and classes), with a price and a link of its own
+  const cards: Element[] = []
+  for (const pe of priceEls) {
+    let a: Element = pe
+    for (let depth = 0; depth < 14 && a.parentElement && a.parentElement !== body; depth++) {
+      const p: Element = a.parentElement
+      const s = sig(a)
+      const same = Array.from(p.children).filter((x) => x !== a && sig(x) === s && hasPrice(x))
+      const text = clean(a.textContent)
+      if (same.length >= 2 && (linkOf(a) || a.tagName === 'A') && text.length >= 20) {
+        if (!cards.includes(a)) cards.push(a)
+        break
+      }
+      a = p
+    }
+  }
+  // the list is the biggest group of such cards (plus groups nearly as big: "VIP" and ordinary ads)
+  const groups = new Map<string, Element[]>()
+  for (const c of cards) {
+    if (cards.some((o) => o !== c && o.contains(c))) continue
+    const k = sig(c) + '|' + (c.parentElement ? sig(c.parentElement) : '')
+    groups.set(k, [...(groups.get(k) || []), c])
+  }
+  const sizes = Array.from(groups.values()).map((g) => g.length)
+  const biggest = sizes.length ? Math.max(...sizes) : 0
+  const chosen = Array.from(groups.values())
+    .filter((g) => g.length >= 3 && g.length >= biggest * 0.4)
+    .flat()
+  const COND = /^(new|brand new|used|pre-owned|open box|refurbished|excellent - refurbished|very good - refurbished|good - refurbished|for parts or not working|neu|gebraucht|neuwertig|новый|новая|новое|новые|б\/у|бу|восстановленный|nowy|nowe|używany|używane)$/i
+  const DATE = /^(сегодня|вчера|today|yesterday|heute|gestern|dzisiaj|wczoraj)\b|^\d{1,2}\s(янв|фев|мар|апр|ма[йя]|июн|июл|авг|сен|окт|ноя|дек)\S*|^\d{1,2}:\d{2}$|^\d{1,2}\.\d{1,2}\.\d{2,4}$/i
+  const LOC = /^located in |^from |(минск|москва|гомель|брест|гродно|витебск|могил[её]в|санкт-петербург|казань|обл\.|область|район|р-н)/i
+  const items: RawListing[] = []
+  for (const card of chosen) {
+    const leaves = Array.from(card.querySelectorAll('*'))
+      .filter((e) => !Array.from(e.children).some((ch) => clean(ch.textContent)))
+      .map((e) => clean(e.textContent))
+      .filter((t) => t && t.length <= 160)
+    // not the cart, favourites, compare or sign-in links a card carries (Wildberries' longest link is its cart)
+    const anchors = Array.from(card.querySelectorAll('a[href]')).filter((a) => !/^(#|javascript:)/i.test(a.getAttribute('href') || '') && !/\/(lk|cart|basket|korzina|wishlist|favou?rites?|compare|login|signin|auth)(\/|\?|$)/i.test(a.getAttribute('href') || ''))
+    if (card.tagName === 'A') anchors.unshift(card)
+    // screen-reader words inside links ("Opens in a new window or tab", in the shop's language) are not the title
+    const HIDDEN = /Opens in a new window or tab|Wird in neuem Fenster oder Tab geöffnet|S'ouvre dans une nouvelle fenêtre ou un nouvel onglet|Si apre in una nuova finestra o scheda|Se abre en una nueva ventana o pestaña|Otwiera się w nowym oknie lub karcie|Открывается в новом окне или вкладке/gi
+    const visibleText = (el: Element) => {
+      const c = el.cloneNode(true) as Element
+      for (const h of Array.from(c.querySelectorAll('.clipped, .sr-only, .visually-hidden, [aria-hidden="true"]'))) h.remove()
+      return clean(c.textContent).replace(HIDDEN, '').trim()
+    }
+    // a link drawn over the whole card has no text, only its label (Wildberries)
+    const textOf = (a: Element) => visibleText(a) || clean(a.getAttribute('aria-label'))
+    const titled = card.querySelector('[class*="title" i], h1, h2, h3, h4, [itemprop="name"]')
+    // the link of the title (Барахолка's longer link under it is its forum section), else the longest link
+    const titleLink = titled && ((titled.matches('a[href]') ? titled : titled.querySelector('a[href]')) || titled.closest('a[href]'))
+    const main = (titleLink && anchors.includes(titleLink) ? titleLink : undefined) || anchors.slice().sort((x, y) => textOf(y).length - textOf(x).length)[0] || anchors[0]
+    if (!main) continue
+    let link = ''
+    try {
+      link = new URL(main.getAttribute('href') || '', base).href
+    } catch {
+      continue
+    }
+    const img = card.querySelector('img[alt]')
+    const title = [titled ? visibleText(titled) : '', textOf(main), main.getAttribute('title') || '', img ? clean(img.getAttribute('alt')).replace(/\s*(Image|Bild) \d+ (of|von) \d+$/i, '') : '']
+      .map((t) => t.replace(HIDDEN, '').replace(/^(New listing|Neues Angebot|Новое объявление)\s*/i, '').trim())
+      .find((t) => t.length >= 4 && !isPrice(t))
+    if (!title) continue
+    const prices = Array.from(card.querySelectorAll('*')).filter((e) => priceEls.includes(e))
+    const shipEl = prices.find((e) => /^\+/.test(clean(e.textContent)) || /deliver|shipping|postage|versand|доставк|dostaw/i.test(clean(e.parentElement ? e.parentElement.textContent : '')))
+    const priceEl = prices.find((e) => e !== shipEl && !/^\+/.test(clean(e.textContent)) && !/^(was|statt|uvp)\b/i.test(clean(e.textContent)) && !(e.closest('s, del, strike')))
+    if (!priceEl) continue
+    const freeShip = leaves.find((t) => /^free (delivery|shipping)|^kostenloser versand|^бесплатная доставка/i.test(t))
+    items.push({
+      title: title.slice(0, 200),
+      priceText: clean(priceEl.textContent),
+      shippingText: shipEl ? clean(shipEl.textContent) : freeShip ? '0' : '',
+      link,
+      condition: leaves.find((t) => COND.test(t)) || '',
+      location: (leaves.find((t) => LOC.test(t) && t.length <= 80) || '').replace(/^Located in /i, ''),
+      date: leaves.find((t) => DATE.test(t)) || '',
+      seller: '',
+    })
+  }
+  return { items, pageText: clean(body.textContent).slice(0, 400), title: clean(doc.title) }
+}
+
+/**
+ * DNS: its price tags arrive by a second request that may not come (over Tor it often does not); the card's own
+ * delivery widget carries the price (data-price), so the card is read from there when the tag is missing.
+ */
+export function dnsExtract(doc: Document): RawListing[] {
+  const clean = (s: unknown) =>
+    String(s == null ? '' : s)
+      .replace(/[\s\u00a0]+/g, ' ')
+      .trim()
+  const out: RawListing[] = []
+  for (const card of Array.from(doc.querySelectorAll('.catalog-product'))) {
+    const a = card.querySelector('a.catalog-product__name') as HTMLAnchorElement | null
+    if (!a) continue
+    const tag = clean(card.querySelector('.product-buy__price')?.textContent)
+    const data = card.querySelector('[data-price]')?.getAttribute('data-price')
+    const priceText = /\d/.test(tag) ? tag : data && /^\d+$/.test(data) ? `${data} ₽` : ''
+    if (!priceText) continue
+    let link = ''
+    try {
+      link = new URL(a.getAttribute('href') || '', 'https://www.dns-shop.ru/').href
+    } catch {
+      continue
+    }
+    out.push({ title: clean(a.textContent).replace(/\s*\[[^\]]*\]\s*$/, ''), priceText, shippingText: '', link, condition: 'new', location: '', date: '', seller: '' })
+  }
+  return out
+}
+
+/**
+ * Kufar keeps its ads in the page's JSON (Next.js): read from there when present (title, price in BYN, place, date,
+ * link), else the generic reader is used. Self-contained.
+ */
+export function kufarExtract(doc: Document): RawListing[] {
+  const el = doc.getElementById('__NEXT_DATA__')
+  if (!el) return []
+  let data: unknown
+  try {
+    data = JSON.parse(el.textContent || '')
+  } catch {
+    return []
+  }
+  const out: RawListing[] = []
+  const seen = new Set<unknown>()
+  const param = (list: unknown, key: string): string => {
+    if (!Array.isArray(list)) return ''
+    const p = list.find((x) => x && (x.p === key || x.pl === key))
+    return p ? String(p.vl ?? p.v ?? '') : ''
+  }
+  const walk = (x: unknown, depth: number) => {
+    if (!x || typeof x !== 'object' || depth > 12 || seen.has(x)) return
+    seen.add(x)
+    if (Array.isArray(x)) {
+      for (const y of x) walk(y, depth + 1)
+      return
+    }
+    const o = x as Record<string, unknown>
+    if (typeof o.ad_link === 'string' && typeof o.subject === 'string') {
+      // price_byn is in kopecks ("15000" = 150 р.); "0" = free or by agreement
+      const kop = Number(o.price_byn ?? 0)
+      out.push({
+        title: o.subject,
+        priceText: kop > 0 ? `${(kop / 100).toFixed(kop % 100 ? 2 : 0)} р.` : '',
+        shippingText: '',
+        link: o.ad_link,
+        condition: param(o.ad_parameters, 'condition'),
+        location: [param(o.ad_parameters, 'region'), param(o.ad_parameters, 'area')].filter(Boolean).join(', '),
+        date: typeof o.list_time === 'string' ? o.list_time.slice(0, 10) : '',
+        seller: param(o.account_parameters, 'name'),
+        filed: [param(o.ad_parameters, 'category'), ...Object.values(o.ad_parameters ?? []).map((x) => (x && typeof x === 'object' && /_type$/.test(String((x as { p?: string }).p)) && (x as { p?: string }).p !== 'remuneration_type' ? String((x as { vl?: string }).vl ?? '') : ''))].filter(Boolean).join(' / '),
+      })
+      return
+    }
+    for (const v of Object.values(o)) walk(v, depth + 1)
+  }
+  walk(data, 0)
+  return out
+}
+
+/** "1 299,00 €" -> 1299, "$1,299.99" -> 1299.99, "1.299 €" -> 1299, "34 — 37 р." -> 34. */
+export function parsePrice(text: string, defaultCurrency: string): { value: number; currency: string } | undefined {
+  const t = text.replace(/[\u00a0\u202f\u2009]/g, ' ').replace(/(\d)\s+([.,]\d{1,2})(?!\d)/g, '$1$2')
+  const m = /(\d{1,3}(?:[ .,]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)/.exec(t)
+  if (!m) return undefined
+  let n = m[1].replace(/ /g, '')
+  const seps = n.match(/[.,]/g) ?? []
+  if (seps.length) {
+    const last = Math.max(n.lastIndexOf('.'), n.lastIndexOf(','))
+    const decimal = new Set(seps).size === 2 || (seps.length === 1 && n.length - last - 1 !== 3)
+    n = decimal ? n.slice(0, last).replace(/[.,]/g, '') + '.' + n.slice(last + 1) : n.replace(/[.,]/g, '')
+  }
+  const value = Number(n)
+  if (!Number.isFinite(value)) return undefined
+  const currency = /€|eur/i.test(t)
+    ? 'EUR'
+    : /\$|usd/i.test(t)
+      ? 'USD'
+      : /£|gbp/i.test(t)
+        ? 'GBP'
+        : /zł|pln/i.test(t)
+          ? 'PLN'
+          : /byn|br\b|бел|ƃ|Ҕ/i.test(t)
+            ? 'BYN'
+            : /₽|rub/i.test(t)
+              ? 'RUB'
+              : /руб|р\./.test(t)
+                ? defaultCurrency === 'BYN' ? 'BYN' : 'RUB'
+                : defaultCurrency
+  return { value, currency }
+}
+
+export type BuyQuery = {
+  /** The thing, in the words a shop's search box takes ("велосипед", "airpods pro 2"). */
+  product: string
+  country: ShopCountry
+  city?: string
+  maxPrice?: number
+  /** Things whose words the person used: "чехол" in the request means a case is wanted. */
+  text: string
+}
+
+const STOP = new Set(['и', 'в', 'на', 'для', 'с', 'the', 'a', 'an', 'for', 'with', 'of'])
+
+/** The words a title must contain (Russian words by their stem: "велосипед" matches "велосипеды"). */
+export function wordsOf(product: string): string[] {
+  return product
+    .toLowerCase()
+    .replace(/ё/g, 'е')
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((w) => w && !STOP.has(w))
+    .map((w) => (/[а-я]/.test(w) && w.length > 5 ? w.slice(0, Math.max(5, w.length - 2)) : w))
+}
+
+/** A copy sold as one ("копия", "реплика", "1:1", "Premium Copy", the clone chips JL / Airoha / Bluetrum). */
+export const COPY =
+  /(?<!\p{L})(копи[яиюей]|реплик\p{L}*|подделк\p{L}*|клон\p{L}*|аналог|copy|replica|fake|lux|luxe|люкс|имитаци\p{L}*)(?!\p{L})|(?<![\d.])1\s?:\s?1(?![\d.])|(?<!\p{L})(?:чип\p{L}*\s+)?(jl|airoha|huilian|bluetrum|blutrum|jerry)(?!\p{L})/iu
+
+/** Someone buying, not selling ("Куплю …", "WTB"). */
+const WANTED = /^(куплю|покупаю|ищу|buying|wtb|wanted|kaufe|suche|szukam|kupię)(?!\p{L})/iu
+
+/** Services and toys named after the thing ("Ремонт велосипедов", "игрушка велосипед"). */
+const NOT_GOODS = /(?<!\p{L})(ремонт\p{L}*|прокат\p{L}*|аренд\p{L}*|услуг\p{L}*|игрушк\p{L}*|repair\p{L}*|rental|hire|toy|spielzeug|reparatur)(?!\p{L})/iu
+
+const JUNK =
+  /\b(case only|box only|empty box|empty retail box|replacement|left only|right only|(?:left|right) (?:earbud|airpod|pod|side|ear)|earbud only|single earbud|nur (?:links|rechts)|(?:linke[rn]?|rechte[rn]?) (?:ohrhörer|seite|pod|kopfhörer)|(?:mit|nur) (?:linken|rechten) pod|1 ohrhörer|einzelner? ohrhörer|(?:kopfhörer|ohrhörer|earbud|pod)\s+(?:\S+\s+)?(?:links|rechts)|for parts|parts only|charging case only|ear ?tips|ear ?hooks?|cover|skin|sticker|decal|dummy|replica|fake|cleaning|cleaner|holder|lanyard|strap|protective|silicone|casetify|screen protector|tempered glass|ersatz\S*|leerkarton|nur (?:die )?box|hülle|schutzhülle)\b|чехол|^коробк|коробк\S*\s+(?:от|для|из-под)\s|пуст\S*\s+коробк|только\s+коробк|запчаст|муляж|(?<!\p{L})(?:левый|правый)(?!\p{L})|(?<![\p{L}\d])[lr]\s+наушник|наклейк|только кейс|кейс для|защитн|ремешок|держател|пленк|амбушюр|насадк|накладк|левый наушник|правый наушник|один наушник/iu
+
+/** "Case for AirPods", "чехол для велосипеда", "катафот на велосипед": the product's name comes after "for". */
+const forThe = (title: string, word: string) =>
+  new RegExp(`(?<!\\p{L})(for|für|fur|compatible with|suitable for|fits?|kompatibel mit|pour|для|под)\\s+(?:\\S+\\s+){0,2}${word}`, 'iu').test(title) ||
+  new RegExp(`(?<!\\p{L})(на|в|от|к|со?)\\s+(?:\\S+\\s+)?${word}`, 'iu').test(title)
+
+/**
+ * Russian titles: the thing named in another case, after other words, is a part of it ("Гайка передней оси
+ * велосипеда", "Подсветка колес велосипеда"); a bike's own listing names it first ("Велосипед Aist", "Детский
+ * велосипед Stels").
+ */
+function partOf(title: string, stem: string): boolean {
+  if (!/[а-я]/.test(stem)) return false
+  const words = title.split(/[^\p{L}\p{N}-]+/u).filter(Boolean)
+  const at = words.findIndex((w) => w.startsWith(stem))
+  if (at < 0) return false
+  const form = words[at].slice(stem.length)
+  return at >= 2 && /^(?:[а-я]{0,2})?(а|у|ом|е|ов|ам|ами|ах)$/.test(form) && !/^(ы|и)$/.test(form)
+}
+
+/** "AirPods Pro 2 Case", "Apple AirPods Pro 2nd Gen MagSafe Charging Case A2968": the case alone, not the earbuds. */
+function caseAlone(title: string, words: string[]): boolean {
+  const withCase = /(?<!\p{L})(with|mit|w\/|incl\.?|including|inkl\.?|\+|&|и|с|plus)\s+(?:[^\s,]+\s+){0,4}(?:case|кейс)/iu.test(title)
+  if (withCase) return false
+  if (/\bcharging case\b|\bladecase\b|\bcase a\d{4}\b/i.test(title)) return true
+  const last = Math.max(...words.map((w) => title.lastIndexOf(w)))
+  if (last < 0) return false
+  const after = title.slice(last).replace(/^\S+\s*/, '')
+  return /^(?:\(?\d\w*\)?\s+)?(?:gen\S*\s+)?(case|cover|hülle|чехол|кейс)(?!\p{L})/iu.test(after)
+}
+
+/** Why a listing is not the thing asked for, or undefined when it is. */
+export function notTheThing(l: Listing, q: BuyQuery): string | undefined {
+  const title = l.title.toLowerCase().replace(/ё/g, 'е')
+  const asked = q.text.toLowerCase().replace(/ё/g, 'е')
+  const words = wordsOf(q.product)
+  // "airpods" also matches "AirPod", "велосипед" (stem) matches "велосипеды"
+  const has = (w: string) => title.includes(w) || (/^[a-z]{5,}s$/.test(w) && title.includes(w.slice(0, -1)))
+  const missing = words.filter((w) => (/^\d+$/.test(w) ? !new RegExp(`(?<!\\d)${w}(?!\\d)`).test(title) : !has(w)))
+  if (missing.length) return `not the thing (no "${missing.join(', ')}" in the title)`
+  if (WANTED.test(title)) return 'someone wants to buy one (a "wanted" ad), not a sale'
+  const copy = COPY.exec(title)
+  if (copy && !COPY.test(asked)) return `a copy ("${copy[0].trim()}"), not the original`
+  const junk = JUNK.exec(title)
+  if (junk && !asked.includes(junk[0].toLowerCase().trim())) return `an accessory or part ("${junk[0].trim()}"), not the thing`
+  const first = words.find((w) => !/^\d+$/.test(w))
+  if (first && forThe(title, first) && !/(?<!\p{L})(for|для)\s/u.test(asked)) return 'an accessory for it, not the thing'
+  if (first && partOf(title, first)) return 'a part of it, not the thing'
+  // the shop's own heading: Kufar files parts, accessories and "wanted" ads apart from the things themselves
+  // (its top heading can be broad: Kufar files earphones under «Аксессуары для телефонов»; only the sub-heading says "parts")
+  const [top = '', ...sub] = (l.filed ?? '').split(' / ')
+  const filed = /спрос|запчаст|услуг|ремонт|wanted/i.exec(top) ?? /запчаст|аксессуар|accessor|parts/i.exec(sub.join(' '))
+  if (filed && !/запчаст|аксессуар|част|деталь|part|accessor/i.test(asked)) return /спрос|wanted/i.test(filed[0]) ? 'someone wants to buy one (a "wanted" ad), not a sale' : `the shop files it under «${l.filed}», not the thing`
+  const service = NOT_GOODS.exec(title)
+  if (service && !asked.includes(service[0].toLowerCase())) return `a service or a toy ("${service[0]}"), not the thing`
+  // a listing in another town, when the person named theirs (Барахолка lists all of Belarus)
+  const town = q.city ? BY_CITIES[q.city]?.ru ?? RU_CITIES[q.city]?.ru : undefined
+  if (town && l.location && !l.location.toLowerCase().includes(town.toLowerCase().slice(0, 4))) return `in another town (${l.location})`
+  if (!/case|кейс|чехол/.test(asked) && caseAlone(title, words)) return 'the case alone, not the thing'
+  if (l.price === undefined) return 'no price shown'
+  if (q.maxPrice && l.price + (l.shipping ?? 0) > q.maxPrice) return `${l.price + (l.shipping ?? 0)} ${l.currency ?? ''} (over your ${q.maxPrice})`
+  return undefined
+}
+
+/** A model ("airpods pro 2", "iphone 15") rather than a kind of thing ("велосипед"): the usual price can be checked. */
+export const isModel = (product: string) => /\d/.test(product) || (/[a-z]{3,}/i.test(product) && product.trim().split(/\s+/).length >= 2)
+
+/**
+ * The usual price of a model: the median of what price-comparison and new-goods shops ask. A listing at less than
+ * a third of it is most likely a part, an accessory or not genuine, and is put aside with that reason.
+ */
+export function usualPrice(offers: Listing[], shops: Shop[]): { value: number; currency: string } | undefined {
+  const kinds = new Map(shops.map((s) => [s.host, s.kind]))
+  const ps = offers.filter((o) => kinds.get(o.site) !== 'used' && o.price && o.currency).sort((a, b) => usd(a.price!, a.currency) - usd(b.price!, b.currency))
+  const mid = ps[Math.floor(ps.length / 2)]
+  return ps.length >= 2 ? { value: mid.price!, currency: mid.currency! } : undefined
+}
+
+/**
+ * Rough dollar values, only to tell "under a third of the usual price" across currencies (an error of a quarter
+ * changes nothing there). Never shown as a price.
+ */
+const ROUGH_USD: Record<string, number> = { USD: 1, EUR: 1.1, GBP: 1.27, PLN: 0.25, BYN: 0.31, RUB: 0.011 }
+const usd = (v: number, c?: string) => v * (ROUGH_USD[c ?? ''] ?? 1)
+
+/** An error page instead of results (CloudFront 403, Amazon's "Tut uns Leid", "Доступ ограничен"). */
+export function refusal(pageText: string, title: string): string | undefined {
+  const t = `${title} ${pageText}`
+  if (/request could not be satisfied|request blocked|access denied|403 (error|forbidden)|forbidden/i.test(t)) return 'the shop refused the visit (error 403)'
+  if (/tut uns leid|sorry! something went wrong|technischer fehler/i.test(t)) return 'the shop showed an error page instead of results'
+  if (/disable (the )?vpn|отключите vpn|(seems|looks like) there is no connection|похоже, нет соединения/i.test(t)) return 'the shop refused the visit (it asks to turn off the VPN)'
+  if (/доступ ограничен|доступ к сайту ограничен|подозрительн\S* активност/i.test(t)) return 'the shop limited access ("доступ ограничен")'
+  return undefined
+}
+
+const TRACKING = /^(utm_\w+|itmmeta|itmprp|hash|_skw|epid|_trkparms|_trksid|ref|ref_|spm|clid|yclid|gclid|fbclid|from|srsltid|sr|qid|keywords|crid|sprefix|context)$/i
+
+/** The exact page link without the shop's tracking parts ("ebay.com/itm/277465348596"). */
+export function cleanLink(url: string): string {
+  try {
+    const u = new URL(url)
+    const ebay = /(^|\.)ebay\.[a-z.]+$/.test(u.hostname) && /^\/itm\/(?:[^/]+\/)?\d+/.exec(u.pathname)
+    if (ebay) return `${u.origin}${ebay[0]}`
+    for (const k of [...u.searchParams.keys()]) if (TRACKING.test(k)) u.searchParams.delete(k)
+    u.hash = ''
+    return u.href
+  } catch {
+    return url
+  }
+}
+
+export function toListings(raw: RawListing[], shop: Shop): Listing[] {
+  return raw.map((r) => {
+    const p = r.priceText ? parsePrice(r.priceText, shop.currency) : undefined
+    const s = r.shippingText ? (r.shippingText === '0' ? { value: 0 } : parsePrice(r.shippingText, shop.currency)) : undefined
+    // refurbished is neither new nor plainly used: the title says it, no label added
+    const refurb = /восстановлен|refurb|renewed|überholt|odnowion|ricondizionat|reacondicionad/i.test(`${r.title} ${r.condition}`)
+    const cond = refurb ? undefined : /^(new|brand new|neu|nowy|nowe|нов)/i.test(r.condition) ? 'new' : r.condition ? 'used' : shop.kind === 'new' ? 'new' : undefined
+    return {
+      site: shop.host,
+      title: r.title,
+      price: p?.value,
+      currency: p?.currency,
+      priceText: r.priceText,
+      shipping: s?.value,
+      condition: cond,
+      location: r.location || undefined,
+      seller: r.seller || undefined,
+      date: r.date || undefined,
+      filed: r.filed || undefined,
+      url: cleanLink(r.link),
+    }
+  })
+}
+
+export type ShopRead = { shop: Shop; url: string; listings: Listing[]; status: 'ok' | 'none' | 'blocked'; why?: string }
+export type BuyResult = {
+  query: BuyQuery
+  reads: ShopRead[]
+  offers: Listing[]
+  /** The thing, but no price on the listing ("договорная", or given away): the seller is asked. */
+  askPrice?: Listing[]
+  rejected: Array<{ title: string; site: string; why: string }>
+  checkedAt: number
+}
+
+/** Reads one shop's results page. */
+export async function readShop(deps: BrowseDeps, shop: Shop, q: BuyQuery, url = shop.search(q.product, q.city)): Promise<ShopRead> {
+  deps.trace.sent(shop.host, q.product, url)
+  try {
+    return await withSite(deps, url, { waitFor: shop.waitFor, waitMs: 15_000, refused: (title, text) => refusal(text, title) }, async (w) => {
+      const fromJson = shop.id === 'kufar' ? await w.extract(kufarExtract).catch(() => []) : shop.id === 'dns' ? await w.extract(dnsExtract).catch(() => []) : []
+      const page = await w.extract(listingsExtract)
+      const raw = fromJson.length ? fromJson : page.items
+      if (!raw.length) {
+        const why = refusal(page.pageText, page.title)
+        if (why) throw new Blocked(shop.host, why)
+        deps.trace.add('checked', 'no listings on the results page', shop.host, url)
+        return { shop, url, listings: [], status: 'none' as const }
+      }
+      const listings = toListings(raw, shop)
+      deps.trace.add('checked', `${listings.length} listings read`, shop.host, url)
+      return { shop, url, listings, status: 'ok' as const }
+    })
+  } catch (e) {
+    const why = e instanceof Blocked ? e.why : String((e as Error)?.message ?? e).slice(0, 140)
+    deps.trace.add('blocked', why, shop.host, url)
+    return { shop, url, listings: [], status: 'blocked', why }
+  }
+}
+
+/** Every shop on the country's list, two at a time; the offers that are the thing, cheapest first. */
+/** The listings that are the thing, and those put aside with why (a model's usual price checked as well). */
+export function sortOut(reads: ShopRead[], q: BuyQuery, shops: Shop[]): { offers: Listing[]; askPrice: Listing[]; rejected: BuyResult['rejected'] } {
+  const offers: Listing[] = []
+  const askPrice: Listing[] = []
+  const copies: Listing[] = []
+  const rejected: BuyResult['rejected'] = []
+  for (const r of reads) {
+    for (const l of r.listings) {
+      const why = notTheThing(l, q)
+      if (why === 'no price shown') askPrice.push(l)
+      if (why?.startsWith('a copy') && l.price) copies.push(l)
+      if (why) rejected.push({ title: l.title, site: l.site, why })
+      else if (!offers.some((o) => o.url === l.url)) offers.push(l)
+    }
+  }
+  // a kind of thing (a bike): far below (a twentieth of) the typical asking price of the matching listings is a part or a toy
+  if (!isModel(q.product) && offers.length >= 6) {
+    const ps = offers.map((o) => usd(o.price!, o.currency)).sort((a, b) => a - b)
+    const typical = ps[Math.floor(ps.length / 2)]
+    for (let k = offers.length - 1; k >= 0; k--) {
+      const o = offers[k]
+      if (usd(o.price!, o.currency) < typical / 20) {
+        rejected.push({ title: o.title, site: o.site, why: `${money(o.price!, o.currency)} is under a twentieth of the typical price here: most likely a part, an accessory or a toy` })
+        offers.splice(k, 1)
+      }
+    }
+  }
+  // where copies flood a model (AirPods in Belarus: copies at 35-80 р., the real ones from 300 р.), an unmarked
+  // listing at the copies' price is most likely one too: the line is 1.6 times what nine in ten copies ask at most
+  if (isModel(q.product) && copies.length >= 3) {
+    const cs = copies.map((o) => usd(o.price!, o.currency)).sort((a, b) => a - b)
+    const top = cs[Math.min(cs.length - 1, Math.floor(cs.length * 0.9))]
+    const shown = copies.find((o) => usd(o.price!, o.currency) === top)!
+    for (let k = offers.length - 1; k >= 0; k--) {
+      const o = offers[k]
+      if (usd(o.price!, o.currency) <= top * 1.6) {
+        rejected.push({ title: o.title, site: o.site, why: `${money(o.price!, o.currency)} is what the copies of it ask here (most copies up to ${money(shown.price!, shown.currency)}): most likely a copy` })
+        offers.splice(k, 1)
+      }
+    }
+  }
+  // a model's usual price: far below it is a part or a fake
+  const usual = isModel(q.product) ? usualPrice(offers, shops) : undefined
+  if (usual) {
+    for (let k = offers.length - 1; k >= 0; k--) {
+      const o = offers[k]
+      if (o.currency && ROUGH_USD[o.currency] && usd(o.price!, o.currency) < usd(usual.value, usual.currency) / 3) {
+        rejected.push({ title: o.title, site: o.site, why: `${money(o.price!, o.currency)} is under a third of the usual ${money(usual.value, usual.currency)}: most likely a part, an accessory or not genuine` })
+        offers.splice(k, 1)
+      }
+    }
+  }
+  // one currency per country list in practice; a shop in another currency is listed after
+  const main = shops[0]?.currency
+  offers.sort((a, b) => Number(a.currency !== main) - Number(b.currency !== main) || a.price! + (a.shipping ?? 0) - (b.price! + (b.shipping ?? 0)))
+  return { offers, askPrice, rejected }
+}
+
+/** Every shop on the country's list, two at a time; the offers that are the thing, cheapest first. */
+export async function searchShops(deps: BrowseDeps, q: BuyQuery, parallel = 2, shops: Shop[] = shopsFor(q.country)): Promise<BuyResult> {
+  const reads: ShopRead[] = []
+  const queue = [...shops]
+  await Promise.all(
+    Array.from({ length: Math.min(parallel, queue.length) }, async () => {
+      for (let s = queue.shift(); s; s = queue.shift()) {
+        if (deps.signal?.aborted) return
+        reads.push(await readShop(deps, s, q))
+      }
+    })
+  )
+  reads.sort((a, b) => shops.indexOf(a.shop) - shops.indexOf(b.shop))
+  let sorted = sortOut(reads, q, shops)
+  // a shop whose cheapest listings are all junk (eBay: empty boxes, cases, cleaning pens): its best-match page too
+  const again = reads.filter((r) => r.status === 'ok' && r.shop.more && !sorted.offers.some((o) => o.site === r.shop.host))
+  for (const r of again) {
+    if (deps.signal?.aborted) break
+    deps.trace.add('note', 'the cheapest listings are accessories, parts or not genuine; reading the best-match page too', r.shop.host)
+    const second = await readShop(deps, r.shop, q, r.shop.more!(q.product, q.city))
+    if (second.listings.length) Object.assign(r, { listings: [...r.listings, ...second.listings], url: second.url })
+  }
+  if (again.length) sorted = sortOut(reads, q, shops)
+  for (const x of sorted.rejected.slice(0, 12)) deps.trace.add('rejected', `${x.title.slice(0, 80)}: ${x.why}`, x.site)
+  return { query: q, reads, offers: sorted.offers, askPrice: sorted.askPrice, rejected: sorted.rejected, checkedAt: deps.now() }
+}
+
+const sign = (c?: string) => ({ EUR: '€', USD: '$', GBP: '£', PLN: 'zł', BYN: 'р.', RUB: '₽' } as Record<string, string>)[c ?? ''] ?? c ?? ''
+export const money = (v: number, c?: string) => `${Number.isInteger(v) ? v : v.toFixed(2)} ${sign(c)}`.trim()
+
+export function offerLine(o: Listing, lang: 'en' | 'ru'): string {
+  const ru = lang === 'ru'
+  const ship = o.shipping === undefined ? '' : o.shipping === 0 ? (ru ? ' + бесплатная доставка' : ' + free delivery') : ru ? ` + доставка ${money(o.shipping, o.currency)}` : ` + ${money(o.shipping, o.currency)} delivery`
+  const cond = o.condition ? (o.condition === 'new' ? (ru ? 'новое' : 'new') : ru ? 'б/у' : 'used') : ''
+  const extra = [cond, o.location, o.date].filter(Boolean).join(', ')
+  return `**${money(o.price!, o.currency)}**${ship} — ${o.title}${extra ? ` (${extra})` : ''} — [${o.site}](${o.url})`
+}
+
+export function buyAnswer(r: BuyResult, lang: 'en' | 'ru', show = 6): string {
+  const ru = lang === 'ru'
+  const q = r.query
+  const time = new Date(r.checkedAt).toTimeString().slice(0, 5)
+  const lines: string[] = [
+    `**${q.product}${q.maxPrice ? (ru ? `, до ${q.maxPrice}` : `, max ${q.maxPrice}`) : ''}** — ${ru ? `проверено в ${time} на ${r.reads.length} сайтах` : `checked at ${time} on ${r.reads.length} sites`}`,
+    '',
+  ]
+  if (r.offers.length) {
+    lines.push(ru ? 'Самые дешёвые:' : 'Cheapest:')
+    r.offers.slice(0, show).forEach((o, i) => lines.push(`${i + 1}. ${offerLine(o, lang)}`))
+  } else lines.push(ru ? 'Подходящих объявлений на этих сайтах сейчас нет.' : 'No matching listings on these sites right now.')
+  if (r.askPrice?.length) {
+    lines.push('', ru ? 'Без цены (договорная или отдают даром) — цену спросить у продавца:' : 'No price on the listing (ask the seller; some give it away):')
+    r.askPrice.slice(0, 3).forEach((o) => lines.push(`- ${o.title}${o.location ? ` (${o.location}${o.date ? `, ${o.date}` : ''})` : ''} — [${o.site}](${o.url})`))
+  }
+  lines.push('', ru ? 'По сайтам:' : 'Site by site:')
+  for (const s of r.reads) {
+    const mine = r.offers.filter((o) => o.site === s.shop.host)
+    if (s.status === 'blocked') lines.push(`- ${s.shop.host}: ${ru ? 'не открылся' : 'could not be read'} — ${s.why}`)
+    else if (!mine.length) lines.push(`- [${s.shop.host}](${s.url}): ${s.listings.length ? (ru ? `${s.listings.length} объявлений, подходящих нет` : `${s.listings.length} listings, none matching`) : ru ? 'ничего не нашлось' : 'nothing found'}`)
+    else lines.push(`- [${s.shop.host}](${s.url}): ${ru ? `${mine.length} подходящих, дешевле всего ${money(mine[0].price!, mine[0].currency)}` : `${mine.length} matching, cheapest ${money(mine[0].price!, mine[0].currency)}`}`)
+  }
+  if (r.rejected.length) {
+    const sample = r.rejected
+      .slice(0, 2)
+      .map((x) => `«${x.title.slice(0, 50)}» (${x.why})`)
+      .join('; ')
+    lines.push('', ru ? `Отсеял ${r.rejected.length}: ${sample}${r.rejected.length > 2 ? '…' : ''}` : `Left out ${r.rejected.length}: ${sample}${r.rejected.length > 2 ? '…' : ''}`)
+  }
+  return lines.join('\n')
+}
+
+export type Low = { at: number; price: number; currency: string; title: string; site: string; url: string }
+
+/**
+ * A buying task's report after each run, written by code: a price watch says the lowest price now, its link and the
+ * change since the last run, then each shop's lowest; "keep looking" lists only the listings new since the last run.
+ * Shops that could not be read are named with why.
+ */
+export function shopDigest(
+  r: Pick<BuyResult, 'offers' | 'reads' | 'query'>,
+  opts: { lang: 'en' | 'ru'; keep?: boolean; prev?: Low; isNew?: (o: Listing) => boolean; day?: number; days?: number }
+): string {
+  const ru = opts.lang === 'ru'
+  const lines: string[] = []
+  const head = opts.day && opts.days ? (ru ? `Проверка ${opts.day} из ${opts.days}` : `Check ${opts.day} of ${opts.days}`) : ru ? 'Проверка' : 'Check'
+  lines.push(`**${head}: ${r.query.product}** — ${ru ? `${r.reads.length} сайтов` : `${r.reads.length} sites`}`)
+  const low = r.offers[0]
+  if (opts.keep) {
+    const fresh = r.offers.filter((o) => opts.isNew?.(o) ?? true)
+    if (fresh.length) {
+      lines.push(ru ? `Новых объявлений: ${fresh.length}` : `New listings: ${fresh.length}`)
+      fresh.slice(0, 8).forEach((o, i) => lines.push(`${i + 1}. ${offerLine(o, opts.lang)}`))
+    } else lines.push(ru ? 'Новых объявлений с прошлой проверки нет.' : 'No new listings since the last check.')
+    if (low && !fresh.includes(low)) lines.push(ru ? `Дешевле всего по-прежнему: ${offerLine(low, opts.lang)}` : `Still the cheapest: ${offerLine(low, opts.lang)}`)
+  } else if (low) {
+    lines.push(`${ru ? 'Дешевле всего сейчас' : 'Lowest now'}: ${offerLine(low, opts.lang)}`)
+    const p = opts.prev
+    if (p && p.currency === low.currency) {
+      const d = Math.round((low.price! - p.price) * 100) / 100
+      const was = money(p.price, p.currency)
+      lines.push(
+        d < 0
+          ? ru ? `Дешевле, чем в прошлый раз, на ${money(-d, p.currency)} (было ${was} на ${p.site})` : `${money(-d, p.currency)} cheaper than last time (was ${was} on ${p.site})`
+          : d > 0
+            ? ru ? `Дороже, чем в прошлый раз, на ${money(d, p.currency)} (было ${was} на ${p.site})` : `${money(d, p.currency)} dearer than last time (was ${was} on ${p.site})`
+            : ru ? `Цена не изменилась с прошлой проверки (${was})` : `Same price as last time (${was})`
+      )
+    }
+  } else lines.push(ru ? 'Подходящих предложений сейчас нет.' : 'No matching offers right now.')
+  for (const s of r.reads) {
+    const mine = r.offers.filter((o) => o.site === s.shop.host)
+    if (s.status === 'blocked') lines.push(`- ${s.shop.host}: ${ru ? 'не открылся' : 'could not be read'} — ${s.why}`)
+    else if (mine.length) lines.push(`- [${s.shop.host}](${s.url}): ${ru ? 'дешевле всего' : 'lowest'} ${money(mine[0].price!, mine[0].currency)} — [${ru ? 'объявление' : 'listing'}](${mine[0].url})`)
+    else lines.push(`- [${s.shop.host}](${s.url}): ${ru ? 'подходящих нет' : 'none matching'}`)
+  }
+  return lines.join('\n')
+}

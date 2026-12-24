@@ -89,7 +89,8 @@ import { i18n } from '@/i18n/react-i18next-compat'
 import { isSalesThread, salesState, salesTurn } from '@/bastywin/sales/runtime'
 import { isTranslateThread, translateState, translateTurn } from '@/bastywin/translate/runtime'
 import { leadsTaskReply, taskContext, taskOf, taskReply } from '@/bastywin/tasks'
-import { addRun, addTask, profileRun } from '@/bastywin/agents/leads/runtime'
+import { addRun, addTask, askModel, profileRun } from '@/bastywin/agents/leads/runtime'
+import { browseReply } from '@/bastywin/browse/app'
 import { linksIn } from '@/bastywin/siteReader'
 import { bastywinGeneralInstruction, bastywinReasoning, type Reasoning } from '@/bastywin/thinking'
 import { refreshWebSearchActive, webSearchActive } from '@/bastywin/online'
@@ -1493,6 +1494,25 @@ export class CustomChatTransport implements ChatTransport<UIMessage> {
           return undefined
         })
         if (reply) return this.textOnlyStream(reply, threadId, myGeneration)
+      }
+      // Browsing agent (owner 12-24): flights and tutors are looked up inside the sites themselves (hidden site
+      // windows, through Tor), and answered with concrete offers and links plus "What I did", collapsed.
+      if (options.trigger === 'submit-message' && webSearchActive() && !isSalesThread(threadId) && !isTranslateThread(threadId)) {
+        const { selectedModel, selectedProvider } = this.resolveTurnModelSelection(options.messages, options.trigger)
+        const model = selectedProvider === 'llamacpp' ? selectedModel?.id : undefined
+        const stream = await browseReply(
+          extractLatestUserText(options.messages),
+          (p) => askModel(p, model),
+          options.abortSignal,
+          () => this.releaseStream(threadId, myGeneration),
+          { threadId, model }
+        ).catch((e) => {
+          console.warn('[bastywin] browsing agent failed to start, answering normally', e)
+          return undefined
+        })
+        // a purchase over days answers with its task's card; the others stream their steps, then the answer
+        if (typeof stream === 'string') return this.textOnlyStream(stream, threadId, myGeneration)
+        if (stream) return stream
       }
       return await this.openStream(options, threadId, myGeneration)
     } catch (error) {

@@ -16,6 +16,7 @@ import type { Brief, Hit, Profile, Run } from './types'
 import { readPage } from '../../pageRead'
 import { autostartAfterTasks } from '@/bastywin/autostart'
 import { withJsonRetry } from './llmRetry'
+import { taskBrowse } from '../../browse/taskBrowse'
 
 /**
  * Runs Lead Finder searches inside the app: the person's local model, private search through Tor, storage on
@@ -100,19 +101,27 @@ function makeDeps(modelId?: string): Deps {
   const priv = isPrivateSearch(cfg.searchProvider)
   const apiKey = cfg.apiKeys[cfg.searchProvider] || undefined
   const endpoint = cfg.endpoints[cfg.searchProvider] || undefined
+  const llm = withJsonRetry((p) => askModel(p, modelId))
+  const plainRead = async (url: string) => {
+    const p = await readPage(url, { apiKey, provider: cfg.searchProvider, endpoint })
+    return { title: p.title ?? '', content: p.content ?? '' }
+  }
+  // every task opens the pages it found in hidden site windows through Tor (browse/taskBrowse.ts); a site that
+  // refuses Tor is asked about now when the person is at the app, else reported blocked and asked about later
+  const present = () => typeof document !== 'undefined' && document.visibilityState === 'visible' && document.hasFocus()
+  const tb = taskBrowse({ deps: async (trace, lang, signal) => (await import('../../browse/app')).appDeps(trace, lang, signal, present()), fetch: plainRead, llm, now: () => Date.now() })
   return {
-    llm: withJsonRetry((p) => askModel(p, modelId)),
+    browse: tb.browse,
+    llm,
     search: async (q, engine): Promise<Hit[]> => {
       const r = await webSearch(q, 10, apiKey, cfg.searchProvider, endpoint, false, priv ? [engine] : undefined)
       return r.map((x) => ({ title: x.title, url: x.url, snippet: x.snippet ?? '' }))
     },
-    fetch: async (url) => {
-      const p = await readPage(url, { apiKey, provider: cfg.searchProvider, endpoint })
-      return { title: p.title ?? '', content: p.content ?? '' }
-    },
+    fetch: plainRead,
     // private search: each chosen engine asked on its own, so every lead shows which engine found it
     engines: priv ? (cfg.searchEngines?.length ? cfg.searchEngines : ALL_PRIVATE_ENGINES) : [cfg.searchProvider],
-    store: leadStore,
+    // each result marked by what its opened page shows (snippet-only results rank below)
+    store: tb.store(leadStore),
     now: () => Date.now(),
     sleep: (ms, signal) =>
       new Promise((resolve) => {
@@ -122,6 +131,17 @@ function makeDeps(modelId?: string): Deps {
     busy: () => {
       const s = useAppState.getState()
       return Boolean(s.streamingContent) || Object.keys(s.streamingContents ?? {}).length > 0
+    },
+    // buying tasks: the shops themselves, in hidden site windows through Tor (browse/recipes/shops.ts)
+    shops: async (q, signal, onStep) => {
+      const [{ searchShops }, { appDeps }, { Trace, stepLine }] = await Promise.all([import('../../browse/recipes/shops'), import('../../browse/app'), import('../../browse/trace')])
+      const lang = /[а-яё]/i.test(q.text) ? 'ru' : 'en'
+      const trace = new Trace()
+      if (onStep) trace.onStep((st) => onStep(stepLine(st, lang)))
+      // the person is at the app (a task just asked for in the chat, or a check while they work): a site that
+      // refuses Tor is asked about now; otherwise it is reported blocked and asked about without waiting
+      const present = typeof document !== 'undefined' && document.visibilityState === 'visible' && document.hasFocus()
+      return searchShops(appDeps(trace, lang, signal, present), q)
     },
   }
 }
@@ -334,6 +354,8 @@ export async function addTask(
     daily?: { at: string; days: number; sessionHours: number }
     watch?: boolean
     alertBelow?: number
+    /** Buying from the shop list (browsing agent): each run visits the shops themselves. */
+    shops?: Run['brief']['shops']
   },
   from?: { threadId?: string; model?: string }
 ): Promise<Run> {
@@ -347,6 +369,7 @@ export async function addTask(
       mode: 'find',
       watch: request.watch || undefined,
       alertBelow: request.alertBelow && request.alertBelow > 0 ? request.alertBelow : undefined,
+      shops: request.shops,
     },
     Date.now()
   )

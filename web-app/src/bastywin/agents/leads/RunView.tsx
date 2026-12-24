@@ -153,7 +153,9 @@ function useRunData(runId: string) {
     let alive = true
     void Promise.all([leadStore.leads(runId), leadStore.events(runId, 200)]).then(([l, e]) => {
       if (!alive) return
-      setLeads(l.sort((a, b) => b.fit - a.fit))
+      // results an opened page bears out first, then those only a search snippet speaks for (owner 12-24)
+      const rank = (x: Lead) => (x.evidence === 'page' ? 0 : x.evidence === 'snippet' ? 2 : 1)
+      setLeads(l.sort((a, b) => rank(a) - rank(b) || b.fit - a.fit))
       setEvents(e.reverse())
     })
     return () => {
@@ -495,6 +497,12 @@ function LeadsTable({ leads, compact, find, since }: { leads: Lead[]; compact?: 
               <span className={cn('shrink-0 rounded px-1.5 py-0.5 text-xs font-semibold', l.fit >= 75 ? 'bg-green-500/15 text-green-700 dark:text-green-400' : 'bg-secondary')}>{l.fit}</span>
             </div>
             {l.why && <div className="text-muted-foreground mt-1">{l.why}</div>}
+            {(l.evidence === 'snippet' || l.evidence === 'opened' || (l.unverified?.length ?? 0) > 0) && (
+              <div className="mt-1 text-xs text-amber-700 dark:text-amber-400" data-testid="bw-lead-unverified" title={(l.unverified ?? []).join('\n')}>
+                ⚠ {l.evidence === 'snippet' || l.evidence === 'opened' ? t(`bastywin:agents.evidence.${l.evidence}`) : t('bastywin:agents.notOpened')}
+                {l.evidence !== 'snippet' && (l.unverified ?? []).map((u) => <div key={u}>{u}</div>)}
+              </div>
+            )}
             {since !== undefined && l.foundAt >= since && (
               <span className="mt-1 inline-block rounded bg-green-500/15 px-1.5 py-0.5 text-[10px] uppercase text-green-700 dark:text-green-400">{t('bastywin:task.new')}</span>
             )}
@@ -535,6 +543,26 @@ function LeadsTable({ leads, compact, find, since }: { leads: Lead[]; compact?: 
                   </span>
                 ))}
               </div>
+            )}
+            {l.message && (
+              <details className="mt-2 rounded border bg-secondary/30 p-2" data-testid="bw-lead-message">
+                <summary className="cursor-pointer text-xs text-muted-foreground">
+                  {t('bastywin:agents.message')}
+                  {l.message.to ? ` → ${l.message.to}` : ''}
+                </summary>
+                {l.message.subject && <div className="mt-1 font-medium">{l.message.subject}</div>}
+                <div className="mt-1 whitespace-pre-wrap select-all">{l.message.body}</div>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="mt-1 h-7 px-2 text-xs"
+                  onClick={() => {
+                    void navigator.clipboard.writeText([l.message!.subject, l.message!.body].filter(Boolean).join('\n\n')).then(() => toast.success(t('bastywin:agents.copied')))
+                  }}
+                >
+                  {t('bastywin:agents.copyMessage')}
+                </Button>
+              </details>
             )}
           </div>
         ))}

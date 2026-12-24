@@ -1,0 +1,234 @@
+import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { buyAnswer, cleanLink, dnsExtract, kufarExtract, listingsExtract, readShop, notTheThing, parsePrice, refusal, searchShops, sortOut, toListings, wordsOf, type BuyQuery } from './shops'
+import { SHOPS, shopsFor } from './shops.data'
+import { FixtureEngine, fixtureClock } from '../__tests__/fixtureEngine'
+import { Trace } from '../trace'
+import type { BrowseDeps } from '../engine'
+
+/**
+ * Real result pages read 2026-12-24: eBay and idealo over Tor, the error pages Amazon and OLX gave Tor, and the
+ * Belarusian shops (Kufar, Onliner Барахолка, 21vek) through the RU server, which refuse Tor.
+ */
+const page = (name: string) => new DOMParser().parseFromString(readFileSync(join(__dirname, '..', 'fixtures', name), 'utf8'), 'text/html')
+const shop = (id: string) => SHOPS.find((s) => s.id === id)!
+const EBAY = 'https://www.ebay.com/sch/i.html?_nkw=airpods+pro+2&_sop=15'
+const IDEALO = 'https://www.idealo.de/preisvergleich/MainSearchProductCategory.html?q=airpods+pro+2'
+const q: BuyQuery = { product: 'airpods pro 2', country: 'EU', text: 'find the cheapest airpods pro 2' }
+
+describe('shops: reading any results page', () => {
+  it('reads eBay cards: title, price, delivery, condition, place, the exact item link', () => {
+    const e = listingsExtract(page('ebay-airpods.html'), EBAY)
+    expect(e.items.length).toBeGreaterThanOrEqual(20)
+    const first = toListings(e.items, shop('ebay'))[0]
+    expect(first).toMatchObject({ site: 'ebay.com', price: 1.99, currency: 'USD', shipping: 25.7, condition: 'used', location: 'United States', url: 'https://www.ebay.com/itm/277465348596' })
+    expect(first.title).toMatch(/^Apple AirPods Pro 2nd Generation Empty Box Only/)
+  })
+
+  it('reads idealo product tiles with their lowest price and comparison link', () => {
+    const d = listingsExtract(page('idealo-airpods.html'), IDEALO)
+    expect(d.items.length).toBeGreaterThanOrEqual(15)
+    const l = toListings(d.items, shop('idealo'))
+    expect(l[0]).toMatchObject({ title: 'Apple AirPods Pro 2', price: 178.99, currency: 'EUR', url: 'https://www.idealo.de/preisvergleich/OffersOfProduct/202092559_-airpods-pro-2-apple.html' })
+  })
+
+  it('tells an error page from "no results"', () => {
+    const o = listingsExtract(page('olx-cloudfront-403.html'))
+    expect(o.items).toEqual([])
+    expect(refusal(o.pageText, o.title)).toMatch(/403/)
+    const a = listingsExtract(page('amazon-error.html'))
+    expect(refusal(a.pageText, a.title)).toMatch(/error page/)
+    expect(refusal('Nothing found for your search', 'Search')).toBeUndefined()
+    // Ozon to a server's address (12-24, through our RU server): the same refusal, other words
+    expect(refusal('Looks like there is no connection Disable VPN, restart your router, or connect to another network', 'Looks like there is no connection')).toMatch(/VPN/)
+  })
+
+  it('parses prices as shops write them', () => {
+    expect(parsePrice('1 299,00 €', 'EUR')).toEqual({ value: 1299, currency: 'EUR' })
+    expect(parsePrice('$1,299.99', 'USD')).toEqual({ value: 1299.99, currency: 'USD' })
+    expect(parsePrice('1.299 €', 'EUR')).toEqual({ value: 1299, currency: 'EUR' })
+    expect(parsePrice('178,99 €', 'EUR')).toEqual({ value: 178.99, currency: 'EUR' })
+    expect(parsePrice('150 р.', 'BYN')).toEqual({ value: 150, currency: 'BYN' })
+    expect(parsePrice('12 990 ₽', 'RUB')).toEqual({ value: 12990, currency: 'RUB' })
+    expect(parsePrice('45 zł', 'PLN')).toEqual({ value: 45, currency: 'PLN' })
+    // Onliner writes the Belarusian rouble as "ƃ", 21vek as "Ҕ" (their own font glyphs)
+    expect(parsePrice('570,00 ƃ', '')).toEqual({ value: 570, currency: 'BYN' })
+    expect(parsePrice('520,39 Ҕ', '')).toEqual({ value: 520.39, currency: 'BYN' })
+    expect(cleanLink('https://www.ozon.ru/product/x-123/?utm_source=a&from=b&sku=1')).toBe('https://www.ozon.ru/product/x-123/?sku=1')
+    expect(cleanLink('https://www.avito.ru/omsk/telefony/iphone_15_128_gb_8589511867?context=H4sIAAAA')).toBe('https://www.avito.ru/omsk/telefony/iphone_15_128_gb_8589511867')
+  })
+
+  it('puts aside what is not the thing: other models, boxes, cases, parts, over budget', () => {
+    expect(wordsOf('Детский велосипед')).toEqual(['детск', 'велосип'])
+    const l = (title: string, price = 100) => ({ site: 'x', title, price, currency: 'EUR', url: 'u' })
+    expect(notTheThing(l('Apple AirPods Pro 2 mit USB-C MagSafe Case'), q)).toBeUndefined()
+    expect(notTheThing(l('Apple AirPods Pro 3'), q)).toMatch(/no "2"/)
+    expect(notTheThing(l('AirPods Pro (2nd Generation) EMPTY BOX ONLY'), q)).toMatch(/accessory/)
+    expect(notTheThing(l('Apple AirPods Pro 2 linker Ersatz-Ohrhörer'), q)).toMatch(/accessory/)
+    expect(notTheThing(l('Apple AirPods Pro 2', 250), { ...q, maxPrice: 200 })).toMatch(/over your 200/)
+    // real eBay.de titles read live on 12-24 (single earbuds, a case alone, a part): all put aside
+    for (const t of [
+      'Apple AirPods Pro (2. Generation) Kopfhörer Lightning RECHTS',
+      'Apple AirPods Pro 2. Generation A3048 Kopfhörer NUR LINKS für USB-C #71',
+      'AirPods pro 2. Generation nur mit linken pod',
+      'Apple AirPods Pro (2. Generation) A2699 – Linker Ohrhörer – Original',
+      'Apple AirPods Pro 2: 1 Ohrhörer + Lightning-Ladecase',
+      'Apple AirPods Pro 2. Generation Ladecase A2700 Ligthning Case LEER #23',
+      'Original Apple AirPods Pro 2 USB-C - Nur LADECASE - A2968 - Ersatzteil - GUT',
+    ])
+      expect(notTheThing(l(t), q), t).toBeDefined()
+    // copies sold as "копия" / "1:1"
+    expect(notTheThing(l('AirPods Pro 2 копия Premium'), q)).toMatch(/копия/)
+    expect(notTheThing(l('Наушники AirPods Pro 2 1:1 люкс'), q)).toMatch(/1:1/)
+    expect(notTheThing(l('Наушники Apple AirPods Pro 2 (оригинал)'), q)).toBeUndefined()
+    expect(notTheThing(l('Apple AirPod Pro (2nd Gen)'), q)).toBeUndefined()
+    expect(notTheThing(l('Apple AirPods Pro 2. Generation'), q)).toBeUndefined()
+    expect(notTheThing(l('Велосипед детский Stels'), { product: 'детский велосипед', country: 'BY', text: '' })).toBeUndefined()
+  })
+
+  it('every country has its shop list', () => {
+    expect(shopsFor('BY').map((s) => s.host)).toEqual(['kufar.by', 'baraholka.onliner.by', '21vek.by'])
+    expect(shopsFor('RU').map((s) => s.host)).toEqual(['avito.ru', 'ozon.ru', 'market.yandex.ru', 'wildberries.ru', 'dns-shop.ru'])
+    expect(shop('kufar').search('велосипед', 'minsk')).toBe('https://www.kufar.by/l/r~minsk?query=%D0%B2%D0%B5%D0%BB%D0%BE%D1%81%D0%B8%D0%BF%D0%B5%D0%B4')
+  })
+})
+
+const BIKE: BuyQuery = { product: 'велосипед', country: 'BY', city: 'minsk', text: 'ищу велосипед очень дёшево в Минске' }
+
+describe('shops: Belarus', () => {
+  it('reads Kufar from its page data: price, district, the shop heading, the exact listing link', () => {
+    const k = toListings(kufarExtract(page('kufar-velosiped.html')), shop('kufar'))
+    expect(k).toHaveLength(43)
+    expect(k[0]).toMatchObject({ site: 'kufar.by', title: "Велосипед Sparto Space 29 рама 21'' возможно оплата частями", price: 699, currency: 'BYN', location: 'Минск, Фрунзенский', filed: 'Велоспорт / Велосипеды', url: 'https://www.kufar.by/item/1085337466' })
+  })
+
+  it('reads Барахолка and 21vek price tags (ƃ, Ҕ, and kopecks in their own tag)', () => {
+    const b = toListings(listingsExtract(page('baraholka-velosiped.html'), 'https://baraholka.onliner.by/search.php?q=x').items, shop('baraholka'))
+    expect(b.find((x) => x.title === 'Велосипед складной')).toMatchObject({ price: 150, currency: 'BYN', location: 'Минск', url: 'https://baraholka.onliner.by/viewtopic.php?t=26211291' })
+    const v = toListings(listingsExtract(page('21vek-velosiped.html'), 'https://www.21vek.by/search/?term=x').items, shop('21vek'))
+    expect(v.length).toBeGreaterThanOrEqual(40)
+    // the page shows "520 ,39 Ҕ" with the kopecks in their own tag; "от 25 Ҕ/мес" instalments are not the price
+    expect(v[0]).toMatchObject({ title: 'Велосипед Arena Breeze 26 2025 (13.5, графитовый)', price: 520.39, currency: 'BYN', condition: 'new' })
+    expect(v.every((x) => x.price! >= 100)).toBe(true)
+  })
+
+  it('puts aside parts, accessories, services, toys and "wanted" ads (real Kufar titles, cheapest first)', () => {
+    const k = toListings(kufarExtract(page('kufar-velosiped-cheapest.html')), shop('kufar'))
+    const r = sortOut([{ shop: shop('kufar'), url: '', listings: k, status: 'ok' }], BIKE, [shop('kufar')])
+    expect(r.offers.map((o) => o.title)).toEqual([])
+    const why = (t: string) => r.rejected.find((x) => x.title === t)?.why
+    expect(why('Шланг от велосипеда')).toMatch(/accessory/)
+    expect(why('Сиденье в детский велосипед')).toMatch(/accessory/)
+    expect(why('Подсветка колес велосипеда на спицы')).toMatch(/part/)
+    expect(why('Ремонт велосипедов')).toMatch(/service|услуг/)
+    expect(why('игрушка велосипед можно в дар при др покупках')).toMatch(/toy/)
+    expect(why('велосипед')).toMatch(/wanted/)
+    // free or "договорная": the thing, but the seller is asked the price
+    expect(r.askPrice.map((o) => o.title)).toEqual(expect.arrayContaining(['Велосипед. Отдаю до нового года', 'велосипед Зубренок']))
+    const l = (title: string, location?: string) => ({ site: 'x', title, price: 300, currency: 'BYN', url: 'u', location })
+    expect(notTheThing(l('Велосипед Arena Rocky 28 2025 (20, графитовый матовый, разобранный, в коробке)'), BIKE)).toBeUndefined()
+    expect(notTheThing(l('Коробка от велосипеда'), BIKE)).toMatch(/accessory/)
+    expect(notTheThing(l('Велосипед в стиле ретро', 'Брест'), BIKE)).toMatch(/another town/)
+  })
+
+  it('a whole search: the Belarusian shops refuse Tor, the person lets them open directly, the cheapest bikes come with links', async () => {
+    const engine = new FixtureEngine(
+      [
+        { match: (u) => u.includes('kufar.by/l/r~minsk'), file: 'kufar-velosiped.html' },
+        { match: (u) => u.includes('baraholka.onliner.by/search.php'), file: 'baraholka-velosiped.html' },
+        { match: (u) => u.includes('21vek.by/search'), file: '21vek-velosiped.html' },
+      ],
+      ['kufar.by', 'onliner.by', '21vek.by']
+    )
+    const trace = new Trace()
+    const asked: string[] = []
+    const deps: BrowseDeps = { engine, trace, interactive: true, routes: { first: async () => 'tor', afterTor: async (site) => (asked.push(site), true) }, ...fixtureClock() }
+    const r = await searchShops(deps, BIKE, 2)
+    expect(asked.sort()).toEqual(['21vek.by', 'baraholka.onliner.by', 'kufar.by'])
+    expect(r.reads.map((x) => x.status)).toEqual(['ok', 'ok', 'ok'])
+    expect(r.offers[0]).toMatchObject({ site: 'kufar.by', price: 50, title: 'трехколесный велосипед Qplay' })
+    expect(r.offers.every((o) => /велос/i.test(o.title) && /^https:\/\/(www\.kufar\.by\/item|baraholka\.onliner\.by\/viewtopic|www\.21vek\.by\/)/.test(o.url))).toBe(true)
+    expect(r.offers.some((o) => o.site === 'baraholka.onliner.by' && o.price === 150)).toBe(true)
+    const text = buyAnswer(r, 'ru')
+    expect(text).toContain('[kufar.by](https://www.kufar.by/item/')
+    expect(text).toMatch(/Без цены.*\n- Шоссейный велосипед Cannondale/)
+    expect(trace.steps.filter((s) => s.kind === 'typed').map((s) => s.site)).toEqual(expect.arrayContaining(['kufar.by', 'baraholka.onliner.by', '21vek.by']))
+  })
+})
+
+describe('shops: a model flooded with copies (AirPods Pro 2 in Belarus, 12-24)', () => {
+  it('puts aside the copies, the single earbuds, the case alone and "wanted" ads; the real ones are left, with their links', async () => {
+    const engine = new FixtureEngine([
+      { match: (u) => u.includes('kufar.by/l?query=airpods'), file: 'kufar-airpods.html' },
+      { match: (u) => u.includes('baraholka.onliner.by/search.php'), file: 'baraholka-airpods.html' },
+      { match: (u) => u.includes('21vek.by/search'), file: '21vek-airpods.html' },
+    ])
+    const deps: BrowseDeps = { engine, trace: new Trace(), interactive: false, routes: { first: async () => 'direct', afterTor: async () => false }, ...fixtureClock() }
+    const r = await searchShops(deps, { product: 'airpods pro 2', country: 'BY', text: 'следи 3 дня за ценой на AirPods Pro 2 и скажи где дешевле' }, 2)
+    expect(r.offers.map((o) => o.price)).toEqual([190, 200, 240, 299.99, 300, 379, 570])
+    expect(r.offers.find((o) => o.site === 'baraholka.onliner.by')?.url).toBe('https://baraholka.onliner.by/viewtopic.php?t=25957928')
+    const why = (t: string) => r.rejected.find((x) => x.title === t)?.why
+    expect(why('Apple AirPods Pro 2 Copy IOS26 чип Blutrum')).toMatch(/copy/)
+    expect(why('Беспроводные наушники Apple AirPods Pro 2 / Белый / Люкс копия')).toMatch(/copy/)
+    expect(why('Apple Airpods Pro 2 Левый')).toMatch(/part/)
+    expect(why('Airpods Pro 2 кейс. Lightning')).toMatch(/case alone/)
+    expect(why('Куплю Apple AirPods Pro 2-3 (с разъемом USB Type-C)')).toMatch(/wanted/)
+    // no word says "copy", the price does: copies here ask up to about 80 р.
+    expect(why('Беспроводные наушники Bingo VT-i11 AirPods Pro 2 (белый)')).toMatch(/copies of it ask/)
+    expect(r.rejected.filter((x) => x.title === 'AirPods Pro 2').every((x) => /copies of it ask/.test(x.why))).toBe(true)
+    // earphones filed under Kufar's broad «Аксессуары для телефонов» are still earphones
+    expect(r.offers.some((o) => o.title.includes('с разъемом USB Type-C') && o.price === 379)).toBe(true)
+  })
+})
+
+describe('shops: Russia (pages saved 12-24 over Tor)', () => {
+  it('DNS: the price from the card when its price tag did not arrive', () => {
+    const d = toListings(dnsExtract(page('dns-iphone15.html')), shop('dns'))
+    expect(d.length).toBeGreaterThanOrEqual(8)
+    expect(d[0]).toMatchObject({ title: '6.1" Смартфон Apple iPhone 15 128 ГБ черный', price: 62999, currency: 'RUB', condition: 'new', url: 'https://www.dns-shop.ru/product/00eb38374882ed20/61-smartfon-apple-iphone-15-128-gb-cernyj/' })
+  })
+
+  it('Wildberries: the product link drawn over the card, not its cart link', () => {
+    const w = toListings(listingsExtract(page('wb-iphone15-cheapest.html'), 'https://www.wildberries.ru/catalog/0/search.aspx?search=iphone%2015').items, shop('wb'))
+    expect(w.length).toBeGreaterThanOrEqual(20)
+    expect(w.find((x) => x.price === 35676)).toMatchObject({ url: 'https://www.wildberries.ru/catalog/1642036955/detail.aspx' })
+    expect(w.every((x) => !/\/lk\//.test(x.url))).toBe(true)
+    // "восстановленный" (refurbished) is not called new
+    expect(w.find((x) => x.price === 35676)?.condition).toBeUndefined()
+  })
+
+  it('Ozon refuses Tor ("disable the VPN"): the person is asked about opening it directly, not told "nothing found"', async () => {
+    const engine = new FixtureEngine([{ match: (u) => u.includes('ozon.ru/search'), file: 'ozon-vpn-refused.html' }])
+    const asked: string[] = []
+    const deps: BrowseDeps = { engine, trace: new Trace(), interactive: true, routes: { first: async () => 'tor', afterTor: async (site) => (asked.push(site), false) }, ...fixtureClock() }
+    const r = await readShop(deps, shop('ozon'), { product: 'iphone 15', country: 'RU', text: 'где дешевле iphone 15' })
+    expect(asked).toEqual(['ozon.ru'])
+    expect(r).toMatchObject({ status: 'blocked', why: expect.stringMatching(/turn off the VPN.*not opened directly/) })
+  })
+})
+
+describe('shops: a whole search over the saved pages', () => {
+  it('visits every shop, answers with the cheapest real offers and links, and says which shops refused', async () => {
+    const engine = new FixtureEngine([
+      { match: (u) => u.includes('ebay.com/sch') && u.includes('_sop=15'), file: 'ebay-airpods.html' },
+      { match: (u) => u.includes('idealo.de'), file: 'idealo-airpods.html' },
+      { match: (u) => u.includes('amazon.com'), file: 'amazon-error.html' },
+      { match: (u) => u.includes('olx.pl'), file: 'olx-cloudfront-403.html' },
+    ])
+    const trace = new Trace()
+    const deps: BrowseDeps = { engine, trace, interactive: false, routes: { first: async () => 'tor', afterTor: async () => false }, ...fixtureClock() }
+    const r = await searchShops(deps, q, 2, [shop('idealo'), shop('ebay'), shop('amazon'), shop('olx-pl')])
+    expect(r.offers[0]).toMatchObject({ site: 'idealo.de', price: 178.99, title: expect.stringMatching(/AirPods Pro 2/) })
+    expect(r.offers.every((o) => !/box only|ersatz/i.test(o.title))).toBe(true)
+    expect(r.reads.find((x) => x.shop.id === 'amazon')).toMatchObject({ status: 'blocked', why: expect.stringMatching(/error page/) })
+    expect(r.reads.find((x) => x.shop.id === 'olx-pl')).toMatchObject({ status: 'blocked', why: expect.stringMatching(/403/) })
+    // eBay's cheapest are all boxes: the best-match page was tried as well (no saved copy: it did not open)
+    expect(engine.opened.some((o) => o.url.includes('_sop=12'))).toBe(true)
+    const text = buyAnswer(r, 'en')
+    expect(text).toContain('**178.99 €** — Apple AirPods Pro 2 — [idealo.de](https://www.idealo.de/preisvergleich/OffersOfProduct/202092559_-airpods-pro-2-apple.html)')
+    expect(text).toMatch(/amazon\.com: could not be read — the shop showed an error page/)
+    expect(text).toMatch(/ebay\.com.*listings, none matching/)
+    expect(trace.steps.filter((s) => s.kind === 'typed').map((s) => s.site)).toEqual(expect.arrayContaining(['idealo.de', 'ebay.com', 'amazon.com', 'olx.pl']))
+  })
+})
