@@ -117,9 +117,30 @@ export function checkDates(r: DateRange, ...texts: string[]): Verdict {
   for (const t of texts) {
     const days = datesIn(t)
     if (!days.length) continue
-    return days.some((d) => inRange(d, r)) ? 'yes' : 'no'
+    if (days.some((d) => inRange(d, r))) return 'yes'
+    // a season that covers the days asked ("Nonstop on 3/30 to 12/31"): no date of its own, so not another date
+    return seasonCovers(t, r) ? 'unknown' : 'no'
   }
   return 'unknown'
+}
+
+const DAY_TOKEN = '(?:\\d{1,2}[./]\\d{1,2}(?:[./]\\d{2,4})?|[A-Za-z]{3,9}\\.?\\s\\d{1,2}|\\d{1,2}\\s[A-Za-zА-Яа-яЁё]{3,9})'
+const SEASON = new RegExp(`(${DAY_TOKEN})\\s*(?:to|through|thru|until|till|–|—|-|по|до)\\s*(${DAY_TOKEN})`, 'giu')
+/** Two days written as a period of two weeks or more that holds the first day asked. */
+function seasonCovers(text: string, r: DateRange): boolean {
+  const day = (mmdd: string) => {
+    const [m, d] = mmdd.split('-').map(Number)
+    return (m - 1) * 31 + d
+  }
+  for (const m of text.matchAll(SEASON)) {
+    const a = datesIn(m[1])[0]
+    const b = datesIn(m[2])[0]
+    if (!a || !b) continue
+    const span = (day(b) - day(a) + 372) % 372
+    if (span < 14) continue
+    if (inRange(r.from, { from: a, to: b, text: '' })) return true
+  }
+  return false
 }
 
 const CURRENCIES: Array<[string, RegExp]> = [

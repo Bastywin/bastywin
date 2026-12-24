@@ -197,5 +197,10 @@ describe('conditions the code checks (owner 12-24: his ticket task kept 1 result
     expect(checkPrice({ max: 22000, cur: 'USD' }, '25,893')).toBe('no')
     expect(checkPrice({ max: 22000, cur: 'USD' }, '18 900')).toBe('yes')
     expect(checkPrice({ max: 22000, cur: 'USD' }, '', 'Mileage: 99,000')).toBe('unknown')
+    // a season holding the days asked is no other date (it3: "Nonstop 1h 25m on 3/30 to 12/31. Price: $26")
+    const dec = requestDates('December 26th through December 30th')!
+    expect(checkDates(dec, 'Nonstop 1h 25m on 3/30 to 12/31. Price: $26')).toBe('unknown')
+    expect(checkDates(dec, 'round trip $140, Dec 9 - Dec 19')).toBe('no')
+    expect(checkDates(dec, 'Ryanair, Sat 27 Dec, €36.99')).toBe('yes')
   })
 })
