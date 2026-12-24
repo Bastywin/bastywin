@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkDates, checkNamed, partName, echoes, unechoed, checkPrice, checkTrip, checkYear, codeVerdict, datesIn, isTripCond, namedTokens, priceLimit, requestChecks, requestDates, requestTrip, routeInUrl, withChecks, yearMin, requestSpecs, checkSpec, requestAudience, checkAudience } from './conditions'
+import { checkDates, checkNamed, partName, echoes, unechoed, checkPrice, checkTrip, checkYear, codeVerdict, datesIn, isTripCond, namedTokens, priceLimit, requestChecks, requestDates, requestTrip, routeInUrl, withChecks, yearMin, requestSpecs, checkSpec, requestAudience, checkAudience, requestState, checkState, isStateCond } from './conditions'
 import { asPlan, isDateCond, offerMust, requestQuery, seedQueries, specificItem } from './prompts'
 
 const OWNER = 'Find me tickets from Dubrovnik or Tivat on days December 26th through December 30th to any European city that are under 100 euro.'
@@ -300,7 +300,7 @@ describe('who the thing is for (it5 12-24: an adult bike search kept a 20" child
     expect(checkAudience(a, 'Велосипед городской Stels Navigator')).toBe('unknown')
     expect(requestAudience('Нужен самокат для ребёнка 7 лет')).toMatchObject({ who: 'child' })
     expect(requestAudience('Нужны зимние шины 205/55 R16')).toBeUndefined()
-    const checks = requestChecks(BIKE, ['до 7000 рублей'], 'велосипед', ['Нижний Новгород'])
+    const checks = requestChecks(BIKE, ['до 7000 рублей'], 'велосипед', ['Нижний Новгород'], (w) => w === 'б/у')
     expect(withChecks(['до 7000 рублей'], checks, () => false)).toEqual(['взрослый', 'до 7000 рублей'])
     expect(codeVerdict('взрослый', checks, () => false, [], [], 'Велосипед детский 20')).toBe('no')
     expect(codeVerdict('взрослый', checks, () => false, [], [], 'Велосипед городской')).toBeUndefined()
@@ -326,5 +326,30 @@ describe('the price limit written without the money (it5 12-24: 28 iPhones skipp
     expect(codeVerdict('128 ГБ', checks, () => false, [], [], 'Apple iPhone 13 256 ГБ')).toBe('no')
     // another limit stays what it is
     expect(withChecks(['до 25 000'], checks, () => false)).toContain('до 25 000')
+  })
+})
+
+describe('new or used (it5 12-24: new WB bikes listed as meeting «б/у» on the model\'s word)', () => {
+  it('reads it off the request unless the request only allows it', () => {
+    expect(requestState('Куплю б/у iPhone 13 на 128 ГБ в Москве')).toEqual({ want: 'used' })
+    expect(requestState('велосипед, можно б/у', (w) => w === 'б/у')).toBeUndefined()
+    expect(requestState('шины новые или б/у')).toBeUndefined()
+    expect(requestState('a brand new Toyota RAV4')).toEqual({ want: 'new' })
+    expect(requestState('билеты на новый год в Казань')).toBeUndefined()
+  })
+  it('is checked on the offer\'s own words and facts; only a condition that says just that is checked', () => {
+    const used = { want: 'used' as const }
+    expect(checkState(used, 'Apple/iPhone 13 128 ГБ, Восстановленный')).toBe('yes')
+    expect(checkState(used, 'Велосипед мужской stels · состояние: новое')).toBe('no')
+    expect(checkState(used, 'iPhone 13, в отличном состоянии')).toBe('yes')
+    expect(checkState(used, 'Велосипед городской')).toBe('unknown')
+    expect(checkState(used, 'New Balance 574')).toBe('unknown')
+    expect(isStateCond('б/у')).toBe(true)
+    expect(isStateCond('used')).toBe(true)
+    expect(isStateCond('used Toyota RAV4')).toBe(false)
+    const checks = requestChecks('Куплю б/у iPhone 13 в Москве до 30 000 рублей', ['iPhone 13'], 'iPhone 13', ['Москва'])
+    expect(withChecks(['iPhone 13', 'с гарантией'], checks, () => false)).toEqual(['б/у', 'iPhone 13', 'с гарантией', 'до 30000 ₽'])
+    expect(codeVerdict('б/у', checks, () => false, ['состояние: новое'], [], 'Apple iPhone 13 128 ГБ')).toBe('no')
+    expect(codeVerdict('б/у', checks, () => false, [''], [], 'Apple iPhone 13')).toBeUndefined()
   })
 })

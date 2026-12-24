@@ -21,7 +21,9 @@ export type Named = { cond: string; tokens: string[] }
 export type Spec = { cond: string; unit: string; values: number[]; dim?: string }
 /** Who the thing is for, when the request says it: "взрослый велосипед" is no children's bike. */
 export type Audience = { cond: string; who: 'adult' | 'child' }
-export type Checks = { price?: PriceLimit; dates?: DateRange; trip?: Trip; yearMin?: number; named?: Named[]; specs?: Spec[]; audience?: Audience }
+/** New or used, when the request asks for one of them only ("куплю б/у iPhone", "a brand new RAV4"). */
+export type State = { want: 'used' | 'new' }
+export type Checks = { price?: PriceLimit; dates?: DateRange; trip?: Trip; yearMin?: number; named?: Named[]; specs?: Spec[]; audience?: Audience; state?: State }
 export type Verdict = 'yes' | 'no' | 'unknown'
 
 const MONTHS: Array<[number, RegExp]> = [
@@ -641,14 +643,50 @@ export function checkAudience(a: Audience, text: string): Verdict {
   return child ? 'yes' : adult ? 'no' : 'unknown'
 }
 
+const USED = /(?<![\p{L}])(?:б\s?\/\s?у|б\.у\.|подержан\p{L}*|с пробегом|бывш\p{L}*\s+в\s+употреблении|used|pre-?owned|second-?hand|refurbished|восстановлен\p{L}*|как нов\p{L}*|like new|в (?:отличном|хорошем|идеальном) состоянии)(?![\p{L}])/iu
+const NEW = /(?<![\p{L}])(?:нов(?:ый|ая|ое|ые|ую|ого)(?!\s+год)|brand[- ]new|new in box|sealed|запечатан\p{L}*|в упаковке)(?![\p{L}])|[(:]\s*new(?![\p{L}])/iu
+const USED_ASK = /(?<![\p{L}])(?:б\s?\/\s?у|подержан\p{L}*|с пробегом|used|pre-?owned|second-?hand)(?![\p{L}])/iu
+const NEW_ASK = /(?<![\p{L}])(?:нов(?:ый|ая|ое|ые|ую)(?!\s+год)|brand[- ]new)(?![\p{L}])/iu
+
+/**
+ * New or used, when the request asks for one only: "можно б/у", "new or used" allow both and ask for neither.
+ * `allowed` says whether the request only allows a word (prompts.allowedOnly).
+ */
+export function requestState(description: string, allowed: (word: string) => boolean = () => false): State | undefined {
+  const u = description.match(USED_ASK)
+  const n = description.match(NEW_ASK)
+  if (u && n) return undefined
+  if (u && !allowed(u[0])) return { want: 'used' }
+  if (n && !allowed(n[0])) return { want: 'new' }
+  return undefined
+}
+
+/** The condition that only says new or used ("б/у", "used", "новый"), not "used Toyota RAV4". */
+export function isStateCond(cond: string): boolean {
+  if (!USED.test(cond) && !NEW.test(cond) && !NEW_ASK.test(cond)) return false
+  return !/\p{L}{2,}/u.test(cond.replace(new RegExp(USED.source, 'giu'), ' ').replace(new RegExp(NEW_ASK.source, 'giu'), ' ').replace(/(?<![\p{L}])(?:condition|состояни\p{L}*|only|только)(?![\p{L}])/giu, ' '))
+}
+
+/**
+ * An offer against new or used, by its own words and facts (it5 12-24: new WB bikes "met" «б/у» on the model's
+ * word). Refurbished and "like new" are used; a yes or a no only.
+ */
+export function checkState(s: State, text: string): Verdict {
+  const used = USED.test(text)
+  const neu = NEW.test(text)
+  if (s.want === 'used') return used ? 'yes' : neu ? 'no' : 'unknown'
+  return used ? 'no' : neu ? 'yes' : 'unknown'
+}
+
 /** What code can check in a request: its price limit, dates, trip, earliest year and the things it names. */
-export function requestChecks(description: string, must: string[], item = '', places: string[] = []): Checks {
+export function requestChecks(description: string, must: string[], item = '', places: string[] = [], allowed?: (word: string) => boolean): Checks {
   const price = priceLimit(description) ?? must.map(priceLimit).find(Boolean)
   const dates = requestDates(description) ?? requestDates(must.filter((m) => datesIn(m).length).join(' - '))
   const trip = requestTrip(description)
   const year = yearMin(description)
   const specs = requestSpecs(description)
   const audience = requestAudience(description)
+  const state = requestState(description, allowed)
   const named = [item, ...must]
     .filter((m) => m && !samePrice(m, price) && !datesIn(m).length && !isYearCond(m, year) && !specs.some((sp) => specCovers(sp, m)))
     .map((cond) => ({ cond, tokens: namedTokens(cond, description, places) }))
@@ -661,6 +699,7 @@ export function requestChecks(description: string, must: string[], item = '', pl
     ...(named.length ? { named } : {}),
     ...(specs.length ? { specs } : {}),
     ...(audience ? { audience } : {}),
+    ...(state ? { state } : {}),
   }
 }
 
@@ -686,7 +725,10 @@ export function withChecks(must: string[], checks: Checks, isDate: (c: string) =
   // who it is for, unless a condition already says it ("взрослый велосипед")
   const aud = checks.audience
   const audience = aud && !rest.some((m) => new RegExp(aud.cond.slice(0, 5), 'iu').test(m)) ? [aud.cond] : []
-  return [...specs.map((sp) => sp.cond), ...audience, ...rest, ...price, ...(checks.dates ? [checks.dates.text] : [])].slice(0, 6)
+  // new or used, unless a condition already says it
+  const ru = /[А-Яа-яЁё]/.test(must.join(' '))
+  const state = checks.state && !rest.some(isStateCond) ? [checks.state.want === 'used' ? (ru ? 'б/у' : 'used') : ru ? 'новый' : 'new'] : []
+  return [...specs.map((sp) => sp.cond), ...audience, ...state, ...rest, ...price, ...(checks.dates ? [checks.dates.text] : [])].slice(0, 6)
 }
 
 function priceText(p: PriceLimit, ru: boolean): string {
@@ -712,6 +754,11 @@ export function codeVerdict(
   if (checks.price && isPriceCond(cond)) return checkPrice(checks.price, ...priceTexts)
   if (checks.dates && isDate(cond)) return checkDates(checks.dates, ...dateTexts)
   if (checks.yearMin && isYearCond(cond, checks.yearMin)) return checkYear(checks.yearMin, own)
+  // new or used: the offer's own words and its facts ("состояние: новое"), a yes or a no only
+  if (checks.state && isStateCond(cond)) {
+    const v = checkState(checks.state, `${own} ${dateTexts[0] ?? ''}`)
+    return v === 'unknown' ? undefined : v
+  }
   // who it is for: only the offer's own words, and only a yes or a no (an adult bike rarely says "adult")
   if (checks.audience && own && cond.slice(0, 5).toLowerCase() === checks.audience.cond.slice(0, 5).toLowerCase()) {
     const v = checkAudience(checks.audience, own)
