@@ -130,6 +130,11 @@ export function isGroup(url: string): boolean {
  * shows of it (it4 12-24: "Мамы Ростова-на-Дону" went to the business reader and was skipped as "not one business";
  * only vk.com/club123 and vk.com/public123 counted as groups).
  */
+/** A town an organisation writes in its name: "г.Донецка", "г. Таганрог", "города Батайска". */
+export function townInName(name: string): string | undefined {
+  return name.match(/(?:^|[\s,(«"])(?:г\.|гор\.|города?)\s?([А-ЯЁ][а-яё]+(?:-[А-ЯЁа-яё][а-яё]+)*)/u)?.[1]
+}
+
 export function namedCommunity(h: { url: string; title: string; snippet: string }): boolean {
   if (!/^https?:\/\/(?:m\.)?(?:vk\.com|ok\.ru)\/(?!id\d|wall|photo|video|feed|search|topic|board|app\d|market|im\b|away|profile|music|clips|story|@)[A-Za-z0-9_.]{3,}\/?(?:$|\?)/i.test(h.url)) return false
   return communityGroup(h.title) || /сообществ|участник|подписчик|групп[аеыу]|паблик|чат(?![\p{L}])|community|members|subscribers/iu.test(`${h.title} ${h.snippet.slice(0, 300)}`)
@@ -858,6 +863,12 @@ export class LeadRunner {
     // atelier in Perm's Motovilikha district)
     if (partner && !inArea && answer.location?.trim() && run.profile!.areas.length) {
       await this.log('info', `skipped ${c.url}: in another town (${answer.location.trim().slice(0, 40)})`)
+      return
+    }
+    // or a town written in its own name ("МБОУ СОШ №2 г.Донецка" for a tutor in Rostov-on-Don; it6 12-24)
+    const named = townInName(answer.name)
+    if (partner && named && run.profile!.areas.length && !run.profile!.areas.some((a) => namesPlace(named.toLowerCase(), a))) {
+      await this.log('info', `skipped ${c.url}: in another town (${named})`)
       return
     }
     if (snippetOnly) contacts = mergeContacts(contacts, [{ type: domain.includes('linkedin') ? 'linkedin' : this.socialType(domain), value: c.url, source: c.url, confidence: 'snippet' }])

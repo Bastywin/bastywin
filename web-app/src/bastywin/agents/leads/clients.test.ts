@@ -3,7 +3,7 @@ import { advertises, communityGroup, communityQueries, districtOf, postAge, riva
 import type { Profile } from './types'
 import { namesPlace, partnerName } from './places'
 import { seedQueries } from './prompts'
-import { namedCommunity } from './pipeline'
+import { namedCommunity, townInName } from './pipeline'
 
 const base = (p: Partial<Profile>): Profile => ({
   offer: '',
@@ -147,5 +147,15 @@ describe('a VK community under its short name is a group (it4: vk.com/mama_rosto
     expect(namedCommunity({ url: 'https://vk.com/ivan.petrov', title: 'Иван Петров | ВКонтакте', snippet: 'Ростов-на-Дону, РГУ' })).toBe(false)
     expect(namedCommunity({ url: 'https://vk.com/wall-123_456', title: 'Подслушано Ростов', snippet: '' })).toBe(false)
     expect(namedCommunity({ url: 'https://vk.com/id12345', title: 'Мама Ростов', snippet: 'группа' })).toBe(false)
+  })
+})
+
+describe('a partner whose own name says another town (it6 12-24: «МБОУ СОШ №2 г.Донецка» for a tutor in Rostov-on-Don)', () => {
+  it('reads the town off the name, compared by stem with the area', () => {
+    expect(townInName('МБОУ СОШ №2 г.Донецка')).toBe('Донецка')
+    expect(townInName('Школа № 5 г. Ростова-на-Дону')).toBe('Ростова-на-Дону')
+    expect(townInName('МБОУ "Школа № 3 имени Синяка Федора Васильевича"')).toBeUndefined()
+    expect(namesPlace('донецка', 'Ростов-на-Дону')).toBe(false)
+    expect(namesPlace('ростова-на-дону', 'Ростов-на-Дону')).toBe(true)
   })
 })
