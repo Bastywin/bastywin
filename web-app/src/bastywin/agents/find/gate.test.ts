@@ -1,0 +1,82 @@
+import { describe, expect, it } from 'vitest'
+import { MemoryStore } from '../leads/memoryStore'
+import { newRun, type Deps } from '../leads/pipeline'
+import type { Prompt } from '../leads/prompts'
+import { FindRunner, GOOD_FIT } from './pipeline'
+import type { TaskBrowse } from '../../browse/taskBrowse'
+
+const OWNER = 'Find me tickets from Dubrovnik or Tivat on days December 26th through December 30th to any European city that are under 100 euro'
+
+describe('a site window\'s fares meet the same checks (it2 12-24: US–Dubrovnik round trips at $660 kept for "under 100 euro")', () => {
+  it('drops fares over the limit or of another route, keeps the route\'s fares, ranks a row that names no place last', async () => {
+    let t = Date.UTC(2026, 11, 24, 18, 0)
+    const store = new MemoryStore()
+    const lead = (key: string, name: string, what: string, price: string, fit = 72) => ({
+      key,
+      runId: '',
+      kind: 'business' as const,
+      name,
+      what,
+      location: '',
+      fit,
+      why: '',
+      url: 'https://fares.example/',
+      contacts: [],
+      people: [],
+      sources: ['https://fares.example/'],
+      query: 'trip',
+      engine: 'fares.example',
+      foundAt: t,
+      facts: [
+        { label: 'price', value: price },
+        { label: 'departs', value: '26.12 6:40' },
+      ],
+    })
+    const browse: TaskBrowse = {
+      open: async () => {
+        throw new Error('no pages here')
+      },
+      begin: async (run, s) => {
+        await s.putLead({ ...lead('a', 'kayak.com: Dubrovnik → any European city', "Sat, Mar 20 - Thu, Mar 25 6:30 pm ORD Chicago O'Hare", '$660', 80), runId: run.id })
+        await s.putLead({ ...lead('b', 'kiwi.com: Dubrovnik → Kraków 06:00', 'Dubrovnik DBV → Kraków KRK, Sat 26 Dec, Ryanair', '29 €'), runId: run.id })
+        await s.putLead({ ...lead('c', 'kiwi.com: Dubrovnik → any European city 9:15', 'Ryanair 9:15 – 11:05, 1h 50m', '45 €'), runId: run.id })
+        await s.putLead({ ...lead('d', 'kiwi.com: Tivat → Belgrade 14:00', 'Tivat TIV → Belgrade BEG, Jan 3', '60 €'), runId: run.id })
+      },
+      end: async () => undefined,
+    }
+    const llm = async (p: Prompt): Promise<unknown> => {
+      if (p.system.startsWith('You plan a long web search')) {
+        return { goal: OWNER, item: 'flight', kinds: ['airline fare'], must: ['under 100 euro'], places: ['Dubrovnik', 'Tivat'], fields: ['price'], languages: ['en'], resultKind: 'offer' }
+      }
+      if (p.system.startsWith('You plan web searches for a long search')) return { queries: [] }
+      if (!p.schema) return '1. Ryanair Dubrovnik – Kraków 29 €.'
+      return {}
+    }
+    const deps: Deps = {
+      llm,
+      search: async () => [],
+      fetch: async () => {
+        throw { message: 'HTTP 404' }
+      },
+      engines: ['duckduckgo'],
+      store,
+      now: () => t,
+      sleep: async (ms) => {
+        t += ms
+      },
+      browse,
+    }
+    const run = newRun({ description: OWNER, hours: 0.1, maxLeads: 0, mode: 'find' }, t)
+    await store.putRun(run)
+    const r = new FindRunner(deps, run.id)
+    await r.plan()
+    await r.loop(new AbortController().signal)
+    const leads = await store.leads(run.id)
+    const by = (k: string) => leads.find((l) => l.key === k)
+    expect(by('a')).toBeUndefined()
+    expect(by('b')?.fit).toBeGreaterThanOrEqual(GOOD_FIT)
+    expect(by('c')!.fit).toBeLessThan(GOOD_FIT)
+    expect(by('d')?.differs).toEqual(['December 26–30'])
+    expect(store.events.some((e) => e.text.includes('over the price limit ($660)'))).toBe(true)
+  })
+})

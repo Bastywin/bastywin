@@ -18,7 +18,7 @@ import { searchPlaces } from '../leads/places'
 import type { Candidate, Contact, Hit, Lead, Profile, Run, RunEvent } from '../leads/types'
 import { aboutPlan, anglesPrompt, asPlan, doubtfulNo, focusText, isRoute, isDateCond, isRu, otherMarket, offerMust, planWords, wantsToBuy, listPrompt, moneyIn, readFacts, placeQueries, planPrompt, priceOf, resultPrompt, seedQueries, summaryPrompt, triagePrompt, withPrice } from './prompts'
 import { nextDaily } from './schedule'
-import { checkTrip, codeChecked, codeVerdict, echoes } from './conditions'
+import { checkDates, checkPrice, checkTrip, codeChecked, codeVerdict, echoes } from './conditions'
 import { queryKey, uselessQuery } from './queries'
 import { money, shopDigest } from '../../browse/recipes/shops'
 
@@ -181,7 +181,7 @@ export class FindRunner {
       if (run.brief.shops && this.deps.shops) return this.shopRun(run, signal)
       if (!began && this.deps.browse) {
         began = true
-        await this.deps.browse.begin(run, this.deps.store, signal, (t) => void this.log('read', t))
+        await this.deps.browse.begin(run, this.gated(run), signal, (t) => void this.log('read', t))
         await this.recount(run)
       }
       if (run.deadline && this.deps.now() >= run.deadline) return run.schedule ? this.endDay(run) : this.finish(run, 'time')
@@ -223,7 +223,7 @@ export class FindRunner {
     await this.save(run)
     await this.log('info', `finished: ${run.note}`)
     await this.checkAlert().catch(() => undefined)
-    await this.deps.browse?.end(run, this.deps.store, undefined, (t) => void this.log('info', t)).catch((e) => this.log('error', `messages: ${errText(e).slice(0, 160)}`))
+    await this.deps.browse?.end(run, this.gated(run), undefined, (t) => void this.log('info', t)).catch((e) => this.log('error', `messages: ${errText(e).slice(0, 160)}`))
     await this.summarize().catch((e) => this.log('error', `summary: ${errText(e).slice(0, 160)}`))
     return this.run()
   }
@@ -256,7 +256,7 @@ export class FindRunner {
   private async endDay(run: Run): Promise<Run> {
     const s = run.schedule!
     await this.checkAlert().catch(() => undefined)
-    await this.deps.browse?.end(run, this.deps.store, undefined, (t) => void this.log('info', t)).catch((e) => this.log('error', `messages: ${errText(e).slice(0, 160)}`))
+    await this.deps.browse?.end(run, this.gated(run), undefined, (t) => void this.log('info', t)).catch((e) => this.log('error', `messages: ${errText(e).slice(0, 160)}`))
     await this.summarize().catch((e) => this.log('error', `summary: ${errText(e).slice(0, 160)}`))
     const fresh = await this.run()
     const sch = fresh.schedule!
@@ -678,6 +678,46 @@ export class FindRunner {
     // route the wrong way round)
     const trip = p.checks?.trip
     return Boolean(trip && !texts.some((t) => checkTrip(trip, t) === 'yes'))
+  }
+
+  /**
+   * The store as the browsing step sees it: a fare or offer it keeps meets the same code checks as any result (it2
+   * 12-24: a ticket site's own page of US–Dubrovnik round trips at $660 was kept for "under 100 euro, December 26–30"
+   * with the asked date stamped on it). Over the price limit or another route: dropped. Its own words name no place
+   * of the trip, or show another date: kept low, never good.
+   */
+  private gated(run: Run): Deps['store'] {
+    const store = this.deps.store
+    const check = (l: Lead): Lead | string => {
+      const p = run.profile
+      const c = p?.checks
+      if (!c || p?.resultKind !== 'offer') return l
+      const own = l.what ?? ''
+      const price = priceOf(l.facts)?.value ?? moneyIn(own) ?? ''
+      if (c.price && price && checkPrice(c.price, price) === 'no') return `over the price limit (${price})`
+      if (c.trip && (checkTrip(c.trip, own) === 'no' || checkTrip(c.trip, l.name) === 'no')) return 'another route'
+      const route = c.trip ? checkTrip(c.trip, own) : 'yes'
+      const date = c.dates ? checkDates(c.dates, own) : 'yes'
+      if (date === 'no') return { ...l, fit: Math.min(l.fit, GOOD_FIT - 8), differs: [c.dates!.text] }
+      // a row that names none of the trip's places: its route and date are the page's claim, not shown
+      if (route !== 'yes' || (c.price && !price)) return { ...l, fit: Math.min(l.fit, FIND_LIMITS.minFit) }
+      return l
+    }
+    return new Proxy(store, {
+      get: (t, k, r) => {
+        if (k === 'putLead')
+          return async (l: Lead) => {
+            const ok = check(l)
+            if (typeof ok === 'string') {
+              await this.log('info', `skipped ${l.name} (from a site window): ${ok}`)
+              return
+            }
+            return t.putLead(ok)
+          }
+        const v = Reflect.get(t, k, r)
+        return typeof v === 'function' ? v.bind(t) : v
+      },
+    })
   }
 
   /** A purchase whose results are compared by price: a price limit, a price alert, or a price among the facts. */
