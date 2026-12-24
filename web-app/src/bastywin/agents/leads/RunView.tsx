@@ -299,7 +299,7 @@ export function RunView({ run, onDeleted, compact }: { run: Run; onDeleted?: () 
           — {run.alert.value} <span className="text-muted-foreground">({new Date(run.alert.at).toLocaleString()})</span>
         </div>
       )}
-      {find && run.summary && (
+      {run.summary && (
         <div className="rounded-lg border border-primary/30 bg-primary/5 p-3 text-sm whitespace-pre-wrap" data-testid="bw-task-summary">
           <div className="font-medium mb-1">
             {run.schedule && run.summaries?.length

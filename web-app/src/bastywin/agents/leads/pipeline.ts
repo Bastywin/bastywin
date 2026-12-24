@@ -1,4 +1,5 @@
 import { contactsIn, domainOf, mergeContacts, rankEmails } from './contacts'
+import { leadsDigest } from './digest'
 import { blockPage, botPageQuery, queryKey, topicKey } from '../find/queries'
 import { anglesPrompt, buyerOptions, leadPrompt, listPrompt, groupTriagePrompt, placeQueries, postsPrompt, postTriagePrompt, profilePrompt, seedQueries, triagePrompt, type Prompt } from './prompts'
 import { citiesOf, cleanProfile, competitorText, healthBusiness, knownCity, namesPlace, onlyRivals, partnerRoles, partnerSegments, peopleSegment, partnerName, privatePeopleProfile, searchPlaces, servesPrivatePeople, tradeText, vendorLead } from './places'
@@ -539,7 +540,12 @@ export class LeadRunner {
     await this.save(run)
     await this.log('info', `finished: ${run.note}`)
     await this.deps.browse?.end(run, this.deps.store, undefined, (t) => void this.log('info', t)).catch((e) => this.log('error', `messages: ${String(e).slice(0, 160)}`))
-    return run
+    // the short answer: what was found and what was not, after the messages are written
+    const leads = await this.deps.store.leads(this.runId)
+    const done = (await this.deps.store.getRun(this.runId)) ?? run
+    done.summary = leadsDigest(done, leads, /[А-Яа-яЁё]/.test(run.brief.description))
+    await this.save(done)
+    return done
   }
 
   private async addQueries(list: Array<{ text: string; angle: string; forLead?: string }>, round: number): Promise<number> {

@@ -10,6 +10,7 @@ import { installedChatModels } from '../../chat'
 import { torReady } from '../../tor'
 import { IdbStore } from './idbStore'
 import { LeadRunner, newRun, type Deps } from './pipeline'
+import { leadsDigest } from './digest'
 import { FindRunner } from '../find/pipeline'
 import type { Prompt } from './prompts'
 import type { Brief, Hit, Profile, Run } from './types'
@@ -221,6 +222,8 @@ export async function startRun(runId: string, profile?: Profile): Promise<void> 
     await runner.startDay()
   } else if (run.status === 'paused' || run.status === 'done' || run.status === 'stopped') {
     run.status = 'running'
+    // a leads search's summary is written again when it ends
+    if (runner instanceof LeadRunner) delete run.summary
     await leadStore.putRun(run)
   }
   controller?.abort()
@@ -235,6 +238,7 @@ export async function startRun(runId: string, profile?: Profile): Promise<void> 
     await webReady(ac.signal)
     await runner.loop(ac.signal)
     if (runner instanceof FindRunner) await afterTask(runner, runId)
+    else await leadsSummary(runId)
   } catch (e) {
     useLeadAgent.setState({ error: String(e instanceof Error ? e.message : e) })
   } finally {
@@ -399,6 +403,15 @@ async function planTask(runId: string): Promise<void> {
     return
   }
   await startRun(runId)
+}
+
+/** A leads search the person stopped: its short summary (a finished one wrote it). */
+async function leadsSummary(runId: string) {
+  const run = await leadStore.getRun(runId)
+  if (!run || run.status !== 'stopped' || run.summary || run.stats.leads === 0) return
+  run.summary = leadsDigest(run, await leadStore.leads(runId), /[А-Яа-яЁё]/.test(run.brief.description))
+  await leadStore.putRun(run)
+  await refresh()
 }
 
 /** When a task ends: the short summary if the person stopped it (a finished one has it), and a notification. */

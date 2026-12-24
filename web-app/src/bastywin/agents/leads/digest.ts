@@ -1,0 +1,50 @@
+import { shortName } from '../../sales/taskMessages'
+import { partnerNote } from './clients'
+import { servesPrivatePeople } from './places'
+import type { Lead, Run } from './types'
+
+/**
+ * The short answer a leads search ends with, written by code from what was kept (it6 12-24: a run ended with a bare
+ * table, no word on what it found or what it could not): how many of each kind, the best few by name and place, the
+ * messages written, and what was looked for and not found.
+ */
+export function leadsDigest(run: Run, leads: Lead[], ru: boolean): string {
+  const partner = (l: Lead) => l.why.startsWith(partnerNote(true)) || l.why.startsWith(partnerNote(false))
+  const byFit = [...leads].sort((a, b) => b.fit - a.fit)
+  const groups = byFit.filter((l) => l.kind === 'group')
+  const partners = byFit.filter((l) => l.kind !== 'group' && partner(l))
+  const people = byFit.filter((l) => l.kind === 'person' && !partner(l))
+  const firms = byFit.filter((l) => l.kind === 'business' && !partner(l))
+  const names = (list: Lead[]) =>
+    list
+      .slice(0, 3)
+      .map((l) => `${shortName(l.name)}${l.location ? ` (${l.location})` : ''}`)
+      .join('; ') + (list.length > 3 ? (ru ? ` и ещё ${list.length - 3}` : ` and ${list.length - 3} more`) : '')
+  const lines: string[] = []
+  const counts = [
+    groups.length ? (ru ? `сообществ для поста: ${groups.length}` : `groups to post in: ${groups.length}`) : '',
+    people.length ? (ru ? `людей, которые ищут: ${people.length}` : `people looking: ${people.length}`) : '',
+    firms.length ? (ru ? `компаний: ${firms.length}` : `businesses: ${firms.length}`) : '',
+    partners.length ? (ru ? `партнёров, которые могут присылать клиентов: ${partners.length}` : `partners who can send clients: ${partners.length}`) : '',
+  ].filter(Boolean)
+  if (!counts.length) return ru ? 'Ничего подходящего не нашлось.' : 'Nothing that fits was found.'
+  lines.push(`${ru ? 'Найдено' : 'Found'}: ${counts.join(', ')}.`)
+  if (people.length) lines.push(`${ru ? 'Ищут' : 'Looking'}: ${names(people)}.`)
+  if (groups.length) lines.push(`${ru ? 'Сообщества' : 'Groups'}: ${names(groups)}.`)
+  if (firms.length) lines.push(`${ru ? 'Компании' : 'Businesses'}: ${names(firms)}.`)
+  if (partners.length) lines.push(`${ru ? 'Партнёры' : 'Partners'}: ${names(partners)}.`)
+  const posts = leads.filter((l) => l.message && l.message.channel === 'post').length
+  const letters = leads.filter((l) => l.message && l.message.channel !== 'post').length
+  if (posts || letters) {
+    const parts = [posts ? (ru ? `постов: ${posts}` : `posts: ${posts}`) : '', letters ? (ru ? `сообщений: ${letters}` : `messages: ${letters}`) : ''].filter(Boolean)
+    lines.push(ru ? `Написано ${parts.join(', ')}; текст — в карточке каждого результата.` : `Written ${parts.join(', ')}; each is on its result's card.`)
+  }
+  // what a local service's search looks for first and did not find
+  const forPeople = run.profile ? servesPrivatePeople(run.profile) || run.profile.buyerKind === 'person' : false
+  const missing = [
+    forPeople && !people.length ? (ru ? 'людей, которые сами ищут такую услугу' : 'people asking for this themselves') : '',
+    forPeople && !groups.length ? (ru ? 'местных сообществ для поста' : 'local groups to post in') : '',
+  ].filter(Boolean)
+  if (missing.length) lines.push(`${ru ? 'Не нашлось' : 'Not found'}: ${missing.join(ru ? ' и ' : ' or ')}.`)
+  return lines.join('\n')
+}
