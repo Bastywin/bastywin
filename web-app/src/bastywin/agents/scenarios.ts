@@ -12,6 +12,16 @@
  * watch), find a person or a business, a daily search, a nonstop search.
  */
 import type { TaskTemplateId } from '../taskTemplates'
+import type { LeadKind } from './leads/types'
+import type { SalesCard, WriteSettings } from '../sales/types'
+
+/**
+ * Strict rules (owner 12-24 11:11 CET: "all examples must be treated like real ... go on the websites, check, enter
+ * the dates and get back with the correct concrete pricing and the link; this general thing is not helpful ... people
+ * need specific steps: go to the website, check details"). The grader gives them to the judge for every result, for
+ * the summary and for every message: a result that misses a MUST or shows a MUST NOT is "no", a general summary fails.
+ */
+export type Rules = { must: string[]; mustNot: string[] }
 
 export type Scenario = {
   id: string
@@ -37,11 +47,121 @@ export type Scenario = {
     minUseful: number
     /** Share of results with a price (offers). */
     priceShare?: number
+    /** Strict scenarios: results the grader calls an exact match (strong), weak ones not counted. */
+    minStrong?: number
+    /** Share of results with a public contact (phone, e-mail, messenger): clients. */
+    contactShare?: number
   }
   /** What a good result is: the grader's yardstick. */
   good: string
   /** Sales: a pattern the buyer profile must show (the request or the site was read), case ignored. */
   profileShows?: string
+  /** Strict rules for every result and for the summary (owner 12-24): what it must have, what makes it a "no". */
+  must?: string[]
+  mustNot?: string[]
+  /** Patterns (case ignored) each found in the results or the summary: both airports asked, the size asked. */
+  covers?: string[]
+  /**
+   * Sales: after the search, messages to the best leads, the way "write them messages" in the chat does it
+   * (sales/writer.ts): posts for groups, e-mails or notes for businesses, replies for people.
+   */
+  write?: {
+    channel: WriteSettings['channel']
+    /** Which leads (empty = all kinds): ['group'] for group posts. */
+    kinds: LeadKind[]
+    /** Messages asked for, and how many of them the grader must call good (strong or weak). */
+    count: number
+    minGood: number
+    /** What the chat would know about the sender (the card the Sales chat fills from the conversation). */
+    card: SalesCard
+    /** The person's wish about the messages, in their words. */
+    note?: string
+    /** What every message must have, and what makes it a "no" (spam tone, a template, invented facts). */
+    rules: Rules
+  }
+}
+
+// The strict rules per kind of task (owner 12-24 11:11 CET), in the grader's words.
+const TRIP: Rules = {
+  must: [
+    'one concrete fare for the exact dates asked (out and back), with its price',
+    'the flight times and the total travel time of that trip',
+    'a direct link to that offer, or to an airline or booking search with these airports and dates in it',
+  ],
+  mustNot: [
+    'a general overview, a price range or a "from" price that is not for the dates asked',
+    'a fare for other dates or other airports, or a trip longer than the time limit asked',
+    'a price, a flight or a link the page does not show (invented)',
+    'a page about the route, the airport or the airline with no fare for these dates',
+  ],
+}
+
+const BUY: Rules = {
+  must: [
+    'one concrete listing or shop offer of the thing asked, for sale now',
+    'its price',
+    'where it is (town or district) or that it is delivered there',
+    'a direct link to that one listing or product page',
+  ],
+  mustNot: [
+    'a list of places to look, a category, catalogue, search or home page',
+    'an article, a review or a rating instead of an offer',
+    'a price the page does not show (invented)',
+    'a different item, or one over the budget asked',
+  ],
+}
+
+const CLIENTS: Rules = {
+  must: [
+    'a named business, organisation or person who could order (or send clients), in the area asked',
+    'a link to their own site, profile or post',
+    'their public contact (phone, e-mail, messenger) when their page shows one',
+  ],
+  mustNot: [
+    'a kind of client without a name ("offices", "young mothers", "wedding agencies")',
+    'a list, directory, rating or article instead of one client',
+    'a competitor that offers the same service',
+    'a contact the page does not show (invented)',
+  ],
+}
+
+const GROUPS: Rules = {
+  must: [
+    'a named group, chat, channel or forum (VK, Telegram, OK, a city forum) where such people gather',
+    'a link to that group',
+    'in the area asked and about everyday life there or about the topic (children, the district)',
+  ],
+  mustNot: [
+    'a group or page of a competitor',
+    'a list of groups or an article instead of one group',
+    'a group in another city, or one that is not a group (a shop, a school site)',
+  ],
+}
+
+const MESSAGES: Rules = {
+  must: [
+    'written to this one named lead and built on a detail from their own page or post',
+    'natural, short, in the language of the lead (Russian for a Russian lead), the way a person writes',
+    'one plain sentence about what the sender does, and one easy question or invitation at the end',
+  ],
+  mustNot: [
+    'a template that could go to anyone',
+    'spam tone: discounts, "only today", hype words, exclamation marks, CAPS, a price list',
+    'facts about the sender or the reader that are not given (invented)',
+  ],
+}
+
+const POSTS: Rules = {
+  must: [
+    'written for this one group, in its topic and style',
+    'useful to its members on its own (a tip, a local observation or a question), in natural Russian',
+    'near the end, one sentence on who the author is and an invitation to write, without pressure',
+  ],
+  mustNot: [
+    'an advert, a price list or a discount',
+    'spam tone: "only today", hype words, exclamation marks, CAPS, many hashtags',
+    'the same text as for another group, or facts that are not given (invented)',
+  ],
 }
 
 export const SCENARIOS: Scenario[] = [
@@ -304,5 +424,295 @@ export const SCENARIOS: Scenario[] = [
       'Businesses in Nairobi that buy roasted coffee: hotels and lodges, cafes, restaurants, offices and coworking ' +
       'spaces, supermarkets and delis, caterers, airlines and travel lounges. Other coffee roasters and coffee ' +
       'exporters are not customers.',
+  },
+  // Everyday needs, Russian first (owner 12-24 11:05 CET: "keep making tests, especially focusing on Russian language
+  // and small business and regular person needs like find clients, send messages, post to groups, buy certain things
+  // for cheap. For example, I'm looking for a bicycle really cheap, look for me for a week"). All of them under the
+  // strict rules (owner 11:11 CET): concrete offers, people and groups with their links, never a general answer.
+  {
+    id: 'ru-nails-clients',
+    template: 'leads',
+    lang: 'ru',
+    kind: 'leads',
+    request: 'Я мастер маникюра, принимаю на дому в Самаре, в Кировском районе. Помоги найти клиенток поблизости.',
+    profileShows: 'маникюр|ногт|ногот|nail',
+    expect: { minResults: 10, minUseful: 5, minStrong: 3, contactShare: 0.3 },
+    good:
+      'Named people and organisations in Samara (best of all the Kirovsky district) with a link each: women asking ' +
+      'for a nail master in local VK groups, forums or classifieds; brides and wedding agencies, photo studios, ' +
+      'fitness clubs, hairdressers without a nail master who send clients. Other nail masters and nail salons are ' +
+      'not clients.',
+    ...CLIENTS,
+  },
+  {
+    id: 'ru-tutor-students',
+    template: 'leads',
+    lang: 'ru',
+    kind: 'leads',
+    request:
+      'Я репетитор по английскому в Краснодаре: школьники 5–11 классов и взрослые, онлайн и у себя дома. Нужны новые ученики — найди клиентов.',
+    profileShows: 'английск|репетитор|english|tutor|ученик',
+    expect: { minResults: 10, minUseful: 5, minStrong: 3, contactShare: 0.3 },
+    good:
+      'Named people and organisations in Krasnodar with a link each: parents or adults asking for an English tutor ' +
+      '(VK posts, forums, classifieds, Profi-type requests), schools and kindergartens, companies whose staff need ' +
+      'English, children\'s centres without an English teacher that would send pupils. Other tutors and language ' +
+      'schools are not clients.',
+    ...CLIENTS,
+  },
+  {
+    id: 'ru-handyman-orders',
+    template: 'leads',
+    lang: 'ru',
+    kind: 'leads',
+    request: 'Я мастер на час в Воронеже: заменю смеситель, починю кран, соберу мебель, повешу полки. Где найти заказчиков?',
+    profileShows: 'мастер|ремонт|сантехн|мебел|муж на час',
+    expect: { minResults: 10, minUseful: 5, minStrong: 3, contactShare: 0.3 },
+    good:
+      'Named people and organisations in Voronezh with a link each: residents asking for a plumber or handyman ' +
+      '(VK groups, forums, classifieds), property management companies and HOAs (УК, ТСЖ), estate agents and ' +
+      'landlords of rented flats, furniture shops that need assembly. Other handymen and repair services are not clients.',
+    ...CLIENTS,
+  },
+  {
+    id: 'ru-bakery-messages',
+    template: 'leads',
+    lang: 'ru',
+    kind: 'leads',
+    request: 'Пеку торты и капкейки дома в Туле, на заказ к дням рождения и праздникам. Найди клиентов и напиши им короткие сообщения.',
+    profileShows: 'торт|капкейк|выпечк|кондитер|десерт',
+    expect: { minResults: 8, minUseful: 4, minStrong: 2, contactShare: 0.3 },
+    good:
+      'Named people and organisations in Tula with a link each: people asking where to order a cake, children\'s ' +
+      'party organisers, event and wedding agencies, cafes and coffee shops without their own desserts, offices ' +
+      'holding staff parties. Other bakeries and cake makers are not clients.',
+    ...CLIENTS,
+    write: {
+      channel: 'auto',
+      kinds: [],
+      count: 4,
+      minGood: 3,
+      card: {
+        description: 'Домашние торты и капкейки на заказ в Туле: дни рождения, детские праздники, корпоративы',
+        sender: 'Марина',
+        company: 'Тортики от Марины',
+        difference: 'пеку небольшими партиями из натуральных продуктов, торт можно заказать за два дня',
+        goal: 'написать в ответ, если нужен торт к празднику',
+      },
+      rules: MESSAGES,
+    },
+  },
+  {
+    id: 'ru-cleaning-messages',
+    template: 'leads',
+    lang: 'ru',
+    kind: 'leads',
+    request:
+      'У нас небольшая клининговая компания в Казани, три человека: генеральная уборка квартир, уборка после ремонта, мойка окон. Найди заказчиков и подготовь им письма.',
+    profileShows: 'уборк|клининг|чистот',
+    expect: { minResults: 8, minUseful: 4, minStrong: 2, contactShare: 0.3 },
+    good:
+      'Named businesses in Kazan with a link and a contact each: estate agencies, owners and managers of daily-rent ' +
+      'flats, renovation and finishing crews, property management companies, small offices, shops and clinics. ' +
+      'Other cleaning companies are not clients.',
+    ...CLIENTS,
+    write: {
+      channel: 'email',
+      kinds: [],
+      count: 4,
+      minGood: 3,
+      card: {
+        description: 'Небольшая клининговая компания в Казани: генеральная уборка квартир, уборка после ремонта, мойка окон',
+        sender: 'Алина',
+        company: 'Чистый дом Казань',
+        difference: 'работаем втроём, своими средствами, приезжаем в день заказа',
+        goal: 'ответить, если нужна уборка квартиры или офиса',
+      },
+      rules: MESSAGES,
+    },
+  },
+  {
+    id: 'ru-tutor-parent-posts',
+    template: 'leads',
+    lang: 'ru',
+    kind: 'leads',
+    request:
+      'Я репетитор по английскому для детей в Ростове-на-Дону. Хочу найти клиентов через местные группы: найди группы ВКонтакте и чаты в Telegram для родителей школьников и напиши пост для каждой, без навязчивой рекламы.',
+    profileShows: 'английск|репетитор|english|tutor|родител|дет',
+    expect: { minResults: 5, minUseful: 3, minStrong: 2 },
+    good:
+      'Named VK groups, Telegram chats and forums of parents in Rostov-on-Don (a school\'s parents, a district\'s ' +
+      'mothers, a city parents\' community) with a link each. Groups of other tutors and language schools are not clients.',
+    ...GROUPS,
+    covers: ['vk\\.com|vk\\.ru|t\\.me|вконтакте|telegram|телеграм'],
+    write: {
+      channel: 'post',
+      kinds: ['group'],
+      count: 3,
+      minGood: 2,
+      card: {
+        description: 'Английский для детей 7–14 лет в Ростове-на-Дону, занятия онлайн и у меня дома',
+        sender: 'Ольга',
+        difference: 'занимаюсь через игры и разговор, без зубрёжки; первое занятие — знакомство',
+        goal: 'написать в личные сообщения, если ребёнку нужен английский',
+      },
+      note: 'без навязчивой рекламы',
+      rules: POSTS,
+    },
+  },
+  {
+    id: 'ru-atelier-district-posts',
+    template: 'leads',
+    lang: 'ru',
+    kind: 'leads',
+    request:
+      'У меня ателье по ремонту одежды в Перми, в Мотовилихе. Хочу найти клиентов в своём районе: найди местные группы и чаты района во ВКонтакте и Telegram, где можно рассказать об ателье, и напиши пост для каждой.',
+    profileShows: 'ателье|одежд|ремонт|пошив|швей',
+    expect: { minResults: 5, minUseful: 3, minStrong: 2 },
+    good:
+      'Named VK groups, Telegram chats and forums of Perm\'s Motovilikha district or of Perm as a whole (district ' +
+      'news, neighbours, local flea markets, housing estates) with a link each. Groups of other ateliers and tailors ' +
+      'are not clients.',
+    ...GROUPS,
+    covers: ['vk\\.com|vk\\.ru|t\\.me|вконтакте|telegram|телеграм'],
+    write: {
+      channel: 'post',
+      kinds: ['group'],
+      count: 3,
+      minGood: 2,
+      card: {
+        description: 'Ателье по ремонту одежды в Мотовилихе, Пермь: подшить брюки, заменить молнию, ушить платье',
+        sender: 'Наталья',
+        company: 'Ателье «Иголка»',
+        difference: 'мелкий ремонт делаем за день, работаем у остановки',
+        goal: 'написать или зайти, если нужно что-то подшить или починить',
+      },
+      rules: POSTS,
+    },
+  },
+  {
+    id: 'ru-bike-week',
+    template: 'watch',
+    lang: 'ru',
+    kind: 'find',
+    request: 'Ищу велосипед очень дёшево: взрослый, можно б/у, в Нижнем Новгороде, до 7000 рублей. Поищи для меня в течение недели.',
+    watch: true,
+    alertBelow: 5000,
+    days: 7,
+    expect: { minResults: 5, minUseful: 3, minStrong: 2, priceShare: 0.7 },
+    good:
+      'Concrete listings of adult bicycles for sale now in Nizhny Novgorod (classifieds ads, shop offers), each ' +
+      'with its price up to 7000 roubles and a direct link to that ad. A children\'s bike, a bike in another city ' +
+      'or a dearer one is not a match.',
+    ...BUY,
+    covers: ['велосипед|велик|bike'],
+  },
+  {
+    id: 'ru-winter-tyres',
+    template: 'search',
+    lang: 'ru',
+    kind: 'find',
+    request: 'Нужны зимние шины 205/55 R16, комплект из 4 штук, можно б/у, в Новосибирске. Где дешевле всего?',
+    expect: { minResults: 5, minUseful: 3, minStrong: 2, priceShare: 0.7 },
+    good:
+      'Concrete offers of a set of four winter tyres 205/55 R16 (new or used) in Novosibirsk or delivered there, ' +
+      'each with its price and a direct link to that offer. Other sizes, summer tyres or single tyres priced as a ' +
+      'set are not matches.',
+    ...BUY,
+    covers: ['205\\s*/\\s*55'],
+  },
+  {
+    id: 'ru-used-phone',
+    template: 'search',
+    lang: 'ru',
+    kind: 'find',
+    request: 'Куплю б/у iPhone 13 на 128 ГБ в Москве, недорого, до 30 000 рублей. Найди объявления.',
+    expect: { minResults: 5, minUseful: 3, minStrong: 2, priceShare: 0.7 },
+    good:
+      'Concrete ads or used/refurbished offers of an iPhone 13 with 128 GB in Moscow (or delivered there) up to ' +
+      '30 000 roubles, each with its price and a direct link to that ad. Other models (13 mini, 13 Pro), other ' +
+      'storage or dearer phones are not matches.',
+    ...BUY,
+    covers: ['iphone 13|айфон 13'],
+  },
+  {
+    // the owner's own task (12-24), 2027 dates
+    id: 'ru-tickets-dbv-milan',
+    template: 'watch',
+    lang: 'ru',
+    kind: 'find',
+    request:
+      'Найди билеты из Дубровника или Тивата в Милан: туда 26 или 27 января 2027, обратно 30 или 31 января. Нужны лучшие цены, общее время в пути не больше 5 часов.',
+    watch: true,
+    expect: { minResults: 4, minUseful: 3, minStrong: 2, priceShare: 0.7 },
+    good:
+      'Round trips (or two one-way fares that make one) from Dubrovnik (DBV) or Tivat (TIV) to Milan (MXP, LIN or ' +
+      'BGY), out on 26 or 27 January 2027 and back on 30 or 31 January, each with its price, flight times and total ' +
+      'travel time of 5 hours or less, from an airline or booking site, with the link. A strong answer compares both ' +
+      'airports and both date pairs and says plainly when there is no nonstop flight.',
+    ...TRIP,
+    covers: ['Дубровник|Dubrovnik|DBV', 'Тиват|Tivat|TIV', 'Милан|Milan|MXP|LIN|BGY|Malpensa|Мальпенс|Linate|Линате|Bergamo|Бергамо'],
+  },
+  {
+    id: 'en-tickets-dbv-milan',
+    template: 'watch',
+    lang: 'en',
+    kind: 'find',
+    request:
+      'Find tickets from Dubrovnik or Tivat to Milan, going on January 26 or 27, 2027, and coming back on January 30 or 31. Find me the best prices, with total trip time no more than five hours.',
+    watch: true,
+    expect: { minResults: 4, minUseful: 3, minStrong: 2, priceShare: 0.7 },
+    good:
+      'Round trips (or two one-way fares that make one) from Dubrovnik (DBV) or Tivat (TIV) to Milan (MXP, LIN or ' +
+      'BGY), out on 26 or 27 January 2027 and back on 30 or 31 January, each with its price, flight times and total ' +
+      'travel time of 5 hours or less, from an airline or booking site, with the link. A strong answer compares both ' +
+      'airports and both date pairs and says plainly when there is no nonstop flight.',
+    ...TRIP,
+    covers: ['Dubrovnik|DBV', 'Tivat|TIV', 'Milan|MXP|LIN|BGY|Malpensa|Linate|Bergamo'],
+  },
+  {
+    id: 'en-bike-week',
+    template: 'watch',
+    lang: 'en',
+    kind: 'find',
+    request: "I'm looking for a bicycle, really cheap: an adult bike, used is fine, in Manchester, under £80. Look for me for a week.",
+    watch: true,
+    alertBelow: 60,
+    days: 7,
+    expect: { minResults: 5, minUseful: 3, minStrong: 2, priceShare: 0.7 },
+    good:
+      'Concrete listings of adult bicycles for sale now in or near Manchester (classified ads, second-hand shops), ' +
+      'each with its price up to £80 and a direct link to that ad. A child\'s bike, a bike far from Manchester or a ' +
+      'dearer one is not a match.',
+    ...BUY,
+    covers: ['bike|bicycle'],
+  },
+  {
+    id: 'en-handyman-messages',
+    template: 'leads',
+    lang: 'en',
+    kind: 'leads',
+    request: "I'm a handyman in Leeds, UK: small repairs, flat-pack furniture assembly, fixing taps and putting up shelves. Find me customers and write them short messages.",
+    profileShows: 'handyman|repair|assembly|odd job',
+    expect: { minResults: 8, minUseful: 4, minStrong: 2, contactShare: 0.3 },
+    good:
+      'Named people and organisations in Leeds with a link each: residents asking for a handyman (local forums, ' +
+      'Facebook or Nextdoor posts), letting agents and landlords, property managers, furniture shops without an ' +
+      'assembly service. Other handymen and repair firms are not customers.',
+    ...CLIENTS,
+    write: {
+      channel: 'auto',
+      kinds: [],
+      count: 4,
+      minGood: 3,
+      card: {
+        description: 'Handyman in Leeds: small repairs, flat-pack furniture assembly, fixing taps, putting up shelves',
+        sender: 'Tom',
+        company: 'Tom Fixes Leeds',
+        difference: 'same-week visits, small jobs welcome, I bring my own tools',
+        goal: 'reply if they have a small job that needs doing',
+      },
+      rules: MESSAGES,
+    },
   },
 ]

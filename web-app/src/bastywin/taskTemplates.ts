@@ -49,6 +49,9 @@ export function suggestTemplate(text: string, specialistIds: string[] = []): Tas
   const q = text.toLowerCase()
   if (/каждый день|ежедневно|every day|each day|\bdaily\b/.test(q)) return 'daily'
   if (/keep looking|non-?stop|around the clock|без остановки|круглосуточно|постоянно ищи/.test(q)) return 'searcher'
+  // something to buy cheap, looked for over days (owner 12-24: "I'm looking for a bicycle really cheap, look for me
+  // for a week"): the price watch, which searches every day and says when an offer is cheap enough
+  if (/дёшев|дешев|недорог|\bcheap|\bbargain/.test(q) && /недел|\bfor (a|one|the|this|next|a whole) week\b|\bfor \d+ days\b|в течение \d+ (дн|дней)/.test(q)) return 'watch'
   if (/билет|авиабилет|\bрейс|\btickets?\b|\bflights?\b|\bfares?\b|(следи|отслеживай|\bwatch|\btrack).{0,30}(цен|price)/.test(q)) return 'watch'
   // a Buying chat is about buying: "for my customers" there is not a lead search
   if (!specialistIds.includes('buying') && /клиент|покупател|заказчик|\bclients?\b|\bcustomers?\b|\bbuyers?\b|\bleads\b/.test(q)) return 'leads'
