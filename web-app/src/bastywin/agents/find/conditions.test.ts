@@ -132,6 +132,8 @@ describe('conditions the code checks (owner 12-24: his ticket task kept 1 result
     const qs = seedQueries(plan, brief as never).map((q) => q.text)
     expect(qs).toContain('flight from Dubrovnik December 26')
     expect(qs).toContain('cheap flight from Tivat')
+    expect(qs).toContain('flight from Dubrovnik December 30')
+    expect(qs).toContain('Tivat airport departures airlines')
     expect(qs.some((q) => /Dubrovnik Tivat/.test(q))).toBe(false)
     expect(qs.some((q) => /reddit|reviews/.test(q))).toBe(false)
   })

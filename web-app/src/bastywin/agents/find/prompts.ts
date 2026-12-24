@@ -567,6 +567,13 @@ export function seedQueries(p: Profile, brief: Brief): Array<{ text: string; ang
         out.push({ text: `${ru ? 'дешевые билеты' : `cheap ${item}`} ${route}`.replace(/\s+/g, ' ').trim(), angle: 'trip' })
       }
     }
+    // the last day of a range too, and which carriers leave the start (its airport's departures): a top agent
+    // finds the airlines first, then their fares on the days asked
+    const last = p.checks?.dates && p.checks.dates.to !== p.checks.dates.from ? dayText(p.checks.dates.to, ru) : ''
+    const first = trip.from[0]
+    if (last) out.push({ text: `${item} ${ru ? `из ${first}` : `from ${first}`}${trip.to[0] ? (ru ? ` в ${trip.to[0]}` : ` to ${trip.to[0]}`) : ''} ${last}`.replace(/\s+/g, ' ').trim(), angle: 'trip' })
+    if (/flight|plane|fly|air|самол|авиа|рейс|перел[её]т/i.test(`${item} ${brief.description}`))
+      for (const from of trip.from.slice(0, 2)) out.push({ text: ru ? `аэропорт ${from} расписание вылетов` : `${from} airport departures airlines`, angle: 'trip' })
   }
   const goods = goodsOf(item)
   for (const c of trade.slice(0, 2)) {
