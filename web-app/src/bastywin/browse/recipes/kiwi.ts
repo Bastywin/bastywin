@@ -241,13 +241,21 @@ export function planSearches(t: Trip): PlannedSearch[] {
   }
   if (t.nearby !== false) {
     const named = new Set([...t.from, ...t.to].map((p) => p.slug))
+    // each nearby airport once, with the ground leg to the closest airport the person named (Podgorica: Tivat 1.5 h,
+    // not Dubrovnik 3 h)
+    const hours = (g: string) => Number(/(\d+(?:[.,]\d+)?)\s*h/.exec(g)?.[1].replace(',', '.') ?? 99)
+    const best = new Map<string, { slug: string; ground: string; groundRu: string }>()
     for (const f of t.from) {
       for (const n of NEARBY[f.slug] ?? []) {
         if (named.has(n.slug)) continue
-        for (const to of t.to) {
-          add({ url: kiwiUrl(n.slug, to.slug, t.out, undefined, 'price', t.currency), kind: 'out', from: n.slug, to: to.slug, label: `${nameOf(n.slug)} → ${to.name}, ${t.out}, one way (nearby airport)`, ground: { at: 'from', text: n.ground, textRu: n.groundRu } })
-          if (t.back) add({ url: kiwiUrl(to.slug, n.slug, t.back, undefined, 'price', t.currency), kind: 'back', from: to.slug, to: n.slug, label: `${to.name} → ${nameOf(n.slug)}, ${t.back}, one way (nearby airport)`, ground: { at: 'to', text: n.ground, textRu: n.groundRu } })
-        }
+        const was = best.get(n.slug)
+        if (!was || hours(n.ground) < hours(was.ground)) best.set(n.slug, n)
+      }
+    }
+    for (const n of best.values()) {
+      for (const to of t.to) {
+        add({ url: kiwiUrl(n.slug, to.slug, t.out, undefined, 'price', t.currency), kind: 'out', from: n.slug, to: to.slug, label: `${nameOf(n.slug)} → ${to.name}, ${t.out}, one way (nearby airport)`, ground: { at: 'from', text: n.ground, textRu: n.groundRu } })
+        if (t.back) add({ url: kiwiUrl(to.slug, n.slug, t.back, undefined, 'price', t.currency), kind: 'back', from: to.slug, to: n.slug, label: `${to.name} → ${nameOf(n.slug)}, ${t.back}, one way (nearby airport)`, ground: { at: 'to', text: n.ground, textRu: n.groundRu } })
       }
     }
   }
@@ -478,6 +486,9 @@ export function flightAnswer(r: FlightResult, lang: 'en' | 'ru'): string {
       if (fastest && !named.slice(0, 3).includes(fastest)) lines.push(ru ? '\n**Самый быстрый из них:**' : '\n**Fastest of them:**', optionLine(fastest, 1, lang))
     } else if (meets.length) {
       lines.push(ru ? '**Из названных аэропортов в ваши условия ничего не попало.**' : '**Nothing from the airports you named meets your limits.**')
+      // the closest from the named airports: the shortest flying time, then the price
+      const closest = others.filter((o) => o.named).sort((a, b) => flyMinutes(a) - flyMinutes(b) || a.price - b.price)[0]
+      if (closest) lines.push(ru ? 'Ближе всего к условиям оттуда:' : 'The closest from there:', optionLine(closest, 1, lang))
     }
     const cheaperNearby = nearby.filter((o) => !named.length || o.price < named[0].price)
     if (cheaperNearby.length) {

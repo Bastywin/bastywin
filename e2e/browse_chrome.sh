@@ -11,6 +11,9 @@
 # root in a container.
 #
 #   browse_chrome.sh start      prints the env for the tests: BROWSE_NET (docker --network), BROWSE_CDP, BROWSE_TOR
+#   browse_chrome.sh open [PORT] Chromium on the host network with no proxy of its own: each test context picks its
+#                               route (BROWSE_TOR, or BROWSE_DIRECT = e.g. an ssh -D tunnel through our Russian server
+#                               for Belarusian and Russian sites: geography only, never to get around a bot check)
 #   browse_chrome.sh stop
 #
 # Image: bw-browse-img = bastywin-build + tor, libnss3, libasound2t64, fonts-dejavu-core, xvfb (apt, once).
@@ -22,9 +25,22 @@ TOR=${BROWSE_TOR_NAME:-bw-browse-tor}
 IMAGE=${BROWSE_IMAGE:-bw-browse-img}
 case "${1:-start}" in
   stop)
-    docker rm -f "$CHROME" "$TOR" >/dev/null 2>&1 || true
+    docker rm -f "$CHROME" "$CHROME-open" "$TOR" >/dev/null 2>&1 || true
     docker network rm "$NET" >/dev/null 2>&1 || true
     exit 0 ;;
+  open)
+    PORT=${2:-9233}
+    CHROME_DIR=$(dirname "$(ls -d ~/.cache/ms-playwright/chromium-*/chrome-linux*/chrome | sort | tail -1)")
+    docker rm -f "$CHROME-open" >/dev/null 2>&1 || true
+    docker run -d --name "$CHROME-open" --network host --shm-size 1g -v "$CHROME_DIR:/chrome:ro" "$IMAGE" bash -c "
+      Xvfb :98 -screen 0 1280x900x24 >/dev/null 2>&1 &
+      sleep 1
+      export DISPLAY=:98
+      exec nice -n 10 /chrome/chrome --no-sandbox --disable-gpu --no-first-run --no-default-browser-check --password-store=basic \
+        --disable-background-networking --disable-component-update --disable-sync --no-pings --disable-domain-reliability \
+        --remote-debugging-port=$PORT --user-data-dir=/tmp/chrome-profile --window-size=1280,900 --lang=en-US about:blank" >/dev/null
+    for _ in $(seq 1 60); do curl -sf "http://127.0.0.1:$PORT/json/version" >/dev/null && { echo "BROWSE_NET=host BROWSE_CDP=http://127.0.0.1:$PORT"; exit 0; }; sleep 2; done
+    echo "chrome did not start"; docker logs "$CHROME-open" | tail -20; exit 1 ;;
 esac
 CHROME_DIR=$(dirname "$(ls -d ~/.cache/ms-playwright/chromium-*/chrome-linux*/chrome | sort | tail -1)")
 docker rm -f "$CHROME" "$TOR" >/dev/null 2>&1 || true

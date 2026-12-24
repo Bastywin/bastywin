@@ -7,11 +7,12 @@ import { flightAnswer, kiwiPlace, searchFlights } from './recipes/kiwi'
 import { addDays, isoDay } from './dates'
 import { memoryStore, RouteMemory } from './routes'
 import { cityOf, searchTutors, subjectOf, tutorAnswer, wantsExam, type TutorQuery } from './recipes/tutors'
+import { buyAnswer, searchShops, type BuyQuery } from './recipes/shops'
 
 /**
- * Recipes against the live sites, without a model (the full scenarios with the small model are in
- * agents/scenarios.ts + browse/suite.live.test.ts). Skipped unless BROWSE_LIVE=1:
- *   BROWSE_CDP=http://127.0.0.1:9222 (e2e/browse_chrome.sh)  BROWSE_TOR=socks5://127.0.0.1:9050  BROWSE_DIRECT=
+ * Recipes against the live sites, without a model. Skipped unless BROWSE_LIVE=1. From our own machines only through
+ * e2e/browse_chrome.sh (Chromium with Tor as its only way out, owner 12-24 12:28):
+ *   BROWSE_CDP=http://127.0.0.1:9222  BROWSE_TOR=socks5://<tor>:9050  BROWSE_DIRECT= (unset: there is no direct route)
  *   BROWSE_ROUTE=tor|direct (first route)  BROWSE_ALLOW_DIRECT=1 (the person says yes to "open directly?")
  *   BROWSE_ONLY=flights,...  BROWSE_OUT=/out
  */
@@ -81,4 +82,26 @@ describe.skipIf(!live)('Browsing recipes, live', () => {
     },
     20 * 60_000
   )
+
+  for (const [id, q] of [
+    ['shops-eu', { product: 'airpods pro 2', country: 'EU', text: 'find the cheapest airpods pro 2' }],
+    ['shops-by', { product: 'велосипед', country: 'BY', city: 'minsk', text: 'ищу велосипед очень дёшево в Минске' }],
+  ] as Array<[string, BuyQuery]>) {
+    it.skipIf(!want(id))(
+      `every shop of ${q.country}: ${q.product}`,
+      async () => {
+        const trace = new Trace()
+        const lang = /[а-я]/i.test(q.text) ? 'ru' : 'en'
+        trace.onStep((s) => console.log(stepLine(s, lang)))
+        const engine = new CdpEngine()
+        const r = await searchShops(liveDeps(trace, engine), q, 2)
+        engine.shutdown()
+        const answer = buyAnswer(r, lang)
+        console.log(answer)
+        save(id, { answer, offers: r.offers, reads: r.reads.map((x) => ({ site: x.shop.host, status: x.status, why: x.why, n: x.listings.length, url: x.url })), rejected: r.rejected.slice(0, 40), steps: trace.steps })
+        expect(r.reads.length).toBeGreaterThan(0)
+      },
+      20 * 60_000
+    )
+  }
 })

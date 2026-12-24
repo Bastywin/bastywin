@@ -58,6 +58,19 @@ describe('shops: reading any results page', () => {
     expect(notTheThing(l('AirPods Pro (2nd Generation) EMPTY BOX ONLY'), q)).toMatch(/accessory/)
     expect(notTheThing(l('Apple AirPods Pro 2 linker Ersatz-Ohrhörer'), q)).toMatch(/accessory/)
     expect(notTheThing(l('Apple AirPods Pro 2', 250), { ...q, maxPrice: 200 })).toMatch(/over your 200/)
+    // real eBay.de titles read live on 12-24 (single earbuds, a case alone, a part): all put aside
+    for (const t of [
+      'Apple AirPods Pro (2. Generation) Kopfhörer Lightning RECHTS',
+      'Apple AirPods Pro 2. Generation A3048 Kopfhörer NUR LINKS für USB-C #71',
+      'AirPods pro 2. Generation nur mit linken pod',
+      'Apple AirPods Pro (2. Generation) A2699 – Linker Ohrhörer – Original',
+      'Apple AirPods Pro 2: 1 Ohrhörer + Lightning-Ladecase',
+      'Apple AirPods Pro 2. Generation Ladecase A2700 Ligthning Case LEER #23',
+      'Original Apple AirPods Pro 2 USB-C - Nur LADECASE - A2968 - Ersatzteil - GUT',
+    ])
+      expect(notTheThing(l(t), q), t).toBeDefined()
+    expect(notTheThing(l('Apple AirPod Pro (2nd Gen)'), q)).toBeUndefined()
+    expect(notTheThing(l('Apple AirPods Pro 2. Generation'), q)).toBeUndefined()
     expect(notTheThing(l('Велосипед детский Stels'), { product: 'детский велосипед', country: 'BY', text: '' })).toBeUndefined()
   })
 

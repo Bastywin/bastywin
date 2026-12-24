@@ -100,7 +100,14 @@ export function listingsExtract(doc: Document, pageUrl?: string): { items: RawLi
       .filter((t) => t && t.length <= 160)
     const anchors = Array.from(card.querySelectorAll('a[href]')).filter((a) => !/^(#|javascript:)/i.test(a.getAttribute('href') || ''))
     if (card.tagName === 'A') anchors.unshift(card)
-    const textOf = (a: Element) => clean(a.textContent).replace(/Opens in a new window or tab/gi, '').trim()
+    // screen-reader words inside links ("Opens in a new window or tab", in the shop's language) are not the title
+    const HIDDEN = /Opens in a new window or tab|Wird in neuem Fenster oder Tab geöffnet|S'ouvre dans une nouvelle fenêtre ou un nouvel onglet|Si apre in una nuova finestra o scheda|Se abre en una nueva ventana o pestaña|Otwiera się w nowym oknie lub karcie|Открывается в новом окне или вкладке/gi
+    const visibleText = (el: Element) => {
+      const c = el.cloneNode(true) as Element
+      for (const h of Array.from(c.querySelectorAll('.clipped, .sr-only, .visually-hidden, [aria-hidden="true"]'))) h.remove()
+      return clean(c.textContent).replace(HIDDEN, '').trim()
+    }
+    const textOf = (a: Element) => visibleText(a)
     const main = anchors.slice().sort((x, y) => textOf(y).length - textOf(x).length)[0] || anchors[0]
     if (!main) continue
     let link = ''
@@ -111,8 +118,8 @@ export function listingsExtract(doc: Document, pageUrl?: string): { items: RawLi
     }
     const titled = card.querySelector('[class*="title" i], h1, h2, h3, h4, [itemprop="name"]')
     const img = card.querySelector('img[alt]')
-    const title = [titled ? clean(titled.textContent) : '', textOf(main), main.getAttribute('title') || '', img ? clean(img.getAttribute('alt')).replace(/\s*Image \d+ of \d+$/i, '') : '']
-      .map((t) => t.replace(/Opens in a new window or tab/gi, '').replace(/^(New listing|Новое объявление)\s*/i, '').trim())
+    const title = [titled ? visibleText(titled) : '', textOf(main), main.getAttribute('title') || '', img ? clean(img.getAttribute('alt')).replace(/\s*(Image|Bild) \d+ (of|von) \d+$/i, '') : '']
+      .map((t) => t.replace(HIDDEN, '').replace(/^(New listing|Neues Angebot|Новое объявление)\s*/i, '').trim())
       .find((t) => t.length >= 4 && !isPrice(t))
     if (!title) continue
     const prices = Array.from(card.querySelectorAll('*')).filter((e) => priceEls.includes(e))
@@ -238,7 +245,7 @@ export function wordsOf(product: string): string[] {
 }
 
 const JUNK =
-  /\b(case only|box only|empty box|empty retail box|replacement|left only|right only|(?:left|right) (?:earbud|airpod|side|ear)|earbud only|single earbud|for parts|parts only|charging case only|ear ?tips|ear ?hooks?|cover|skin|sticker|decal|dummy|replica|fake|cleaning|cleaner|holder|lanyard|strap|protective|silicone|casetify|screen protector|tempered glass|ersatz\S*|leerkarton|nur (?:die )?box|hülle|schutzhülle)\b|чехол|коробк|запчаст|муляж|реплик|наклейк|только кейс|кейс для|защитн|ремешок|держател|пленк|амбушюр|насадк|накладк/i
+  /\b(case only|box only|empty box|empty retail box|replacement|left only|right only|(?:left|right) (?:earbud|airpod|pod|side|ear)|earbud only|single earbud|nur (?:links|rechts)|(?:linke[rn]?|rechte[rn]?) (?:ohrhörer|seite|pod|kopfhörer)|(?:mit|nur) (?:linken|rechten) pod|1 ohrhörer|einzelner? ohrhörer|(?:kopfhörer|ohrhörer|earbud|pod)\s+(?:\S+\s+)?(?:links|rechts)|for parts|parts only|charging case only|ear ?tips|ear ?hooks?|cover|skin|sticker|decal|dummy|replica|fake|cleaning|cleaner|holder|lanyard|strap|protective|silicone|casetify|screen protector|tempered glass|ersatz\S*|leerkarton|nur (?:die )?box|hülle|schutzhülle)\b|чехол|коробк|запчаст|муляж|реплик|наклейк|только кейс|кейс для|защитн|ремешок|держател|пленк|амбушюр|насадк|накладк|левый наушник|правый наушник|один наушник/i
 
 /** "Case for AirPods", "чехол для велосипеда": the product's name comes after "for". */
 const forThe = (title: string, word: string) => new RegExp(`(?<!\\p{L})(for|für|fur|compatible with|suitable for|fits?|kompatibel mit|pour|для|под)\\s+(?:\\S+\\s+){0,2}${word}`, 'iu').test(title)
@@ -259,7 +266,9 @@ export function notTheThing(l: Listing, q: BuyQuery): string | undefined {
   const title = l.title.toLowerCase().replace(/ё/g, 'е')
   const asked = q.text.toLowerCase().replace(/ё/g, 'е')
   const words = wordsOf(q.product)
-  const missing = words.filter((w) => (/^\d+$/.test(w) ? !new RegExp(`(?<!\\d)${w}(?!\\d)`).test(title) : !title.includes(w)))
+  // "airpods" also matches "AirPod", "велосипед" (stem) matches "велосипеды"
+  const has = (w: string) => title.includes(w) || (/^[a-z]{5,}s$/.test(w) && title.includes(w.slice(0, -1)))
+  const missing = words.filter((w) => (/^\d+$/.test(w) ? !new RegExp(`(?<!\\d)${w}(?!\\d)`).test(title) : !has(w)))
   if (missing.length) return `not the thing (no "${missing.join(', ')}" in the title)`
   const junk = JUNK.exec(title)
   if (junk && !asked.includes(junk[0].toLowerCase().trim())) return `an accessory or part ("${junk[0].trim()}"), not the thing`

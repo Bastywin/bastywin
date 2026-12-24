@@ -5,6 +5,8 @@ import { readIntent } from './intent'
 import { runBrowse } from './agent'
 import { memoryStore, RouteMemory } from './routes'
 import { Trace, stepLine } from './trace'
+import { BROWSE_SCENARIOS } from './scenarios'
+import { flightAnswer, searchFlights } from './recipes/kiwi'
 
 /**
  * Whole requests, from the person's words to the answer, over the saved real pages (offline: live browsing from
@@ -62,5 +64,17 @@ describe('whole requests over saved pages', () => {
     const lines = trace.steps.map((s) => stepLine(s, 'ru'))
     expect(lines).toContain('Отправил на minsk.repetitors.info: математика, ЦТ/ЦЭ, Минск')
     expect(lines.some((l) => /^Не открылся — minsk\.repetitors\.info: did not open over Tor/.test(l))).toBe(true)
+  })
+
+  it('the live grader passes scenario (a) on the saved pages', async () => {
+    const today = new Date(2026, 11, 24)
+    const s = BROWSE_SCENARIOS.find((x) => x.id === 'a-flights-dbv-tiv-milan')!
+    const intent = await readIntent(s.request, today)
+    const deps = { engine: new FixtureEngine(kiwiPages), trace: new Trace(), interactive: false, routes: new RouteMemory(memoryStore(), async () => false), ...fixtureClock() } satisfies BrowseDeps
+    if (intent?.kind !== 'flights') throw new Error('not flights')
+    const flights = await searchFlights(deps, intent.trip, 'en', 2)
+    const g = s.grade({ intent, flights, answer: flightAnswer(flights, 'en') }, today)
+    expect(g.notes.filter((n) => n.startsWith('FAIL'))).toEqual([])
+    expect(g.pass).toBe(true)
   })
 })
