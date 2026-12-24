@@ -337,7 +337,10 @@ export function privatePeopleProfile(profile: Profile, ru: boolean): Profile {
   // what the model said to leave out for such a business is what it does itself ("массаж", "маникюр"): a business
   // NAMED so is a rival too, not only a "салон красоты" (12-22 soak: "Массажный салон Playboy" was a lead). Names
   // only: a wedding agency that writes "маникюр невесты" in what it does still sends clients.
-  return { ...profile, rivalNames: profile.exclude.slice(0, 8), segments, keywords, roles: partnerRoles(ru, health, tradeText(profile)), buyerKind: 'both' }
+  // a kind the profile looks for as a partner is no rival, whatever else the model said (it4: a tutor's "школы" were
+  // both a segment and a rival name, and every school list was skipped as "businesses like ours")
+  const rivalNames = profile.exclude.slice(0, 8).filter((r) => !segments.some((s) => competitorText(s, [r])))
+  return { ...profile, rivalNames, segments, keywords, roles: partnerRoles(ru, health, tradeText(profile)), buyerKind: 'both' }
 }
 
 /** Kinds of business whose clients are private people: a salon, a clinic, a tutor, a cafe. */

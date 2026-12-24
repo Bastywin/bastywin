@@ -360,9 +360,13 @@ describe('a business that serves private people (task test set: a Kazan salon\'s
   })
 
   it('those who send clients are chosen by trade (it3: a tutor got wedding agencies and hotels; a handyman got developers)', async () => {
-    const tutor = { ...salon(['клиенты, ищущие обучение английскому языку для школьников и взрослых', 'школьники']), offer: 'Репетитор английского языка', sellerWords: ['репетитор'], sellerKinds: ['репетитор английского'], keywords: ['английский для школьников'] }
+    // it4: the model also put "школы" among the rivals to leave out, and every school list was skipped as rivals
+    const tutor = { ...salon(['клиенты, ищущие обучение английскому языку для школьников и взрослых', 'школьники']), offer: 'Репетитор английского языка', sellerWords: ['репетитор'], sellerKinds: ['репетитор английского'], keywords: ['английский для школьников'], exclude: ['школы', 'университеты', 'языковые курсы'] }
     const { made } = await runWith([tutor], 'Я репетитор английского в Краснодаре, ищу учеников')
     expect(made.profile!.segments).toEqual(expect.arrayContaining(['школы', 'детские центры и кружки']))
+    expect(made.profile!.rivalNames).toEqual(['университеты', 'языковые курсы'])
+    expect(listOfRivals('Школы Краснодара — 2ГИС', made.profile!)).toBe(false)
+    expect(listOfRivals('Языковые курсы в Краснодаре', made.profile!)).toBe(true)
     expect(made.profile!.segments).not.toContain('свадебные и event-агентства')
     expect(made.profile!.segments).not.toContain('гостиницы')
     const handy = {
