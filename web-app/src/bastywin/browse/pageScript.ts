@@ -91,7 +91,8 @@ export function bwPage(cmd: PageCmd, arg?: any): string {
         'form[action*="captcha"], #captcha, .captcha'
     )
     if (marker && visible(marker)) return { kind: 'captcha', why: 'the page shows a CAPTCHA' }
-    if (/just a moment|attention required|checking your browser|один момент|проверка браузера/.test(title)) {
+    // (it4 ru-atelier: 2gis.ru answered every window with the DDoS-Guard page, logged as opened ~20 times)
+    if (/just a moment|attention required|checking your browser|один момент|проверка браузера|ddos-guard|ddos guard/.test(title)) {
       return { kind: 'cloudflare', why: `"${clean(document.title)}"` }
     }
     const short = text.length < 3000

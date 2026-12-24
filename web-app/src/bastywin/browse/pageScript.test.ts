@@ -71,6 +71,10 @@ describe('page script', () => {
     document.title = 'Just a moment...'
     document.body.innerHTML = '<div id="challenge-running">Checking your browser before accessing kiwi.com</div>'
     expect(run<Snapshot>(pageCall('snapshot')).botcheck?.kind).toMatch(/captcha|cloudflare/)
+    // it4: 2gis.ru's DDoS-Guard page (title "DDoS-Guard") is a check, not a page to read
+    document.title = 'DDoS-Guard'
+    document.body.innerHTML = '<p>Checking your browser before accessing 2gis.ru</p>'
+    expect(run<Snapshot>(pageCall('snapshot')).botcheck?.kind).toBe('cloudflare')
     document.title = 'Авиабилеты'
     document.body.innerHTML = '<p>Подтвердите, что вы не робот</p><div class="smart-captcha"></div>'
     expect(run<Snapshot>(pageCall('snapshot')).botcheck?.kind).toBe('captcha')

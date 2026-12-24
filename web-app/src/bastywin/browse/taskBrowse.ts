@@ -114,7 +114,7 @@ function refusedPage(p: Page): string | undefined {
   const t = `${p.title}\n${p.content}`
   if (readableLength(t) > 2000) return undefined
   if (/access denied|request blocked|403 forbidden|доступ (к сайту )?ограничен/i.test(t)) return 'Access Denied'
-  if (/captcha|are you a robot|verify (that )?you are (a )?human|checking your browser|just a moment\.\.\.|attention required|не робот/i.test(t)) return 'a human check'
+  if (/captcha|are you a robot|verify (that )?you are (a )?human|checking your browser|just a moment\.\.\.|attention required|не робот|ddos-guard|ddos guard/i.test(t)) return 'a human check'
   return undefined
 }
 
