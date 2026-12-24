@@ -48,12 +48,12 @@ function llmFrom(): Llm | undefined {
   }
 }
 
-function deps(trace: Trace, engine: CdpEngine, interactive = true): BrowseDeps {
+function deps(trace: Trace, engine: CdpEngine, routes: RouteMemory, interactive = true): BrowseDeps {
   return {
     engine,
     trace,
     interactive,
-    routes: new RouteMemory(memoryStore(), async () => process.env.BROWSE_ALLOW_DIRECT === '1'),
+    routes,
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
     now: () => Date.now(),
   }
@@ -67,16 +67,18 @@ describe.skipIf(!on)('Browsing scenarios, live', () => {
         const today = new Date()
         const engine = new CdpEngine()
         const trace = new Trace()
+        // one person per scenario: asked once per site ("open directly?"), the answer kept for the next checks
+        const routes = new RouteMemory(memoryStore(), async () => process.env.BROWSE_ALLOW_DIRECT === '1')
         trace.onStep((st) => console.log(`[${s.id}] ${stepLine(st, s.lang)}`))
         const o: Outcome = { answer: '' }
         const t0 = Date.now()
         try {
           o.intent = await readIntent(s.request, today, llmFrom(), s.home)
           const i = o.intent
-          if (i?.kind === 'flights') o.answer = flightAnswer((o.flights = await searchFlights(deps(trace, engine), i.trip, i.lang, 2)), i.lang)
-          else if (i?.kind === 'tutors') o.answer = tutorAnswer((o.tutors = await searchTutors(deps(trace, engine), i.query, { top: 4 })), i.lang)
+          if (i?.kind === 'flights') o.answer = flightAnswer((o.flights = await searchFlights(deps(trace, engine, routes), i.trip, i.lang, 2)), i.lang)
+          else if (i?.kind === 'tutors') o.answer = tutorAnswer((o.tutors = await searchTutors(deps(trace, engine, routes), i.query, { top: 4 })), i.lang)
           else if (i?.kind === 'buy' && !i.days) {
-            const r = await searchShops(deps(trace, engine), i.query, 2)
+            const r = await searchShops(deps(trace, engine, routes), i.query, 2)
             o.shops = [r]
             o.answer = buyAnswer(r, i.lang)
           } else if (i?.kind === 'buy') {
@@ -96,7 +98,8 @@ describe.skipIf(!on)('Browsing scenarios, live', () => {
               shops: async (q, signal, onStep) => {
                 const t = new Trace()
                 t.onStep((st) => (trace.add(st.kind, st.text, st.site, st.url), onStep?.(stepLine(st, i.lang))))
-                const r: BuyResult = await searchShops({ ...deps(t, engine, false), signal }, q, 2)
+                // the person is at the app when the task starts (the first check), as in the app
+                const r: BuyResult = await searchShops({ ...deps(t, engine, routes, o.shops!.length === 0), signal }, q, 2)
                 o.shops!.push(r)
                 return r
               },

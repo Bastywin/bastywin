@@ -24,4 +24,13 @@ describe('Tor or directly, per site', () => {
     r.setChoice('repetitors.info', undefined)
     expect(await r.first('minsk.repetitors.info')).toBe('tor')
   })
+
+  it('no answer is not a "no": asked again next time', async () => {
+    let answer: boolean | undefined = undefined
+    const r = new RouteMemory(memoryStore(), async () => answer)
+    expect(await r.afterTor('kufar.by', 'timed out', true)).toBe(false)
+    answer = true
+    expect(await r.afterTor('kufar.by', 'timed out', true)).toBe(true)
+    expect(await r.first('kufar.by')).toBe('direct')
+  })
 })

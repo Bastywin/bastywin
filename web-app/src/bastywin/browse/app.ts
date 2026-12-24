@@ -13,19 +13,22 @@ import { stepLine, Trace } from './trace'
  * answer then lists concrete offers with links, and "What I did" sits under it, collapsed.
  */
 
-/** Asks once per site: open it directly from the person's own address (it does not open over Tor)? */
+/**
+ * Asks once per site: open it directly from the person's own address (it does not open over Tor)? No answer in two
+ * minutes (or the notice closed) is not an answer: the site counts as blocked this time and is asked about again.
+ */
 function askDirect(lang: Lang) {
   return (site: string, why: string) =>
-    new Promise<boolean>((resolve) => {
+    new Promise<boolean | undefined>((resolve) => {
       let done = false
-      const finish = (v: boolean) => {
+      const finish = (v: boolean | undefined) => {
         if (done) return
         done = true
         clearTimeout(timer)
         toast.dismiss(`bw-direct-${site}`)
         resolve(v)
       }
-      const timer = setTimeout(() => finish(false), 120_000)
+      const timer = setTimeout(() => finish(undefined), 120_000)
       toast(lang === 'ru' ? `${site} не открывается через Tor` : `${site} does not open over Tor`, {
         id: `bw-direct-${site}`,
         description:
@@ -35,7 +38,7 @@ function askDirect(lang: Lang) {
         duration: Infinity,
         action: { label: lang === 'ru' ? 'Открыть напрямую' : 'Open directly', onClick: () => finish(true) },
         cancel: { label: lang === 'ru' ? 'Нет' : 'No', onClick: () => finish(false) },
-        onDismiss: () => finish(false),
+        onDismiss: () => finish(undefined),
       })
     })
 }
@@ -79,7 +82,7 @@ const routesFor = (lang: Lang) =>
   (routes ??= new RouteMemory(localStore, askDirect(lang), (site, why) => {
     // a background task met a site that refuses Tor: it is reported as blocked now, and the person is asked
     // (without waiting); the answer counts from the next run
-    void askDirect(lang)(site, why).then((yes) => routes?.setChoice(site, yes ? 'direct' : 'no'))
+    void askDirect(lang)(site, why).then((yes) => yes !== undefined && routes?.setChoice(site, yes ? 'direct' : 'no'))
   }))
 
 export function appDeps(trace: Trace, lang: Lang, signal?: AbortSignal, interactive = true): BrowseDeps & { trace: Trace } {
@@ -153,7 +156,7 @@ export async function browseReply(
       const off = trace.onStep((s) => push({ type: 'reasoning-delta', id: rid, delta: `${stepLine(s, intent.lang)}\n` } as UIMessageChunk))
       let answer: string
       try {
-        answer = (await runBrowse(intent, appDeps(trace, intent.lang, signal))).text
+        answer = (await runBrowse(intent, appDeps(trace, intent.lang, signal), llm)).text
       } catch (e) {
         answer = intent.lang === 'ru' ? `Не получилось проверить сайты: ${String((e as Error)?.message ?? e).slice(0, 200)}` : `Could not check the sites: ${String((e as Error)?.message ?? e).slice(0, 200)}`
       } finally {

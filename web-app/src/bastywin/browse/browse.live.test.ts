@@ -8,6 +8,7 @@ import { addDays, isoDay } from './dates'
 import { memoryStore, RouteMemory } from './routes'
 import { cityOf, searchTutors, subjectOf, tutorAnswer, wantsExam, type TutorQuery } from './recipes/tutors'
 import { buyAnswer, searchShops, type BuyQuery } from './recipes/shops'
+import { contactsAnswer, siteContacts } from './navigator'
 
 /**
  * Recipes against the live sites, without a model. Skipped unless BROWSE_LIVE=1. From our own machines only through
@@ -64,10 +65,13 @@ describe.skipIf(!live)('Browsing recipes, live', () => {
     20 * 60_000
   )
 
-  it.skipIf(!want('tutors'))(
-    'лучший репетитор по математике в Минске, ЦТ/ЦЭ, с отзывами и контактами',
+  for (const [id, text] of [
+    ['tutors', 'найди лучшего репетитора по математике в Минске, подготовка к ЦТ/ЦЭ, с отзывами и контактами'],
+    ['tutors-msk', 'найди репетитора по математике в Москве для подготовки к ЕГЭ, с отзывами'],
+  ])
+  it.skipIf(!want(id))(
+    text,
     async () => {
-      const text = 'найди лучшего репетитора по математике в Минске, подготовка к ЦТ/ЦЭ, с отзывами и контактами'
       const trace = new Trace()
       trace.onStep((s) => console.log(stepLine(s, 'ru')))
       const c = cityOf(text)!
@@ -77,7 +81,7 @@ describe.skipIf(!live)('Browsing recipes, live', () => {
       engine.shutdown()
       const answer = tutorAnswer(r, 'ru')
       console.log(answer)
-      save('tutors', { answer, providers: r.providers, rejected: r.rejected, blocked: r.blocked, steps: trace.steps })
+      save(id, { answer, providers: r.providers, rejected: r.rejected, blocked: r.blocked, steps: trace.steps })
       expect(r.providers.length + r.blocked.length).toBeGreaterThan(0)
     },
     20 * 60_000
@@ -86,6 +90,7 @@ describe.skipIf(!live)('Browsing recipes, live', () => {
   for (const [id, q] of [
     ['shops-eu', { product: 'airpods pro 2', country: 'EU', text: 'find the cheapest airpods pro 2' }],
     ['shops-by', { product: 'велосипед', country: 'BY', city: 'minsk', text: 'ищу велосипед очень дёшево в Минске' }],
+    ['shops-ru', { product: 'iphone 15', country: 'RU', text: 'где дешевле купить iphone 15' }],
   ] as Array<[string, BuyQuery]>) {
     it.skipIf(!want(id))(
       `every shop of ${q.country}: ${q.product}`,
@@ -102,6 +107,25 @@ describe.skipIf(!live)('Browsing recipes, live', () => {
         expect(r.reads.length).toBeGreaterThan(0)
       },
       20 * 60_000
+    )
+  }
+
+  // a site without a recipe: its contacts page found and read (BROWSE_SITES=https://a.by,https://b.com)
+  for (const site of (process.env.BROWSE_SITES ?? '').split(',').filter(Boolean)) {
+    it.skipIf(!want('contacts'))(
+      `contacts of ${site}`,
+      async () => {
+        const trace = new Trace()
+        trace.onStep((s) => console.log(stepLine(s, 'ru')))
+        const engine = new CdpEngine()
+        const r = await siteContacts(liveDeps(trace, engine), site)
+        engine.shutdown()
+        const answer = contactsAnswer(r, 'ru')
+        console.log(answer)
+        save(`contacts-${new URL(site).hostname}`, { answer, result: r, steps: trace.steps })
+        expect(r.site).toBeTruthy()
+      },
+      5 * 60_000
     )
   }
 })

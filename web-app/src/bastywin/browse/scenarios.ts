@@ -9,9 +9,9 @@ import { addDays, isoDay } from './dates'
  * what a person types; the grade is strict and done by code from what the agent read: every item needs its price
  * or contacts and its exact page link, and the person's limits are hard conditions. General advice fails.
  *
- * Dates are relative to the run day. Live runs: browse/suite.live.test.ts. From our own machines only through Tor
- * (owner 12-24 12:28); the Belarusian and Russian sites refuse Tor, so (b) and (c) are "pending: needs a
- * non-Montenegro machine".
+ * Dates are relative to the run day. Live runs: browse/suite.live.test.ts (e2e/browse_chrome.sh): Tor first, as in
+ * the app; the Belarusian sites refuse Tor and, as when the person says "open directly", are opened through our RU
+ * server (geography only, light traffic). Bot checks are never got around: such a site counts as blocked.
  */
 
 export type Outcome = { intent?: BrowseIntent; answer: string; flights?: FlightResult; tutors?: TutorResult; shops?: BuyResult[]; digests?: string[] }

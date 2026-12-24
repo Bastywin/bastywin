@@ -129,7 +129,10 @@ function makeDeps(modelId?: string): Deps {
       const lang = /[а-яё]/i.test(q.text) ? 'ru' : 'en'
       const trace = new Trace()
       if (onStep) trace.onStep((st) => onStep(stepLine(st, lang)))
-      return searchShops(appDeps(trace, lang, signal, false), q)
+      // the person is at the app (a task just asked for in the chat, or a check while they work): a site that
+      // refuses Tor is asked about now; otherwise it is reported blocked and asked about without waiting
+      const present = typeof document !== 'undefined' && document.visibilityState === 'visible' && document.hasFocus()
+      return searchShops(appDeps(trace, lang, signal, present), q)
     },
   }
 }

@@ -75,6 +75,10 @@ describe('shops: reading any results page', () => {
       'Original Apple AirPods Pro 2 USB-C - Nur LADECASE - A2968 - Ersatzteil - GUT',
     ])
       expect(notTheThing(l(t), q), t).toBeDefined()
+    // copies sold as "копия" / "1:1"
+    expect(notTheThing(l('AirPods Pro 2 копия Premium'), q)).toMatch(/копия/)
+    expect(notTheThing(l('Наушники AirPods Pro 2 1:1 люкс'), q)).toMatch(/1:1/)
+    expect(notTheThing(l('Наушники Apple AirPods Pro 2 (оригинал)'), q)).toBeUndefined()
     expect(notTheThing(l('Apple AirPod Pro (2nd Gen)'), q)).toBeUndefined()
     expect(notTheThing(l('Apple AirPods Pro 2. Generation'), q)).toBeUndefined()
     expect(notTheThing(l('Велосипед детский Stels'), { product: 'детский велосипед', country: 'BY', text: '' })).toBeUndefined()

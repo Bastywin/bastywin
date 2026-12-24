@@ -45,8 +45,8 @@ export const siteKey = (host: string): string => {
 export class RouteMemory implements RouteChooser {
   constructor(
     private store: RouteStore,
-    /** Asks the person (true = open directly). Not called for background work. */
-    private ask: (site: string, why: string) => Promise<boolean>,
+    /** Asks the person (true = open directly, undefined = no answer: not kept, asked again next time). Not called for background work. */
+    private ask: (site: string, why: string) => Promise<boolean | undefined>,
     /** Called when a background task met a site that needs the person's answer. */
     private notice?: (site: string, why: string) => void
   ) {}
@@ -67,6 +67,7 @@ export class RouteMemory implements RouteChooser {
       return false
     }
     const yes = await this.ask(k, why)
+    if (yes === undefined) return false
     this.store.set({ ...this.store.get(), [k]: yes ? 'direct' : 'no' })
     return yes
   }

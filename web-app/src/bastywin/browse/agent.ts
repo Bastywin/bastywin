@@ -1,5 +1,6 @@
-import type { BrowseDeps } from './engine'
-import type { BrowseIntent } from './intent'
+import { Blocked, type BrowseDeps } from './engine'
+import type { BrowseIntent, Llm } from './intent'
+import { contactsAnswer, siteContacts } from './navigator'
 import { flightAnswer, searchFlights } from './recipes/kiwi'
 import { searchTutors, tutorAnswer } from './recipes/tutors'
 import { buyAnswer, searchShops } from './recipes/shops'
@@ -21,10 +22,18 @@ function summaryOf(trace: Trace, lang: 'en' | 'ru'): string {
     : `Sites: ${c.sites}, searches typed into sites: ${c.typed}, pages checked: ${c.checked}, options rejected: ${c.rejected}${blocked ? `, sites that did not open: ${blocked}` : ''}.`
 }
 
-export async function runBrowse(intent: BrowseIntent, deps: BrowseDeps & { trace: Trace }): Promise<BrowseAnswer> {
+export async function runBrowse(intent: BrowseIntent, deps: BrowseDeps & { trace: Trace }, llm?: Llm): Promise<BrowseAnswer> {
   const lang = intent.lang
   let text: string
   if (intent.kind === 'ask') text = intent.question
+  else if (intent.kind === 'site') {
+    try {
+      text = contactsAnswer(await siteContacts(deps, intent.url, llm), lang)
+    } catch (e) {
+      if (!(e instanceof Blocked)) throw e
+      text = lang === 'ru' ? `${e.site} не открылся: ${e.why}.` : `${e.site} did not open: ${e.why}.`
+    }
+  }
   else if (intent.kind === 'flights') text = flightAnswer(await searchFlights(deps, intent.trip, lang, 2), lang)
   else if (intent.kind === 'buy') text = buyAnswer(await searchShops(deps, intent.query, 2), lang)
   else text = tutorAnswer(await searchTutors(deps, intent.query, { top: 4 }), lang)

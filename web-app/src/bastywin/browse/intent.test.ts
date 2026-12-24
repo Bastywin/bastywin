@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { kindOf, maxFlightMinutes, maxPriceOf, placesIn, readIntent, splitPlaces } from './intent'
+import { kindOf, maxFlightMinutes, maxPriceOf, placesIn, readIntent, siteOf, splitPlaces } from './intent'
 
 const today = new Date(2026, 11, 24)
 
@@ -11,6 +11,13 @@ describe('reading a browsing request', () => {
     expect(kindOf('найди лучшего репетитора по математике в Минске')).toBe('tutors')
     expect(kindOf('What is the capital of France?')).toBeUndefined()
     expect(kindOf('билеты в театр на субботу')).toBeUndefined()
+    // a named site and its contacts
+    expect(kindOf('найди контакты 21vek.by')).toBe('site')
+    expect(kindOf('contacts of https://example.com/about please')).toBe('site')
+    expect(kindOf('напиши мне на info@example.by')).toBeUndefined()
+    expect(siteOf('контакты 21vek.by.')).toBe('https://21vek.by/')
+    expect(siteOf('see https://www.kufar.by/item/123?x=1, thanks')).toBe('https://www.kufar.by/item/123?x=1')
+    expect(siteOf('mail me at a@b.com')).toBeUndefined()
   })
 
   it('finds the places and splits where from / where to, in English and Russian', () => {

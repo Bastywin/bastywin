@@ -122,3 +122,29 @@ export async function siteContacts(deps: BrowseDeps, siteUrl: string, choose?: C
   }
   return out
 }
+
+const LABEL: Record<string, [string, string]> = {
+  phone: ['Телефон', 'Phone'],
+  email: ['Почта', 'E-mail'],
+  telegram: ['Telegram', 'Telegram'],
+  whatsapp: ['WhatsApp', 'WhatsApp'],
+  viber: ['Viber', 'Viber'],
+  vk: ['ВКонтакте', 'VK'],
+  instagram: ['Instagram', 'Instagram'],
+  facebook: ['Facebook', 'Facebook'],
+  linkedin: ['LinkedIn', 'LinkedIn'],
+}
+
+/** The answer for "contacts of <site>": every contact as the site shows it, the page it is on, the form, the reviews. */
+export function contactsAnswer(r: SiteContacts, lang: 'en' | 'ru'): string {
+  const ru = lang === 'ru'
+  const lines = [ru ? `**${r.site}** — контакты со страницы [${r.page}](${r.page}):` : `**${r.site}** — contacts from [${r.page}](${r.page}):`]
+  const order = ['phone', 'email', 'telegram', 'whatsapp', 'viber']
+  const list = [...r.contacts].sort((a, b) => (order.indexOf(a.type) + 1 || 99) - (order.indexOf(b.type) + 1 || 99))
+  for (const c of list.slice(0, 12)) lines.push(`- ${(LABEL[c.type] ?? [c.type, c.type])[ru ? 0 : 1]}: ${c.value}`)
+  if (r.address) lines.push(`- ${ru ? 'Адрес' : 'Address'}: ${r.address}`)
+  if (r.form) lines.push(`- ${ru ? 'Форма для сообщения' : 'Contact form'}: [${r.form}](${r.form})`)
+  if (r.reviews) lines.push(`- ${ru ? 'Отзывы' : 'Reviews'}: [${r.reviews}](${r.reviews})`)
+  if (!list.length && !r.address && !r.form) lines.push(ru ? 'На сайте не нашёл ни телефона, ни почты, ни формы для сообщения.' : 'The site shows no phone, e-mail or contact form.')
+  return lines.join('\n')
+}

@@ -21,6 +21,8 @@ export type BrowseIntent =
    * price and its change every day, "keep" reports only the listings that are new since the last check.
    */
   | { kind: 'buy'; query: BuyQuery; lang: Lang; mode: 'once' | 'watch' | 'keep'; days?: number }
+  /** A named site: its contacts page is found and read (phones, e-mails, messengers, address, contact form, reviews). */
+  | { kind: 'site'; url: string; lang: Lang }
   /** Something is missing; the answer is this one question. */
   | { kind: 'ask'; question: string; lang: Lang }
 
@@ -32,11 +34,27 @@ const TICKET_WORDS = /\btickets?\b|(?<!\p{L})билет/iu
 const TUTOR_WORDS = /репетитор|\btutors?\b|\btutoring\b/i
 const BUY_WORDS = /(?<!\p{L})(купить|куплю|покупк\p{L}*|дешев\p{L}*|дёшев\p{L}*|недорог\p{L}*|подешевле|за ценой|цен[аыуе] на|где дешевле|б\/у|продажа)(?!\p{L})|\b(buy|cheap|cheapest|cheaper|price of|prices? for|for sale|second[- ]hand|bargain)\b/iu
 
+const CONTACT_WORDS = /(?<!\p{L})(контакт\p{L}*|телефон\p{L}*|почт[аыуе]|e-?mail|связаться|связи|написать|адрес\p{L}*|отзыв\p{L}*)(?!\p{L})|\b(contacts?|phones?|e-?mails?|reach|address|reviews?|get in touch)\b/iu
+const TLD = 'by|ru|com|net|org|de|pl|eu|io|me|info|biz|shop|store|online|su|ua|kz|uk|it|fr|es|nl|at|ch|cz|lt|lv|ee|us|co|app|dev'
+
+/** The site a request names ("контакты 21vek.by", "https://example.com/about"), as a full address; e-mails are not sites. */
+export function siteOf(text: string): string | undefined {
+  const m = new RegExp(String.raw`https?:\/\/[^\s)>\]"'«»]+|(?<![@\w.-])(?:[a-z0-9-]+\.)+(?:${TLD})(?![\w-])(?:\/[^\s)>\]"'«»]*)?`, 'i').exec(text)
+  if (!m) return undefined
+  const url = /^https?:/i.test(m[0]) ? m[0] : `https://${m[0]}`
+  try {
+    return new URL(url.replace(/[.,;:!?]+$/, '')).href
+  } catch {
+    return undefined
+  }
+}
+
 /** The kind of request, by its words only (no model). */
-export function kindOf(text: string): 'flights' | 'tutors' | 'buy' | undefined {
+export function kindOf(text: string): 'flights' | 'tutors' | 'buy' | 'site' | undefined {
   if (TUTOR_WORDS.test(text)) return 'tutors'
   if (FLIGHT_WORDS.test(text)) return 'flights'
   if (TICKET_WORDS.test(text) && (splitPlaces(text) || /(?:from|из)\s+\p{Lu}\p{L}+[^.]{0,40}?\s(?:to|в|во)\s+\p{Lu}/u.test(text))) return 'flights'
+  if (siteOf(text) && CONTACT_WORDS.test(text)) return 'site'
   if (BUY_WORDS.test(text)) return 'buy'
   return undefined
 }
@@ -239,6 +257,7 @@ export async function readIntent(text: string, today = new Date(), llm?: Llm, ho
     const watch = /(?<!\p{L})(следи|последи|отслеживай|мониторь)|\b(watch|track|monitor)\b/iu.test(text)
     return { kind: 'buy', lang, mode: days ? (watch ? 'watch' : 'keep') : 'once', days, query: { product, country, city, maxPrice, text } }
   }
+  if (kind === 'site') return { kind: 'site', lang, url: siteOf(text)! }
   if (kind === 'tutors') {
     const c = cityOf(text)
     if (!c) return asked(lang, 'В каком городе искать репетитора (Минск, Гомель, Москва…)?', 'Which city should I look for a tutor in?')
