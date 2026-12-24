@@ -161,11 +161,15 @@ describe('shops: Belarus', () => {
     const r = await searchShops(deps, BIKE, 2)
     expect(asked.sort()).toEqual(['21vek.by', 'baraholka.onliner.by', 'kufar.by'])
     expect(r.reads.map((x) => x.status)).toEqual(['ok', 'ok', 'ok'])
-    expect(r.offers[0]).toMatchObject({ site: 'kufar.by', price: 50, title: 'трехколесный велосипед Qplay' })
+    // no age named: grown-ups' bikes first, the children's ones (the cheapest here) on their own line
+    expect(r.offers[0].title).not.toMatch(/детск|трехколес|беговел/i)
+    expect(r.offers.find((o) => o.title === 'трехколесный велосипед Qplay')).toMatchObject({ site: 'kufar.by', price: 50 })
     expect(r.offers.every((o) => /велос/i.test(o.title) && /^https:\/\/(www\.kufar\.by\/item|baraholka\.onliner\.by\/viewtopic|www\.21vek\.by\/)/.test(o.url))).toBe(true)
     expect(r.offers.some((o) => o.site === 'baraholka.onliner.by' && o.price === 150)).toBe(true)
     const text = buyAnswer(r, 'ru')
     expect(text).toContain('[kufar.by](https://www.kufar.by/item/')
+    expect(text).toMatch(/Детские \(возраст в запросе не назван\):\n- \*\*50 р\.\*\* — трехколесный велосипед Qplay/)
+    expect(text.split('Детские')[0]).not.toMatch(/трехколес/)
     expect(text).toMatch(/Без цены.*\n- Шоссейный велосипед Cannondale/)
     expect(trace.steps.filter((s) => s.kind === 'typed').map((s) => s.site)).toEqual(expect.arrayContaining(['kufar.by', 'baraholka.onliner.by', '21vek.by']))
   })
@@ -189,7 +193,7 @@ describe('shops: a model flooded with copies (AirPods Pro 2 in Belarus, 12-24)',
     expect(why('Airpods Pro 2 кейс. Lightning')).toMatch(/case alone/)
     expect(why('Куплю Apple AirPods Pro 2-3 (с разъемом USB Type-C)')).toMatch(/wanted/)
     // no word says "copy", the price does: copies here ask up to about 80 р.
-    expect(why('Беспроводные наушники Bingo VT-i11 AirPods Pro 2 (белый)')).toMatch(/copies of it ask/)
+    expect(why('Беспроводные наушники Bingo VT-i11 AirPods Pro 2 (белый)')).toMatch(/^a copy \("vt-i11"|copies of it ask/)
     expect(r.rejected.filter((x) => x.title === 'AirPods Pro 2').every((x) => /copies of it ask/.test(x.why))).toBe(true)
     // earphones filed under Kufar's broad «Аксессуары для телефонов» are still earphones
     expect(r.offers.some((o) => o.title.includes('с разъемом USB Type-C') && o.price === 379)).toBe(true)
@@ -247,5 +251,36 @@ describe('shops: a whole search over the saved pages', () => {
     expect(text.split('Bastywin can open it directly from your address if you allow it').length).toBe(2)
     expect(text).toMatch(/ebay\.com.*listings, none matching/)
     expect(trace.steps.filter((s) => s.kind === 'typed').map((s) => s.site)).toEqual(expect.arrayContaining(['idealo.de', 'ebay.com', 'amazon.com', 'olx.pl']))
+  })
+})
+
+describe('shops: copies that never say "copy" (it5 12-24)', () => {
+  const AIR: BuyQuery = { product: 'airpods pro 2', country: 'BY', text: 'следи 3 дня за ценой на AirPods Pro 2 и скажи где дешевле' }
+  const l = (title: string, price = 300, site = 'kufar.by') => ({ site, title, price, currency: 'BYN', url: `https://${site}/${title.length}-${price}` })
+
+  it('their sales words and the model codes clone earphones are sold under', () => {
+    expect(notTheThing(l('Airpods Pro 2 Type-c Premium (На новейшем чипе). Гарантия. Доставка', 90), AIR)).toMatch(/^a copy/)
+    expect(notTheThing(l('Беспроводные наушники Bingo VT-i13 AirPods Pro 2 ANC', 100, '21vek.by'), AIR)).toMatch(/^a copy \("vt-i13"/)
+    expect(notTheThing(l('Наушники i12 TWS белые'), { ...AIR, product: 'наушники', text: 'наушники дешево' })).toMatch(/^a copy/)
+    expect(notTheThing(l('AirPods Pro 2 premium качество'), AIR)).toMatch(/^a copy/)
+    // the originals name their chip, and other things have i7 in their names
+    expect(notTheThing(l('Apple AirPods Pro 2 с чипом H2, USB-C', 620), AIR)).toBeUndefined()
+    expect(notTheThing(l('Наушники Apple AirPods Pro 2 (2-го поколения) MagSafe USB-C', 650), AIR)).toBeUndefined()
+    expect(notTheThing(l('Ноутбук Lenovo Intel Core i7 16 ГБ', 1500), { product: 'ноутбук', country: 'BY', text: 'ноутбук до 2000' })).toBeUndefined()
+  })
+
+  it('a price under a third of the middle of the offers is put aside even when only a used-goods site was read', () => {
+    const k = [l('Apple AirPods Pro 2', 90), l('AirPods Pro 2 оригинал', 600), l('Apple AirPods Pro 2 USB-C', 620), l('AirPods Pro 2 новые', 650), l('AirPods Pro 2 Apple', 700)]
+    const r = sortOut([{ shop: shop('kufar'), url: '', listings: k, status: 'ok' }], AIR, [shop('kufar')])
+    expect(r.offers.map((o) => o.price)).toEqual([600, 620, 650, 700])
+    expect(r.rejected.find((x) => x.title === 'Apple AirPods Pro 2')?.why).toMatch(/under a third of the usual 620/)
+  })
+
+  it("a named age keeps the children's ones in price order", () => {
+    const k = [l('Детский велосипед Stels', 80), l('Велосипед Aist горный', 250), l('Велосипед складной', 150), l('Велосипед Stark', 300), l('Велосипед Forward', 320), l('Велосипед Author', 350)]
+    const kid = sortOut([{ shop: shop('kufar'), url: '', listings: k, status: 'ok' }], { ...BIKE, city: undefined, text: 'велосипед для сына 7 лет' }, [shop('kufar')])
+    expect(kid.offers[0].title).toBe('Детский велосипед Stels')
+    const any = sortOut([{ shop: shop('kufar'), url: '', listings: k, status: 'ok' }], { ...BIKE, city: undefined }, [shop('kufar')])
+    expect(any.offers.map((o) => o.title).at(-1)).toBe('Детский велосипед Stels')
   })
 })

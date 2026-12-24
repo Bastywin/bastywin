@@ -313,9 +313,19 @@ export function softWordsOf(product: string): string[] {
   return productWords(product).filter((x) => x.soft).map((x) => x.w)
 }
 
-/** A copy sold as one ("копия", "реплика", "1:1", "Premium Copy", the clone chips JL / Airoha / Bluetrum). */
+/** A copy sold as one ("копия", "реплика", "1:1", "Premium Copy", "на новейшем чипе", the clone chips JL / Airoha / Bluetrum). */
 export const COPY =
-  /(?<!\p{L})(копи[яиюей]|реплик\p{L}*|подделк\p{L}*|клон\p{L}*|аналог|copy|replica|fake|lux|luxe|люкс|имитаци\p{L}*)(?!\p{L})|(?<![\d.])1\s?:\s?1(?![\d.])|(?<!\p{L})(?:чип\p{L}*\s+)?(jl|airoha|huilian|bluetrum|blutrum|jerry)(?!\p{L})/iu
+  /(?<!\p{L})(копи[яиюей]|реплик\p{L}*|подделк\p{L}*|клон\p{L}*|аналог|copy|replica|fake|lux|luxe|люкс|имитаци\p{L}*)(?!\p{L})|(?<![\d.])1\s?:\s?1(?![\d.])|(?<!\p{L})(?:чип\p{L}*\s+)?(jl|airoha|huilian|bluetrum|blutrum|jerry)(?!\p{L})|(?<!\p{L})(?:на|с|with|on)\s+(?:нов\p{L}*|последн\p{L}*|топов\p{L}*|лучш\p{L}*|latest|newest|new|best|top)\s+(?:чип\p{L}*|chips?)(?!\p{L})|(?<!\p{L})premium\s+(?:\S+\s+){0,2}?(?:copy|качеств\p{L}*|quality|чип\p{L}*|chips?)(?!\p{L})|(?<!\p{L})(?:чип\p{L}*|chips?)\s+premium(?!\p{L})/iu
+
+/** Earphones (any brand): the model codes clone earphones are sold under ("i12 TWS", "Bingo VT-i13 AirPods Pro 2"). */
+const EARPHONES = /airpods?|наушник|earbuds?|ohrhörer|(?<!\p{L})tws(?!\p{L})/iu
+const CLONE_CODE = /(?<![\p{L}\d])(?:[a-z]{1,3}-)?i(?:7|9|1\d)s?(?![\p{L}\d])/iu
+
+/** A kind of thing for children ("Детский велосипед", "трехколесный", "беговел"), told apart when the person named no age. */
+const KIDS = /(?<!\p{L})(детск\p{L}*|подростк\p{L}*|kids?|children|child|тр[её]хколес\p{L}*|беговел\p{L}*|tricycle|balance bike)(?!\p{L})/iu
+const AGE_SAID = /(?<!\p{L})(детск|дет[еи]|ребен|ребён|сын|доч|подрост|внук|внуч|kids?|child|son|daughter|teen|взросл|adult|мужск|женск|mens?|womens?)/iu
+/** A child's one, in a search where the person named no age (an unnamed "велосипед" is usually a grown-up's): listed after. */
+export const kidsOne = (o: Listing, q: BuyQuery) => !isModel(q.product) && !AGE_SAID.test(`${q.text} ${q.product}`) && KIDS.test(o.title)
 
 /** Someone buying, not selling ("Куплю …", "WTB"). */
 const WANTED = /^(куплю|покупаю|ищу|buying|wtb|wanted|kaufe|suche|szukam|kupię)(?!\p{L})/iu
@@ -374,6 +384,8 @@ export function notTheThing(l: Listing, q: BuyQuery): string | undefined {
   if (WANTED.test(title)) return 'someone wants to buy one (a "wanted" ad), not a sale'
   const copy = COPY.exec(title)
   if (copy && !COPY.test(asked)) return `a copy ("${copy[0].trim()}"), not the original`
+  const code = EARPHONES.test(title) ? CLONE_CODE.exec(title) : null
+  if (code && !CLONE_CODE.test(asked)) return `a copy ("${code[0]}" is what clone earphones are sold as), not the original`
   const junk = JUNK.exec(title)
   if (junk && !asked.includes(junk[0].toLowerCase().trim())) return `an accessory or part ("${junk[0].trim()}"), not the thing`
   const first = words.find((w) => !/^\d+$/.test(w))
@@ -407,6 +419,13 @@ export function usualPrice(offers: Listing[], shops: Shop[]): { value: number; c
   const ps = offers.filter((o) => kinds.get(o.site) !== 'used' && o.price && o.currency).sort((a, b) => usd(a.price!, a.currency) - usd(b.price!, b.currency))
   const mid = ps[Math.floor(ps.length / 2)]
   return ps.length >= 2 ? { value: mid.price!, currency: mid.currency! } : undefined
+}
+
+/** The middle price of four or more offers (in rough dollars, shown in its own currency). */
+function middleOf(offers: Listing[]): { value: number; currency: string } | undefined {
+  const ps = offers.filter((o) => o.price && o.currency && ROUGH_USD[o.currency]).sort((a, b) => usd(a.price!, a.currency) - usd(b.price!, b.currency))
+  const mid = ps[Math.floor(ps.length / 2)]
+  return ps.length >= 4 ? { value: mid.price!, currency: mid.currency! } : undefined
 }
 
 /**
@@ -545,7 +564,8 @@ export function sortOut(reads: ShopRead[], q: BuyQuery, shops: Shop[]): { offers
     }
   }
   // a model's usual price: far below it is a part or a fake
-  const usual = isModel(q.product) ? usualPrice(offers, shops) : undefined
+  // (12-24 it5) too few new-goods shops for a usual price: the middle of all the offers left (four or more) is used
+  const usual = isModel(q.product) ? usualPrice(offers, shops) ?? middleOf(offers) : undefined
   if (usual) {
     for (let k = offers.length - 1; k >= 0; k--) {
       const o = offers[k]
@@ -557,7 +577,8 @@ export function sortOut(reads: ShopRead[], q: BuyQuery, shops: Shop[]): { offers
   }
   // one currency per country list in practice; a shop in another currency is listed after
   const main = shops[0]?.currency
-  offers.sort((a, b) => Number(a.currency !== main) - Number(b.currency !== main) || a.price! + (a.shipping ?? 0) - (b.price! + (b.shipping ?? 0)))
+  // children's ones after, when the person named no age
+  offers.sort((a, b) => Number(a.currency !== main) - Number(b.currency !== main) || Number(kidsOne(a, q)) - Number(kidsOne(b, q)) || a.price! + (a.shipping ?? 0) - (b.price! + (b.shipping ?? 0)))
   return { offers, askPrice, rejected }
 }
 
@@ -613,9 +634,16 @@ export function buyAnswer(r: BuyResult, lang: 'en' | 'ru', show = 6): string {
     `**${q.product}${q.maxPrice ? (ru ? `, до ${q.maxPrice}` : `, max ${q.maxPrice}`) : ''}** — ${ru ? `проверено в ${time} на ${r.reads.length} сайтах` : `checked at ${time} on ${r.reads.length} sites`}`,
     '',
   ]
+  // the person named no age: grown-ups' ones first, children's ones on their own line
+  const grown = r.offers.filter((o) => !kidsOne(o, q))
+  const kids = grown.length ? r.offers.filter((o) => kidsOne(o, q)) : []
   if (r.offers.length) {
     lines.push(ru ? 'Самые дешёвые:' : 'Cheapest:')
-    r.offers.slice(0, show).forEach((o, i) => lines.push(`${i + 1}. ${offerLine(o, lang)}`))
+    ;(kids.length ? grown : r.offers).slice(0, show).forEach((o, i) => lines.push(`${i + 1}. ${offerLine(o, lang)}`))
+    if (kids.length) {
+      lines.push('', ru ? 'Детские (возраст в запросе не назван):' : "Children's (no age was named):")
+      kids.slice(0, 3).forEach((o) => lines.push(`- ${offerLine(o, lang)}`))
+    }
   } else lines.push(ru ? 'Подходящих объявлений на этих сайтах сейчас нет.' : 'No matching listings on these sites right now.')
   if (r.askPrice?.length) {
     lines.push('', ru ? 'Без цены (договорная или отдают даром) — цену спросить у продавца:' : 'No price on the listing (ask the seller; some give it away):')
