@@ -1,5 +1,8 @@
 pub mod agent;
 pub mod app;
+// Bastywin browsing agent: the off-screen site window (open, page script, show for a human check, close).
+#[cfg(not(feature = "cli"))]
+pub mod browse;
 // Bastywin Communications: the person's own mailboxes over IMAP/SMTP. Desktop-only, like the mail crates.
 #[cfg(all(not(feature = "cli"), not(any(target_os = "android", target_os = "ios"))))]
 pub mod comms;

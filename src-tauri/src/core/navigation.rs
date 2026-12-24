@@ -103,6 +103,8 @@ fn allows_navigation_with(
     pages: &ScreenshotPages,
 ) -> bool {
     is_app_url(url, dev_url)
+        // Bastywin site windows browse the web (no capability matches them, so pages get no IPC)
+        || (crate::core::browse::is_site_window(label) && crate::core::browse::site_may_load(url))
         || (url.scheme() == "file"
             && is_screenshot_window(label)
             && url
@@ -129,7 +131,7 @@ pub(crate) fn opens_externally(url: &Url) -> bool {
 /// in the system browser. Never from a screenshot window: nobody clicked
 /// anything there, the page is model-written and off-screen.
 fn hands_off(label: &str, url: &Url) -> bool {
-    opens_externally(url) && !is_screenshot_window(label)
+    opens_externally(url) && !is_screenshot_window(label) && !crate::core::browse::is_site_window(label)
 }
 
 /// At most one hand-off per this window. A refused navigation is normally a

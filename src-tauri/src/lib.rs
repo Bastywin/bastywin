@@ -519,6 +519,13 @@ pub fn run() {
         core::comms::commands::comms_email_message,
         core::comms::commands::comms_email_save_draft,
         core::comms::commands::comms_email_send,
+        // Bastywin browsing agent: the site window
+        core::browse::commands::bw_site_open,
+        core::browse::commands::bw_site_eval,
+        core::browse::commands::bw_site_url,
+        core::browse::commands::bw_site_show,
+        core::browse::commands::bw_site_close,
+        core::browse::commands::bw_site_caps,
     ]);
 
     // Mobile: no updater commands
