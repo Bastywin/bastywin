@@ -425,8 +425,22 @@ export function moneyIn(text: string): string | undefined {
   return text.replace(/\u00a0/g, ' ').match(MONEY)?.[0].trim()
 }
 
-/** The facts with an empty price field filled from a text that states a price (the note, the description). */
+/** A price no buyer pays: the market value, the list price, the old price ("Market Price: $20,820", "Старая цена"). */
+const REFERENCE = /^(?:market\s+(?:price|value)|msrp|list\s+price|retail(?:\s+price)?|was|old\s+price|regular\s+price|original\s+price|рыночная\s+цена|старая\s+цена|цена\s+без\s+скидки|было)(?![\p{L}])\s*:?/iu
+/** The price the buyer pays, as shops label it ("E-Price: $15,999", "Sale price", "Цена со скидкой"). */
+const PAID = new RegExp(`(?:e-?price|sale\\s+price|our\\s+price|internet\\s+price|final\\s+price|special\\s+price|you\\s+pay|now|цена\\s+со\\s+скидкой|по\\s+акции|итого|сейчас)\\s*:?\\s*(${MONEY.source})`, 'i')
+
+/**
+ * The facts with an empty price field filled from a text that states a price (the note, the description), and a
+ * reference price replaced by the price the buyer pays when the text gives it (it3: Groove Toyota's "Market Price:
+ * $20,820" was shown for a car sold at "E-Price: $15,999").
+ */
 export function withPrice(facts: Array<{ label: string; value: string }>, ...texts: string[]): Array<{ label: string; value: string }> {
+  const ref = facts.findIndex((f) => f.value && PRICE_LABEL.test(f.label) && REFERENCE.test(f.value.trim()))
+  if (ref >= 0) {
+    const paid = texts.map((t) => (t ?? '').replace(/\u00a0/g, ' ').match(PAID)?.[1]?.trim()).find(Boolean)
+    if (paid) return facts.map((f, j) => (j === ref ? { ...f, value: paid } : f))
+  }
   const i = facts.findIndex((f) => !f.value && PRICE_LABEL.test(f.label))
   if (i < 0) return facts
   const money = texts.map((t) => moneyIn(t ?? '')).find(Boolean)

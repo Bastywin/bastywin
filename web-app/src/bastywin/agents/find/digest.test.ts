@@ -70,4 +70,12 @@ describe('a purchase is answered with prices and links, by code (owner 12-24: co
     const fares = ['€9.99', '€60', '€72', '€85', '€99'].map((p, i) => lead(`fare ${i}`, p, 66, `https://f.example/${i}`))
     expect(offerDigest(p, fares, { ru: false, good: 60, queries: 1, pages: 1 }).split('\n')[1]).toContain('€9.99')
   })
+
+  it('shows the price the buyer pays, not the market value (it3: Groove Toyota)', async () => {
+    const { withPrice } = await import('./prompts')
+    const facts = withPrice([{ label: 'price', value: 'Market Price: $20,820' }], 'Market Price: $20,820. Groove Discount: - $5,620. E-Price: $15,999. Mileage: 162,903.')
+    expect(facts[0].value).toBe('$15,999')
+    expect(withPrice([{ label: 'price', value: '$18,700' }], 'E-Price: $15,999')[0].value).toBe('$18,700')
+    expect(withPrice([{ label: 'цена', value: 'Старая цена 45 990 ₽' }], 'Старая цена 45 990 ₽, цена со скидкой 39 990 ₽')[0].value).toBe('39 990 ₽')
+  })
 })
