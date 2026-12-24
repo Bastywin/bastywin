@@ -18,7 +18,7 @@ import { searchPlaces } from '../leads/places'
 import type { Candidate, Contact, Hit, Lead, Profile, Run, RunEvent } from '../leads/types'
 import { aboutPlan, anglesPrompt, asPlan, doubtfulNo, focusText, isRoute, isDateCond, isRu, otherMarket, offerMust, planWords, wantsToBuy, listPrompt, moneyIn, readFacts, placeQueries, planPrompt, priceOf, resultPrompt, seedQueries, summaryPrompt, triagePrompt, withPrice } from './prompts'
 import { nextDaily } from './schedule'
-import { checkDates, checkPrice, checkTrip, codeChecked, codeVerdict, echoes, unechoed } from './conditions'
+import { checkDates, checkPrice, checkTrip, codeChecked, codeVerdict, echoes, routeInUrl, unechoed } from './conditions'
 import { botPageQuery, queryKey, uselessQuery } from './queries'
 import { offerDigest } from './digest'
 import { money, shopDigest } from '../../browse/recipes/shops'
@@ -607,7 +607,8 @@ export class FindRunner {
     const must = p.must ?? []
     const facts0 = readFacts(p.fields ?? [], answer.facts)
     const own = `${answer.name} ${answer.what ?? ''} ${answer.why ?? ''}`
-    if (p.checks?.trip && p.resultKind === 'offer' && checkTrip(p.checks.trip, `${own} ${answer.location ?? ''}`) === 'no') {
+    // its own words, or its link's route in codes (aviasales' /routes/kzn/mow is Kazan → Moscow)
+    if (p.checks?.trip && p.resultKind === 'offer' && [`${own} ${answer.location ?? ''}`, routeInUrl(c.url)].some((t) => checkTrip(p.checks!.trip!, t) === 'no')) {
       await this.log('info', `skipped ${answer.name.trim()}: another route`)
       return
     }
@@ -636,7 +637,7 @@ export class FindRunner {
     // a purchase looks for prices: an offer page that shows none (an airline's route page, "цена не указана") is no
     // good result, whatever else it says (it1 12-24: eight priceless route pages topped a ticket search)
     const priceless = this.wantsPrice(run) && !priceOf(facts)
-    const unsure = this.unsure(run, unknown, own, read)
+    const unsure = this.unsure(run, unknown, own, read, routeInUrl(c.url))
     const fit = Math.min(
       // below a fare of the route for another date: that one at least shows a real price of the trip
       priceless || unsure ? FIND_LIMITS.minFit : 100,
@@ -715,9 +716,10 @@ export class FindRunner {
       }
       const price = priceOf(l.facts)?.value ?? moneyIn(own) ?? ''
       if (c.price && price && checkPrice(c.price, price) === 'no') return `over the price limit (${price})`
-      if (c.trip && [own, l.name, facts].some((t) => checkTrip(c.trip!, t) === 'no')) return 'another route'
+      const coded = routeInUrl(l.url)
+      if (c.trip && [own, l.name, facts, coded].some((t) => checkTrip(c.trip!, t) === 'no')) return 'another route'
       // the row's name may be the ask written back ("kayak.com: Dubrovnik → any European city"): no evidence of a route
-      const route = c.trip ? ([own, facts, where].some((t) => checkTrip(c.trip!, t) === 'yes') ? 'yes' : 'unknown') : 'yes'
+      const route = c.trip ? ([own, facts, where, coded].some((t) => checkTrip(c.trip!, t) === 'yes') ? 'yes' : 'unknown') : 'yes'
       const date = c.dates ? checkDates(c.dates, own, facts) : 'yes'
       if (date === 'no') return { ...l, fit: Math.min(l.fit, GOOD_FIT - 8), differs: [c.dates!.text] }
       // its route, date or price not shown by the row itself: the page's claim, kept low
@@ -787,6 +789,13 @@ export class FindRunner {
       await this.save(run)
     }
     if (text.length < 200) return
+    const coded = routeInUrl(c.url)
+    // a list of another route's fares ("/routes/kzn/mow" for Moscow → Kazan): none of its entries is the trip
+    const trip0 = run.profile!.resultKind === 'offer' ? run.profile!.checks?.trip : undefined
+    if (trip0 && checkTrip(trip0, coded) === 'no') {
+      await this.log('info', `list ${domainOf(c.url)}: another route (${coded})`)
+      return
+    }
     const answer = (await this.deps.llm(listPrompt(run.profile!, c.url, focusText(text, planWords(run.profile!), FIND_LIMITS.listChars)))) as {
       entries?: Array<{ name?: string; website?: string; location?: string; note?: string; facts?: unknown; must?: string[] }>
     }
@@ -803,7 +812,7 @@ export class FindRunner {
     } catch {
       // the url as it is
     }
-    const pageAbout = `${c.title} ${page?.title ?? ''} ${path.replace(/[-_/.]+/g, ' ')}`
+    const pageAbout = `${c.title} ${page?.title ?? ''} ${path.replace(/[-_/.]+/g, ' ')} ${coded}`
     // a list about what we look for may name its entries only ("Анна С."); any other list's entries must say it
     // themselves (the task test set: 8 "cosmetics suppliers" were a franchise catalogue's delivery and CRM firms)
     const onTopic = aboutPlan(pageAbout, p)

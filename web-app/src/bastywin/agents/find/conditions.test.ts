@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkDates, checkNamed, echoes, unechoed, checkPrice, checkTrip, checkYear, codeVerdict, datesIn, isTripCond, namedTokens, priceLimit, requestChecks, requestDates, requestTrip, withChecks, yearMin } from './conditions'
+import { checkDates, checkNamed, echoes, unechoed, checkPrice, checkTrip, checkYear, codeVerdict, datesIn, isTripCond, namedTokens, priceLimit, requestChecks, requestDates, requestTrip, routeInUrl, withChecks, yearMin } from './conditions'
 import { asPlan, isDateCond, offerMust, seedQueries, specificItem } from './prompts'
 
 const OWNER = 'Find me tickets from Dubrovnik or Tivat on days December 26th through December 30th to any European city that are under 100 euro.'
@@ -197,6 +197,18 @@ describe('conditions the code checks (owner 12-24: his ticket task kept 1 result
     expect(checkPrice({ max: 22000, cur: 'USD' }, '25,893')).toBe('no')
     expect(checkPrice({ max: 22000, cur: 'USD' }, '18 900')).toBe('yes')
     expect(checkPrice({ max: 22000, cur: 'USD' }, '', 'Mileage: 99,000')).toBe('unknown')
+    // a route in airport or city codes (it3: aviasales' Kazan → Moscow page kept for Moscow → Kazan)
+    const mk = { from: ['Москва'], to: ['Казань'] }
+    expect(checkTrip(mk, routeInUrl('https://www.aviasales.ru/routes/kzn/mow'))).toBe('no')
+    expect(checkTrip(mk, routeInUrl('https://www.aviasales.ru/routes/mow/kzn'))).toBe('yes')
+    expect(checkTrip(mk, routeInUrl('https://www.aviasales.ru/search/MOW1001KZN1'))).toBe('yes')
+    expect(checkTrip(mk, 'Победа, SVO→LED, 2 990 ₽')).toBe('no')
+    expect(checkTrip({ from: ['New York'], to: ['Miami'] }, 'Frontier EWR→MIA 10 Jan, 105 €')).toBe('yes')
+    const dt = { from: ['Dubrovnik', 'Tivat'], to: [] }
+    expect(checkTrip(dt, 'Ryanair: DBV→STN 10:05–12:00')).toBe('yes')
+    expect(checkTrip(dt, 'Ryanair: TIA→MXP 06:20')).toBe('unknown')
+    expect(checkTrip(dt, 'price in EUR-USD')).toBe('unknown')
+    expect(routeInUrl('https://www.expedia.com/lp/airports/dbv/flights-from-dubrovnik-airport')).toBe('')
     // a season holding the days asked is no other date (it3: "Nonstop 1h 25m on 3/30 to 12/31. Price: $26")
     const dec = requestDates('December 26th through December 30th')!
     expect(checkDates(dec, 'Nonstop 1h 25m on 3/30 to 12/31. Price: $26')).toBe('unknown')

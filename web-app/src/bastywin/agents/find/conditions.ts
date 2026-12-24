@@ -8,6 +8,8 @@
  * reads the price and the date off the offer and compares them; numbers and dates are the code's job.
  */
 
+import { kiwiPlace } from '../../browse/recipes/kiwi'
+
 export type PriceLimit = { max: number; cur: string }
 /** Month-day bounds, "MM-DD"; a range over the New Year has from > to. */
 export type DateRange = { from: string; to: string; text: string }
@@ -296,6 +298,11 @@ function placeAt(low: string, place: string): number {
  * or a start and another end; 'unknown' when it names none of them.
  */
 export function checkTrip(trip: Trip, text: string): Verdict {
+  const named = checkTripNames(trip, text)
+  return named === 'unknown' ? codeTrip(trip, text) : named
+}
+
+function checkTripNames(trip: Trip, text: string): Verdict {
   const low = text.toLowerCase()
   const starts = trip.from.map((p) => placeAt(low, p)).filter((i) => i >= 0)
   const ends = trip.to.map((p) => placeAt(low, p)).filter((i) => i >= 0)
@@ -311,6 +318,67 @@ export function checkTrip(trip: Trip, text: string): Verdict {
   // the start and some other end ("Москва — Санкт-Петербург" for Москва → Казань): another route
   if (!ends.length && trip.to.length && otherRoute(text)) return 'no'
   return 'yes'
+}
+
+/** City codes that cover all of a city's airports (aviasales' "MOW", Kayak's "LON"). */
+const METRO: Record<string, string> = {
+  'moscow-russia': 'MOW',
+  'london-united-kingdom': 'LON',
+  'milan-italy': 'MIL',
+  'rome-italy': 'ROM',
+  'paris-france': 'PAR',
+  'new-york-city-new-york-united-states': 'NYC',
+  'berlin-germany': 'BER',
+  'istanbul-turkey': 'IST',
+  'venice-italy': 'VCE',
+  'dubai-united-arab-emirates': 'DXB',
+  'miami-florida-united-states': 'MIA',
+  'saint-petersburg-russia': 'LED',
+}
+/** The airport and city codes of a place the app knows ("Москвы", "Dubrovnik", "Tivat"); none for others. */
+function codesOf(place: string): string[] {
+  const k = kiwiPlace(place.split(',')[0].trim())
+  return k.codes.length ? [...k.codes, ...(METRO[k.slug] ? [METRO[k.slug]] : [])] : []
+}
+const NOT_CODE = /^(?:EUR|USD|GBP|RUB|BYN|CHF|PLN|CZK|HUF|TRY|AED|UAH|KZT|VAT|TAX|USA|RUS|CEO|FAQ|API|PDF|NEW|AND|THE|FOR|ONE|WAY|AM|PM)$/
+
+/**
+ * A route written in airport or city codes ("DBV→STN", "KZN - MOW", aviasales' "MOW1001KZN1"): 'yes' from a start
+ * (to an end, if the trip has ends), 'no' the wrong way round or from a start to another end, else 'unknown'.
+ * Why (it3 12-24): aviasales' Kazan → Moscow page (/routes/kzn/mow) was kept for "Москва — Казань", and a Kiwi row
+ * "DBV→STN" counted as naming no place of the trip. A code of a place the app does not know proves nothing.
+ */
+export function codeTrip(trip: Trip, text: string): Verdict {
+  const from = new Set(trip.from.flatMap(codesOf))
+  const to = new Set(trip.to.flatMap(codesOf))
+  if (!from.size && !to.size) return 'unknown'
+  const re = /(?<![A-Za-z])([A-Z]{3})(?:\s*(?:→|->|–|—|-|\/|\bto\b)\s*|\d{4})([A-Z]{3})(?![A-Za-z])/g
+  for (const m of text.matchAll(re)) {
+    const [a, b] = [m[1], m[2]]
+    if (NOT_CODE.test(a) || NOT_CODE.test(b) || a === b) continue
+    if (to.has(a) && from.has(b)) return 'no'
+    if (!from.has(a)) continue
+    if (!trip.to.length || to.has(b)) return 'yes'
+    if (to.size && !from.has(b)) return 'no'
+  }
+  return 'unknown'
+}
+
+/** The route a link names in codes ("/routes/kzn/mow", "/flights/DBV-FCO", "/search/MOW1001KZN1"), as "KZN→MOW". */
+export function routeInUrl(url: string): string {
+  let path = ''
+  try {
+    path = decodeURIComponent(new URL(url).pathname)
+  } catch {
+    return ''
+  }
+  const segs = path.split('/').filter(Boolean)
+  for (let i = 0; i < segs.length; i++) {
+    const one = segs[i].match(/^([a-z]{3})(?:[-_]|\d{4})([a-z]{3})\d*$/i)
+    if (one) return `${one[1].toUpperCase()}→${one[2].toUpperCase()}`
+    if (/^[a-z]{3}$/i.test(segs[i]) && /^[a-z]{3}$/i.test(segs[i + 1] ?? '')) return `${segs[i].toUpperCase()}→${segs[i + 1].toUpperCase()}`
+  }
+  return ''
 }
 
 const NOT_PLACE = /^(?:Airlines?|Airways|Air|Book|Booking|Flights?|Cheap|Deals?|Tickets?|Travel|Fares?|One|Way|Round|Trip|Return|Nonstop|Direct|Economy|Business|First|Class|From|Price|Prices|Sale|Search|Compare|Best|Top|Last|Minute|Авиабилеты|Билеты|Дешевые|Рейс|Рейсы|Цены|Купить)$/i
