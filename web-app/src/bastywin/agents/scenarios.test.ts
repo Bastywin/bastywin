@@ -4,6 +4,7 @@ import { newRun, urlKey, type Deps } from './leads/pipeline'
 import type { Prompt } from './leads/prompts'
 import type { Hit } from './leads/types'
 import { FindRunner } from './find/pipeline'
+import { checkPrice, priceLimit } from './find/conditions'
 import { SCENARIOS, type Scenario } from './scenarios'
 import { leadsTaskReply, isTaskRequest, taskHint, taskMessage, taskReply, type TaskRequest } from '../tasks'
 import { suggestTemplate, templateById } from '../taskTemplates'
@@ -113,7 +114,7 @@ function scriptedWeb(s: Scenario, list?: ListEntry[]) {
       t += ms
     },
   }
-  return { deps, store, sent, summaryLangs, low, setTime: (ms: number) => (t = ms), time: () => t }
+  return { deps, store, sent, summaryLangs, low, high, cur, setTime: (ms: number) => (t = ms), time: () => t }
 }
 
 describe('task test set: what the chat offers for each request', () => {
@@ -174,7 +175,10 @@ describe('task test set: a scripted run of each find task', () => {
       }
       expect(done.status).toBe('done')
       const results = await w.store.leads(run.id)
-      expect(results.map((l) => l.name).sort()).toEqual(['Alpha', 'Beta'])
+      // over the request's own price limit, Beta goes (the code compares the price: owner 12-24)
+      const limit = priceLimit(s.request)
+      const over = Boolean(s.watch || s.expect.priceShare) && limit && checkPrice(limit, `${w.high} ${w.cur}`) === 'no'
+      expect(results.map((l) => l.name).sort()).toEqual(over ? ['Alpha'] : ['Alpha', 'Beta'])
       // searches: the request itself first for offers; a Russian request gets no English filler words
       const queries = w.sent.map((q) => q.split(':').slice(1).join(':'))
       expect(queries.length).toBeGreaterThan(0)
@@ -371,7 +375,8 @@ describe('conditions a small model wrongly says "no" to (the live suite: Pobeda\
       { description: 'билет Москва — Казань на 10 января', hours: 1, maxLeads: 0, mode: 'find' }
     )
     // an offer: the thing itself first, then the request's own conditions (places dropped)
-    expect(plan.must).toEqual(['авиабилет', '10 января', 'в одну сторону'])
+    // a kind of thing ("авиабилет") is no condition (owner 12-24); the date is checked by code and written last
+    expect(plan.must).toEqual(['в одну сторону', '10 января'])
     expect(doubtfulNo('10 января', 'Москва — Казань, 10 января, от 3 592 ₽')).toBe(true)
     expect(doubtfulNo('в одну сторону', 'Билеты в одну сторону от 1 194 ₽')).toBe(true)
     expect(doubtfulNo('10 января', 'Москва — Казань, 15 февраля')).toBe(false)

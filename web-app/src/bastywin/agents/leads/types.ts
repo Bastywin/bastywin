@@ -67,6 +67,8 @@ export type Profile = {
   fields?: string[]
   /** find: what the results are: businesses, people, offers or listings, any. */
   resultKind?: 'business' | 'person' | 'offer' | 'any'
+  /** find: what the code checks itself (price limit, dates, a trip's ends), read from the request. */
+  checks?: import('../find/conditions').Checks
 }
 
 /** scheduled: a daily task waiting for its next day's run. */

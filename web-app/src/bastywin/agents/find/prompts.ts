@@ -1,6 +1,7 @@
 import { citiesOf, isPlace, searchPlaces } from '../leads/places'
 import type { Prompt } from '../leads/prompts'
 import type { Brief, Hit, Lead, Profile } from '../leads/types'
+import { dayText, requestChecks, withChecks } from './conditions'
 
 /**
  * Long search ("Create a task" under a chat answer, owner 12-22): prompts for any kind of search, not only buyers:
@@ -81,14 +82,43 @@ const LIMIT = /\b(?:under|below|less|up to|at most|max|cheaper|over|above|more t
  * An offer is first of all the thing itself: without it as a condition a list of cars passed a Polestar and a
  * Nissan as "a used Toyota RAV4" (the task test set). The item goes first unless a condition already names it.
  */
-export function offerMust(item: string, must: string[]): string[] {
+export function offerMust(item: string, must: string[], description?: string, places: string[] = []): string[] {
   const words = condWords(item).map(stem5)
   if (!words.length) return must
+  // a kind of thing ("flight", "билет") is what every page searched for is about; as a condition the small model said
+  // "no" to real flights (owner 12-24: Dubrovnik-Zagreb on Kayak skipped 9 times as "not flight"). Only a brand, a
+  // model or a size the request names ("Toyota RAV4", "205/55 R16") is a condition.
+  if (description !== undefined && !specificItem(item, description, places)) {
+    // and a condition that only says the kind ("flight" in the plan's own list) goes too
+    // the same words as the kind, no more and no fewer ("one-way" stays for "one-way flight")
+    return must.filter((m) => {
+      const ws = condWords(m).map(stem5)
+      return !(ws.length && ws.every((w) => words.includes(w)) && words.every((w) => ws.includes(w)))
+    })
+  }
   const named = must.some((m) => {
     const have = new Set(condWords(m).map(stem5))
     return words.filter((w) => have.has(w)).length * 2 >= words.length
   })
   return named ? must : [item, ...must].slice(0, 5)
+}
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/**
+ * The item names a particular thing the request names: a number or size ("205/55 R16"), a brand or model written with
+ * a capital ("used Toyota RAV4"; the request's first word aside, places aside), or Latin letters in a Russian request.
+ */
+export function specificItem(item: string, description: string, places: string[] = []): boolean {
+  if (/\d/.test(item)) return true
+  const placeStems = new Set(places.flatMap(condWords).map(stem5))
+  const desc = description.replace(/^\s*\S+/, ' ')
+  return condWords(item).some((w) => {
+    if (placeStems.has(stem5(w))) return false
+    const m = desc.match(new RegExp(`(?<![\\p{L}])${escapeRe(w)}`, 'iu'))
+    if (!m) return false
+    return /^[A-ZА-ЯЁ]/.test(m[0]) || (isRu(description) && /^[A-Za-z]/.test(m[0]))
+  })
 }
 
 const DATE =
@@ -246,7 +276,9 @@ export function asPlan(x: unknown, brief: Brief): Profile {
   const asked = list(o.must, 5).filter((m) => !placeOnly(m, list(o.places, 6)))
   const wishes = asked.filter(isPreference)
   const named = latinNames(brief.description, `${item} ${asked.join(' ')}`)
-  const conds = [...(named.length ? [named.join(' ')] : []), ...asked.filter((m) => !isPreference(m))]
+  const checks = requestChecks(brief.description, asked)
+  const conds = withChecks([...(named.length ? [named.join(' ')] : []), ...asked.filter((m) => !isPreference(m))], checks, isDateCond)
+  const places = list(o.places, 6).filter((a) => isPlace(a) && !/^(online|anywhere|везде|онлайн|интернет)$/i.test(a) && !/^(?:any|любо)/i.test(a))
   return {
     offer: String(o.goal ?? '').trim() || brief.description.trim().slice(0, 160),
     sellerWords: [],
@@ -255,7 +287,7 @@ export function asPlan(x: unknown, brief: Brief): Profile {
     segments: kinds.length ? kinds : [item],
     roles: [],
     triggers: [...wishes, ...list(o.nice, 4)].slice(0, 4),
-    areas: list(o.places, 6).filter((a) => isPlace(a) && !/^(online|anywhere|везде|онлайн|интернет)$/i.test(a)),
+    areas: places,
     languages: list(o.languages, 3),
     keywords: list(o.words, 8),
     exclude: [],
@@ -263,16 +295,20 @@ export function asPlan(x: unknown, brief: Brief): Profile {
     // a place is already a place of the plan (scored apart): as a condition a small model answers "no" for any
     // page that does not repeat it (the task test set: Pobeda's own Moscow-Kazan page was "not Москва, Казань")
     // a wish ranks results instead ("подешевле"); a brand the request names stays ("Bosch")
-    must: offerMust(rk === 'offer' ? item : '', conds.slice(0, 5)),
+    // a price limit and dates are checked by code (conditions.ts); the dates are one range, not two dates
+    must: offerMust(rk === 'offer' ? item : '', conds.slice(0, 6), brief.description, places),
     fields: list(o.fields, 4),
     resultKind: rk === 'business' || rk === 'person' || rk === 'offer' ? rk : 'any',
+    ...(Object.keys(checks).length ? { checks } : {}),
   }
 }
 
 /** The plan in a few lines, for the prompts that judge results. */
 export function planLines(p: Profile): string {
   const out = [`Looking for: ${p.offer}`, `One result is: ${p.item}`]
-  if (p.areas.length) out.push(`Places: ${p.areas.join('; ')}`)
+  const trip = p.checks?.trip
+  if (trip) out.push(`Trip: from ${trip.from.join(' or ')} to ${trip.to.length ? trip.to.join(' or ') : 'anywhere'}`)
+  else if (p.areas.length) out.push(`Places: ${p.areas.join('; ')}`)
   if (p.must?.length) out.push(`Must: ${p.must.join('; ')}`)
   return out.join('\n')
 }
@@ -403,7 +439,12 @@ export function anglesPrompt(opts: { plan: Profile; recent: string[]; good: stri
       `You plan web searches for a long search. ${planLines(p)}\n` +
       `Write ${opts.count} NEW searches, each 2-8 words, that find more single ${p.item} results or pages that list ` +
       'them. Mix angles: other kinds and words people use, review and rating sites, directories, forums where people ' +
-      'recommend, nearby places, the language of the place. Never repeat a search already made.',
+      'recommend, nearby places, the language of the place. Never repeat a search already made.' +
+      (p.checks?.trip
+        ? ' For a trip, search the way people book one: the thing from the start ("flights from <start> <date>"), the ' +
+          "start's airport or station and its departures, the carriers that leave from it, fare calendars; never two " +
+          'places that are alternatives side by side as if one were the end.'
+        : ''),
     user: [
       `Kinds: ${p.segments.join('; ')}`,
       p.keywords.length ? `Words people use: ${p.keywords.join('; ')}` : '',
@@ -453,10 +494,16 @@ export function summaryPrompt(
       (language === 'ru'
         ? 'Ты подводишь итог долгого поиска. Из найденного выбери 3 лучших варианта для того, что ищет человек. ' +
           'Для каждого: название, одна строка — почему он подходит (только по данным ниже), и что у него ещё нужно ' +
-          'спросить. В конце одна строка: как выбрать. Не больше 120 слов. Ничего не выдумывай.'
+          'спросить. В конце одна строка: как выбрать. Не больше 120 слов. Ничего не выдумывай. ' +
+          'Условие выполнено, только если оно указано в «meets»; «not said» значит не подтверждено — так и скажи. ' +
+          'Цена на другую дату — не совпадение. Если ни один вариант не выполняет все условия, скажи это первой строкой, ' +
+          'потом дай самые близкие и чего им не хватает.'
         : 'You sum up a long search. From the results below pick the 3 best for what the person is looking for. For ' +
           'each: its name, one line on why it fits (only from the data below), and what is still to ask them. End with ' +
-          'one line on how to choose. At most 120 words. Never invent anything.') + dailyRule,
+          'one line on how to choose. At most 120 words. Never invent anything. ' +
+          'A condition is met only if it is listed under "meets"; "not said" means not confirmed: say so. A price for ' +
+          'another date is not a match. If no result meets every condition, say that in the first line, then give the ' +
+          'closest ones and what they lack.') + dailyRule,
     user:
       `${planLines(p)}\n\nResults:\n${lines.join('\n')}` +
       (daily?.earlier ? `\n\n${language === 'ru' ? 'Итог прошлой проверки' : 'Last check'}:\n${daily.earlier.slice(0, 900)}` : ''),
@@ -494,10 +541,32 @@ export function seedQueries(p: Profile, brief: Brief): Array<{ text: string; ang
   // a trip is searched with both its ends: "поезд Москва" alone gave only other routes (12-23 full run)
   const ends = p.areas.slice(0, 2)
   const trade = tradeCountries(p, brief)
-  const where =
-    ends.length === 2 && isRoute(brief.description) ? [ends.join(' ')] : trade.length ? trade.slice(0, 2) : places.length ? places.slice(0, 3) : ['']
+  const trip = p.checks?.trip
+  // a trip with ends the request names: from each start (alternatives are searched apart, never side by side: owner
+  // 12-24 "from Dubrovnik or Tivat" was searched as "flight Dubrovnik Tivat", the route between them)
+  // the plan's own place names ("Москва", not "Москвы" as the request writes it after "из")
+  const named = (end: string) => p.areas.find((a) => condWords(a).some((w) => condWords(end).some((v) => stem5(v) === stem5(w)))) ?? end
+  const where = trip
+    ? trip.from.slice(0, 2).map((f) => (trip.to[0] ? `${named(f)} ${named(trip.to[0])}` : named(f)))
+    : ends.length === 2 && isRoute(brief.description)
+      ? [ends.join(' ')]
+      : trade.length
+        ? trade.slice(0, 2)
+        : places.length
+          ? places.slice(0, 3)
+          : ['']
   const item = short(p.item ?? p.segments[0])
   const out: Array<{ text: string; angle: string }> = []
+  if (trip) {
+    const when = p.checks?.dates ? dayText(p.checks.dates.from, ru) : ''
+    for (const from of trip.from.slice(0, 2)) {
+      for (const to of trip.to.length ? trip.to.slice(0, 2) : ['']) {
+        const route = ru ? `из ${from}${to ? ` в ${to}` : ''}` : `from ${from}${to ? ` to ${to}` : ''}`
+        out.push({ text: `${item} ${route} ${when}`.replace(/\s+/g, ' ').trim(), angle: 'trip' })
+        out.push({ text: `${ru ? 'дешевые билеты' : `cheap ${item}`} ${route}`.replace(/\s+/g, ' ').trim(), angle: 'trip' })
+      }
+    }
+  }
   const goods = goodsOf(item)
   for (const c of trade.slice(0, 2)) {
     const texts = !ru
@@ -513,6 +582,7 @@ export function seedQueries(p: Profile, brief: Brief): Array<{ text: string; ang
     const town = place.split(',')[0].trim()
     if (p.resultKind === 'offer') out.push({ text: `${ru ? 'купить' : ''} ${item} ${ru ? '' : 'for sale'} ${town}`.replace(/\s+/g, ' ').trim(), angle: 'offer' })
     for (const k of p.segments.slice(0, 3)) out.push({ text: `${short(k)} ${place}`.trim(), angle: 'kind' })
+    if (trip && p.resultKind === 'offer') continue
     out.push({ text: `${ru ? 'лучшие' : 'best'} ${item} ${town}`.trim(), angle: 'rating' })
     out.push({ text: `${item} ${town} ${ru ? 'отзывы' : 'reviews'}`.trim(), angle: 'reviews' })
     out.push({ text: ru ? `посоветуйте ${item} ${town}`.trim() : `recommend ${item} ${town} reddit`.trim(), angle: 'forum' })

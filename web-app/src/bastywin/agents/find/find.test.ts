@@ -92,7 +92,7 @@ function fakeDeps(store = new MemoryStore(), price = { value: '1500' }) {
 describe('Long search tasks (owner 12-22: chat at once, plus "Create a task" with a duration)', () => {
   it('plans, starts at once, keeps results that meet the conditions, and sums up the best', async () => {
     const { deps, store, sent, prompts } = fakeDeps()
-    const run = newRun({ description: 'Find a math tutor in Kazan for olympiad preparation, under 2000 rub per hour', hours: 1, maxLeads: 1, mode: 'find' }, 0)
+    const run = newRun({ description: 'Find a math tutor in Kazan for olympiad preparation, under 2000 rub per hour', hours: 1, maxLeads: 2, mode: 'find' }, 0)
     await store.putRun(run)
     const r = new FindRunner(deps, run.id)
     const planned = await r.plan()
@@ -112,14 +112,16 @@ describe('Long search tasks (owner 12-22: chat at once, plus "Create a task" wit
     expect(anna.meets).toEqual(['olympiad preparation', 'under 2000 rub per hour'])
     expect(anna.contacts.some((c) => c.type === 'phone')).toBe(true)
     expect(anna.fit).toBeGreaterThanOrEqual(60)
-    // named in the list without a site of its own: kept with what the list says, all conditions still to ask
+    // named in the list without a site of its own: kept with what the list says; its price is read off the list by
+    // code (owner 12-24), the rest is still to ask, and it ranks below a tutor whose own page says it all
     const boris = results.find((l) => l.name === 'Boris Petrov')!
     expect(boris.why).toContain('1800')
-    expect(boris.unknown).toEqual(['olympiad preparation', 'under 2000 rub per hour'])
-    expect(boris.fit).toBeLessThan(60)
+    expect(boris.meets).toEqual(['under 2000 rub per hour'])
+    expect(boris.unknown).toEqual(['olympiad preparation'])
+    expect(boris.fit).toBeLessThan(anna.fit)
     // too expensive: its page says no to a condition
     expect(results.some((l) => l.name.startsWith('Elite'))).toBe(false)
-    expect(done.stats.good).toBe(1)
+    expect(done.stats.good).toBe(2)
     expect(done.summary).toContain('Anna Ivanova')
     expect(prompts.some((p) => p.startsWith('Looking for'))).toBe(true)
     // only search words leave: both engines asked, the encyclopedia never read
@@ -421,7 +423,8 @@ describe('conditions a small model writes (task test set: a Bosch dishwasher sea
       { item: 'посудомоечная машина', kinds: ['посудомоечная машина Bosch'], must: ['ширина 45 см', 'подешевле', 'с доставкой'], places: ['Казань'], resultKind: 'offer' },
       { description: 'Хочу купить посудомоечную машину Bosch шириной 45 см в Казани, подешевле, с доставкой', hours: 1, maxLeads: 0, mode: 'find' }
     )
-    expect(plan.must).toEqual(['посудомоечная машина', 'Bosch', 'ширина 45 см', 'с доставкой'])
+    // the kind of thing is no condition (owner 12-24: the small model said "no" to real flights for "flight"); the brand is
+    expect(plan.must).toEqual(['Bosch', 'ширина 45 см', 'с доставкой'])
     expect(plan.triggers).toContain('подешевле')
   })
 

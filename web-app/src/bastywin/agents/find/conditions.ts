@@ -1,0 +1,310 @@
+/**
+ * Conditions the code checks itself, not the model: a price limit, a range of dates and the ends of a trip.
+ *
+ * Why (owner 12-24, his own task "tickets from Dubrovnik or Tivat on December 26th through December 30th to any
+ * European city under 100 euro", 2 hours, 1 result): the small model answered each condition with yes/no per page and
+ * threw away real flights as "not flight" and "not under 100 euro" (Dubrovnik-Zagreb on Kayak 9 times, Air Montenegro
+ * routes), split the range into two dates that every result had to meet, and kept a $700-800 forum post. A top agent
+ * reads the price and the date off the offer and compares them; numbers and dates are the code's job.
+ */
+
+export type PriceLimit = { max: number; cur: string }
+/** Month-day bounds, "MM-DD"; a range over the New Year has from > to. */
+export type DateRange = { from: string; to: string; text: string }
+/** A trip's ends as the request writes them; `to` empty = anywhere. */
+export type Trip = { from: string[]; to: string[] }
+export type Checks = { price?: PriceLimit; dates?: DateRange; trip?: Trip }
+export type Verdict = 'yes' | 'no' | 'unknown'
+
+const MONTHS: Array<[number, RegExp]> = [
+  [1, /^(?:jan(?:uary)?|январ\p{L}*|янв)$/iu],
+  [2, /^(?:feb(?:ruary)?|феврал\p{L}*|фев)$/iu],
+  [3, /^(?:mar(?:ch)?|март\p{L}*|мар)$/iu],
+  [4, /^(?:apr(?:il)?|апрел\p{L}*|апр)$/iu],
+  [5, /^(?:may|ма[йяе])$/iu],
+  [6, /^(?:jun(?:e)?|июн\p{L}*)$/iu],
+  [7, /^(?:jul(?:y)?|июл\p{L}*)$/iu],
+  [8, /^(?:aug(?:ust)?|август\p{L}*|авг)$/iu],
+  [9, /^(?:sep(?:t(?:ember)?)?|сентябр\p{L}*|сен)$/iu],
+  [10, /^(?:oct(?:ober)?|октябр\p{L}*|окт)$/iu],
+  [11, /^(?:nov(?:ember)?|ноябр\p{L}*|ноя)$/iu],
+  [12, /^(?:dec(?:ember)?|декабр\p{L}*|дек)$/iu],
+]
+const MONTH_WORD = '(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|январ\\p{L}*|феврал\\p{L}*|март\\p{L}*|апрел\\p{L}*|ма[йяе]|июн\\p{L}*|июл\\p{L}*|август\\p{L}*|сентябр\\p{L}*|октябр\\p{L}*|ноябр\\p{L}*|декабр\\p{L}*|янв|фев|мар|апр|авг|сен|окт|ноя|дек)\\.?'
+const DAY = '(\\d{1,2})(?:st|nd|rd|th|-?(?:го|е|ое))?'
+const TO = '\\s*(?:through|thru|to|until|till|and|-|–|—|по|до)\\s*'
+
+function monthOf(word: string): number | undefined {
+  const w = word.replace(/\.$/, '')
+  return MONTHS.find(([, re]) => re.test(w))?.[0]
+}
+
+const md = (m: number, d: number) => (m >= 1 && m <= 12 && d >= 1 && d <= 31 ? `${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}` : undefined)
+
+const EN_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+const RU_MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря']
+
+/** "12-26" -> "December 26" / "26 декабря". */
+export function dayText(mmdd: string, ru: boolean): string {
+  const [m, d] = mmdd.split('-').map(Number)
+  return ru ? `${d} ${RU_MONTHS[m - 1]}` : `${EN_MONTHS[m - 1]} ${d}`
+}
+
+function rangeText(from: string, to: string, ru: boolean): string {
+  if (from === to) return dayText(from, ru)
+  const [fm, fd] = from.split('-').map(Number)
+  const [tm, td] = to.split('-').map(Number)
+  if (fm === tm) return ru ? `${fd}–${td} ${RU_MONTHS[fm - 1]}` : `${EN_MONTHS[fm - 1]} ${fd}–${td}`
+  return `${dayText(from, ru)} – ${dayText(to, ru)}`
+}
+
+/**
+ * The dates a request asks for, as one range: "December 26th through December 30th", "Jan 26 - 30", "с 26 по 30
+ * декабря", "26-30 декабря", "between Dec 26 and Jan 3", or one day ("January 10", "10 января", "10.01").
+ */
+export function requestDates(text: string): DateRange | undefined {
+  const t = text.replace(/ /g, ' ')
+  const ru = /[А-Яа-яЁё]/.test(t)
+  const done = (from?: string, to?: string) => (from && to ? { from, to, text: rangeText(from, to, ru) } : undefined)
+  let m: RegExpMatchArray | null
+  // Month D through Month D / Month D - D
+  if ((m = t.match(new RegExp(`${MONTH_WORD}\\s+${DAY}${TO}(?:${MONTH_WORD}\\s+)?${DAY}`, 'iu')))) {
+    const m1 = monthOf(m[1])!
+    const m2 = m[3] ? monthOf(m[3])! : m1
+    return done(md(m1, +m[2]), md(m2, +m[4]))
+  }
+  // (с) D (Month) по/- D Month
+  if ((m = t.match(new RegExp(`(?:^|[^\\d])${DAY}(?:\\s+(?:of\\s+)?${MONTH_WORD})?${TO}${DAY}\\s+(?:of\\s+)?${MONTH_WORD}`, 'iu')))) {
+    const m2 = monthOf(m[4])!
+    const m1 = m[2] ? monthOf(m[2])! : m2
+    return done(md(m1, +m[1]), md(m2, +m[3]))
+  }
+  // DD.MM - DD.MM
+  if ((m = t.match(/(?:^|[^\d])(\d{1,2})\.(\d{1,2})(?:\.\d{2,4})?\s*(?:-|–|—|по|до|to)\s*(\d{1,2})\.(\d{1,2})(?!\d)/))) {
+    return done(md(+m[2], +m[1]), md(+m[4], +m[3]))
+  }
+  const one = datesIn(t)
+  return one.length ? done(one[0], one[0]) : undefined
+}
+
+/** Every day a text names, as "MM-DD": "Fri Jan 22", "27 Dec", "27 декабря", "2026-12-27", "27.12.2026", "12/27". */
+export function datesIn(text: string): string[] {
+  const t = text.replace(/ /g, ' ')
+  const out: string[] = []
+  const add = (v?: string) => v && !out.includes(v) && out.push(v)
+  for (const m of t.matchAll(new RegExp(`(?<![\\p{L}])${MONTH_WORD}\\s+${DAY}(?![\\d:])`, 'giu'))) add(md(monthOf(m[1])!, +m[2]))
+  for (const m of t.matchAll(new RegExp(`(?<![\\d])${DAY}\\s+(?:of\\s+)?${MONTH_WORD}(?![\\p{L}])`, 'giu'))) add(md(monthOf(m[2])!, +m[1]))
+  for (const m of t.matchAll(/(?<!\d)(20\d\d)-(\d{1,2})-(\d{1,2})(?!\d)/g)) add(md(+m[2], +m[3]))
+  // "27.12" but not a price ("€12.05", "12.05 EUR") or a time ("at 10.30" has no month 30)
+  for (const m of t.matchAll(/(?<![\d.,$€£])(\d{1,2})\.(\d{1,2})(?:\.(?:20)?\d\d)?(?![\d.,])(?!\s?(?:€|\$|£|eur|usd|gbp|руб|₽|р\.))/gi)) add(md(+m[2], +m[1]))
+  for (const m of t.matchAll(/(?<![\d/])(\d{1,2})\/(\d{1,2})(?:\/(?:20)?\d\d)?(?![\d/])/g)) {
+    // 12/27 (US) or 27/12: the number above 12 is the day
+    const a = +m[1]
+    const b = +m[2]
+    add(a > 12 ? md(b, a) : md(a, b))
+  }
+  return out
+}
+
+export function inRange(mmdd: string, r: DateRange): boolean {
+  return r.from <= r.to ? mmdd >= r.from && mmdd <= r.to : mmdd >= r.from || mmdd <= r.to
+}
+
+/** A date condition against what an offer says: a day in the range, only other days, or no day at all. */
+export function checkDates(r: DateRange, ...texts: string[]): Verdict {
+  for (const t of texts) {
+    const days = datesIn(t)
+    if (!days.length) continue
+    return days.some((d) => inRange(d, r)) ? 'yes' : 'no'
+  }
+  return 'unknown'
+}
+
+const CURRENCIES: Array<[string, RegExp]> = [
+  ['EUR', /€|\beur\b|\beuros?\b|евро/i],
+  ['USD', /\$|\busd\b|\bdollars?\b|доллар/i],
+  ['GBP', /£|\bgbp\b|\bpounds?\b|фунт/i],
+  ['RUB', /₽|\brub\b|руб|(?<![\p{L}])р\.|(?<![\p{L}])т\.?р\.?(?![\p{L}])/iu],
+  ['KZT', /₸|тенге|\bkzt\b/i],
+  ['BYN', /\bbyn\b|бел\.?\s?руб/i],
+]
+/** Rough euros per unit, only to tell "under 100 euro" from "$700" (a limit is a filter, not an invoice). */
+const IN_EUR: Record<string, number> = { EUR: 1, USD: 0.92, GBP: 1.17, RUB: 0.0105, KZT: 0.0018, BYN: 0.28 }
+
+export function currencyOf(text: string): string {
+  // BYN before RUB: "бел. руб" names both
+  const byn = CURRENCIES.find(([c]) => c === 'BYN')![1]
+  if (byn.test(text)) return 'BYN'
+  return CURRENCIES.find(([, re]) => re.test(text))?.[0] ?? ''
+}
+
+const LIMIT_WORD =
+  '(?:under|below|less than|up to|at most|max(?:imum)?|cheaper than|no more than|not more than|within|до|дешевле|не дороже|не более|не больше|меньше|максимум|в пределах)'
+const AMOUNT = '([$€£]?\\s?\\d[\\d\\s.,]*\\d|[$€£]?\\s?\\d)\\s*(k|тыс\\.?|тысяч\\p{L}*|т\\.?р\\.?)?'
+const NOT_MONEY = /^\s*(?:hours?|hrs?|h\b|minutes?|mins?|km|miles?|kg|years?|yrs?|days?|nights?|stops?|час\p{L}*|ч\b|мин\p{L}*|км|кг|лет|год\p{L}*|дн\p{L}*|ноч\p{L}*|пересад\p{L}*|см|cm|mm|мм|"|inch)/iu
+
+/**
+ * A price limit a text states: "under 100 euro", "below $22,000", "до 7000₽", "дешевле 30 тысяч рублей", "не дороже
+ * 200 евро". A number without money ("under 5 hours", "до 10 км") is no price; neither is a bare number unless the
+ * text speaks of price or budget.
+ */
+export function priceLimit(text: string): PriceLimit | undefined {
+  const t = text.replace(/ /g, ' ')
+  const re = new RegExp(`(?<![\\p{L}])${LIMIT_WORD}\\s*${AMOUNT}`, 'giu')
+  for (const m of t.matchAll(re)) {
+    const after = t.slice((m.index ?? 0) + m[0].length, (m.index ?? 0) + m[0].length + 24)
+    if (NOT_MONEY.test(after)) continue
+    const window = `${m[1]} ${after.slice(0, 12)}`
+    const cur = currencyOf(window) || currencyOf(m[0])
+    if (!cur && !/price|cost|budget|fare|цен|стоим|бюджет|руб|евро|доллар/i.test(t)) continue
+    let n = priceAmount(m[1])
+    if (!Number.isFinite(n) || n <= 0) continue
+    if (m[2]) n *= 1000
+    else if (/^\s*(?:k\b|тыс|тысяч)/i.test(after)) n *= 1000
+    return { max: n, cur }
+  }
+  return undefined
+}
+
+/** "22,000" -> 22000, "1 500" -> 1500, "99.90" -> 99.9. */
+function priceAmount(s: string): number {
+  let n = s.replace(/[$€£\s]/g, '')
+  if (/,\d{3}(?!\d)/.test(n) && !/,\d{1,2}$/.test(n)) n = n.replace(/,/g, '')
+  else n = n.replace(',', '.')
+  if ((n.match(/\./g) ?? []).length > 1) n = n.replace(/\./g, '')
+  return Number.parseFloat(n)
+}
+
+/** The first price in a text and its money, for comparing with a limit. */
+export function priceIn(text: string): { amount: number; cur: string } | undefined {
+  const t = text.replace(/[  ]/g, ' ')
+  const m =
+    t.match(/([$€£])\s?(\d[\d\s.,]*\d|\d)/) ??
+    t.match(/(\d[\d\s.,]*\d|\d)\s?(₽|руб\p{L}*\.?|р\.|rub\b|usd\b|eur\b|euros?\b|евро|€|\$|£|тенге|₸|byn\b|долл\p{L}*)/iu)
+  if (!m) return undefined
+  const num = /\d/.test(m[1]) ? m[1] : m[2]
+  const sym = /\d/.test(m[1]) ? m[2] : m[1]
+  const amount = priceAmount(num)
+  return Number.isFinite(amount) && amount > 0 ? { amount, cur: currencyOf(sym) } : undefined
+}
+
+/** A price against a limit; money the limit does not name is the limit's money. */
+export function checkPrice(limit: PriceLimit, ...texts: string[]): Verdict {
+  for (const t of texts) {
+    const p = t ? priceIn(t) : undefined
+    if (!p) continue
+    const from = p.cur || limit.cur
+    const to = limit.cur || p.cur
+    const eur = (v: number, c: string) => (c && IN_EUR[c] ? v * IN_EUR[c] : v)
+    const price = from && to && from !== to ? eur(p.amount, from) : p.amount
+    const max = from && to && from !== to ? eur(limit.max, to) : limit.max
+    return price <= max ? 'yes' : 'no'
+  }
+  return 'unknown'
+}
+
+/** A condition that is the price limit itself ("under 100 euro", "до 7000 ₽"). */
+export function isPriceCond(cond: string): boolean {
+  return Boolean(priceLimit(cond))
+}
+
+const ANY = /^(?:any(?:\s|$)|anywhere|everywhere|somewhere|wherever|all\s|европ|любо|куда угодно|куда-нибудь|везде)/i
+const SPLIT = /\s+(?:or|и|или|and)\s+|\s*[/,]\s*/i
+
+/**
+ * The ends of a trip as the request writes them: "from Dubrovnik or Tivat to any European city" = from Dubrovnik,
+ * Tivat; to anywhere. "из Москвы в Казань" = из Москвы; в Казань. A place written with its preposition's case stays as
+ * written ("Дубровника"): searches read "из Дубровника", and places are compared by word stems.
+ */
+export function requestTrip(text: string): Trip | undefined {
+  const t = text.replace(/\s+/g, ' ')
+  const stop = '(?=\\s+(?:on|in|for|between|during|under|below|that|which|with|at|by|departing|leaving|around|before|after|next|this|within|cheaper|no more|до\\s+\\d|на|с|по|за|дешевле|не|чтобы|в\\s+период|в\\s+пределах)(?:\\s|$)|[.,;:?!(]|\\s[—–]\\s|$)'
+  const en = t.match(new RegExp(`\\bfrom\\s+(.+?)\\s+to\\s+(.+?)${stop}`, 'i'))
+  const ru = t.match(new RegExp(`(?:^|\\s)из\\s+(.+?)\\s+(?:в|во|до|на)\\s+(.+?)${stop}`, 'i'))
+  const m = en ?? ru
+  if (!m) return undefined
+  const ends = (s: string) =>
+    s
+      .split(SPLIT)
+      .map((x) => x.replace(/^(?:the|a|an)\s+/i, '').trim())
+      .filter((x) => x && /\p{L}{2,}/u.test(x))
+  // "from Dubrovnik or Tivat on days December 26th through December 30th to ...": the start ends at its first other word
+  const start = m[1].split(/\s+(?:on|in|for|between|during|at|by|departing|leaving|around|before|after|next|this|within|under|below|на|с|по|за|до)(?:\s|$)/i)[0]
+  const from = ends(start).filter((x) => !ANY.test(x))
+  const to = ANY.test(m[2].trim()) ? [] : ends(m[2]).filter((x) => !ANY.test(x))
+  return from.length ? { from: from.slice(0, 4), to: to.slice(0, 4) } : undefined
+}
+
+const stems = (place: string) =>
+  place
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((w) => w.length > 2)
+    .map((w) => w.slice(0, 5))
+
+/** Where in a text a place is named (by its words' stems), or -1. */
+function placeAt(low: string, place: string): number {
+  const ws = stems(place)
+  if (!ws.length) return -1
+  const at = ws.map((w) => low.search(new RegExp(`(?<![\\p{L}])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'u')))
+  return at.every((i) => i >= 0) ? Math.min(...at) : -1
+}
+
+/**
+ * Whether an offer's own words fit the trip: 'yes' when it names a start (and an end, if the trip has ends) with the
+ * start first; 'no' when it names a place of the trip only the wrong way round ("London - Dubrovnik", "to Dubrovnik")
+ * or a start and another end; 'unknown' when it names none of them.
+ */
+export function checkTrip(trip: Trip, text: string): Verdict {
+  const low = text.toLowerCase()
+  const starts = trip.from.map((p) => placeAt(low, p)).filter((i) => i >= 0)
+  const ends = trip.to.map((p) => placeAt(low, p)).filter((i) => i >= 0)
+  if (!starts.length && !ends.length) return 'unknown'
+  if (!starts.length) return 'no'
+  const s = Math.min(...starts)
+  // "to Dubrovnik", "в Дубровник", "→ Dubrovnik": the start is where the offer goes, not where it leaves
+  const before = low.slice(Math.max(0, s - 6), s)
+  if (/(?:\bto|→|->|\bв|\bво|\bдо)\s*$/.test(before) && !/(?:from|из)\s*$/.test(before)) return 'no'
+  if (ends.length && Math.min(...ends) < s && !/(?:from|из)\s*$/.test(before)) return 'no'
+  return 'yes'
+}
+
+/** A condition that only names a trip's ends ("from Dubrovnik or Tivat", "to any European city"). */
+export function isTripCond(cond: string, trip?: Trip): boolean {
+  if (!trip) return false
+  const low = cond.toLowerCase()
+  if (/(?:^|\s)(?:from|to|из|в|до)\s/.test(` ${low}`) && [...trip.from, ...trip.to].some((p) => placeAt(low, p) >= 0)) return true
+  return ANY.test(low.replace(/^(?:to|в|до)\s+/, '')) && /city|cities|город|europe|европ|country|стран/i.test(low)
+}
+
+/** What code can check in a request: its price limit, dates and trip. */
+export function requestChecks(description: string, must: string[]): Checks {
+  const price = priceLimit(description) ?? must.map(priceLimit).find(Boolean)
+  const dates = requestDates(description) ?? requestDates(must.filter((m) => datesIn(m).length).join(' - '))
+  const trip = requestTrip(description)
+  return { ...(price ? { price } : {}), ...(dates ? { dates } : {}), ...(trip ? { trip } : {}) }
+}
+
+/**
+ * A plan's conditions with the ones code checks written once: the dates as one range ("December 26–30", not two
+ * dates each result had to meet), the trip's ends dropped (they are the trip, checked apart), the rest as they were.
+ */
+export function withChecks(must: string[], checks: Checks, isDate: (c: string) => boolean): string[] {
+  const rest = must.filter((m) => !(checks.dates && isDate(m)) && !isTripCond(m, checks.trip))
+  const price = checks.price && !rest.some(isPriceCond) ? [priceText(checks.price, /[А-Яа-яЁё]/.test(must.join(' ')))] : []
+  return [...rest, ...price, ...(checks.dates ? [checks.dates.text] : [])].slice(0, 6)
+}
+
+function priceText(p: PriceLimit, ru: boolean): string {
+  const sym: Record<string, string> = { EUR: '€', USD: '$', GBP: '£', RUB: '₽' }
+  const v = `${p.max}${p.cur ? ` ${sym[p.cur] ?? p.cur}` : ''}`
+  return ru ? `до ${v}` : `under ${v}`
+}
+
+/** The code's own answer for a condition, or undefined when the model's answer stands. */
+export function codeVerdict(cond: string, checks: Checks | undefined, isDate: (c: string) => boolean, dateTexts: string[], priceTexts: string[]): Verdict | undefined {
+  if (!checks) return undefined
+  if (checks.price && isPriceCond(cond)) return checkPrice(checks.price, ...priceTexts)
+  if (checks.dates && isDate(cond)) return checkDates(checks.dates, ...dateTexts)
+  return undefined
+}

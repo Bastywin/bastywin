@@ -1,0 +1,117 @@
+import { describe, expect, it } from 'vitest'
+import { checkDates, checkPrice, checkTrip, datesIn, isTripCond, priceLimit, requestChecks, requestDates, requestTrip, withChecks } from './conditions'
+import { asPlan, isDateCond, offerMust, seedQueries, specificItem } from './prompts'
+
+const OWNER = 'Find me tickets from Dubrovnik or Tivat on days December 26th through December 30th to any European city that are under 100 euro.'
+
+describe('conditions the code checks (owner 12-24: his ticket task kept 1 result in 2 hours, a $700-800 forum post)', () => {
+  it('reads a range of dates as one range, in English and Russian', () => {
+    expect(requestDates(OWNER)).toMatchObject({ from: '12-26', to: '12-30', text: 'December 26–30' })
+    expect(requestDates('flights Jan 26 - 30 please')).toMatchObject({ from: '01-26', to: '01-30' })
+    expect(requestDates('билеты с 26 по 30 декабря')).toMatchObject({ from: '12-26', to: '12-30', text: '26–30 декабря' })
+    expect(requestDates('билеты 26-30 декабря')).toMatchObject({ from: '12-26', to: '12-30' })
+    expect(requestDates('between Dec 28 and Jan 3')).toMatchObject({ from: '12-28', to: '01-03' })
+    expect(requestDates('One-way flight from New York to Miami on January 10')).toMatchObject({ from: '01-10', to: '01-10' })
+    expect(requestDates('билет Москва — Казань на 10 января')).toMatchObject({ from: '01-10', to: '01-10' })
+    expect(requestDates('a plumber in Denver')).toBeUndefined()
+  })
+
+  it('reads the days an offer names, not its prices or times', () => {
+    expect(datesIn('Depart Tue, Sep 10, Return Wed, Sep 11')).toEqual(['09-10', '09-11'])
+    expect(datesIn('Fri Jan 22, 6:00 am - 4:21 pm JFK-MIA')).toEqual(['01-22'])
+    expect(datesIn('27 Dec 20:40 Dubrovnik - Dublin')).toEqual(['12-27'])
+    expect(datesIn('вылет 27 декабря')).toEqual(['12-27'])
+    expect(datesIn('2026-12-26 09:15')).toEqual(['12-26'])
+    expect(datesIn('27.12.2026')).toEqual(['12-27'])
+    expect(datesIn('from €12.05 one way, 12.05 EUR')).toEqual([])
+  })
+
+  it('a day in the range meets it, other days do not, no day says nothing', () => {
+    const r = requestDates(OWNER)!
+    expect(checkDates(r, 'Sat, Dec 27 19:05 DBV-STN')).toBe('yes')
+    expect(checkDates(r, 'Mon Mar 15')).toBe('no')
+    expect(checkDates(r, 'Dubrovnik to Krakow from €29')).toBe('unknown')
+    // the first text that names a day decides (the offer's own facts before the whole page)
+    expect(checkDates(r, '', 'Dec 26', 'Jan 5')).toBe('yes')
+    const ny = requestDates('between Dec 28 and Jan 3')!
+    expect(checkDates(ny, 'Jan 2')).toBe('yes')
+    expect(checkDates(ny, 'Jan 5')).toBe('no')
+  })
+
+  it('reads a price limit, and no limit from hours, kilometres or a year', () => {
+    expect(priceLimit(OWNER)).toEqual({ max: 100, cur: 'EUR' })
+    expect(priceLimit('used Toyota RAV4, 2019 or newer, under $22,000 near Denver')).toEqual({ max: 22000, cur: 'USD' })
+    expect(priceLimit('велосипед до 7000₽')).toEqual({ max: 7000, cur: 'RUB' })
+    expect(priceLimit('телефон дешевле 30 тысяч рублей')).toEqual({ max: 30000, cur: 'RUB' })
+    expect(priceLimit('не дороже 200 евро за всё')).toEqual({ max: 200, cur: 'EUR' })
+    expect(priceLimit('a bus under 5 hours')).toBeUndefined()
+    expect(priceLimit('до 10 км от центра')).toBeUndefined()
+    expect(priceLimit('2019 or newer')).toBeUndefined()
+  })
+
+  it('compares a price with the limit, in other money too', () => {
+    const lim = { max: 100, cur: 'EUR' }
+    expect(checkPrice(lim, '€29.79')).toBe('yes')
+    expect(checkPrice(lim, '$700-800')).toBe('no')
+    expect(checkPrice(lim, '£36.99')).toBe('yes')
+    expect(checkPrice(lim, '9 500 ₽')).toBe('yes')
+    expect(checkPrice(lim, '15 000 руб.')).toBe('no')
+    expect(checkPrice(lim, 'no price here')).toBe('unknown')
+    expect(checkPrice({ max: 22000, cur: 'USD' }, '$15,999')).toBe('yes')
+    expect(checkPrice({ max: 22000, cur: 'USD' }, '$24,500')).toBe('no')
+  })
+
+  it('reads a trip with alternatives and an end that is anywhere', () => {
+    expect(requestTrip(OWNER)).toEqual({ from: ['Dubrovnik', 'Tivat'], to: [] })
+    expect(requestTrip('One-way flight from New York to Miami on January 10')).toEqual({ from: ['New York'], to: ['Miami'] })
+    expect(requestTrip('билеты из Дубровника или Тивата в Милан на 26-30 декабря')).toEqual({ from: ['Дубровника', 'Тивата'], to: ['Милан'] })
+    expect(requestTrip('a plumber in Denver')).toBeUndefined()
+  })
+
+  it('an offer from a start fits; the wrong way round or from elsewhere does not', () => {
+    const trip = requestTrip(OWNER)!
+    expect(checkTrip(trip, 'Dubrovnik - Krakow, Ryanair, €29.79')).toBe('yes')
+    expect(checkTrip(trip, 'Flights from Tivat to Belgrade')).toBe('yes')
+    expect(checkTrip(trip, 'London to Dubrovnik from £40')).toBe('no')
+    expect(checkTrip(trip, 'Turkish Airlines, $700-800, long layover in Istanbul')).toBe('unknown')
+    const ru = requestTrip('из Дубровника или Тивата в Милан')!
+    expect(checkTrip(ru, 'Дубровник — Милан, 89 €')).toBe('yes')
+    expect(checkTrip(ru, 'Милан — Дубровник')).toBe('no')
+    const ny = requestTrip('from New York to Miami')!
+    expect(checkTrip(ny, 'Dallas to Miami $89')).toBe('no')
+    expect(checkTrip(ny, 'New York - Miami $89')).toBe('yes')
+  })
+
+  it('writes the conditions once: one date range, the price, no trip ends, no bare kind of thing', () => {
+    const checks = requestChecks(OWNER, ['flight', 'under 100 euro', 'December 26th', 'December 30th'])
+    expect(isTripCond('from Dubrovnik or Tivat', checks.trip)).toBe(true)
+    expect(isTripCond('to any European city', checks.trip)).toBe(true)
+    const must = withChecks(['flight', 'under 100 euro', 'December 26th', 'December 30th', 'from Dubrovnik or Tivat'], checks, isDateCond)
+    expect(must).toEqual(['flight', 'under 100 euro', 'December 26–30'])
+    expect(offerMust('flight', must, OWNER, ['Dubrovnik', 'Tivat'])).toEqual(['under 100 euro', 'December 26–30'])
+    // a brand or model the request names stays the first condition
+    const rav = 'Find me a used Toyota RAV4, 2019 or newer, under $22,000 near Denver'
+    expect(specificItem('used Toyota RAV4', rav)).toBe(true)
+    expect(specificItem('flight', OWNER, ['Dubrovnik', 'Tivat'])).toBe(false)
+    expect(offerMust('used Toyota RAV4', ['2019 or newer', 'under $22,000'], rav, ['Denver'])[0]).toBe('used Toyota RAV4')
+  })
+
+  it('plans the owner\'s task with the checks and searches from each start, not "Dubrovnik Tivat"', () => {
+    const brief = { description: OWNER, hours: 2, maxLeads: 0, mode: 'find' as const, watch: true, alertBelow: 100 }
+    const plan = asPlan(
+      {
+        goal: 'cheap flights', item: 'flight', kinds: ['flight', 'cheap flights'], must: ['flight', 'under 100 euro', 'December 26th', 'December 30th'],
+        places: ['Dubrovnik', 'Tivat', 'any European city'], fields: ['price', 'dates'], words: ['cheap flights'], languages: ['en'], resultKind: 'offer',
+      },
+      brief as never
+    )
+    expect(plan.checks).toMatchObject({ price: { max: 100, cur: 'EUR' }, dates: { from: '12-26', to: '12-30' }, trip: { from: ['Dubrovnik', 'Tivat'], to: [] } })
+    expect(plan.must).toEqual(['under 100 euro', 'December 26–30'])
+    expect(plan.areas).toEqual(['Dubrovnik', 'Tivat'])
+    const qs = seedQueries(plan, brief as never).map((q) => q.text)
+    expect(qs).toContain('flight from Dubrovnik December 26')
+    expect(qs).toContain('cheap flight from Tivat')
+    expect(qs.some((q) => /Dubrovnik Tivat/.test(q))).toBe(false)
+    expect(qs.some((q) => /reddit|reviews/.test(q))).toBe(false)
+  })
+})

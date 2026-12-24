@@ -18,6 +18,7 @@ import { searchPlaces } from '../leads/places'
 import type { Candidate, Contact, Hit, Lead, Profile, Run, RunEvent } from '../leads/types'
 import { aboutPlan, anglesPrompt, asPlan, doubtfulNo, focusText, isRoute, isDateCond, isRu, otherMarket, offerMust, planWords, wantsToBuy, listPrompt, moneyIn, readFacts, placeQueries, planPrompt, priceOf, resultPrompt, seedQueries, summaryPrompt, triagePrompt, withPrice } from './prompts'
 import { nextDaily } from './schedule'
+import { checkTrip, codeVerdict } from './conditions'
 
 /**
  * Long search: a task started from a chat answer ("Create a task", owner 12-22) that searches the web for a
@@ -55,6 +56,9 @@ export const GOOD_FIT = 60
 
 /** Never a single result: encyclopedias, video and search sites (forum threads are lists here, not skipped). */
 const NEVER = /(?:^|\.)(?:wikipedia\.org|wikimedia\.org|youtube\.com|google\.[a-z.]+|bing\.com|duckduckgo\.com|pinterest\.[a-z.]+|tiktok\.com)$/
+
+/** The facts in one line, for reading dates off them. */
+const factLine = (facts: Array<{ label: string; value: string }>) => facts.map((f) => f.value).filter(Boolean).join('; ')
 
 /** A town as a key: its first word, so "Москва — Казань", "Москва – Казань" and "Москва, Казань" are one place. */
 export function townKey(location: string): string {
@@ -108,7 +112,7 @@ export class FindRunner {
     if (run.brief.watch || wantsToBuy(run.brief.description)) {
       // a price watch or a purchase looks for offers, and every offer's price is noted; the thing itself is the first
       // condition (a list of cars passed other models as "a used Toyota RAV4")
-      if (plan.resultKind !== 'offer') plan.must = offerMust(plan.item ?? '', plan.must ?? [])
+      if (plan.resultKind !== 'offer') plan.must = offerMust(plan.item ?? '', plan.must ?? [], run.brief.description, plan.areas)
       plan.resultKind = 'offer'
       if (!(plan.fields ?? []).some((f) => /price|cost|fare|rate|цен|стоимост|тариф/i.test(f))) {
         plan.fields = [this.ru(run) ? 'цена' : 'price', ...(plan.fields ?? [])].slice(0, 4)
@@ -492,23 +496,28 @@ export class FindRunner {
       return
     }
     const must = p.must ?? []
+    const facts0 = readFacts(p.fields ?? [], answer.facts)
+    const own = `${answer.name} ${answer.what ?? ''} ${answer.why ?? ''}`
+    if (p.checks?.trip && p.resultKind === 'offer' && checkTrip(p.checks.trip, `${own} ${answer.location ?? ''}`) === 'no') {
+      await this.log('info', `skipped ${answer.name.trim()}: another route`)
+      return
+    }
     const said = must.map((m, i) => {
+      // a price and a date are read off the offer and compared by code (owner 12-24: the model said "no" to real fares)
+      const code = codeVerdict(m, p.checks, isDateCond, [factLine(facts0), own, read], [priceOf(facts0)?.value ?? '', own])
+      if (code) return code
       const a = answer.must?.[i] ?? 'unknown'
       return a === 'no' && doubtfulNo(m, read, p.resultKind === 'business') ? 'unknown' : a
     })
     const fails = must.filter((_, i) => said[i] === 'no')
-    const otherDate = this.otherDate(run, fails, read)
+    const otherDate = this.otherDate(run, fails, `${own} ${read}`)
     if (fails.length && !otherDate) {
       await this.log('info', `skipped ${answer.name.trim()}: not ${fails.join(', ')}`)
       return
     }
     const meets = must.filter((_, i) => said[i] === 'yes')
     const unknown = must.filter((_, i) => said[i] === 'unknown')
-    const facts = withPrice(
-      readFacts(p.fields ?? [], answer.facts),
-      answer.what ?? '',
-      answer.why ?? ''
-    )
+    const facts = withPrice(facts0, answer.what ?? '', answer.why ?? '')
     const inPlace = this.inPlace(run, `${answer.location ?? ''} ${text.slice(0, 1500)} ${read}`)
     const reach = contacts.some((x) => x.type === 'email' || x.type === 'phone')
     const fit = Math.min(
@@ -557,6 +566,8 @@ export class FindRunner {
    */
   private otherDate(run: Run, fails: string[], text: string): boolean {
     if (run.profile!.resultKind !== 'offer' || !fails.length || !fails.every(isDateCond)) return false
+    // a trip with alternatives ("from Dubrovnik or Tivat to any European city"): one of its starts, the right way round
+    if (run.profile!.checks?.trip) return checkTrip(run.profile!.checks.trip, text) === 'yes'
     const low = text.toLowerCase()
     // word stems: "из Москвы в Казань" names Москва
     return run.profile!.areas.every((a) =>
@@ -614,7 +625,8 @@ export class FindRunner {
         .filter((w) => w.length > 2)
         .map((w) => w.slice(0, 5))
     )
-    const route = ends.length >= 2 && isRoute(run.brief.description)
+    const trip = p.checks?.trip
+    const route = !trip && ends.length >= 2 && isRoute(run.brief.description)
     let offTopic = 0
     let otherRoute = 0
     const entries = answer?.entries ?? []
@@ -634,6 +646,10 @@ export class FindRunner {
         offTopic++
         continue
       }
+      if (trip && checkTrip(trip, about) === 'no') {
+        otherRoute++
+        continue
+      }
       if (route) {
         const low = about.toLowerCase()
         const named = ends.filter((ws) => ws.length > 0 && ws.every((w) => low.includes(w))).length
@@ -642,7 +658,10 @@ export class FindRunner {
           continue
         }
       }
+      const entryFacts = readFacts(p.fields ?? [], e.facts)
       const said = must.map((m, i) => {
+        const code = codeVerdict(m, p.checks, isDateCond, [factLine(entryFacts), about], [priceOf(entryFacts)?.value ?? '', e.note ?? '', name])
+        if (code) return code
         const a = e.must?.[i] ?? 'unknown'
         // a size or a year the page itself is about counts for its entries ("посудомоечные машины 45 см")
         return a === 'no' && doubtfulNo(m, /\d/.test(m) ? `${about} ${pageAbout}` : about, p.resultKind === 'business') ? 'unknown' : a
@@ -665,10 +684,7 @@ export class FindRunner {
       // and looked up by name; when its own page turns up it is merged into this one
       const note = (e.note ?? '').trim()
       const location = placeOf(e.location)
-      const facts = withPrice(
-        readFacts(p.fields ?? [], e.facts),
-        note
-      )
+      const facts = withPrice(entryFacts, note)
       // an offer needs its price: a directory of firms with ratings lists no offers
       const isOffer = p.resultKind !== 'offer' || Boolean(priceOf(facts) ?? moneyIn(note))
       if (note && isOffer && kept < FIND_LIMITS.perList) {
@@ -677,7 +693,7 @@ export class FindRunner {
         const inPlace = this.inPlace(run, `${location} ${note}`)
         await this.keep(run, c, {
           // one name, town and price is one entry however a page writes the place ("Москва — Казань", "Москва, Казань")
-          key: `list:${firmName(name)}|${route ? 'route' : townKey(location)}|${priceOf(facts)?.price ?? ''}`,
+          key: `list:${firmName(name)}|${route || trip ? 'route' : townKey(location)}|${priceOf(facts)?.price ?? ''}`,
           name,
           what: note.slice(0, 120),
           location,
