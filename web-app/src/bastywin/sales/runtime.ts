@@ -236,7 +236,7 @@ export async function startDrafts(jobId: string, modelId?: string): Promise<void
       leads: (id) => leadStore.leads(id),
       // each business lead's own site, opened in hidden site windows through Tor as a person sees it (plain text
       // when no window opens it; a site that asks for a human check is skipped), before its message (cached a week)
-      readSite: (url) => readSite(url, (u) => siteWindows().open(u).then((p) => ({ url: p.url ?? u, title: p.title, content: p.content, links: p.links ?? [] })), { pages: 3, maxChars: 3600 }),
+      readSite: (url) => readSite(url, (u) => siteWindows().open(u).then((p) => ({ url: p.url ?? u, title: p.title, content: p.content, truncated: false, links: p.links ?? [] })), { pages: 3, maxChars: 3600 }),
       examples: searchWritingLibrary,
       now: () => Date.now(),
       sleep: (ms, signal) =>

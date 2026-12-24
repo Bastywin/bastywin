@@ -30,7 +30,7 @@ export function entryLink(links: PageLink[] | undefined, name: string, price: st
       const have = new Set(words(l.text))
       const cover = want.filter((w) => have.has(w)).length / want.length
       // "$16,950", "16 950 ₽": thousands written apart are one number
-      const nums = l.text.replace(/(\d)[,.\u00a0\u202f ](?=\d{3}(?!\d))/g, '$1').match(/\d+/g) ?? []
+      const nums: string[] = l.text.replace(/(\d)[,.\u00a0\u202f ](?=\d{3}(?!\d))/g, '$1').match(/\d+/g) ?? []
       const priced = digits.length >= 2 && nums.includes(digits) ? 0.5 : 0
       const tight = have.size ? want.filter((w) => have.has(w)).length / have.size : 0
       return { url: l.url, cover, score: cover + priced + tight * 0.1 }
