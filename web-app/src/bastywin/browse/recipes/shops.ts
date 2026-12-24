@@ -384,7 +384,7 @@ export function refusal(pageText: string, title: string): string | undefined {
   const t = `${title} ${pageText}`
   if (/request could not be satisfied|request blocked|access denied|403 (error|forbidden)|forbidden/i.test(t)) return 'the shop refused the visit (error 403)'
   if (/tut uns leid|sorry! something went wrong|technischer fehler/i.test(t)) return 'the shop showed an error page instead of results'
-  if (/disable the vpn|отключите vpn|seems there is no connection|похоже, нет соединения/i.test(t)) return 'the shop refused the visit (it asks to turn off the VPN)'
+  if (/disable (the )?vpn|отключите vpn|(seems|looks like) there is no connection|похоже, нет соединения/i.test(t)) return 'the shop refused the visit (it asks to turn off the VPN)'
   if (/доступ ограничен|доступ к сайту ограничен|подозрительн\S* активност/i.test(t)) return 'the shop limited access ("доступ ограничен")'
   return undefined
 }
@@ -409,7 +409,9 @@ export function toListings(raw: RawListing[], shop: Shop): Listing[] {
   return raw.map((r) => {
     const p = r.priceText ? parsePrice(r.priceText, shop.currency) : undefined
     const s = r.shippingText ? (r.shippingText === '0' ? { value: 0 } : parsePrice(r.shippingText, shop.currency)) : undefined
-    const cond = /^(new|brand new|neu|nowy|nowe|нов)/i.test(r.condition) ? 'new' : r.condition ? 'used' : shop.kind === 'new' ? 'new' : undefined
+    // refurbished is neither new nor plainly used: the title says it, no label added
+    const refurb = /восстановлен|refurb|renewed|überholt|odnowion|ricondizionat|reacondicionad/i.test(`${r.title} ${r.condition}`)
+    const cond = refurb ? undefined : /^(new|brand new|neu|nowy|nowe|нов)/i.test(r.condition) ? 'new' : r.condition ? 'used' : shop.kind === 'new' ? 'new' : undefined
     return {
       site: shop.host,
       title: r.title,

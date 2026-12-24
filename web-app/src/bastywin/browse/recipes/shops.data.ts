@@ -1,10 +1,12 @@
 /**
  * Where things are sold, per country (owner 12-24: "for buying you need the list of places where these items are
- * sold"). One entry per shop: its search page with the words in it, cheapest first where the shop can sort, and
+ * sold"). One entry per shop: its search page with the words in it (cheapest first only where that does not bring up parts first), and
  * whether it sells new things, used things (people's ads), or compares shops' prices.
  *
- * `live` says what we know from a real visit: 'ok' (read on 2026-12-24), 'refused' (the shop answered with an
- * error page to Tor's address), 'untested' (no visit yet: live tests are on hold, owner 12-24 12:11).
+ * `live` says what we know from real visits on 2026-12-24: 'ok' (read), 'refused' (an error or "turn off the VPN"
+ * page instead of results, to Tor's address and to our server's), 'check' (a "are you human" check: the person
+ * passes it in the shown window, we never get around it), 'untested'. Tor first everywhere; the Belarusian and
+ * Russian shops refuse Tor and open directly when the person allows it.
  */
 
 export type ShopCountry = 'BY' | 'RU' | 'EU' | 'US'
@@ -26,7 +28,7 @@ export type Shop = {
   waitFor?: string
   /** The currency a bare "р." or no sign means on this shop. */
   currency: string
-  live: 'ok' | 'refused' | 'untested'
+  live: 'ok' | 'refused' | 'check' | 'untested'
 }
 
 const enc = encodeURIComponent
@@ -43,11 +45,11 @@ export const SHOPS: Shop[] = [
   { id: '21vek', name: '21vek.by', host: '21vek.by', country: 'BY', kind: 'new', currency: 'BYN', live: 'ok', search: (q) => `https://www.21vek.by/search/?term=${enc(q)}` },
   // Russia. The big marketplaces are read in their own order (sorted by price, their first page is all cases and
   // glass); we sort what matches ourselves.
-  { id: 'avito', name: 'Авито', host: 'avito.ru', country: 'RU', kind: 'used', currency: 'RUB', live: 'untested', search: (q, city) => `https://www.avito.ru/${AVITO_CITY[city ?? ''] ?? 'rossiya'}?q=${enc(q)}&s=1` },
-  { id: 'ozon', name: 'Ozon', host: 'ozon.ru', country: 'RU', kind: 'new', currency: 'RUB', live: 'untested', search: (q) => `https://www.ozon.ru/search/?text=${enc(q)}` },
-  { id: 'ymarket', name: 'Яндекс Маркет', host: 'market.yandex.ru', country: 'RU', kind: 'compare', currency: 'RUB', live: 'untested', search: (q) => `https://market.yandex.ru/search?text=${enc(q)}` },
-  { id: 'wb', name: 'Wildberries', host: 'wildberries.ru', country: 'RU', kind: 'new', currency: 'RUB', live: 'untested', search: (q) => `https://www.wildberries.ru/catalog/0/search.aspx?search=${enc(q)}` },
-  { id: 'dns', name: 'DNS', host: 'dns-shop.ru', country: 'RU', kind: 'new', currency: 'RUB', live: 'untested', search: (q) => `https://www.dns-shop.ru/search/?q=${enc(q)}` },
+  { id: 'avito', name: 'Авито', host: 'avito.ru', country: 'RU', kind: 'used', currency: 'RUB', live: 'ok', search: (q, city) => `https://www.avito.ru/${AVITO_CITY[city ?? ''] ?? 'rossiya'}?q=${enc(q)}` },
+  { id: 'ozon', name: 'Ozon', host: 'ozon.ru', country: 'RU', kind: 'new', currency: 'RUB', live: 'refused', search: (q) => `https://www.ozon.ru/search/?text=${enc(q)}` },
+  { id: 'ymarket', name: 'Яндекс Маркет', host: 'market.yandex.ru', country: 'RU', kind: 'compare', currency: 'RUB', live: 'check', search: (q) => `https://market.yandex.ru/search?text=${enc(q)}` },
+  { id: 'wb', name: 'Wildberries', host: 'wildberries.ru', country: 'RU', kind: 'new', currency: 'RUB', live: 'ok', search: (q) => `https://www.wildberries.ru/catalog/0/search.aspx?search=${enc(q)}` },
+  { id: 'dns', name: 'DNS', host: 'dns-shop.ru', country: 'RU', kind: 'new', currency: 'RUB', live: 'ok', search: (q) => `https://www.dns-shop.ru/search/?q=${enc(q)}` },
   // Europe
   { id: 'ebay-de', name: 'eBay.de', host: 'ebay.de', country: 'EU', kind: 'used', currency: 'EUR', live: 'ok', search: (q) => `https://www.ebay.de/sch/i.html?_nkw=${enc(q).replace(/%20/g, '+')}&_sop=15`, more: (q) => `https://www.ebay.de/sch/i.html?_nkw=${enc(q).replace(/%20/g, '+')}&_sop=12`, waitFor: 'li.s-card, li.s-item' },
   { id: 'idealo', name: 'idealo', host: 'idealo.de', country: 'EU', kind: 'compare', currency: 'EUR', live: 'ok', search: (q) => `https://www.idealo.de/preisvergleich/MainSearchProductCategory.html?q=${enc(q).replace(/%20/g, '+')}` },

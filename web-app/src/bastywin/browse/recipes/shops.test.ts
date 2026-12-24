@@ -40,6 +40,8 @@ describe('shops: reading any results page', () => {
     const a = listingsExtract(page('amazon-error.html'))
     expect(refusal(a.pageText, a.title)).toMatch(/error page/)
     expect(refusal('Nothing found for your search', 'Search')).toBeUndefined()
+    // Ozon to a server's address (12-24, through our RU server): the same refusal, other words
+    expect(refusal('Looks like there is no connection Disable VPN, restart your router, or connect to another network', 'Looks like there is no connection')).toMatch(/VPN/)
   })
 
   it('parses prices as shops write them', () => {
@@ -191,6 +193,8 @@ describe('shops: Russia (pages saved 12-24 over Tor)', () => {
     expect(w.length).toBeGreaterThanOrEqual(20)
     expect(w.find((x) => x.price === 35676)).toMatchObject({ url: 'https://www.wildberries.ru/catalog/1642036955/detail.aspx' })
     expect(w.every((x) => !/\/lk\//.test(x.url))).toBe(true)
+    // "восстановленный" (refurbished) is not called new
+    expect(w.find((x) => x.price === 35676)?.condition).toBeUndefined()
   })
 
   it('Ozon refuses Tor ("disable the VPN"): the person is asked about opening it directly, not told "nothing found"', async () => {
