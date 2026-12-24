@@ -378,7 +378,7 @@ async fn read_page(mut resp: reqwest::Response, url: reqwest::Url, via: &str) ->
             break;
         }
     }
-    let body = String::from_utf8_lossy(&bytes);
+    let body = decode_page(&bytes, &kind);
     // some sites label their HTML as a binary file (application/octet-stream): the page itself says what it is
     let head: String = body.trim_start().chars().take(64).collect::<String>().to_ascii_lowercase();
     let html = kind.contains("html") || head.starts_with("<!doctype html") || head.starts_with("<html");
@@ -404,6 +404,40 @@ async fn read_page(mut resp: reqwest::Response, url: reqwest::Url, via: &str) ->
 }
 
 /// The address a `<meta http-equiv="refresh">` sends the reader to within 10 seconds, if it is another http(s) page.
+/// The page's text in its own character set: the header's, else its `<meta>` one. Older Russian sites write
+/// windows-1251 or KOI8-R (baza.drom.ru, 12-24): read as UTF-8 every letter came out as "�".
+pub fn decode_page(bytes: &[u8], content_type: &str) -> String {
+    let label = charset_in(content_type).or_else(|| meta_charset(bytes));
+    match label.and_then(|l| encoding_rs::Encoding::for_label(l.as_bytes())) {
+        Some(enc) if enc != encoding_rs::UTF_8 => enc.decode(bytes).0.into_owned(),
+        _ => String::from_utf8_lossy(bytes).into_owned(),
+    }
+}
+
+/// The value after "charset=" in a header or a tag: `text/html; charset=windows-1251` -> windows-1251.
+fn charset_in(s: &str) -> Option<String> {
+    let lower = s.to_ascii_lowercase();
+    let at = lower.find("charset=")?;
+    let v = lower[at + 8..].trim_start_matches(['"', '\'', ' ']);
+    let end = v.find(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | ':' | '.'))).unwrap_or(v.len());
+    (end > 0).then(|| v[..end].to_string())
+}
+
+/// `<meta charset="windows-1251">` or `<meta http-equiv="Content-Type" content="text/html; charset=koi8-r">` near the top.
+fn meta_charset(bytes: &[u8]) -> Option<String> {
+    let head = String::from_utf8_lossy(&bytes[..bytes.len().min(4096)]).to_ascii_lowercase();
+    let mut at = 0;
+    while let Some(i) = head[at..].find("<meta") {
+        let start = at + i;
+        let end = head[start..].find('>').map(|e| start + e).unwrap_or(head.len());
+        if let Some(c) = charset_in(&head[start..end]) {
+            return Some(c);
+        }
+        at = end;
+    }
+    None
+}
+
 pub fn meta_refresh(html: &str, base: &reqwest::Url) -> Option<reqwest::Url> {
     let tag = re(r#"(?is)<meta\b[^>]*http-equiv\s*=\s*["']?refresh["']?[^>]*>"#).find(html)?.as_str().to_string();
     let content = re(r#"(?is)\bcontent\s*=\s*(?:"([^"]*)"|'([^']*)')"#).captures(&tag)?;
@@ -748,6 +782,20 @@ pub fn fuse(lists: Vec<Vec<SearchResult>>, count: usize) -> Vec<SearchResult> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn reads_a_page_in_its_own_character_set() {
+        let (cp, _, _) = encoding_rs::WINDOWS_1251.encode("<html><head><meta charset=\"windows-1251\"><title>Шины</title></head><body>Зимние шины 205/55 R16</body></html>");
+        assert!(super::decode_page(&cp, "text/html").contains("Зимние шины 205/55 R16"));
+        let (koi, _, _) = encoding_rs::KOI8_R.encode("<p>Продам шины</p>");
+        assert_eq!(super::decode_page(&koi, "text/html; charset=KOI8-R"), "<p>Продам шины</p>");
+        let old = "<meta http-equiv='Content-Type' content='text/html; charset=windows-1251'><p>Объявления</p>";
+        let (cp2, _, _) = encoding_rs::WINDOWS_1251.encode(old);
+        assert!(super::decode_page(&cp2, "text/html").contains("Объявления"));
+        // UTF-8 pages and pages that say nothing stay as they were
+        assert_eq!(super::decode_page("<p>Шины</p>".as_bytes(), "text/html; charset=utf-8"), "<p>Шины</p>");
+        assert_eq!(super::decode_page("<p>Tyres</p>".as_bytes(), "text/html"), "<p>Tyres</p>");
+    }
 
     #[test]
     fn follows_a_page_that_only_says_it_moved() {

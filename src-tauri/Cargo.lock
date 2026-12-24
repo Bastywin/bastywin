@@ -8843,6 +8843,7 @@ name = "tauri-plugin-websearch"
 version = "0.8.3"
 dependencies = [
  "async-trait",
+ "encoding_rs",
  "flate2",
  "html2text",
  "log",
