@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { advertises, communityGroup, communityQueries, districtOf, postAge, rivalText, tradeStems } from './clients'
+import { advertises, childAudience, communityGroup, communityQueries, districtOf, postAge, rivalText, tradeStems } from './clients'
 import type { Profile } from './types'
 import { namesPlace, partnerName } from './places'
 import { seedQueries } from './prompts'
@@ -216,5 +216,22 @@ describe('one firm however pages write it (it6 12-24: Stoneacre ×3, Ирина 
     expect(sameTown('Воронежская область', 'Московская область')).toBe(false)
     expect(sameTown('North Leeds', 'North Shields')).toBe(false)
     expect(sameTown('Chapel Allerton, Leeds', 'LS15')).toBe(false)
+  })
+})
+
+describe("a children's service searches the parents' own groups first (it6 12-24: one 'мамы ... чат' search, two parents' groups)", () => {
+  it('reads whose parents from the request itself', () => {
+    expect(childAudience('Я репетитор по английскому для детей в Ростове-на-Дону. Найди группы ВКонтакте и чаты в Telegram для родителей школьников')).toBe('school')
+    expect(childAudience('Я репетитор по английскому в Краснодаре: школьники 5–11 классов и взрослые')).toBe('school')
+    expect(childAudience('Детский фотограф в Казани, снимаю малышей')).toBe('kids')
+    expect(childAudience('Я мастер маникюра, принимаю на дому в Самаре')).toBeUndefined()
+    expect(childAudience('Handyman in Leeds, small jobs for landlords')).toBeUndefined()
+  })
+  it("puts the parents' groups before the town's general ones", () => {
+    const q = communityQueries(true, 'Ростов-на-Дону', undefined, 'school')
+    expect(q.slice(0, 2)).toEqual(['родители школьников Ростов-на-Дону вконтакте', 'родительский чат школа Ростов-на-Дону telegram'])
+    expect(q).toContain('подслушано Ростов-на-Дону')
+    expect(communityQueries(false, 'Leeds', undefined, 'kids')[0]).toBe('Leeds parents facebook group')
+    expect(communityQueries(true, 'Самара', 'Кировский')[0]).toBe('Кировский район Самара группа')
   })
 })

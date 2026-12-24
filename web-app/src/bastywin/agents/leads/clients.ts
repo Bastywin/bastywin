@@ -109,16 +109,40 @@ export function communityGroup(text: string): boolean {
   return COMMUNITY.test(text)
 }
 
-export function communityQueries(ru: boolean, town: string, district?: string): string[] {
+const SCHOOL = /(?<![\p{L}])(?:школьник\p{L}*|школ[аеуы]|класс\p{L}*|егэ|огэ|ЦТ|ЦЭ|school\p{L}*|pupils?|grades?|gcse)(?![\p{L}])/iu
+const KIDS = /(?<![\p{L}])(?:дет(?:и|ей|ям|ьми|ск\p{L}*)|ребён\p{L}*|ребен\p{L}*|малыш\p{L}*|родител\p{L}*|kids?|children|child|toddlers?|parents?)(?![\p{L}])/iu
+
+/** Whose parents a request's service is for, by its own words: school pupils, younger children, or neither. */
+export function childAudience(request: string): 'school' | 'kids' | undefined {
+  if (!KIDS.test(request) && !/школьник|pupil/i.test(request)) return undefined
+  return SCHOOL.test(request) ? 'school' : 'kids'
+}
+
+/**
+ * The searches for a town's community groups. A children's service's clients are the parents: their own groups come
+ * first (it6 12-24: "группы ВКонтакте и чаты в Telegram для родителей школьников" got one "мамы ... чат" search and
+ * two parents' groups; a top agent searches the parents' groups and chats by name).
+ */
+export function communityQueries(ru: boolean, town: string, district?: string, audience?: 'school' | 'kids'): string[] {
   if (!town) return []
+  const parents = !audience
+    ? []
+    : ru
+      ? audience === 'school'
+        ? [`родители школьников ${town} вконтакте`, `родительский чат школа ${town} telegram`]
+        : [`родители ${town} вконтакте`, `мамы малышей ${town} telegram`]
+      : audience === 'school'
+        ? [`${town} school parents facebook group`, `${town} parents group`]
+        : [`${town} parents facebook group`, `${town} toddler parents group`]
   return ru
     ? [
+        ...parents,
         ...(district ? [`${district} район ${town} группа`, `подслушано ${district} ${town}`, `соседи ${district} район ${town}`] : []),
         `подслушано ${town}`,
         `мамы ${town} чат`,
         `барахолка ${town} вконтакте`,
       ]
-    : [...(district ? [`${district} ${town} neighbors facebook group`, `${district} ${town} community group`] : []), `${town} moms facebook group`, `${town} community facebook group`]
+    : [...parents, ...(district ? [`${district} ${town} neighbors facebook group`, `${district} ${town} community group`] : []), `${town} moms facebook group`, `${town} community facebook group`]
 }
 
 /**
