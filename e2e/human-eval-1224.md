@@ -193,3 +193,11 @@ Fixed for it7: 625a76c posts (tip from the trade, contact line by code, no gende
 partner's town in its name, 72e7f12 letters (team voice, no reply, the ask, short recipient name), 89c09f4 one
 message per organisation, no post in a business's group, 1531a2f bots are no groups; a1 2c78fdf, c3a8f6c, 00d56b6,
 d2360a8, 2b02a28.
+
+### it6 local services, batch 3
+| case | verdict | what it gave | why not a top agent's answer |
+|---|---|---|---|
+| ru-nails-clients | FAIL | 6 Samara TG groups (mothers, Подслушано, the Kirov district channel), event agencies | no women asking, no Kirov VK groups, no photo studios/fitness/hairdressers; a metrology firm (HR "partner"); a Tolyatti agency passed as Samara (its page's menu said Самара: 1a842c7) |
+| ru-tutor-students | PASS with notes | Krasnodar TG groups (Подслушано, mothers, flea market), kindergartens, a children's centre | no parents/adults asking; «Центр развития Перемена» may be a rival |
+| ru-bakery-messages | FAIL (writing) | Подслушано Тула (TG/VK/FB), Tula parents' VK, wedding/event agencies | posts: milk-quality tip, «могу заказать торт», placeholders; letter to an event studio: «Я видел, что вы упомянули», advice to them, «Я сам занимаюсь пекарем», no ask (fixed by 625a76c/72e7f12) |
+| en-handyman-messages | FAIL (letters) | Leeds letting agents and property managers with contacts | Stoneacre's message to facebook.com/rightmove.co.uk (9f6e061); one letter without a question; no residents asking |
