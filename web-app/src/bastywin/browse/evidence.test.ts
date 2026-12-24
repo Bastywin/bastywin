@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { MemoryStore } from '../agents/leads/memoryStore'
 import type { Lead } from '../agents/leads/types'
-import { numbersIn, OPENED_FIT, PageBook, SNIPPET_FIT, vouch, withEvidence } from './evidence'
+import { groupHandle, numbersIn, OPENED_FIT, PageBook, SNIPPET_FIT, vouch, withEvidence } from './evidence'
 
 const lead = (o: Partial<Lead>): Lead => ({
   key: 'tuning.example',
@@ -51,6 +51,26 @@ describe('a result rests on what its opened page shows', () => {
     expect(v.evidence).toBe('opened')
     expect(v.fit).toBe(OPENED_FIT)
     expect(v.unverified).toEqual(['цена: 45 € — нет на открытой странице'])
+  })
+
+  it('a group: its opened page naming it (handle or name) is the evidence; a page that does not, or only a snippet, is not', () => {
+    expect(groupHandle('https://t.me/kazan_podslushano')).toBe('kazan_podslushano')
+    expect(groupHandle('https://t.me/s/mamachat_rnd')).toBe('mamachat_rnd')
+    expect(groupHandle('https://www.facebook.com/groups/brnoexpats/')).toBe('brnoexpats')
+    expect(groupHandle('https://vk.com/club12345')).toBe('club12345')
+    expect(groupHandle('https://t.me/joinchat/AbCdEf')).toBeUndefined()
+    const g = (o: Partial<Lead>) => lead({ kind: 'group', key: 't.me/kazan_podslushano', name: 'Подслушано Казань', url: 'https://t.me/kazan_podslushano', sources: ['https://t.me/kazan_podslushano'], fit: 85, ...o })
+    const book = new PageBook()
+    book.put({ url: 'https://t.me/kazan_podslushano', final: 'https://t.me/kazan_podslushano', text: 'Подслушано Казань\n48 312 subscribers\n@kazan_podslushano', via: 'http' })
+    expect(vouch(g({}), book)).toMatchObject({ evidence: 'page', fit: 85 })
+    // the name alone also counts; a page that names neither stays capped
+    book.put({ url: 'https://t.me/mamachat_rnd', final: 'https://t.me/mamachat_rnd', text: 'МамаЧат Ростов — чат мам Ростова-на-Дону', via: 'http' })
+    expect(vouch(g({ name: 'МамаЧат Ростов', url: 'https://t.me/mamachat_rnd', sources: [] }), book).evidence).toBe('page')
+    book.put({ url: 'https://t.me/other_chat', final: 'https://t.me/other_chat', text: 'Telegram: Contact', via: 'http' })
+    expect(vouch(g({ name: 'Чат Самары', url: 'https://t.me/other_chat', sources: [] }), book)).toMatchObject({ evidence: 'opened', fit: OPENED_FIT })
+    expect(vouch(g({ url: 'https://t.me/not_opened', sources: [] }), book)).toMatchObject({ evidence: 'snippet', fit: SNIPPET_FIT })
+    // a business is not vouched for by its name on its page
+    expect(vouch(lead({ name: 'Камертон' }), book).evidence).toBe('snippet')
   })
 
   it('the run store marks every result as it is stored; what an earlier session opened still stands', async () => {

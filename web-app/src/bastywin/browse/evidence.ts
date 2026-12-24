@@ -65,6 +65,26 @@ export function numbersIn(text: string): number[] {
   return out
 }
 
+/** The group's handle from its address (t.me/kazan_podslushano, vk.com/club123, facebook.com/groups/x, ok.ru/group/x). */
+export function groupHandle(url: string): string | undefined {
+  try {
+    const u = new URL(url)
+    const parts = u.pathname.split('/').filter(Boolean)
+    const h = /(^|\.)(facebook\.com|ok\.ru)$/.test(u.hostname) && /^groups?$/.test(parts[0] ?? '') ? parts[1] : parts[0] === 's' ? parts[1] : parts[0]
+    return h && h.length >= 4 && !/^(joinchat|share|groups?|public|search)$/i.test(h) ? decodeURIComponent(h).toLowerCase() : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** A group's opened page names it: its handle (t.me/<handle>, @<handle>) or its own name. */
+function groupShown(lead: Lead, low: string): boolean {
+  const h = groupHandle(lead.url)
+  if (h && low.includes(h)) return true
+  const name = lead.name.toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim()
+  return name.length >= 5 && low.replace(/ё/g, 'е').replace(/\s+/g, ' ').includes(name)
+}
+
 /** Marks a result by what its opened page shows; `before` is the same result as stored earlier. */
 export function vouch(lead: Lead, book: PageBook, before?: Lead): Lead {
   const ru = /[а-яё]/i.test(`${lead.name} ${lead.what} ${lead.excerpt ?? ''}`)
@@ -101,6 +121,9 @@ export function vouch(lead: Lead, book: PageBook, before?: Lead): Lead {
     }
   }
   if (pages.some((p) => (p.departures ?? 0) > 0)) shown++
+  // (it4: Подслушано Казань, МамаЧат Ростов kept at 85 and capped at 59) a group is reached through its own page (you
+  // join and post): its page showing the group's own handle or name is the evidence, as a phone is for a business
+  if (lead.kind === 'group' && groupShown(lead, low)) shown++
   const evidence = shown > 0 ? 'page' : 'opened'
   return { ...lead, evidence, unverified: unverified.length ? unverified : undefined, fit: evidence === 'opened' ? Math.min(lead.fit, OPENED_FIT) : lead.fit }
 }
