@@ -68,6 +68,17 @@ describe('conditions the code checks (owner 12-24: his ticket task kept 1 result
     expect(requestTrip('One-way flight from New York to Miami on January 10')).toEqual({ from: ['New York'], to: ['Miami'] })
     expect(requestTrip('билеты из Дубровника или Тивата в Милан на 26-30 декабря')).toEqual({ from: ['Дубровника', 'Тивата'], to: ['Милан'] })
     expect(requestTrip('a plumber in Denver')).toBeUndefined()
+    // a route written with a dash after a travel word (ru-tickets-watch, it1)
+    const mk = requestTrip('Нужно купить билет на самолёт Москва — Казань на 10 января, в одну сторону')!
+    expect(mk).toEqual({ from: ['Москва'], to: ['Казань'] })
+    expect(checkTrip(mk, 'Авиабилеты Москва — Казань от 3 500 ₽')).toBe('yes')
+    expect(checkTrip(mk, 'Казань — Москва, 10 января, 4 200 ₽')).toBe('no')
+    expect(checkTrip(mk, 'Рейс Сочи — Казань, 10 января')).toBe('no')
+    expect(checkTrip(mk, 'Перелёт в Казань из Сочи, 10 января')).toBe('no')
+    // only the end named: it may be from anywhere, the page decides
+    expect(checkTrip(mk, 'Авиабилеты в Казань, подходящий вариант Казань')).toBe('unknown')
+    expect(requestTrip('cheap flight New York - Miami on January 10')).toEqual({ from: ['New York'], to: ['Miami'] })
+    expect(requestTrip('Москва — лучший город, ищу репетитора')).toBeUndefined()
   })
 
   it('an offer from a start fits; the wrong way round or from elsewhere does not', () => {

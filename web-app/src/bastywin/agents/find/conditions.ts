@@ -223,7 +223,7 @@ export function requestTrip(text: string): Trip | undefined {
   const stop = '(?=\\s+(?:on|in|for|between|during|under|below|that|which|with|at|by|departing|leaving|around|before|after|next|this|within|cheaper|no more|до\\s+\\d|на|с|по|за|дешевле|не|чтобы|в\\s+период|в\\s+пределах)(?:\\s|$)|[.,;:?!(]|\\s[—–]\\s|$)'
   const en = t.match(new RegExp(`\\bfrom\\s+(.+?)\\s+to\\s+(.+?)${stop}`, 'i'))
   const ru = t.match(new RegExp(`(?:^|\\s)из\\s+(.+?)\\s+(?:в|во|до|на)\\s+(.+?)${stop}`, 'i'))
-  const m = en ?? ru
+  const m = en ?? ru ?? dashTrip(t)
   if (!m) return undefined
   const ends = (s: string) =>
     s
@@ -235,6 +235,21 @@ export function requestTrip(text: string): Trip | undefined {
   const from = ends(start).filter((x) => !ANY.test(x))
   const to = ANY.test(m[2].trim()) ? [] : ends(m[2]).filter((x) => !ANY.test(x))
   return from.length ? { from: from.slice(0, 4), to: to.slice(0, 4) } : undefined
+}
+
+/**
+ * "билет на самолёт Москва — Казань", "flight New York - Miami": a route written as two places with a dash right after
+ * a travel word (ru-tickets-watch, it1 12-24: the trip was not read, so other routes' fares were kept).
+ */
+function dashTrip(t: string): [string, string, string] | undefined {
+  const place = '([A-ZА-ЯЁ][\\p{L}.]+(?:[ -][A-ZА-ЯЁ][\\p{L}.]+)?)'
+  const re = new RegExp(
+    `(?:авиабилет|билет|самол[её]т|поезд|рейс|перел[её]т|автобус|flights?|tickets?|trains?|bus(?:es)?|fares?)\\p{L}*(?:\\s+[\\p{Ll}]+){0,3}?\\s+${place}\\s*(?:-|–|—|→|->)\\s*${place}`,
+    'u'
+  )
+  const m = t.match(re)
+  if (!m || NOT_PLACE.test(m[1]) || NOT_PLACE.test(m[2])) return undefined
+  return [m[0], m[1], m[2]]
 }
 
 const stems = (place: string) =>
@@ -263,7 +278,8 @@ export function checkTrip(trip: Trip, text: string): Verdict {
   const ends = trip.to.map((p) => placeAt(low, p)).filter((i) => i >= 0)
   // none of the trip's places, but a route of its own ("Flight Hartford - Florida", "Boston to Fort Lauderdale")
   if (!starts.length && !ends.length) return otherRoute(text) ? 'no' : 'unknown'
-  if (!starts.length) return 'no'
+  // only the end ("Авиабилеты в Казань", a location "Казань"): from somewhere else only if it names another start
+  if (!starts.length) return otherRoute(text) || /(?:\bfrom|(?:^|\s)из)\s+[A-ZА-ЯЁ]/u.test(text) ? 'no' : 'unknown'
   const s = Math.min(...starts)
   // "to Dubrovnik", "в Дубровник", "→ Dubrovnik": the start is where the offer goes, not where it leaves
   const before = low.slice(Math.max(0, s - 6), s)
