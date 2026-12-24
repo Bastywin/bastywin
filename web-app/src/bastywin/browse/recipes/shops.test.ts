@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { buyAnswer, cleanLink, listingsExtract, notTheThing, parsePrice, refusal, searchShops, toListings, wordsOf, type BuyQuery } from './shops'
+import { buyAnswer, cleanLink, kufarExtract, listingsExtract, notTheThing, parsePrice, refusal, searchShops, sortOut, toListings, wordsOf, type BuyQuery } from './shops'
 import { SHOPS, shopsFor } from './shops.data'
 import { FixtureEngine, fixtureClock } from '../__tests__/fixtureEngine'
 import { Trace } from '../trace'
 import type { BrowseDeps } from '../engine'
 
-/** Real result pages read 2026-12-24 over Tor (eBay, idealo), and the error pages Amazon and OLX gave Tor. */
+/**
+ * Real result pages read 2026-12-24: eBay and idealo over Tor, the error pages Amazon and OLX gave Tor, and the
+ * Belarusian shops (Kufar, Onliner Барахолка, 21vek) through the RU server, which refuse Tor.
+ */
 const page = (name: string) => new DOMParser().parseFromString(readFileSync(join(__dirname, '..', 'fixtures', name), 'utf8'), 'text/html')
 const shop = (id: string) => SHOPS.find((s) => s.id === id)!
 const EBAY = 'https://www.ebay.com/sch/i.html?_nkw=airpods+pro+2&_sop=15'
@@ -47,6 +50,9 @@ describe('shops: reading any results page', () => {
     expect(parsePrice('150 р.', 'BYN')).toEqual({ value: 150, currency: 'BYN' })
     expect(parsePrice('12 990 ₽', 'RUB')).toEqual({ value: 12990, currency: 'RUB' })
     expect(parsePrice('45 zł', 'PLN')).toEqual({ value: 45, currency: 'PLN' })
+    // Onliner writes the Belarusian rouble as "ƃ", 21vek as "Ҕ" (their own font glyphs)
+    expect(parsePrice('570,00 ƃ', '')).toEqual({ value: 570, currency: 'BYN' })
+    expect(parsePrice('520,39 Ҕ', '')).toEqual({ value: 520.39, currency: 'BYN' })
     expect(cleanLink('https://www.ozon.ru/product/x-123/?utm_source=a&from=b&sku=1')).toBe('https://www.ozon.ru/product/x-123/?sku=1')
   })
 
@@ -75,9 +81,72 @@ describe('shops: reading any results page', () => {
   })
 
   it('every country has its shop list', () => {
-    expect(shopsFor('BY').map((s) => s.host)).toEqual(['kufar.by', 'baraholka.onliner.by', 'catalog.onliner.by', '21vek.by'])
+    expect(shopsFor('BY').map((s) => s.host)).toEqual(['kufar.by', 'baraholka.onliner.by', '21vek.by'])
     expect(shopsFor('RU').map((s) => s.host)).toEqual(['avito.ru', 'ozon.ru', 'market.yandex.ru', 'wildberries.ru', 'dns-shop.ru'])
-    expect(shop('kufar').search('велосипед', 'minsk')).toBe('https://www.kufar.by/l/r~minsk?query=%D0%B2%D0%B5%D0%BB%D0%BE%D1%81%D0%B8%D0%BF%D0%B5%D0%B4&sort=prc.a')
+    expect(shop('kufar').search('велосипед', 'minsk')).toBe('https://www.kufar.by/l/r~minsk?query=%D0%B2%D0%B5%D0%BB%D0%BE%D1%81%D0%B8%D0%BF%D0%B5%D0%B4')
+  })
+})
+
+const BIKE: BuyQuery = { product: 'велосипед', country: 'BY', city: 'minsk', text: 'ищу велосипед очень дёшево в Минске' }
+
+describe('shops: Belarus', () => {
+  it('reads Kufar from its page data: price, district, the shop heading, the exact listing link', () => {
+    const k = toListings(kufarExtract(page('kufar-velosiped.html')), shop('kufar'))
+    expect(k).toHaveLength(43)
+    expect(k[0]).toMatchObject({ site: 'kufar.by', title: "Велосипед Sparto Space 29 рама 21'' возможно оплата частями", price: 699, currency: 'BYN', location: 'Минск, Фрунзенский', filed: 'Велоспорт / Велосипеды', url: 'https://www.kufar.by/item/1085337466' })
+  })
+
+  it('reads Барахолка and 21vek price tags (ƃ, Ҕ, and kopecks in their own tag)', () => {
+    const b = toListings(listingsExtract(page('baraholka-velosiped.html'), 'https://baraholka.onliner.by/search.php?q=x').items, shop('baraholka'))
+    expect(b.find((x) => x.title === 'Велосипед складной')).toMatchObject({ price: 150, currency: 'BYN', location: 'Минск', url: 'https://baraholka.onliner.by/viewtopic.php?t=26211291' })
+    const v = toListings(listingsExtract(page('21vek-velosiped.html'), 'https://www.21vek.by/search/?term=x').items, shop('21vek'))
+    expect(v.length).toBeGreaterThanOrEqual(40)
+    // the page shows "520 ,39 Ҕ" with the kopecks in their own tag; "от 25 Ҕ/мес" instalments are not the price
+    expect(v[0]).toMatchObject({ title: 'Велосипед Arena Breeze 26 2025 (13.5, графитовый)', price: 520.39, currency: 'BYN', condition: 'new' })
+    expect(v.every((x) => x.price! >= 100)).toBe(true)
+  })
+
+  it('puts aside parts, accessories, services, toys and "wanted" ads (real Kufar titles, cheapest first)', () => {
+    const k = toListings(kufarExtract(page('kufar-velosiped-cheapest.html')), shop('kufar'))
+    const r = sortOut([{ shop: shop('kufar'), url: '', listings: k, status: 'ok' }], BIKE, [shop('kufar')])
+    expect(r.offers.map((o) => o.title)).toEqual([])
+    const why = (t: string) => r.rejected.find((x) => x.title === t)?.why
+    expect(why('Шланг от велосипеда')).toMatch(/accessory/)
+    expect(why('Сиденье в детский велосипед')).toMatch(/accessory/)
+    expect(why('Подсветка колес велосипеда на спицы')).toMatch(/part/)
+    expect(why('Ремонт велосипедов')).toMatch(/service|услуг/)
+    expect(why('игрушка велосипед можно в дар при др покупках')).toMatch(/toy/)
+    expect(why('велосипед')).toMatch(/wanted/)
+    // free or "договорная": the thing, but the seller is asked the price
+    expect(r.askPrice.map((o) => o.title)).toEqual(expect.arrayContaining(['Велосипед. Отдаю до нового года', 'велосипед Зубренок']))
+    const l = (title: string, location?: string) => ({ site: 'x', title, price: 300, currency: 'BYN', url: 'u', location })
+    expect(notTheThing(l('Велосипед Arena Rocky 28 2025 (20, графитовый матовый, разобранный, в коробке)'), BIKE)).toBeUndefined()
+    expect(notTheThing(l('Коробка от велосипеда'), BIKE)).toMatch(/accessory/)
+    expect(notTheThing(l('Велосипед в стиле ретро', 'Брест'), BIKE)).toMatch(/another town/)
+  })
+
+  it('a whole search: the Belarusian shops refuse Tor, the person lets them open directly, the cheapest bikes come with links', async () => {
+    const engine = new FixtureEngine(
+      [
+        { match: (u) => u.includes('kufar.by/l/r~minsk'), file: 'kufar-velosiped.html' },
+        { match: (u) => u.includes('baraholka.onliner.by/search.php'), file: 'baraholka-velosiped.html' },
+        { match: (u) => u.includes('21vek.by/search'), file: '21vek-velosiped.html' },
+      ],
+      ['kufar.by', 'onliner.by', '21vek.by']
+    )
+    const trace = new Trace()
+    const asked: string[] = []
+    const deps: BrowseDeps = { engine, trace, interactive: true, routes: { first: async () => 'tor', afterTor: async (site) => (asked.push(site), true) }, ...fixtureClock() }
+    const r = await searchShops(deps, BIKE, 2)
+    expect(asked.sort()).toEqual(['21vek.by', 'baraholka.onliner.by', 'kufar.by'])
+    expect(r.reads.map((x) => x.status)).toEqual(['ok', 'ok', 'ok'])
+    expect(r.offers[0]).toMatchObject({ site: 'kufar.by', price: 50, title: 'трехколесный велосипед Qplay' })
+    expect(r.offers.every((o) => /велос/i.test(o.title) && /^https:\/\/(www\.kufar\.by\/item|baraholka\.onliner\.by\/viewtopic|www\.21vek\.by\/)/.test(o.url))).toBe(true)
+    expect(r.offers.some((o) => o.site === 'baraholka.onliner.by' && o.price === 150)).toBe(true)
+    const text = buyAnswer(r, 'ru')
+    expect(text).toContain('[kufar.by](https://www.kufar.by/item/')
+    expect(text).toMatch(/Без цены.*\n- Шоссейный велосипед Cannondale/)
+    expect(trace.steps.filter((s) => s.kind === 'typed').map((s) => s.site)).toEqual(expect.arrayContaining(['kufar.by', 'baraholka.onliner.by', '21vek.by']))
   })
 })
 

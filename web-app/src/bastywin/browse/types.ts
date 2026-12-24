@@ -133,5 +133,7 @@ export type Listing = {
   location?: string
   seller?: string
   date?: string
+  /** The shop's own heading for it («Велоспорт / Велозапчасти»). */
+  filed?: string
   url: string
 }

@@ -36,10 +36,11 @@ const AVITO_CITY: Record<string, string> = { moskva: 'moskva', msk: 'moskva', sp
 
 export const SHOPS: Shop[] = [
   // Belarus
-  { id: 'kufar', name: 'Kufar', host: 'kufar.by', country: 'BY', kind: 'used', currency: 'BYN', live: 'untested', search: (q, city) => `https://www.kufar.by/l${city ? `/r~${city}` : ''}?query=${enc(q)}&sort=prc.a` },
-  { id: 'baraholka', name: 'Onliner Барахолка', host: 'baraholka.onliner.by', country: 'BY', kind: 'used', currency: 'BYN', live: 'untested', search: (q) => `https://baraholka.onliner.by/search.php?q=${enc(q)}` },
-  { id: 'onliner', name: 'Onliner Каталог', host: 'catalog.onliner.by', country: 'BY', kind: 'compare', currency: 'BYN', live: 'untested', search: (q) => `https://catalog.onliner.by/search?query=${enc(q)}` },
-  { id: '21vek', name: '21vek.by', host: '21vek.by', country: 'BY', kind: 'new', currency: 'BYN', live: 'untested', search: (q) => `https://www.21vek.by/search/?term=${enc(q)}` },
+  // newest first: sorted by price, Kufar's first page is all parts and accessories under 5 р.
+  { id: 'kufar', name: 'Kufar', host: 'kufar.by', country: 'BY', kind: 'used', currency: 'BYN', live: 'ok', search: (q, city) => `https://www.kufar.by/l${city ? `/r~${city}` : ''}?query=${enc(q)}` },
+  { id: 'baraholka', name: 'Onliner Барахолка', host: 'baraholka.onliner.by', country: 'BY', kind: 'used', currency: 'BYN', live: 'ok', search: (q) => `https://baraholka.onliner.by/search.php?q=${enc(q)}` },
+  // Onliner's catalogue has no search results page (its search is a script overlay): not on the list for now
+  { id: '21vek', name: '21vek.by', host: '21vek.by', country: 'BY', kind: 'new', currency: 'BYN', live: 'ok', search: (q) => `https://www.21vek.by/search/?term=${enc(q)}` },
   // Russia
   { id: 'avito', name: 'Авито', host: 'avito.ru', country: 'RU', kind: 'used', currency: 'RUB', live: 'untested', search: (q, city) => `https://www.avito.ru/${AVITO_CITY[city ?? ''] ?? 'rossiya'}?q=${enc(q)}&s=1` },
   { id: 'ozon', name: 'Ozon', host: 'ozon.ru', country: 'RU', kind: 'new', currency: 'RUB', live: 'untested', search: (q) => `https://www.ozon.ru/search/?text=${enc(q)}&sorting=price` },
@@ -47,7 +48,7 @@ export const SHOPS: Shop[] = [
   { id: 'wb', name: 'Wildberries', host: 'wildberries.ru', country: 'RU', kind: 'new', currency: 'RUB', live: 'untested', search: (q) => `https://www.wildberries.ru/catalog/0/search.aspx?search=${enc(q)}&sort=priceup` },
   { id: 'dns', name: 'DNS', host: 'dns-shop.ru', country: 'RU', kind: 'new', currency: 'RUB', live: 'untested', search: (q) => `https://www.dns-shop.ru/search/?q=${enc(q)}` },
   // Europe
-  { id: 'ebay-de', name: 'eBay.de', host: 'ebay.de', country: 'EU', kind: 'used', currency: 'EUR', live: 'untested', search: (q) => `https://www.ebay.de/sch/i.html?_nkw=${enc(q).replace(/%20/g, '+')}&_sop=15`, more: (q) => `https://www.ebay.de/sch/i.html?_nkw=${enc(q).replace(/%20/g, '+')}&_sop=12`, waitFor: 'li.s-card, li.s-item' },
+  { id: 'ebay-de', name: 'eBay.de', host: 'ebay.de', country: 'EU', kind: 'used', currency: 'EUR', live: 'ok', search: (q) => `https://www.ebay.de/sch/i.html?_nkw=${enc(q).replace(/%20/g, '+')}&_sop=15`, more: (q) => `https://www.ebay.de/sch/i.html?_nkw=${enc(q).replace(/%20/g, '+')}&_sop=12`, waitFor: 'li.s-card, li.s-item' },
   { id: 'idealo', name: 'idealo', host: 'idealo.de', country: 'EU', kind: 'compare', currency: 'EUR', live: 'ok', search: (q) => `https://www.idealo.de/preisvergleich/MainSearchProductCategory.html?q=${enc(q).replace(/%20/g, '+')}` },
   { id: 'amazon-de', name: 'Amazon.de', host: 'amazon.de', country: 'EU', kind: 'new', currency: 'EUR', live: 'refused', search: (q) => `https://www.amazon.de/s?k=${enc(q).replace(/%20/g, '+')}&s=price-asc-rank` },
   { id: 'olx-pl', name: 'OLX.pl', host: 'olx.pl', country: 'EU', kind: 'used', currency: 'PLN', live: 'refused', search: (q) => `https://www.olx.pl/oferty/q-${enc(q.trim().replace(/\s+/g, '-'))}/?search%5Border%5D=filter_float_price:asc` },
