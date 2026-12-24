@@ -272,14 +272,45 @@ export type BuyQuery = {
 
 const STOP = new Set(['и', 'в', 'на', 'для', 'с', 'the', 'a', 'an', 'for', 'with', 'of'])
 
-/** The words a title must contain (Russian words by their stem: "велосипед" matches "велосипеды"). */
-export function wordsOf(product: string): string[] {
-  return product
+// (it4 ru-bike-week: the product "велосипед взрослый б/у" asked every title for "взросл", "б" and "у", and every real
+// bike was put aside) the item's condition is never a title word: a used bike's listing does not say "б/у"
+const CONDITION =
+  /(?<!\p{L})(?:б\s*\/\s*у|бу|used|new|brand new|нов(?:ый|ая|ое|ые|ого|ую)|как нов\p{L}*|refurbished|восстановленн\p{L}*|подержанн\p{L}*|second[- ]hand|pre-?owned|в хорошем состоянии|in good condition)(?!\p{L})/giu
+
+// A describing word is not asked of the title (sellers write "Велосипед Stels 26", not "взрослый горный велосипед"),
+// except who it is for when sellers do say it (kids' and teens' things); an opposite in the title still puts it aside.
+const SAID_ADJ = /^(детск|подростк|kids?|children|childrens|junior|baby)/
+const SOFT_EN = new Set(['adult', 'adults', 'mens', 'men', 'womens', 'women', 'ladies', 'unisex', 'mountain', 'road', 'city', 'folding'])
+const OPPOSITE: Array<[RegExp, RegExp]> = [
+  [/^(взросл|adult)/, /(?<!\p{L})(детск|подростк|kids?|children)/u],
+  [/^(детск|kids?|children)/, /(?<!\p{L})(взросл|adult)/u],
+  [/^(мужск|mens?$)/, /(?<!\p{L})(женск|womens?|ladies)/u],
+  [/^(женск|womens?$|ladies)/, /(?<!\p{L})(мужск|mens?(?!\p{L}))/u],
+]
+const isRuAdj = (w: string) => /^[а-я]{4,}(ый|ий|ой|ая|яя|ое|ее|ые|ие|ую|юю|ого|его)$/.test(w)
+
+const stem = (w: string) => (/[а-я]/.test(w) && w.length > 5 ? w.slice(0, Math.max(5, w.length - 2)) : w)
+
+function productWords(product: string): Array<{ w: string; soft: boolean }> {
+  const all = product
     .toLowerCase()
     .replace(/ё/g, 'е')
+    .replace(CONDITION, ' ')
     .split(/[^\p{L}\p{N}]+/u)
     .filter((w) => w && !STOP.has(w))
-    .map((w) => (/[а-я]/.test(w) && w.length > 5 ? w.slice(0, Math.max(5, w.length - 2)) : w))
+    .map((w) => ({ w: stem(w), soft: (isRuAdj(w) || SOFT_EN.has(w)) && !SAID_ADJ.test(w) }))
+  // only describing words left (or nothing else): the title must have them
+  return all.some((x) => !x.soft) ? all : all.map((x) => ({ ...x, soft: false }))
+}
+
+/** The words a title must contain (Russian words by their stem: "велосипед" matches "велосипеды"); the item's condition and describing words are left out. */
+export function wordsOf(product: string): string[] {
+  return productWords(product).filter((x) => !x.soft).map((x) => x.w)
+}
+
+/** The describing words left out of wordsOf ("взросл", "горн", "adult"): never asked of the title, only their opposites are put aside. */
+export function softWordsOf(product: string): string[] {
+  return productWords(product).filter((x) => x.soft).map((x) => x.w)
 }
 
 /** A copy sold as one ("копия", "реплика", "1:1", "Premium Copy", the clone chips JL / Airoha / Bluetrum). */
@@ -334,6 +365,12 @@ export function notTheThing(l: Listing, q: BuyQuery): string | undefined {
   const has = (w: string) => title.includes(w) || (/^[a-z]{5,}s$/.test(w) && title.includes(w.slice(0, -1)))
   const missing = words.filter((w) => (/^\d+$/.test(w) ? !new RegExp(`(?<!\\d)${w}(?!\\d)`).test(title) : !has(w)))
   if (missing.length) return `not the thing (no "${missing.join(', ')}" in the title)`
+  // "взрослый велосипед" asked, «Детский велосипед» listed: the opposite of what was asked
+  for (const w of [...softWordsOf(q.product), ...words]) {
+    const opp = OPPOSITE.find(([a]) => a.test(w))
+    const said = opp ? opp[1].exec(title) : null
+    if (said && !title.includes(w)) return `not the thing ("${said[0]}" in the title)`
+  }
   if (WANTED.test(title)) return 'someone wants to buy one (a "wanted" ad), not a sale'
   const copy = COPY.exec(title)
   if (copy && !COPY.test(asked)) return `a copy ("${copy[0].trim()}"), not the original`

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { buyAnswer, cleanLink, dnsExtract, kufarExtract, listingsExtract, readShop, notTheThing, parsePrice, refusal, searchShops, sortOut, toListings, wordsOf, type BuyQuery } from './shops'
+import { buyAnswer, cleanLink, dnsExtract, kufarExtract, listingsExtract, readShop, notTheThing, parsePrice, refusal, searchShops, softWordsOf, sortOut, toListings, wordsOf, type BuyQuery } from './shops'
 import { SHOPS, shopsFor } from './shops.data'
 import { FixtureEngine, fixtureClock } from '../__tests__/fixtureEngine'
 import { Trace } from '../trace'
@@ -61,6 +61,20 @@ describe('shops: reading any results page', () => {
 
   it('puts aside what is not the thing: other models, boxes, cases, parts, over budget', () => {
     expect(wordsOf('Детский велосипед')).toEqual(['детск', 'велосип'])
+    // it4 ru-bike-week: the condition and describing words are not asked of the title; the opposite still is
+    expect(wordsOf('велосипед взрослый б/у')).toEqual(['велосип'])
+    expect(softWordsOf('велосипед взрослый б/у')).toEqual(['взросл'])
+    expect(wordsOf('горный велосипед бу')).toEqual(['велосип'])
+    expect(wordsOf('used adult bike')).toEqual(['bike'])
+    expect(wordsOf('Apple AirPods Pro 2 new')).toEqual(['apple', 'airpods', 'pro', '2'])
+    expect(wordsOf('новый детский')).toEqual(['детск'])
+    const bike: BuyQuery = { ...q, product: 'велосипед взрослый б/у', text: 'найди мне взрослый велосипед б/у до 15000 рублей' }
+    const b = (title: string) => ({ site: 'x', title, price: 9000, currency: 'RUB', url: 'u' })
+    expect(notTheThing(b('Взрослый велосипед Slash Stream 29'), bike)).toBeUndefined()
+    expect(notTheThing(b('Велосипед горный Stels Navigator 26'), bike)).toBeUndefined()
+    expect(notTheThing(b('Велосипед FIZARD 27,5 дюймов'), bike)).toBeUndefined()
+    expect(notTheThing(b('Детский велосипед Stels Pilot 16'), bike)).toMatch(/детск/)
+    expect(notTheThing(b('Самокат взрослый'), bike)).toMatch(/no "велосип"/)
     const l = (title: string, price = 100) => ({ site: 'x', title, price, currency: 'EUR', url: 'u' })
     expect(notTheThing(l('Apple AirPods Pro 2 mit USB-C MagSafe Case'), q)).toBeUndefined()
     expect(notTheThing(l('Apple AirPods Pro 3'), q)).toMatch(/no "2"/)
