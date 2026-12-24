@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { advertises, communityQueries, districtOf, postAge, rivalText, tradeStems } from './clients'
 import type { Profile } from './types'
+import { partnerName } from './places'
 import { seedQueries } from './prompts'
 
 const base = (p: Partial<Profile>): Profile => ({
@@ -81,5 +82,14 @@ describe('who is a client of a local service (ru14: nail studios and handyman gr
     // the service's own name + "вконтакте" finds rivals' groups (ru14): its clients' community groups instead
     expect(qs.some((q) => /вконтакте$/.test(q.text) && !/барахолка/.test(q.text))).toBe(false)
     expect(qs.some((q) => q.text.startsWith('подслушано'))).toBe(true)
+  })
+
+  it("a local service's list entries are followed only when they are a kind that sends it clients (it3: rival salons looked up)", () => {
+    const nails = { ...handy, segments: ['клиенты, ищущие маникюр на дому', 'свадебные и event-агентства', 'фотостудии', 'фитнес-клубы'] } as Profile
+    expect(partnerName('Студия красоты Winner', nails)).toBe(false)
+    expect(partnerName('Клиника Мастер и Маргарита', nails)).toBe(false)
+    expect(partnerName('Свадебное агентство Лаванда', nails)).toBe(true)
+    expect(partnerName('RYABOV EVENT', nails)).toBe(true)
+    expect(partnerName('Фотостудия Свет', nails)).toBe(true)
   })
 })

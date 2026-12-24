@@ -278,6 +278,18 @@ const ORG_SEGMENT =
  * A segment of private people ("клиенты, ищущие уход за лицом"): found where they ask, not by a search for the segment
  * itself (12-23 test: cut at its comma, it was searched as "клиенты Казань" and gave client-manager job lists).
  */
+const KIND_FILLER = /^(?:компа|услуг|подар|льгот|сотру|район|групп|сообщ|employ|staff|perks|gift|cards|servi|group|commu|their|other|witho|кроме|своих|этой|своей)$/
+/**
+ * A list entry that may send a local service clients: its name names one of the kinds of organisation the profile
+ * looks for (a wedding agency, a photo studio, a school). Why (it3 12-24): a salon page's "salons nearby" became
+ * name searches for rival salons ("Студия красоты Winner"), each costing a search.
+ */
+export function partnerName(name: string, profile: Profile): boolean {
+  const kinds = profile.segments.filter((s) => !peopleSegment(s) && !PEOPLE_SEGMENT.test(s))
+  const want = new Set(kinds.flatMap((k) => wordsOf(k).filter((w) => w.length >= 4).map(stem5)).filter((w) => !KIND_FILLER.test(w)))
+  return wordsOf(name).some((w) => w.length >= 4 && want.has(stem5(w)))
+}
+
 export function peopleSegment(s: string): boolean {
   return PEOPLE_SEGMENT.test(s) && !ORG_SEGMENT.test(s)
 }

@@ -1,7 +1,7 @@
 import { contactsIn, domainOf, mergeContacts, rankEmails } from './contacts'
 import { botPageQuery, queryKey, topicKey } from '../find/queries'
 import { anglesPrompt, buyerOptions, leadPrompt, listPrompt, groupTriagePrompt, placeQueries, postsPrompt, postTriagePrompt, profilePrompt, seedQueries, triagePrompt, type Prompt } from './prompts'
-import { cleanProfile, competitorText, healthBusiness, onlyRivals, partnerRoles, partnerSegments, peopleSegment, privatePeopleProfile, searchPlaces, servesPrivatePeople, tradeText, vendorLead } from './places'
+import { cleanProfile, competitorText, healthBusiness, onlyRivals, partnerRoles, partnerSegments, peopleSegment, partnerName, privatePeopleProfile, searchPlaces, servesPrivatePeople, tradeText, vendorLead } from './places'
 import type { Candidate, Contact, Hit, HitKind, Lead, LeadKind, Profile, Query, Run, RunEvent } from './types'
 import { advertises, partnerNote, rivalText, tradeStems, postAge } from './clients'
 
@@ -1067,6 +1067,8 @@ export class LeadRunner {
     const withSite: Candidate[] = []
     const searches: Array<{ text: string; angle: string }> = []
     const places = new Set([...run.profile!.areas, run.brief.area ?? ''].map((a) => a.toLowerCase().split(',')[0].trim()))
+    const here = new Set<string>()
+    const local = servesPrivatePeople(run.profile!)
     for (const e of answer?.entries ?? []) {
       if (!e.name?.trim()) continue
       const nm = e.name.trim().toLowerCase()
@@ -1075,10 +1077,19 @@ export class LeadRunner {
       if (looksLikeSeller({ title: e.name, url: e.website ?? '', snippet: '' }, run.profile!.sellerWords)) continue
       if (vendorLead(e.name, run.profile!)) continue
       if (competitorText(e.name, run.profile!.sellerKinds) || competitorText(e.name, run.profile!.rivalNames)) continue
+      // a local service: only the kinds that send it clients (a "salons nearby" list names its rivals)
+      if (local && !partnerName(e.name, run.profile!)) continue
       const site = (e.website ?? '').trim()
       if (/^(https?:\/\/)?[a-z0-9-]+(\.[a-z0-9-]+)+/i.test(site)) {
         const url = /^https?:\/\//.test(site) ? site : `https://${site}`
-        if (await this.deps.store.hasSeen(this.runId, urlKey(url))) continue
+        // the list's own site, its home page ("zoon.ru" for each firm of a zoon.ru list): no site of the entry's;
+        // looked up by name (it3 12-24: one list put zoon.ru in 19 times, and it was opened 20 times)
+        if (domainOf(url) === domainOf(c.url) && /^https?:\/\/[^/]+\/?$/.test(url)) {
+          if (searches.length < 10) searches.push({ text: `${e.name} ${e.location ?? ''}`.trim(), angle: 'list' })
+          continue
+        }
+        if (here.has(urlKey(url)) || (await this.deps.store.hasSeen(this.runId, urlKey(url)))) continue
+        here.add(urlKey(url))
         withSite.push({ title: e.name, url, snippet: placeOf(e.location), runId: this.runId, kind: 'business', guess: c.guess, query: c.query, engines: c.engines, fromList: true })
       } else if (searches.length < 10) {
         searches.push({ text: `${e.name} ${e.location ?? ''}`.trim(), angle: 'list' })
