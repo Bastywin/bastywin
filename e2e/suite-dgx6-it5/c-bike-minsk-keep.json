@@ -1,0 +1,282 @@
+{
+ "id": "c-bike-minsk-keep",
+ "pass": true,
+ "notes": [
+  "ok: read as \"keep looking\" for a week, Belarusian shops, Minsk",
+  "ok: 97 bikes with prices on the first check",
+  "ok: each a bike, with its price and exact listing link",
+  "ok: first report lists the listings",
+  "ok: second report: only new listings (or \"none new\")"
+ ],
+ "seconds": 112,
+ "answer": "**Проверка 1 из 7: велосипед** — 3 сайтов\nНовых объявлений: 97\n1. **40 р.** — Детский велосипед, б/у (Минск) — [baraholka.onliner.by](https://baraholka.onliner.by/viewtopic.php?t=25470214)\n2. **45 р.** — Велосипед трехколесный (б/у, Минск, Центральный, 2026-12-24) — [kufar.by](https://www.kufar.by/item/1102519768)\n3. **70 р.** — Трехколесный велосипед Еlit Pro (б/у, Минск, Московский, 2026-12-24) — [kufar.by](https://www.kufar.by/item/1089775057)\n4. **90 р.** — Детский велосипед с ручкой и сумкой для хранения (б/у, Минск, Первомайский, 2026-12-24) — [kufar.by](https://www.kufar.by/item/1087185678)\n5. **100 р.** — Велосипед детский трансформер. Беговел 100р (б/у, Минск, Центральный, 2026-12-24) — [kufar.by](https://www.kufar.by/item/1102527224)\n6. **100 р.** — Велосипед для девочки stels pilot 240 (б/у, Минск, Фрунзенский, 2026-12-24) — [kufar.by](https://www.kufar.by/item/1065470946)\n7. **100 р.** — Велосипед Aist Pluto 16, в хорошем состоянии (б/у, Минск, Фрунзенский, 2026-12-24) — [kufar.by](https://www.kufar.by/item/1102493340)\n8. **100 р.** — Велосипед (б/у, Минск, Фрунзенский, 2026-12-24) — [kufar.by](https://www.kufar.by/item/1084276245)\n- [kufar.by](https://www.kufar.by/l/r~minsk?query=%D0%B2%D0%B5%D0%BB%D0%BE%D1%81%D0%B8%D0%BF%D0%B5%D0%B4): дешевле всего 45 р. — [объявление](https://www.kufar.by/item/1102519768)\n- [baraholka.onliner.by](https://baraholka.onliner.by/search.php?q=%D0%B2%D0%B5%D0%BB%D0%BE%D1%81%D0%B8%D0%BF%D0%B5%D0%B4): дешевле всего 40 р. — [объявление](https://baraholka.onliner.by/viewtopic.php?t=25470214)\n- [21vek.by](https://www.21vek.by/search/?term=%D0%B2%D0%B5%D0%BB%D0%BE%D1%81%D0%B8%D0%BF%D0%B5%D0%B4): дешевле всего 320.30 р. — [объявление](https://www.21vek.by/bikes/fortuna282025_krakken_9540591.html?searchId=0Z3ZYXFYTEDDJ8C2BX6KQW9F5E)\n\n**Проверка 2 из 7: велосипед** — 3 сайтов\nНовых объявлений: 73\n1. **320.30 р.** — Велосипед Krakken Fortuna 28 2025 (желтый) (новое) — [21vek.by](https://www.21vek.by/bikes/fortuna282025_krakken_9540591.html?searchId=0Z3ZYXHEKZDK1APVQK6TH8W44N)\n2. **329.40 р.** — Велосипед AIST 28-130 28 2026 (синий) (новое) — [21vek.by](https://www.21vek.by/bikes/28130282026_aist_10378146.html?searchId=0Z3ZYXHEKZDK1APVQK6TH8W44N)\n3. **350.80 р.** — Велосипед Arena Rocky 28 2026 (черный матовый) (новое) — [21vek.by](https://www.21vek.by/bikes/rocky282026_arena_9969445.html?searchId=0Z3ZYXHEKZDK1APVQK6TH8W44N)\n4. **358.50 р.** — Велосипед Arena Rocky 28 2025 (20, графитовый матовый) (новое) — [21vek.by](https://www.21vek.by/bikes/rocky282025_arena_9259574.html?searchId=0Z3ZYXHEKZDK1APVQK6TH8W44N)\n5. **361 р.** — Велосипед Arena Rocky 28 2025 (20, графитовый матовый, разобранный, в коробке) (новое) — [21vek.by](https://www.21vek.by/bikes/rocky282025_arena_9259578.html?searchId=0Z3ZYXHEKZDK1APVQK6TH8W44N)\n6. **362.40 р.** — Велосипед Nialanti Village 28 2025 (17, графитовый матовый) (новое) — [21vek.by](https://www.21vek.by/bikes/village282025_nialanti_9259101.html?searchId=0Z3ZYXHEKZDK1APVQK6TH8W44N)\n7. **365 р.** — Велосипед AIST Broadway 28 2026 (20, черный/желтый) (новое) — [21vek.by](https://www.21vek.by/bikes/broadway282026_aist_10454808.html?searchId=0Z3ZYXHEKZDK1APVQK6TH8W44N)\n8. **380 р.** — Велосипед Arena Street 28 2026 (17, вишневый, разобранный, в коробке) (новое) — [21vek.by](https://www.21vek.by/bikes/street282026_arena_9972589.html?searchId=0Z3ZYXHEKZDK1APVQK6TH8W44N)\nДешевле всего по-прежнему: **40 р.** — Детский велосипед, б/у (Минск) — [baraholka.onliner.by](https://baraholka.onliner.by/viewtopic.php?t=25470214)\n- [kufar.by](https://www.kufar.by/l/r~minsk?query=%D0%B2%D0%B5%D0%BB%D0%BE%D1%81%D0%B8%D0%BF%D0%B5%D0%B4): дешевле всего 45 р. — [объявление](https://www.kufar.by/item/1102519768)\n- [baraholka.onliner.by](https://baraholka.onliner.by/search.php?q=%D0%B2%D0%B5%D0%BB%D0%BE%D1%81%D0%B8%D0%BF%D0%B5%D0%B4): дешевле всего 40 р. — [объявление](https://baraholka.onliner.by/viewtopic.php?t=25470214)\n- [21vek.by](https://www.21vek.by/search/?term=%D0%B2%D0%B5%D0%BB%D0%BE%D1%81%D0%B8%D0%BF%D0%B5%D0%B4): дешевле всего 320.30 р. — [объявление](https://www.21vek.by/bikes/fortuna282025_krakken_9540591.html?searchId=0Z3ZYXHEKZDK1APVQK6TH8W44N)",
+ "steps": [
+  {
+   "at": 1798146150203,
+   "kind": "typed",
+   "text": "велосипед",
+   "site": "kufar.by",
+   "url": "https://www.kufar.by/l/r~minsk?query=%D0%B2%D0%B5%D0%BB%D0%BE%D1%81%D0%B8%D0%BF%D0%B5%D0%B4"
+  },
+  {
+   "at": 1798146150203,
+   "kind": "typed",
+   "text": "велосипед",
+   "site": "baraholka.onliner.by",
+   "url": "https://baraholka.onliner.by/search.php?q=%D0%B2%D0%B5%D0%BB%D0%BE%D1%81%D0%B8%D0%BF%D0%B5%D0%B4"
+  },
+  {
+   "at": 1798146180340,
+   "kind": "blocked",
+   "text": "did not open over Tor: could not open: net::ERR_TIMED_OUT",
+   "site": "kufar.by",
+   "url": "https://www.kufar.by/l/r~minsk?query=%D0%B2%D0%B5%D0%BB%D0%BE%D1%81%D0%B8%D0%BF%D0%B5%D0%B4"
+  },
+  {
+   "at": 1798146180341,
+   "kind": "note",
+   "text": "opening it directly from your address (it did not open over Tor)",
+   "site": "kufar.by"
+  },
+  {
+   "at": 1798146180395,
+   "kind": "blocked",
+   "text": "did not open over Tor: could not open: net::ERR_TIMED_OUT",
+   "site": "baraholka.onliner.by",
+   "url": "https://baraholka.onliner.by/search.php?q=%D0%B2%D0%B5%D0%BB%D0%BE%D1%81%D0%B8%D0%BF%D0%B5%D0%B4"
+  },
+  {
+   "at": 1798146180395,
+   "kind": "note",
+   "text": "opening it directly from your address (it did not open over Tor)",
+   "site": "baraholka.onliner.by"
+  },
+  {
+   "at": 1798146191888,
+   "kind": "checked",
+   "text": "19 listings read",
+   "site": "baraholka.onliner.by",
+   "url": "https://baraholka.onliner.by/search.php?q=%D0%B2%D0%B5%D0%BB%D0%BE%D1%81%D0%B8%D0%BF%D0%B5%D0%B4"
+  },
+  {
+   "at": 1798146191922,
+   "kind": "typed",
+   "text": "велосипед",
+   "site": "21vek.by",
+   "url": "https://www.21vek.by/search/?term=%D0%B2%D0%B5%D0%BB%D0%BE%D1%81%D0%B8%D0%BF%D0%B5%D0%B4"
+  },
+  {
+   "at": 1798146195746,
+   "kind": "checked",
+   "text": "44 listings read",
+   "site": "kufar.by",
+   "url": "https://www.kufar.by/l/r~minsk?query=%D0%B2%D0%B5%D0%BB%D0%BE%D1%81%D0%B8%D0%BF%D0%B5%D0%B4"
+  },
+  {
+   "at": 1798146221470,
+   "kind": "blocked",
+   "text": "did not open over Tor: could not open: net::ERR_NETWORK_CHANGED",
+   "site": "21vek.by",
+   "url": "https://www.21vek.by/search/?term=%D0%B2%D0%B5%D0%BB%D0%BE%D1%81%D0%B8%D0%BF%D0%B5%D0%B4"
+  },
+  {
+   "at": 1798146221470,
+   "kind": "note",
+   "text": "opening it directly from your address (it did not open over Tor)",
+   "site": "21vek.by"
+  },
+  {
+   "at": 1798146231540,
+   "kind": "checked",
+   "text": "60 listings read",
+   "site": "21vek.by",
+   "url": "https://www.21vek.by/search/?term=%D0%B2%D0%B5%D0%BB%D0%BE%D1%81%D0%B8%D0%BF%D0%B5%D0%B4"
+  },
+  {
+   "at": 1798146231602,
+   "kind": "rejected",
+   "text": "Колёса MAVIC  к велосипеду CUBE: an accessory for it, not the thing",
+   "site": "kufar.by"
+  },
+  {
+   "at": 1798146231602,
+   "kind": "rejected",
+   "text": "Шлем для велосипеда FOX: an accessory for it, not the thing",
+   "site": "kufar.by"
+  },
+  {
+   "at": 1798146231602,
+   "kind": "rejected",
+   "text": "Шоссейный велосипед Trek Crockett 5: no price shown",
+   "site": "kufar.by"
+  },
+  {
+   "at": 1798146231602,
+   "kind": "rejected",
+   "text": "Велосипед: no price shown",
+   "site": "kufar.by"
+  },
+  {
+   "at": 1798146231602,
+   "kind": "rejected",
+   "text": "Динамо для велосипеда: an accessory for it, not the thing",
+   "site": "kufar.by"
+  },
+  {
+   "at": 1798146231602,
+   "kind": "rejected",
+   "text": "Парафиновая смазка Squirt для велосипеда: an accessory for it, not the thing",
+   "site": "kufar.by"
+  },
+  {
+   "at": 1798146231602,
+   "kind": "rejected",
+   "text": "Ремонт и обслуживание велосипедов пр-т г Звезда 61: a part of it, not the thing",
+   "site": "kufar.by"
+  },
+  {
+   "at": 1798146231602,
+   "kind": "rejected",
+   "text": "Питьевая система для велосипеда: an accessory for it, not the thing",
+   "site": "kufar.by"
+  },
+  {
+   "at": 1798146231602,
+   "kind": "rejected",
+   "text": "РЕТРО КАТАФОТ к старым велосипедам.: an accessory for it, not the thing",
+   "site": "kufar.by"
+  },
+  {
+   "at": 1798146231602,
+   "kind": "rejected",
+   "text": "Грипсы для велосипеда/самоката 120мм: an accessory for it, not the thing",
+   "site": "kufar.by"
+  },
+  {
+   "at": 1798146231602,
+   "kind": "rejected",
+   "text": "Колодки тормозые для велосипеда: an accessory for it, not the thing",
+   "site": "kufar.by"
+  },
+  {
+   "at": 1798146231602,
+   "kind": "rejected",
+   "text": "Шоссейный велосипед Cannondale: no price shown",
+   "site": "kufar.by"
+  },
+  {
+   "at": 1798146231607,
+   "kind": "typed",
+   "text": "велосипед",
+   "site": "kufar.by",
+   "url": "https://www.kufar.by/l/r~minsk?query=%D0%B2%D0%B5%D0%BB%D0%BE%D1%81%D0%B8%D0%BF%D0%B5%D0%B4"
+  },
+  {
+   "at": 1798146231607,
+   "kind": "typed",
+   "text": "велосипед",
+   "site": "baraholka.onliner.by",
+   "url": "https://baraholka.onliner.by/search.php?q=%D0%B2%D0%B5%D0%BB%D0%BE%D1%81%D0%B8%D0%BF%D0%B5%D0%B4"
+  },
+  {
+   "at": 1798146241232,
+   "kind": "checked",
+   "text": "19 listings read",
+   "site": "baraholka.onliner.by",
+   "url": "https://baraholka.onliner.by/search.php?q=%D0%B2%D0%B5%D0%BB%D0%BE%D1%81%D0%B8%D0%BF%D0%B5%D0%B4"
+  },
+  {
+   "at": 1798146241254,
+   "kind": "typed",
+   "text": "велосипед",
+   "site": "21vek.by",
+   "url": "https://www.21vek.by/search/?term=%D0%B2%D0%B5%D0%BB%D0%BE%D1%81%D0%B8%D0%BF%D0%B5%D0%B4"
+  },
+  {
+   "at": 1798146241372,
+   "kind": "checked",
+   "text": "44 listings read",
+   "site": "kufar.by",
+   "url": "https://www.kufar.by/l/r~minsk?query=%D0%B2%D0%B5%D0%BB%D0%BE%D1%81%D0%B8%D0%BF%D0%B5%D0%B4"
+  },
+  {
+   "at": 1798146261599,
+   "kind": "checked",
+   "text": "60 listings read",
+   "site": "21vek.by",
+   "url": "https://www.21vek.by/search/?term=%D0%B2%D0%B5%D0%BB%D0%BE%D1%81%D0%B8%D0%BF%D0%B5%D0%B4"
+  },
+  {
+   "at": 1798146261625,
+   "kind": "rejected",
+   "text": "Колёса MAVIC  к велосипеду CUBE: an accessory for it, not the thing",
+   "site": "kufar.by"
+  },
+  {
+   "at": 1798146261625,
+   "kind": "rejected",
+   "text": "Шлем для велосипеда FOX: an accessory for it, not the thing",
+   "site": "kufar.by"
+  },
+  {
+   "at": 1798146261625,
+   "kind": "rejected",
+   "text": "Шоссейный велосипед Trek Crockett 5: no price shown",
+   "site": "kufar.by"
+  },
+  {
+   "at": 1798146261625,
+   "kind": "rejected",
+   "text": "Велосипед: no price shown",
+   "site": "kufar.by"
+  },
+  {
+   "at": 1798146261625,
+   "kind": "rejected",
+   "text": "Динамо для велосипеда: an accessory for it, not the thing",
+   "site": "kufar.by"
+  },
+  {
+   "at": 1798146261625,
+   "kind": "rejected",
+   "text": "Парафиновая смазка Squirt для велосипеда: an accessory for it, not the thing",
+   "site": "kufar.by"
+  },
+  {
+   "at": 1798146261625,
+   "kind": "rejected",
+   "text": "Ремонт и обслуживание велосипедов пр-т г Звезда 61: a part of it, not the thing",
+   "site": "kufar.by"
+  },
+  {
+   "at": 1798146261625,
+   "kind": "rejected",
+   "text": "Питьевая система для велосипеда: an accessory for it, not the thing",
+   "site": "kufar.by"
+  },
+  {
+   "at": 1798146261625,
+   "kind": "rejected",
+   "text": "РЕТРО КАТАФОТ к старым велосипедам.: an accessory for it, not the thing",
+   "site": "kufar.by"
+  },
+  {
+   "at": 1798146261625,
+   "kind": "rejected",
+   "text": "Грипсы для велосипеда/самоката 120мм: an accessory for it, not the thing",
+   "site": "kufar.by"
+  },
+  {
+   "at": 1798146261625,
+   "kind": "rejected",
+   "text": "Колодки тормозые для велосипеда: an accessory for it, not the thing",
+   "site": "kufar.by"
+  },
+  {
+   "at": 1798146261625,
+   "kind": "rejected",
+   "text": "Шоссейный велосипед Cannondale: no price shown",
+   "site": "kufar.by"
+  }
+ ]
+}

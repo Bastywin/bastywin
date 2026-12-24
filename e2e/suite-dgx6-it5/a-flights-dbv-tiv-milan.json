@@ -1,0 +1,211 @@
+{
+ "id": "a-flights-dbv-tiv-milan",
+ "pass": true,
+ "notes": [
+  "ok: read as a flight search",
+  "ok: from Dubrovnik or Tivat to Milan",
+  "ok: out 2026-12-26, back 2026-12-30",
+  "ok: max 5 h each way",
+  "ok: kiwi.com read",
+  "ok: every option shown as meeting the limit really flies 5 h or less each way",
+  "ok: 36 options within the limits (or \"nothing meets\" said)",
+  "ok: 11 exact kiwi.com result links in the answer",
+  "ok: prices in the answer"
+ ],
+ "seconds": 155,
+ "answer": "**Dubrovnik or Tivat → Milan, 26.12 – 30.12** (max 5 h each way) — checked on kiwi.com at 21:01; prices change\n\n**Nothing from the airports you named meets your limits.**\nThe closest from there:\n1. **924 €** round trip, one booking\n   - Out: DBV→MXP 26.12 16:20–21:40, 5h 20m, 2 stops (Zagreb, Zürich), Croatia Airlines + Ethiopian Airlines\n   - Back: MXP→DBV 30.12 06:55–12:25, 5h 30m, 2 stops (Frankfurt, Zagreb), Lufthansa + Croatia Airlines\n   - self-transfer (you re-check bags and make the connection yourself) · misses your limits: 5h 30m in the air (limit 5h)\n   - [Open on kiwi.com](https://www.kiwi.com/en/search/results/dubrovnik-croatia/milan-italy/2026-12-26/2026-12-30?currency=eur&sortBy=duration)\n\n**Options via nearby airports (with a ground leg):**\n1. **135 €** two one-way tickets (25 + 110)\n   - Out: TIA→MXP 26.12 06:20–08:25, 2h 05m, direct, Ryanair — [kiwi.com](https://www.kiwi.com/en/search/results/tirana-albania/milan-italy/2026-12-26/no-return?currency=eur&sortBy=price)\n   - Back: BGY→TIA 30.12 13:00–14:45, 1h 45m, direct, Wizz Air Malta — [kiwi.com](https://www.kiwi.com/en/search/results/milan-italy/tirana-albania/2026-12-30/no-return?currency=eur&sortBy=price)\n   - ground leg: about 4 h by car or bus to Tivat (200 km, Albania–Montenegro border)\n2. **136 €** two one-way tickets (25 + 111)\n   - Out: TIA→MXP 26.12 06:20–08:25, 2h 05m, direct, Ryanair — [kiwi.com](https://www.kiwi.com/en/search/results/tirana-albania/milan-italy/2026-12-26/no-return?currency=eur&sortBy=price)\n   - Back: BGY→TIA 30.12 21:45–23:30, 1h 45m, direct, Wizz Air Malta — [kiwi.com](https://www.kiwi.com/en/search/results/milan-italy/tirana-albania/2026-12-30/no-return?currency=eur&sortBy=price)\n   - ground leg: about 4 h by car or bus to Tivat (200 km, Albania–Montenegro border)\n3. **142 €** two one-way tickets (32 + 110)\n   - Out: TIA→MXP 26.12 19:30–21:35, 2h 05m, direct, Ryanair — [kiwi.com](https://www.kiwi.com/en/search/results/tirana-albania/milan-italy/2026-12-26/no-return?currency=eur&sortBy=price)\n   - Back: BGY→TIA 30.12 13:00–14:45, 1h 45m, direct, Wizz Air Malta — [kiwi.com](https://www.kiwi.com/en/search/results/milan-italy/tirana-albania/2026-12-30/no-return?currency=eur&sortBy=price)\n   - ground leg: about 4 h by car or bus to Tivat (200 km, Albania–Montenegro border)\n4. **143 €** two one-way tickets (32 + 111)\n   - Out: TIA→MXP 26.12 19:30–21:35, 2h 05m, direct, Ryanair — [kiwi.com](https://www.kiwi.com/en/search/results/tirana-albania/milan-italy/2026-12-26/no-return?currency=eur&sortBy=price)\n   - Back: BGY→TIA 30.12 21:45–23:30, 1h 45m, direct, Wizz Air Malta — [kiwi.com](https://www.kiwi.com/en/search/results/milan-italy/tirana-albania/2026-12-30/no-return?currency=eur&sortBy=price)\n   - ground leg: about 4 h by car or bus to Tivat (200 km, Albania–Montenegro border)\n\n**Cheaper, but outside your limits:**\n1. **127 €** two one-way tickets (25 + 102)\n   - Out: TIA→MXP 26.12 06:20–08:25, 2h 05m, direct, Ryanair — [kiwi.com](https://www.kiwi.com/en/search/results/tirana-albania/milan-italy/2026-12-26/no-return?currency=eur&sortBy=price)\n   - Back: MXP→TIA 30.12 15:40–20:00 +2, 52h 20m, 2 stops (Naples, Turin), Ryanair + Wizz Air Malta — [kiwi.com](https://www.kiwi.com/en/search/results/milan-italy/tirana-albania/2026-12-30/no-return?currency=eur&sortBy=price)\n   - self-transfer (you re-check bags and make the connection yourself) · ground leg: about 4 h by car or bus to Tivat (200 km, Albania–Montenegro border) · misses your limits: 52h 20m in the air (limit 5h)\n\n_Kiwi shows 3 offers per page before \"Load more\"; I pressed it and also searched each leg one way. Book on kiwi.com or with the airline._",
+ "steps": [
+  {
+   "at": 1798145908790,
+   "kind": "typed",
+   "text": "Dubrovnik ⇄ Milan, 2026-12-26 – 2026-12-30, cheapest first",
+   "site": "kiwi.com",
+   "url": "https://www.kiwi.com/en/search/results/dubrovnik-croatia/milan-italy/2026-12-26/2026-12-30?currency=eur&sortBy=price"
+  },
+  {
+   "at": 1798145908792,
+   "kind": "typed",
+   "text": "Dubrovnik ⇄ Milan, 2026-12-26 – 2026-12-30, fastest first",
+   "site": "kiwi.com",
+   "url": "https://www.kiwi.com/en/search/results/dubrovnik-croatia/milan-italy/2026-12-26/2026-12-30?currency=eur&sortBy=duration"
+  },
+  {
+   "at": 1798145931138,
+   "kind": "checked",
+   "text": "10 offers: Dubrovnik ⇄ Milan, 2026-12-26 – 2026-12-30, fastest first",
+   "site": "kiwi.com",
+   "url": "https://www.kiwi.com/en/search/results/dubrovnik-croatia/milan-italy/2026-12-26/2026-12-30?currency=eur&sortBy=duration"
+  },
+  {
+   "at": 1798145931138,
+   "kind": "typed",
+   "text": "Dubrovnik → Milan, 2026-12-26, one way",
+   "site": "kiwi.com",
+   "url": "https://www.kiwi.com/en/search/results/dubrovnik-croatia/milan-italy/2026-12-26/no-return?currency=eur&sortBy=price"
+  },
+  {
+   "at": 1798145932344,
+   "kind": "checked",
+   "text": "20 offers: Dubrovnik ⇄ Milan, 2026-12-26 – 2026-12-30, cheapest first",
+   "site": "kiwi.com",
+   "url": "https://www.kiwi.com/en/search/results/dubrovnik-croatia/milan-italy/2026-12-26/2026-12-30?currency=eur&sortBy=price"
+  },
+  {
+   "at": 1798145932344,
+   "kind": "typed",
+   "text": "Milan → Dubrovnik, 2026-12-30, one way",
+   "site": "kiwi.com",
+   "url": "https://www.kiwi.com/en/search/results/milan-italy/dubrovnik-croatia/2026-12-30/no-return?currency=eur&sortBy=price"
+  },
+  {
+   "at": 1798145970729,
+   "kind": "checked",
+   "text": "20 offers: Dubrovnik → Milan, 2026-12-26, one way",
+   "site": "kiwi.com",
+   "url": "https://www.kiwi.com/en/search/results/dubrovnik-croatia/milan-italy/2026-12-26/no-return?currency=eur&sortBy=price"
+  },
+  {
+   "at": 1798145970730,
+   "kind": "typed",
+   "text": "Tivat ⇄ Milan, 2026-12-26 – 2026-12-30, cheapest first",
+   "site": "kiwi.com",
+   "url": "https://www.kiwi.com/en/search/results/tivat-montenegro/milan-italy/2026-12-26/2026-12-30?currency=eur&sortBy=price"
+  },
+  {
+   "at": 1798145972899,
+   "kind": "checked",
+   "text": "20 offers: Milan → Dubrovnik, 2026-12-30, one way",
+   "site": "kiwi.com",
+   "url": "https://www.kiwi.com/en/search/results/milan-italy/dubrovnik-croatia/2026-12-30/no-return?currency=eur&sortBy=price"
+  },
+  {
+   "at": 1798145972899,
+   "kind": "typed",
+   "text": "Tivat ⇄ Milan, 2026-12-26 – 2026-12-30, fastest first",
+   "site": "kiwi.com",
+   "url": "https://www.kiwi.com/en/search/results/tivat-montenegro/milan-italy/2026-12-26/2026-12-30?currency=eur&sortBy=duration"
+  },
+  {
+   "at": 1798145987631,
+   "kind": "checked",
+   "text": "3 offers: Tivat ⇄ Milan, 2026-12-26 – 2026-12-30, cheapest first",
+   "site": "kiwi.com",
+   "url": "https://www.kiwi.com/en/search/results/tivat-montenegro/milan-italy/2026-12-26/2026-12-30?currency=eur&sortBy=price"
+  },
+  {
+   "at": 1798145987631,
+   "kind": "typed",
+   "text": "Tivat → Milan, 2026-12-26, one way",
+   "site": "kiwi.com",
+   "url": "https://www.kiwi.com/en/search/results/tivat-montenegro/milan-italy/2026-12-26/no-return?currency=eur&sortBy=price"
+  },
+  {
+   "at": 1798146004678,
+   "kind": "checked",
+   "text": "23 offers: Tivat ⇄ Milan, 2026-12-26 – 2026-12-30, fastest first",
+   "site": "kiwi.com",
+   "url": "https://www.kiwi.com/en/search/results/tivat-montenegro/milan-italy/2026-12-26/2026-12-30?currency=eur&sortBy=duration"
+  },
+  {
+   "at": 1798146004678,
+   "kind": "typed",
+   "text": "Milan → Tivat, 2026-12-30, one way",
+   "site": "kiwi.com",
+   "url": "https://www.kiwi.com/en/search/results/milan-italy/tivat-montenegro/2026-12-30/no-return?currency=eur&sortBy=price"
+  },
+  {
+   "at": 1798146015287,
+   "kind": "checked",
+   "text": "20 offers: Tivat → Milan, 2026-12-26, one way",
+   "site": "kiwi.com",
+   "url": "https://www.kiwi.com/en/search/results/tivat-montenegro/milan-italy/2026-12-26/no-return?currency=eur&sortBy=price"
+  },
+  {
+   "at": 1798146015288,
+   "kind": "typed",
+   "text": "Podgorica → Milan, 2026-12-26, one way (nearby airport)",
+   "site": "kiwi.com",
+   "url": "https://www.kiwi.com/en/search/results/podgorica-montenegro/milan-italy/2026-12-26/no-return?currency=eur&sortBy=price"
+  },
+  {
+   "at": 1798146026341,
+   "kind": "checked",
+   "text": "25 offers: Milan → Tivat, 2026-12-30, one way",
+   "site": "kiwi.com",
+   "url": "https://www.kiwi.com/en/search/results/milan-italy/tivat-montenegro/2026-12-30/no-return?currency=eur&sortBy=price"
+  },
+  {
+   "at": 1798146026342,
+   "kind": "typed",
+   "text": "Milan → Podgorica, 2026-12-30, one way (nearby airport)",
+   "site": "kiwi.com",
+   "url": "https://www.kiwi.com/en/search/results/milan-italy/podgorica-montenegro/2026-12-30/no-return?currency=eur&sortBy=price"
+  },
+  {
+   "at": 1798146031842,
+   "kind": "checked",
+   "text": "5 offers: Podgorica → Milan, 2026-12-26, one way (nearby airport)",
+   "site": "kiwi.com",
+   "url": "https://www.kiwi.com/en/search/results/podgorica-montenegro/milan-italy/2026-12-26/no-return?currency=eur&sortBy=price"
+  },
+  {
+   "at": 1798146031842,
+   "kind": "typed",
+   "text": "Tirana → Milan, 2026-12-26, one way (nearby airport)",
+   "site": "kiwi.com",
+   "url": "https://www.kiwi.com/en/search/results/tirana-albania/milan-italy/2026-12-26/no-return?currency=eur&sortBy=price"
+  },
+  {
+   "at": 1798146044837,
+   "kind": "checked",
+   "text": "5 offers: Milan → Podgorica, 2026-12-30, one way (nearby airport)",
+   "site": "kiwi.com",
+   "url": "https://www.kiwi.com/en/search/results/milan-italy/podgorica-montenegro/2026-12-30/no-return?currency=eur&sortBy=price"
+  },
+  {
+   "at": 1798146044838,
+   "kind": "typed",
+   "text": "Milan → Tirana, 2026-12-30, one way (nearby airport)",
+   "site": "kiwi.com",
+   "url": "https://www.kiwi.com/en/search/results/milan-italy/tirana-albania/2026-12-30/no-return?currency=eur&sortBy=price"
+  },
+  {
+   "at": 1798146061855,
+   "kind": "checked",
+   "text": "20 offers: Milan → Tirana, 2026-12-30, one way (nearby airport)",
+   "site": "kiwi.com",
+   "url": "https://www.kiwi.com/en/search/results/milan-italy/tirana-albania/2026-12-30/no-return?currency=eur&sortBy=price"
+  },
+  {
+   "at": 1798146064089,
+   "kind": "checked",
+   "text": "20 offers: Tirana → Milan, 2026-12-26, one way (nearby airport)",
+   "site": "kiwi.com",
+   "url": "https://www.kiwi.com/en/search/results/tirana-albania/milan-italy/2026-12-26/no-return?currency=eur&sortBy=price"
+  },
+  {
+   "at": 1798146064093,
+   "kind": "rejected",
+   "text": "127 EUR: 52h 20m in the air (limit 5h) — TIA→MXP 26.12 06:20–08:25, 2h 05m, direct, Ryanair + MXP→TIA 30.12 15:40–20:00 +2, 52h 20m, 2 stops (Naples, Turin), Ryanair + Wizz Air Malta",
+   "site": "kiwi.com"
+  },
+  {
+   "at": 1798146064093,
+   "kind": "rejected",
+   "text": "134 EUR: 52h 20m in the air (limit 5h) — TIA→MXP 26.12 19:30–21:35, 2h 05m, direct, Ryanair + MXP→TIA 30.12 15:40–20:00 +2, 52h 20m, 2 stops (Naples, Turin), Ryanair + Wizz Air Malta",
+   "site": "kiwi.com"
+  },
+  {
+   "at": 1798146064093,
+   "kind": "rejected",
+   "text": "139 EUR: 52h 20m in the air (limit 5h) — TIA→BGY 26.12 18:10–19:55, 1h 45m, direct, Ryanair + MXP→TIA 30.12 15:40–20:00 +2, 52h 20m, 2 stops (Naples, Turin), Ryanair + Wizz Air Malta",
+   "site": "kiwi.com"
+  },
+  {
+   "at": 1798146064093,
+   "kind": "rejected",
+   "text": "140 EUR: 52h 20m in the air (limit 5h) — TIA→MXP 26.12 16:30–18:35, 2h 05m, direct, Ryanair + MXP→TIA 30.12 15:40–20:00 +2, 52h 20m, 2 stops (Naples, Turin), Ryanair + Wizz Air Malta",
+   "site": "kiwi.com"
+  }
+ ]
+}

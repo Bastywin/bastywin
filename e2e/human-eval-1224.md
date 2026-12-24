@@ -136,3 +136,28 @@ grade_suite.py now skips the browse cases' files (id/pass/notes: they grade them
 Fixes after batch 1 (for it5): 86a202a, 9c02980 (blockPage), local-partner town check, f159e10 (partner kinds
 not rivals), e585744 (owner: open sites directly when Tor fails), a1 96f4bdb (shop words), 2bb310e (DDoS-Guard =
 check), b50071b (a group's own page is its evidence). Posts/letters: design sent to a1 (owner of taskMessages.ts).
+
+## it5 (up to 2a926cf + a1 cherry-picks), started 20:58 UTC, BW_DIRECT=1 (owner 12-24: open sites directly when Tor fails)
+Direct from DGX-6: 21vek 200, avito 200 but its search pages say «доступ ограничен», kufar 302, ozon 307 (CAPTCHA in
+the window, never passed), dns-shop 401/403, zoon 429, WB 498 (the window still read 40 listings).
+
+### browse cases
+| case | verdict | notes |
+|---|---|---|
+| a-flights-dbv-tiv-milan | PASS | |
+| c-bike-minsk-keep | PASS | 97 listings; children's bikes first (a1 fixed: grown-ups first) |
+| d-watch-airpods-3-days | FAIL | clones as the lowest price (a1 fixed: copies/clone codes, price floor) |
+| b-tutor-minsk-ct | FAIL | repetitors HTTP2 error, profi-bel 0 tutors (a1 fixed: direct retry on reset, PROFILES tab); untested |
+
+### agent batch 1
+| case | verdict | what it gave | why not a top agent's answer |
+|---|---|---|---|
+| ru-used-phone | PASS with notes | 8 refurbished iPhone 13 at 20 995 ₽ on WB, with links | Avito refused the visit and the answer did not say so |
+| ru-buy-dishwasher | FAIL | Bosch offers with prices | the plan lost «шириной 45 см»: 60 cm SMS models listed as fits |
+| ru-winter-tyres | FAIL | prose (resultKind 'any') recommending «Шина 125/70R16» and wheel rims | "205/55 R16" became "R16"; «комплект из 4 штук … в Новосибирске» read as a trip; «можно б/у» a must |
+| ru-bike-week | FAIL | 8 "fits", WB new bikes from 2 000 ₽ | a 20" children's bike first ("взрослый" lost); new bikes listed as meeting «б/у»; 1:8 toy models kept at fit 85 |
+
+Fixed for it6 (471 tests pass, both tsc configs clean): b7b54fc sizes from the request checked by code (tyre size,
+number + unit with its dimension), "из" + number is no trip, «можно X» ranks instead of filtering, «дешевле всего» =
+purchase, blocked sites named in the answer; 7d08687 adult/child checked by code (offers only), scale models and
+toys are not the thing.

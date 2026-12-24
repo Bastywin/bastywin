@@ -1,0 +1,72 @@
+{
+ "id": "b-tutor-minsk-ct",
+ "pass": false,
+ "notes": [
+  "ok: read as a tutor search (Minsk, maths, ЦТ/ЦЭ)",
+  "ok: catalogues read (blocked: minsk.repetitors.info: could not open: net::ERR_HTTP2_PROTOCOL_ERROR)",
+  "FAIL: 0 tutors in the answer",
+  "ok: each with the exact profile link",
+  "ok: each with rating and number of reviews",
+  "FAIL: reviews read and low grades counted for 0 of the top 3",
+  "ok: no Moscow online tutors (₽, ЕГЭ)",
+  "FAIL: how to contact each"
+ ],
+ "seconds": 85,
+ "answer": "**Репетиторы: математика, подготовка к ЦТ/ЦЭ, Минск** — проверено на minsk.repetitors.info, profi-bel.by\n\nПодходящих репетиторов на этих страницах не нашлось.\n\n⚠ minsk.repetitors.info не открылся (could not open: net::ERR_HTTP2_PROTOCOL_ERROR): https://minsk.repetitors.info/repetitor/ct-po-matematike/",
+ "steps": [
+  {
+   "at": 1798146064102,
+   "kind": "typed",
+   "text": "математика, ЦТ/ЦЭ, Минск",
+   "site": "minsk.repetitors.info",
+   "url": "https://minsk.repetitors.info/repetitor/ct-po-matematike/"
+  },
+  {
+   "at": 1798146094520,
+   "kind": "blocked",
+   "text": "did not open over Tor: could not open: net::ERR_TIMED_OUT",
+   "site": "minsk.repetitors.info",
+   "url": "https://minsk.repetitors.info/repetitor/ct-po-matematike/"
+  },
+  {
+   "at": 1798146094521,
+   "kind": "note",
+   "text": "opening it directly from your address (it did not open over Tor)",
+   "site": "minsk.repetitors.info"
+  },
+  {
+   "at": 1798146095680,
+   "kind": "blocked",
+   "text": "could not open: net::ERR_HTTP2_PROTOCOL_ERROR",
+   "site": "minsk.repetitors.info",
+   "url": "https://minsk.repetitors.info/repetitor/ct-po-matematike/"
+  },
+  {
+   "at": 1798146095681,
+   "kind": "typed",
+   "text": "математика, ЦТ/ЦЭ, Минск",
+   "site": "profi-bel.by",
+   "url": "https://profi-bel.by/repetitor/ct/ct-po-matematike/"
+  },
+  {
+   "at": 1798146126262,
+   "kind": "blocked",
+   "text": "did not open over Tor: could not open: net::ERR_TIMED_OUT",
+   "site": "profi-bel.by",
+   "url": "https://profi-bel.by/repetitor/ct/ct-po-matematike/"
+  },
+  {
+   "at": 1798146126262,
+   "kind": "note",
+   "text": "opening it directly from your address (it did not open over Tor)",
+   "site": "profi-bel.by"
+  },
+  {
+   "at": 1798146149412,
+   "kind": "checked",
+   "text": "0 tutors listed",
+   "site": "profi-bel.by",
+   "url": "https://profi-bel.by/repetitor/ct/ct-po-matematike/"
+  }
+ ]
+}

@@ -1,0 +1,282 @@
+{
+ "id": "d-watch-airpods-3-days",
+ "pass": true,
+ "notes": [
+  "ok: read as a 3-day price watch on AirPods Pro 2",
+  "ok: 3 shops read",
+  "ok: lowest price with its link",
+  "ok: the change since the last check",
+  "ok: no boxes, cases, single earbuds, parts or copies among the offers"
+ ],
+ "seconds": 90,
+ "answer": "**Проверка 1 из 3: AirPods Pro 2** — 3 сайтов\nДешевле всего сейчас: **90 р.** — Airpods Pro 2 Type-c Premium (На новейшем чипе). Гарантия. Доставка (новое, Минск, Центральный, 2026-12-24) — [kufar.by](https://www.kufar.by/item/1001294795)\n- [kufar.by](https://www.kufar.by/l?query=AirPods%20Pro%202): дешевле всего 90 р. — [объявление](https://www.kufar.by/item/1001294795)\n- [baraholka.onliner.by](https://baraholka.onliner.by/search.php?q=AirPods%20Pro%202): дешевле всего 300 р. — [объявление](https://baraholka.onliner.by/viewtopic.php?t=25957928)\n- [21vek.by](https://www.21vek.by/search/?term=AirPods%20Pro%202): дешевле всего 100 р. — [объявление](https://www.21vek.by/headphones/vti13airpodspro2anc_bingo_10212899.html?searchId=0Z3ZYXQNGWCGMA24PKZM2EQJTE)\n\n**Проверка 2 из 3: AirPods Pro 2** — 3 сайтов\nДешевле всего сейчас: **100 р.** — Беспроводные наушники Bingo VT-i13 AirPods Pro 2 ANC (белый) (новое, 31 декабря) — [21vek.by](https://www.21vek.by/headphones/vti13airpodspro2anc_bingo_10212899.html?searchId=0Z3ZYXS13ND3Q9RQNFSHZ8F32Y)\nДороже, чем в прошлый раз, на 10 р. (было 90 р. на kufar.by)\n- [kufar.by](https://www.kufar.by/l?query=AirPods%20Pro%202): дешевле всего 110 р. — [объявление](https://www.kufar.by/item/1102479055)\n- [baraholka.onliner.by](https://baraholka.onliner.by/search.php?q=AirPods%20Pro%202): дешевле всего 300 р. — [объявление](https://baraholka.onliner.by/viewtopic.php?t=25957928)\n- [21vek.by](https://www.21vek.by/search/?term=AirPods%20Pro%202): дешевле всего 100 р. — [объявление](https://www.21vek.by/headphones/vti13airpodspro2anc_bingo_10212899.html?searchId=0Z3ZYXS13ND3Q9RQNFSHZ8F32Y)",
+ "steps": [
+  {
+   "at": 1798146262348,
+   "kind": "typed",
+   "text": "AirPods Pro 2",
+   "site": "kufar.by",
+   "url": "https://www.kufar.by/l?query=AirPods%20Pro%202"
+  },
+  {
+   "at": 1798146262348,
+   "kind": "typed",
+   "text": "AirPods Pro 2",
+   "site": "baraholka.onliner.by",
+   "url": "https://baraholka.onliner.by/search.php?q=AirPods%20Pro%202"
+  },
+  {
+   "at": 1798146284688,
+   "kind": "blocked",
+   "text": "did not open over Tor: could not open: net::ERR_NETWORK_CHANGED",
+   "site": "kufar.by",
+   "url": "https://www.kufar.by/l?query=AirPods%20Pro%202"
+  },
+  {
+   "at": 1798146284688,
+   "kind": "note",
+   "text": "opening it directly from your address (it did not open over Tor)",
+   "site": "kufar.by"
+  },
+  {
+   "at": 1798146284702,
+   "kind": "blocked",
+   "text": "did not open over Tor: could not open: net::ERR_NETWORK_CHANGED",
+   "site": "baraholka.onliner.by",
+   "url": "https://baraholka.onliner.by/search.php?q=AirPods%20Pro%202"
+  },
+  {
+   "at": 1798146284703,
+   "kind": "note",
+   "text": "opening it directly from your address (it did not open over Tor)",
+   "site": "baraholka.onliner.by"
+  },
+  {
+   "at": 1798146295073,
+   "kind": "checked",
+   "text": "21 listings read",
+   "site": "baraholka.onliner.by",
+   "url": "https://baraholka.onliner.by/search.php?q=AirPods%20Pro%202"
+  },
+  {
+   "at": 1798146295114,
+   "kind": "typed",
+   "text": "AirPods Pro 2",
+   "site": "21vek.by",
+   "url": "https://www.21vek.by/search/?term=AirPods%20Pro%202"
+  },
+  {
+   "at": 1798146296665,
+   "kind": "checked",
+   "text": "49 listings read",
+   "site": "kufar.by",
+   "url": "https://www.kufar.by/l?query=AirPods%20Pro%202"
+  },
+  {
+   "at": 1798146325231,
+   "kind": "blocked",
+   "text": "did not open over Tor: could not open: net::ERR_TIMED_OUT",
+   "site": "21vek.by",
+   "url": "https://www.21vek.by/search/?term=AirPods%20Pro%202"
+  },
+  {
+   "at": 1798146325232,
+   "kind": "note",
+   "text": "opening it directly from your address (it did not open over Tor)",
+   "site": "21vek.by"
+  },
+  {
+   "at": 1798146333355,
+   "kind": "checked",
+   "text": "17 listings read",
+   "site": "21vek.by",
+   "url": "https://www.21vek.by/search/?term=AirPods%20Pro%202"
+  },
+  {
+   "at": 1798146333386,
+   "kind": "rejected",
+   "text": "Чехол uBear для наушников AirPods Pro 2, 1: an accessory or part (\"чехол\"), not the thing",
+   "site": "kufar.by"
+  },
+  {
+   "at": 1798146333386,
+   "kind": "rejected",
+   "text": "Беспроводные наушники AirPods Pro 2 Type-C чип JL (Аирподс, эирподс, air pods) к: a copy (\"чип jl\"), not the original",
+   "site": "kufar.by"
+  },
+  {
+   "at": 1798146333386,
+   "kind": "rejected",
+   "text": "Apple AirPods Pro 2 поддержка iOS (Аирподс, эирподс, air pods) беспроводные науш: a copy (\"копия\"), not the original",
+   "site": "kufar.by"
+  },
+  {
+   "at": 1798146333386,
+   "kind": "rejected",
+   "text": "Наушники Apple AirPods Pro 2: the shop files it under «Аудиотехника / Аксессуары для аудио», not the thing",
+   "site": "kufar.by"
+  },
+  {
+   "at": 1798146333387,
+   "kind": "rejected",
+   "text": "AIRPODS PRO 2: no price shown",
+   "site": "kufar.by"
+  },
+  {
+   "at": 1798146333387,
+   "kind": "rejected",
+   "text": "AirPods Pro 2 Type-C Premium 1:1 с новым чипом: a copy (\"1:1\"), not the original",
+   "site": "kufar.by"
+  },
+  {
+   "at": 1798146333387,
+   "kind": "rejected",
+   "text": "Airpods Pro 2 с имитацией шумоподавления + чехол в подарок + гарантия: a copy (\"имитацией\"), not the original",
+   "site": "kufar.by"
+  },
+  {
+   "at": 1798146333387,
+   "kind": "rejected",
+   "text": "AirPods Pro 2 LUXE iOS 17 Беспроводные наушники Apple (air pods эирподс, аир под: a copy (\"luxe\"), not the original",
+   "site": "kufar.by"
+  },
+  {
+   "at": 1798146333387,
+   "kind": "rejected",
+   "text": "Apple AirPods Pro 2 Copy IOS26 чип Blutrum: a copy (\"copy\"), not the original",
+   "site": "kufar.by"
+  },
+  {
+   "at": 1798146333387,
+   "kind": "rejected",
+   "text": "Наушники AirPods Pro 2 gen Premium ANC (JL, Airoha, Huilian) запечатаны с шумопо: a copy (\"jl\"), not the original",
+   "site": "kufar.by"
+  },
+  {
+   "at": 1798146333387,
+   "kind": "rejected",
+   "text": "Airpods Pro 2 с шумоподавлением Type-C/Lightning +Чехлы силиконовые/наушники/коп: a copy (\"копия\"), not the original",
+   "site": "kufar.by"
+  },
+  {
+   "at": 1798146333387,
+   "kind": "rejected",
+   "text": "Беспроводные наушники Apple AirPods Pro 2 / Белый / Люкс копия: a copy (\"люкс\"), not the original",
+   "site": "kufar.by"
+  },
+  {
+   "at": 1798146333388,
+   "kind": "typed",
+   "text": "AirPods Pro 2",
+   "site": "kufar.by",
+   "url": "https://www.kufar.by/l?query=AirPods%20Pro%202"
+  },
+  {
+   "at": 1798146333388,
+   "kind": "typed",
+   "text": "AirPods Pro 2",
+   "site": "baraholka.onliner.by",
+   "url": "https://baraholka.onliner.by/search.php?q=AirPods%20Pro%202"
+  },
+  {
+   "at": 1798146343199,
+   "kind": "checked",
+   "text": "21 listings read",
+   "site": "baraholka.onliner.by",
+   "url": "https://baraholka.onliner.by/search.php?q=AirPods%20Pro%202"
+  },
+  {
+   "at": 1798146343224,
+   "kind": "typed",
+   "text": "AirPods Pro 2",
+   "site": "21vek.by",
+   "url": "https://www.21vek.by/search/?term=AirPods%20Pro%202"
+  },
+  {
+   "at": 1798146347469,
+   "kind": "checked",
+   "text": "49 listings read",
+   "site": "kufar.by",
+   "url": "https://www.kufar.by/l?query=AirPods%20Pro%202"
+  },
+  {
+   "at": 1798146351748,
+   "kind": "checked",
+   "text": "17 listings read",
+   "site": "21vek.by",
+   "url": "https://www.21vek.by/search/?term=AirPods%20Pro%202"
+  },
+  {
+   "at": 1798146351765,
+   "kind": "rejected",
+   "text": "Чехол uBear для наушников AirPods Pro 2, 1: an accessory or part (\"чехол\"), not the thing",
+   "site": "kufar.by"
+  },
+  {
+   "at": 1798146351766,
+   "kind": "rejected",
+   "text": "Беспроводные наушники AirPods Pro 2 Type-C чип JL (Аирподс, эирподс, air pods) к: a copy (\"чип jl\"), not the original",
+   "site": "kufar.by"
+  },
+  {
+   "at": 1798146351766,
+   "kind": "rejected",
+   "text": "Apple AirPods Pro 2 поддержка iOS (Аирподс, эирподс, air pods) беспроводные науш: a copy (\"копия\"), not the original",
+   "site": "kufar.by"
+  },
+  {
+   "at": 1798146351766,
+   "kind": "rejected",
+   "text": "Наушники Apple AirPods Pro 2: the shop files it under «Аудиотехника / Аксессуары для аудио», not the thing",
+   "site": "kufar.by"
+  },
+  {
+   "at": 1798146351766,
+   "kind": "rejected",
+   "text": "AIRPODS PRO 2: no price shown",
+   "site": "kufar.by"
+  },
+  {
+   "at": 1798146351766,
+   "kind": "rejected",
+   "text": "AirPods Pro 2 Type-C Premium 1:1 с новым чипом: a copy (\"1:1\"), not the original",
+   "site": "kufar.by"
+  },
+  {
+   "at": 1798146351766,
+   "kind": "rejected",
+   "text": "Airpods Pro 2 с имитацией шумоподавления + чехол в подарок + гарантия: a copy (\"имитацией\"), not the original",
+   "site": "kufar.by"
+  },
+  {
+   "at": 1798146351766,
+   "kind": "rejected",
+   "text": "AirPods Pro 2 LUXE iOS 17 Беспроводные наушники Apple (air pods эирподс, аир под: a copy (\"luxe\"), not the original",
+   "site": "kufar.by"
+  },
+  {
+   "at": 1798146351766,
+   "kind": "rejected",
+   "text": "Apple AirPods Pro 2 Copy IOS26 чип Blutrum: a copy (\"copy\"), not the original",
+   "site": "kufar.by"
+  },
+  {
+   "at": 1798146351766,
+   "kind": "rejected",
+   "text": "Наушники AirPods Pro 2 gen Premium ANC (JL, Airoha, Huilian) запечатаны с шумопо: a copy (\"jl\"), not the original",
+   "site": "kufar.by"
+  },
+  {
+   "at": 1798146351766,
+   "kind": "rejected",
+   "text": "Airpods Pro 2 с шумоподавлением Type-C/Lightning +Чехлы силиконовые/наушники/коп: a copy (\"копия\"), not the original",
+   "site": "kufar.by"
+  },
+  {
+   "at": 1798146351766,
+   "kind": "rejected",
+   "text": "Беспроводные наушники Apple AirPods Pro 2 / Белый / Люкс копия: a copy (\"люкс\"), not the original",
+   "site": "kufar.by"
+  }
+ ]
+}
