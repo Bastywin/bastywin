@@ -694,6 +694,12 @@ export class LeadRunner {
       batch.push(c)
     }
     if (!batch.length) return false
+    // a list whose search title already names businesses like ours ("Маникюр в Самаре — 2ГИС") is not opened: it3
+    // 12-24 opened 23 such directories in one run (a site window each) to skip them after reading
+    const rivals = batch.filter((c) => c.kind === 'list' && listOfRivals(c.title, run.profile!))
+    for (const c of rivals) await this.log('info', `skipped ${c.url}: a list of businesses like ours`)
+    batch.splice(0, batch.length, ...batch.filter((c) => !rivals.includes(c)))
+    if (!batch.length) return true
     const pages = await Promise.all(batch.map((c) => (SNIPPET_ONLY.test(domainOf(c.url)) ? Promise.resolve(undefined) : this.readPage(c.url))))
     for (let i = 0; i < batch.length; i++) {
       const c = batch[i]
