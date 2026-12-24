@@ -312,3 +312,19 @@ describe('who the thing is for (it5 12-24: an adult bike search kept a 20" child
     expect(partName('Велосипед Stels 26"', BIKE)).toBeUndefined()
   })
 })
+
+describe('the price limit written without the money (it5 12-24: 28 iPhones skipped as "not до 30 000")', () => {
+  const PHONE = 'Куплю б/у iPhone 13 на 128 ГБ в Москве, недорого, до 30 000 рублей. Найди объявления.'
+  it('is the price, checked once by code, never a name with "30" and "000"', () => {
+    const must = ['б/у', 'iPhone 13', '128 ГБ', 'до 30 000']
+    const checks = requestChecks(PHONE, must, 'iPhone 13', ['Москва'])
+    expect(checks.price).toEqual({ max: 30000, cur: 'RUB' })
+    expect((checks.named ?? []).some((n) => n.cond === 'до 30 000')).toBe(false)
+    const conds = withChecks(must, checks, () => false)
+    expect(conds).toEqual(['128 ГБ', 'б/у', 'iPhone 13', 'до 30000 ₽'])
+    expect(codeVerdict('128 ГБ', checks, () => false, [], [], 'Apple/iPhone 13 128 ГБ, синий, Восстановленный')).toBe('yes')
+    expect(codeVerdict('128 ГБ', checks, () => false, [], [], 'Apple iPhone 13 256 ГБ')).toBe('no')
+    // another limit stays what it is
+    expect(withChecks(['до 25 000'], checks, () => false)).toContain('до 25 000')
+  })
+})

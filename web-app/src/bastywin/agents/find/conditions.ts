@@ -239,6 +239,19 @@ export function isPriceCond(cond: string): boolean {
   return Boolean(priceLimit(cond))
 }
 
+/**
+ * The request's price limit as a plan writes it without the money ("до 30 000" for "до 30 000 рублей"). Not seen as
+ * the price, it was checked as a name with "30" and "000" in it (it5 12-24: 28 iPhones skipped as "not до 30 000").
+ */
+export function samePrice(cond: string, price?: PriceLimit): boolean {
+  if (isPriceCond(cond)) return true
+  if (!price) return false
+  const m = cond.replace(/\u00a0/g, ' ').match(new RegExp(`(?<![\\p{L}])${LIMIT_WORD}\\s*${AMOUNT}`, 'iu'))
+  if (!m) return false
+  const n = priceAmount(m[1]) * (m[2] ? 1000 : 1)
+  return n === price.max
+}
+
 const TRAVEL = /(?:авиа|билет|рейс|перел[её]т|пере[её]зд|поезд|самол[её]т|автобус|электрич|добрат|доехат|долетет|улетет|лететь|ехать|поездк|путешеств|трансфер|такси|маршрут|отправл|вылет)|\b(?:fly|flights?|flying|tickets?|trains?|bus(?:es)?|travel\w*|trips?|routes?|transfer|fares?|drive|driving|ride|get|getting|go|going|ferry|journey)\b/i
 const ANY = /^(?:any(?:\s|$)|anywhere|everywhere|somewhere|wherever|all\s|европ|любо|куда угодно|куда-нибудь|везде)/i
 const SPLIT = /\s+(?:or|и|или|and)\s+|\s*[/,]\s*/i
@@ -637,7 +650,7 @@ export function requestChecks(description: string, must: string[], item = '', pl
   const specs = requestSpecs(description)
   const audience = requestAudience(description)
   const named = [item, ...must]
-    .filter((m) => m && !priceLimit(m) && !datesIn(m).length && !isYearCond(m, year) && !specs.some((sp) => specCovers(sp, m)))
+    .filter((m) => m && !samePrice(m, price) && !datesIn(m).length && !isYearCond(m, year) && !specs.some((sp) => specCovers(sp, m)))
     .map((cond) => ({ cond, tokens: namedTokens(cond, description, places) }))
     .filter((n) => n.tokens.length)
   return {
@@ -666,7 +679,9 @@ function specCovers(spec: Spec, cond: string): boolean {
 export function withChecks(must: string[], checks: Checks, isDate: (c: string) => boolean): string[] {
   const specs = checks.specs ?? []
   // a size the request asks for, as it writes it, in place of the plan's part of it ("R16" for "205/55 R16")
-  const rest = must.filter((m) => !(checks.dates && isDate(m)) && !isTripCond(m, checks.trip) && !specs.some((sp) => specCovers(sp, m)))
+  const rest = must.filter(
+    (m) => !(checks.dates && isDate(m)) && !isTripCond(m, checks.trip) && !specs.some((sp) => specCovers(sp, m)) && (isPriceCond(m) || !samePrice(m, checks.price))
+  )
   const price = checks.price && !rest.some(isPriceCond) ? [priceText(checks.price, /[А-Яа-яЁё]/.test(must.join(' ')))] : []
   // who it is for, unless a condition already says it ("взрослый велосипед")
   const aud = checks.audience
