@@ -255,9 +255,16 @@ describe('task test set: a scripted run of each find task', () => {
       expect(queries.length).toBeGreaterThan(0)
       if (planned.profile!.resultKind === 'offer') expect(queries).toContain(s.request.trim().slice(0, 120).trim())
       if (s.lang === 'ru') for (const q of queries) expect(q).not.toMatch(EN_FILLER)
-      // the summary is asked for in the request's language, once a day for daily tasks
-      expect(w.summaryLangs.length).toBe(s.days ?? 1)
-      expect(new Set(w.summaryLangs)).toEqual(new Set([s.lang]))
+      // the summary is in the request's language, once a day for daily tasks; a purchase's is written by code, with
+      // the prices and links
+      if (planned.profile!.resultKind === 'offer') {
+        expect(w.summaryLangs.length).toBe(0)
+        expect(/[а-яё]/i.test(done.summary ?? '')).toBe(s.lang === 'ru')
+        expect(done.summary).toContain('https://alpha.example/')
+      } else {
+        expect(w.summaryLangs.length).toBe(s.days ?? 1)
+        expect(new Set(w.summaryLangs)).toEqual(new Set([s.lang]))
+      }
       expect(done.summary).toBeTruthy()
       if (s.days) expect(done.summaries).toHaveLength(s.days)
       if (s.alertBelow) expect(done.alert).toMatchObject({ name: 'Alpha', price: w.low })

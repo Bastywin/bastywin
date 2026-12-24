@@ -20,6 +20,7 @@ import { aboutPlan, anglesPrompt, asPlan, doubtfulNo, focusText, isRoute, isDate
 import { nextDaily } from './schedule'
 import { checkDates, checkPrice, checkTrip, codeChecked, codeVerdict, echoes } from './conditions'
 import { queryKey, uselessQuery } from './queries'
+import { offerDigest } from './digest'
 import { money, shopDigest } from '../../browse/recipes/shops'
 
 /**
@@ -346,6 +347,15 @@ export class FindRunner {
       const text = ru
         ? `Ничего подходящего не нашлось${must ? ` (${must})` : ''}. Запросов: ${run.stats.queries}, прочитано страниц: ${run.stats.pages}.`
         : `Nothing found that fits${must ? ` (${must})` : ''}. Searches: ${run.stats.queries}, pages read: ${run.stats.pages}.`
+      const fresh = await this.run()
+      fresh.summary = text
+      if (fresh.schedule) fresh.summaries = [...(fresh.summaries ?? []), { at: this.deps.now(), text }]
+      await this.save(fresh)
+      return text
+    }
+    // a purchase: the offers with their prices and links, written by code (nothing to invent)
+    if (run.profile.resultKind === 'offer') {
+      const text = offerDigest(run.profile, results, { ru: this.ru(run), good: GOOD_FIT, since: run.schedule ? since : undefined, queries: run.stats.queries, pages: run.stats.pages })
       const fresh = await this.run()
       fresh.summary = text
       if (fresh.schedule) fresh.summaries = [...(fresh.summaries ?? []), { at: this.deps.now(), text }]
