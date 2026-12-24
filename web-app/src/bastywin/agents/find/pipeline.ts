@@ -77,10 +77,37 @@ export function lookupQuery(name: string, thing: string | undefined, location: s
   return [name, said ? '' : words.join(' '), placeOf(location)].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim()
 }
 
+/**
+ * An offer listed under its poster's name ("mfreeze", "Иван П.": no number, one or two words) is named by the first
+ * sentence of its note, when that names the thing. A train or a model ("Ласточка 752") keeps its name.
+ */
+export function offerName(name: string, note: string, p: Profile): string {
+  if (p.resultKind !== 'offer' || aboutPlan(name, p) || /\d/.test(name) || name.trim().split(/\s+/).length > 2) return name
+  const first = note
+    .split(/(?<=[.!?])\s+|\n/)[0]
+    .replace(/^(?:продаю|продам|продаётся|продается|sell(?:ing)?|for sale:?)\s+/i, '')
+    .replace(/[.!]+$/, '')
+    .trim()
+  return first.length >= 6 && first.length <= 90 && aboutPlan(first, p) ? first : name
+}
+
+/**
+ * The sites the shop step could not read, from its log line ("shops of RU: 7 offers kept; not read: avito.ru: the shop
+ * limited access (…); ozon.ru: asks to confirm …"): the answer names them (it6 12-24: Avito, Ozon and DNS were not
+ * read and the answer did not say).
+ */
+export function shopsNotRead(line: string): string[] {
+  const m = line.match(/^shops of [^:]+: [^;]*; not read: ([\s\S]+)$/)
+  if (!m) return []
+  return [...m[1].matchAll(/(?:^|;\s*)([a-z0-9-]+(?:\.[a-z0-9-]+)+)(?=:)/gi)].map((x) => x[1].toLowerCase())
+}
+
 export class FindRunner {
   private lastSearch = 0
   /** Sites whose pages came back as a block page in this run: not asked again. */
   private blockedHosts = new Set<string>()
+  /** Sites the browse layer's shop step could not read (named in the answer, never skipped by the page reader). */
+  private notRead = new Set<string>()
   private engineFails: Record<string, number> = {}
   private engineRestUntil: Record<string, number> = {}
   private searchCount = 0
@@ -185,7 +212,10 @@ export class FindRunner {
       if (run.brief.shops && this.deps.shops) return this.shopRun(run, signal)
       if (!began && this.deps.browse) {
         began = true
-        await this.deps.browse.begin(run, this.gated(run), signal, (t) => void this.log('read', t))
+        await this.deps.browse.begin(run, this.gated(run), signal, (t) => {
+          for (const h of shopsNotRead(t)) this.notRead.add(h)
+          void this.log('read', t)
+        })
         await this.recount(run)
       }
       if (run.deadline && this.deps.now() >= run.deadline) return run.schedule ? this.endDay(run) : this.finish(run, 'time')
@@ -349,7 +379,7 @@ export class FindRunner {
       // nothing kept: say so plainly, with what was asked and how much was searched (a top agent never goes silent)
       const ru = this.ru(run)
       const must = (run.profile.must ?? []).join(', ')
-      const blocked = [...this.blockedHosts].slice(0, 6).join(', ')
+      const blocked = [...new Set([...this.blockedHosts, ...this.notRead])].slice(0, 6).join(', ')
       const text = ru
         ? `Ничего подходящего не нашлось${must ? ` (${must})` : ''}.${blocked ? ` Не прочитаны (сайт не пустил): ${blocked}.` : ''} Запросов: ${run.stats.queries}, прочитано страниц: ${run.stats.pages}.`
         : `Nothing found that fits${must ? ` (${must})` : ''}.${blocked ? ` Not read (the site refused the visit): ${blocked}.` : ''} Searches: ${run.stats.queries}, pages read: ${run.stats.pages}.`
@@ -361,7 +391,7 @@ export class FindRunner {
     }
     // a purchase: the offers with their prices and links, written by code (nothing to invent)
     if (run.profile.resultKind === 'offer') {
-      const text = offerDigest(run.profile, results, { ru: this.ru(run), good: GOOD_FIT, since: run.schedule ? since : undefined, queries: run.stats.queries, pages: run.stats.pages, blocked: [...this.blockedHosts] })
+      const text = offerDigest(run.profile, results, { ru: this.ru(run), good: GOOD_FIT, since: run.schedule ? since : undefined, queries: run.stats.queries, pages: run.stats.pages, blocked: [...this.blockedHosts, ...this.notRead] })
       const fresh = await this.run()
       fresh.summary = text
       if (fresh.schedule) fresh.summaries = [...(fresh.summaries ?? []), { at: this.deps.now(), text }]
@@ -851,11 +881,14 @@ export class FindRunner {
     let otherRoute = 0
     const entries = answer?.entries ?? []
     for (const e of entries) {
-      const name = e.name?.trim() ?? ''
-      if (!name || places.has(name.toLowerCase()) || (host.length > 3 && name.toLowerCase() === host)) continue
-      if (!plausibleName(name, text)) continue
+      const name0 = e.name?.trim() ?? ''
+      if (!name0 || places.has(name0.toLowerCase()) || (host.length > 3 && name0.toLowerCase() === host)) continue
+      if (!plausibleName(name0, text)) continue
       // "math tutor" is what we look for, not one of them (a directory's own search page)
-      if (this.genericName(p, name)) continue
+      if (this.genericName(p, name0)) continue
+      // a forum's list names the poster ("mfreeze": "Велосипед Scott Voltage YZ1 Disc 2005. Цена 7000"): an offer is
+      // named by what it sells (it6 12-24)
+      const name = offerName(name0, e.note ?? '', p)
       // a part or an accessory named after the thing ("Toyota RAV4 floor mat")
       if (p.resultKind === 'offer' && partName(name, run.brief.description)) {
         offTopic++

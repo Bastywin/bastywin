@@ -3,7 +3,7 @@ import { MemoryStore } from '../leads/memoryStore'
 import { looksLikeList, newRun, urlKey, type Deps } from '../leads/pipeline'
 import type { Prompt } from '../leads/prompts'
 import type { Hit } from '../leads/types'
-import { FindRunner, GOOD_FIT, lookupQuery, townKey } from './pipeline'
+import { FindRunner, GOOD_FIT, lookupQuery, offerName, shopsNotRead, townKey } from './pipeline'
 import { placeOf } from '../leads/pipeline'
 import { aboutPlan, asPlan, marketOf, namedMarkets, otherMarket, doubtfulNo, focusText, isDateCond, isRoute, isPreference, latinNames, priceNumber, priceOf, seedQueries, wantsToBuy, allowedOnly } from './prompts'
 import { nextDaily, parseAt } from './schedule'
@@ -648,5 +648,19 @@ describe('it5 12-24 tyre and dishwasher plans', () => {
     expect(plan.triggers).toContain('б/у')
     expect(plan.checks?.trip).toBeUndefined()
     expect(plan.checks?.specs?.[0].values).toEqual([205, 55, 16])
+  })
+})
+
+describe('it6 12-24 ru-bike-week: a forum poster as the offer, the shops not read left unsaid', () => {
+  const bike = { item: 'велосипед', segments: ['велосипед'], keywords: [], resultKind: 'offer' } as never
+  it('an offer listed under its poster is named by what it sells', () => {
+    expect(offerName('mfreeze', 'Велосипед Scott Voltage YZ1 Disc 2005. Цена 7000. Состояние неизвестно.', bike)).toBe('Велосипед Scott Voltage YZ1 Disc 2005')
+    expect(offerName('Велосипед Stels Navigator', 'Цена 5000', bike)).toBe('Велосипед Stels Navigator')
+    expect(offerName('mfreeze', 'Цена 7000, звоните', bike)).toBe('mfreeze')
+  })
+  it('reads the sites the shop step could not read', () => {
+    const line = 'shops of RU: 7 offers kept; not read: avito.ru: the shop limited access ("доступ ограничен"); ozon.ru: asks to confirm you are human (the page shows a CAPTCHA); not passed; dns-shop.ru: the shop refused the visit (error 403)'
+    expect(shopsNotRead(line)).toEqual(['avito.ru', 'ozon.ru', 'dns-shop.ru'])
+    expect(shopsNotRead('shops of RU: 7 offers kept')).toEqual([])
   })
 })
