@@ -7,7 +7,8 @@ import { PageBook, withEvidence } from './evidence'
 import { contactLines, readTaskPage, type RouteAsk, type TaskPageOptions } from './taskPage'
 import { kiwiPlace } from './recipes/kiwi'
 import { stepLine, Trace } from './trace'
-import { departureResults, keepResults, TRIP_WORDS, tripFlights, tripOf, type TripAsk } from './trips'
+import { departureResults, keepResults, raspPlan, raspResults, TRIP_WORDS, tripFlights, tripOf, type TripAsk } from './trips'
+import { RASP, searchRasp } from './recipes/rasp'
 import { buyPrompt, homeCountry, maxPriceOf, productOf, shopCountry } from './intent'
 import { money, searchShops, type BuyQuery, type BuyResult } from './recipes/shops'
 import { SHOPS } from './recipes/shops.data'
@@ -275,6 +276,20 @@ export function taskBrowse(o: TaskBrowseOptions): { browse: TaskBrowse; book: Pa
         `trip: ${trip.from} → ${trip.to}, ${trip.out}${trip.back ? ` – ${trip.back}` : ''} (${trip.transport}): ` +
           (place ? "dates go into each ticket site's own search" : `${trip.toKind === 'country' ? 'a country' : 'no one place'} to go to: Kiwi's anywhere page; ticket sites by the search only`)
       )
+      // Russia and its neighbours: Yandex Schedules by address (it3: every Russian ticket site's form gave nothing, and
+      // Kiwi has no domestic flights there); planes, trains and buses as asked. Kiwi still runs for flights.
+      const rasp = raspPlan(trip)
+      if (rasp.length) {
+        try {
+          const deps = await o.deps(trace, lang, signal)
+          const r = await searchRasp(deps, rasp)
+          const kept = await keepResults(store, run.id, raspResults(r.trips, lang), `${trip.from} → ${trip.to}`, RASP, (o.now ?? Date.now)())
+          log(`${RASP}: ${kept} trips kept${r.blocked.length ? ` (blocked: ${r.blocked.map((b) => b.why).join('; ')})` : ''}`)
+        } catch (e) {
+          log(`${RASP} not read: ${String((e as Error)?.message ?? e).slice(0, 120)}`)
+        }
+        if (signal.aborted) return
+      }
       if (trip.transport !== 'flight' && trip.transport !== 'any') return
       try {
         const deps = await o.deps(trace, lang, signal)

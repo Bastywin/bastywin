@@ -6,6 +6,7 @@ import { hasContact, refusedWhy, taskBrowse } from './taskBrowse'
 import { MemoryStore } from '../agents/leads/memoryStore'
 import { newRun, type Page } from '../agents/leads/pipeline'
 import type { Lead } from '../agents/leads/types'
+import { raspUrl } from './recipes/rasp'
 
 /** The same small made-up pages as taskPage.test.ts; the plain reads are strings here. */
 const SITE = [
@@ -136,5 +137,29 @@ describe('a host that refused is skipped for the rest of the run, and said once 
     await tb.browse.begin(newRun({ description: 'настройщик пианино', hours: 0.5, maxLeads: 0, mode: 'find' }, at), tb.store(store), new AbortController().signal, () => undefined)
     await expect(tb.browse.open('https://deny.example/a')).rejects.toThrow('blocked: HTTP 403')
     expect(r.asked.length).toBe(asked + 1)
+  })
+})
+
+describe('a trip inside Russia and its neighbours: Yandex Schedules read by address (it3: every Russian ticket form gave nothing)', () => {
+  it('a train task keeps each trip with its price, day and link, marked by its page; Kiwi is not asked for a train', async () => {
+    const engine = new FixtureEngine([{ match: (u) => u.startsWith('https://rasp.yandex.ru/search/train/'), file: 'rasp-train-minsk-grodno.html' }])
+    const llm = async () => ({ from: [{ name: 'Минск', city: 'Minsk', country: 'Belarus' }], to: { name: 'Гродно', city: 'Grodno', country: 'Belarus', kind: 'place' } })
+    const tb = taskBrowse({ deps: (trace) => deps(engine, trace), llm, now: () => at })
+    const store = new MemoryStore()
+    const run = newRun({ description: 'билет на поезд из Минска в Гродно 27 декабря', hours: 0.5, maxLeads: 0, mode: 'find' }, at)
+    run.profile = { offer: '', sellerWords: [], summary: '', buyerKind: 'both', segments: ['поезд'], roles: [], triggers: [], areas: ['Минск', 'Гродно'], languages: [], keywords: [], exclude: [], item: 'билет на поезд', must: [], fields: ['цена'], resultKind: 'offer' }
+    await store.putRun(run)
+    const s = tb.store(store)
+    const lines: string[] = []
+    await tb.browse.begin(run, s, new AbortController().signal, (l) => lines.push(l))
+    expect(lines).toContain('rasp.yandex.ru: 4 trips kept')
+    expect(engine.opened.map((o) => o.url)).toEqual([raspUrl('train', 'Минск', 'Гродно', '2026-12-27')])
+    const leads = await s.leads(run.id)
+    expect(leads).toHaveLength(4)
+    expect(leads.every((l) => l.evidence === 'page' && l.key.startsWith('trip:rasp|train|'))).toBe(true)
+    expect(leads.find((l) => l.name.startsWith('633Б'))?.facts?.slice(0, 2)).toEqual([
+      { label: 'цена', value: '417 ₽' },
+      { label: 'отправление', value: '27.12 23:27, Минск-Пасс.' },
+    ])
   })
 })

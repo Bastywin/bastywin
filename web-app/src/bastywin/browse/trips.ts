@@ -5,6 +5,7 @@ import { parseDates } from './dates'
 import { maxPriceOf, type Llm } from './intent'
 import { countrySlug, curSign, EUROPE, kiwiPlace, legText, searchAnywhere, searchFlights, type Destination, type FlightResult, type Trip } from './recipes/kiwi'
 import type { BrowseDeps } from './engine'
+import { raspCountry, raspUrl, type RaspKind, type RaspSearch, type RaspTrip } from './recipes/rasp'
 import type { Departure } from './taskPage'
 import type { FlightOffer } from './types'
 
@@ -271,6 +272,50 @@ export function anywhereResults(list: Destination[], region: string | undefined,
       { label: ru ? 'цена' : 'price', value: money(d.price, d.currency) },
       // the route and the day the page showed, in one line as Kiwi's fares have it ("Dubrovnik → Barcelona 26.12")
       { label: ru ? 'рейс' : 'flight', value: `${d.from} → ${d.name}${d.date ? ` ${d.date.split('-').reverse().slice(0, 2).join('.')}` : ''}` },
+    ],
+  }))
+}
+
+/**
+ * Yandex Schedules for a trip between two places of Russia and its neighbours: the kinds of transport asked ('any' =
+ * plane, train and bus), the person's own place words when Cyrillic (else the English city), the day out (each day of
+ * a range, as many as fit in 6 searches) and the day back the other way. Empty for any other trip.
+ */
+export function raspPlan(ask: TripAsk): RaspSearch[] {
+  if (ask.toKind && ask.toKind !== 'place') return []
+  if (!ask.fromEn || !ask.toEn || !raspCountry(ask.fromEn.country) || !raspCountry(ask.toEn.country)) return []
+  const kinds: RaspKind[] = ask.transport === 'flight' ? ['plane'] : ask.transport === 'train' ? ['train'] : ask.transport === 'bus' ? ['bus'] : ['plane', 'train', 'bus']
+  const word = (named: string, en: { city: string }) => (/[а-яёіўєї]/i.test(named) ? named : en.city || named)
+  const from = word(ask.from, ask.fromEn)
+  const to = word(ask.to, ask.toEn)
+  const outDays = ask.flexOut ? days(ask.out, ask.back, Math.max(1, Math.floor(6 / kinds.length))) : [ask.out]
+  const plan: RaspSearch[] = []
+  for (const day of outDays) for (const kind of kinds) plan.push({ kind, from, to, day, url: raspUrl(kind, from, to, day) })
+  if (ask.back && !ask.flexOut) for (const kind of kinds) plan.push({ kind, from: to, to: from, day: ask.back, url: raspUrl(kind, to, from, ask.back) })
+  return plan
+}
+
+/** Yandex Schedules' trips: each its own result, priced ones cheapest first, with its day, times and stations. */
+export function raspResults(list: RaspTrip[], lang: 'en' | 'ru'): Kept[] {
+  const ru = lang === 'ru'
+  const kind = (k: RaspKind) => (ru ? { plane: 'самолёт', train: 'поезд', bus: 'автобус' } : { plane: 'plane', train: 'train', bus: 'bus' })[k]
+  const dm = (iso: string) => iso.split('-').reverse().slice(0, 2).join('.')
+  const sorted = [...list].sort((a, b) => (a.price ?? Infinity) - (b.price ?? Infinity) || `${a.date} ${a.dep}`.localeCompare(`${b.date} ${b.dep}`))
+  return sorted.slice(0, 40).map((t, i) => ({
+    key: `trip:rasp|${t.kind}|${t.number || t.carrier}|${t.date}|${t.dep}|${t.from}|${t.to}|${t.price ?? ''}`,
+    name: `${[t.number, t.carrier].filter(Boolean).join(' ') || kind(t.kind)}: ${t.from} → ${t.to}`,
+    // the search's route as the page names it, so the route is the page's own words
+    what: `rasp.yandex.ru · ${kind(t.kind)}${t.route ? ` · ${t.route}` : ''}${t.model ? ` · ${t.model}` : ''}`,
+    location: `${t.from} — ${t.to}`,
+    fit: t.price !== undefined ? Math.max(60, 85 - i) : 55,
+    why: t.price !== undefined ? '' : ru ? 'цена на сайте не указана' : 'the site shows no price',
+    url: t.url,
+    facts: [
+      ...(t.price !== undefined ? [{ label: ru ? 'цена' : 'price', value: money(t.price, t.currency ?? 'RUB') }] : []),
+      { label: ru ? 'отправление' : 'departs', value: `${dm(t.date)} ${t.dep}${t.from ? `, ${t.from}` : ''}` },
+      { label: ru ? 'прибытие' : 'arrives', value: `${dm(t.arrDate)} ${t.arr}${t.to ? `, ${t.to}` : ''}` },
+      ...(t.duration ? [{ label: ru ? 'в пути' : 'duration', value: t.duration }] : []),
+      ...(t.fares.length > 1 ? [{ label: ru ? 'классы' : 'fares', value: t.fares.map((f) => `${f.cls || '?'} ${money(f.price, f.currency)}`).join('; ') }] : []),
     ],
   }))
 }
