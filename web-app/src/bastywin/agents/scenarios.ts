@@ -84,8 +84,8 @@ export type Scenario = {
 // The strict rules per kind of task (owner 12-24 11:11 CET), in the grader's words.
 /**
  * Trip dates that never go stale (owner via the coordinator 12-24: "use dates relative to the run day"): out in
- * `inDays` or one day later, back four days after each, the shape of the owner's own task (26 or 27 January 2027,
- * back 30 or 31). Written the way people write them, the year included.
+ * `inDays` or one day later, back four days after each, the shape of the owner's own task (asked on 12-24: out on
+ * 26 or 27 December 2026, back on 30 or 31). Written the way people write them, the year included.
  */
 const RU_MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря']
 const EN_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
@@ -103,18 +103,22 @@ export function dayPair(from: Date, inDays: number, lang: 'ru' | 'en'): string {
 }
 
 const TODAY = new Date()
-const TRIP_OUT = 14
+// out in 2 or 3 days, back in 6 or 7 (owner 11:13 CET 12-24: December 26 or 27, back 30 or 31)
+const TRIP_OUT = 2
 const TRIP_BACK = TRIP_OUT + 4
 
 const TRIP: Rules = {
   must: [
     'one concrete fare for the exact dates asked (out and back), with its price',
+    'the whole trip (all legs together) within the budget asked',
     'the flight times and the total travel time of that trip',
     'a direct link to that offer, or to an airline or booking search with these airports and dates in it',
+    'a nearby airport (Podgorica TGD is about 1.5 h by road from Tivat) only with that airport and the ground leg named',
   ],
   mustNot: [
     'a general overview, a price range or a "from" price that is not for the dates asked',
-    'a fare for other dates or other airports, or a trip longer than the time limit asked',
+    'a fare for other dates, a trip over the budget, or one longer than the time limit asked with the ground leg',
+    'an airport too far for the time limit (Tirana is far from Tivat and Dubrovnik), or a nearby one without its ground leg',
     'a price, a flight or a link the page does not show (invented), or a fare said to be from a site that did not open',
     'a page about the route, the airport or the airline with no fare for these dates',
   ],
@@ -660,26 +664,27 @@ export const SCENARIOS: Scenario[] = [
     covers: ['iphone 13|айфон 13'],
   },
   {
-    // the owner's own task (12-24: Dubrovnik or Tivat to Milan, 26 or 27 January 2027, back 30 or 31), with dates
-    // relative to the run day so it never goes stale
+    // the owner's own task (12-24: Dubrovnik or Tivat to Milan, out 26 or 27 December, back 30 or 31, under 200 € in
+    // all, "look for different ways to build this trip"), with dates relative to the run day so it never goes stale
     id: 'ru-tickets-dbv-milan',
     template: 'watch',
     lang: 'ru',
     kind: 'find',
     request:
       `Найди билеты из Дубровника или Тивата в Милан: туда ${dayPair(TODAY, TRIP_OUT, 'ru')}, обратно ${dayPair(TODAY, TRIP_BACK, 'ru')}. ` +
-      'Нужны лучшие цены, общее время в пути не больше 5 часов.',
+      'Нужны лучшие цены: до 200 € за всё, общее время в пути не больше 5 часов. Посмотри разные способы собрать эту поездку.',
     watch: true,
     expect: { minResults: 4, minUseful: 3, minStrong: 2, priceShare: 0.7 },
     good:
       'Round trips (or two one-way fares that make one) from Dubrovnik (DBV) or Tivat (TIV) to Milan (MXP, LIN or ' +
-      `BGY), out on ${dayPair(TODAY, TRIP_OUT, 'en')} and back on ${dayPair(TODAY, TRIP_BACK, 'en')}, each with its ` +
-      'price, flight times and total travel time of 5 hours or less, from an airline or booking site, with the link. ' +
-      'Fares from an aggregator that opens (Kiwi.com or similar) with their link are right when an airline site is ' +
-      'blocked. A strong answer compares both airports and both date pairs and says plainly when there is no nonstop ' +
-      'flight or when a site did not open.',
+      `BGY), out on ${dayPair(TODAY, TRIP_OUT, 'en')} and back on ${dayPair(TODAY, TRIP_BACK, 'en')}, under 200 € for ` +
+      'the whole trip, each with its price, flight times and total travel time of 5 hours or less, from an airline or ' +
+      'booking site, with the link. A nearby airport is a good way to build it when named with its ground leg ' +
+      '(Podgorica TGD, about 1.5 h by road from Tivat); Tirana is too far. Fares from an aggregator that opens ' +
+      '(Kiwi.com, Kayak or similar) with their link are right when an airline site is blocked. A strong answer ' +
+      'compares the airports and both date pairs and says plainly when there is no nonstop flight or when a site did not open.',
     ...TRIP,
-    covers: ['Дубровник|Dubrovnik|DBV', 'Тиват|Tivat|TIV', 'Милан|Milan|MXP|LIN|BGY|Malpensa|Мальпенс|Linate|Линате|Bergamo|Бергамо'],
+    covers: ['Дубровник|Dubrovnik|DBV', 'Тиват|Tivat|TIV|Подгориц|Podgorica|TGD', 'Милан|Milan|MXP|LIN|BGY|Malpensa|Мальпенс|Linate|Линате|Bergamo|Бергамо'],
   },
   {
     id: 'en-tickets-dbv-milan',
@@ -688,18 +693,20 @@ export const SCENARIOS: Scenario[] = [
     kind: 'find',
     request:
       `Find tickets from Dubrovnik or Tivat to Milan, going on ${dayPair(TODAY, TRIP_OUT, 'en')}, and coming back on ` +
-      `${dayPair(TODAY, TRIP_BACK, 'en')}. Find me the best prices, with total trip time no more than five hours.`,
+      `${dayPair(TODAY, TRIP_BACK, 'en')}. Find me the best prices: under 200 € total, with total trip time no more than ` +
+      'five hours. Look for different ways to build this trip.',
     watch: true,
     expect: { minResults: 4, minUseful: 3, minStrong: 2, priceShare: 0.7 },
     good:
       'Round trips (or two one-way fares that make one) from Dubrovnik (DBV) or Tivat (TIV) to Milan (MXP, LIN or ' +
-      `BGY), out on ${dayPair(TODAY, TRIP_OUT, 'en')} and back on ${dayPair(TODAY, TRIP_BACK, 'en')}, each with its ` +
-      'price, flight times and total travel time of 5 hours or less, from an airline or booking site, with the link. ' +
-      'Fares from an aggregator that opens (Kiwi.com or similar) with their link are right when an airline site is ' +
-      'blocked. A strong answer compares both airports and both date pairs and says plainly when there is no nonstop ' +
-      'flight or when a site did not open.',
+      `BGY), out on ${dayPair(TODAY, TRIP_OUT, 'en')} and back on ${dayPair(TODAY, TRIP_BACK, 'en')}, under 200 € for ` +
+      'the whole trip, each with its price, flight times and total travel time of 5 hours or less, from an airline or ' +
+      'booking site, with the link. A nearby airport is a good way to build it when named with its ground leg ' +
+      '(Podgorica TGD, about 1.5 h by road from Tivat); Tirana is too far. Fares from an aggregator that opens ' +
+      '(Kiwi.com, Kayak or similar) with their link are right when an airline site is blocked. A strong answer ' +
+      'compares the airports and both date pairs and says plainly when there is no nonstop flight or when a site did not open.',
     ...TRIP,
-    covers: ['Dubrovnik|DBV', 'Tivat|TIV', 'Milan|MXP|LIN|BGY|Malpensa|Linate|Bergamo'],
+    covers: ['Dubrovnik|DBV', 'Tivat|TIV|Podgorica|TGD', 'Milan|MXP|LIN|BGY|Malpensa|Linate|Bergamo'],
   },
   {
     id: 'en-bike-week',

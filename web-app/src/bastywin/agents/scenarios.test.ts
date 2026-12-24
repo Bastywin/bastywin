@@ -171,15 +171,20 @@ describe('task test set: everyday needs under the strict rules (owner 12-24: "tr
 
   it('writes trip dates relative to the run day, as people write them, so the ticket task never goes stale', async () => {
     const { dayPair } = await import('./scenarios')
-    // the owner's own dates (26 or 27 January 2027, back 30 or 31) from the day he asked
+    // the owner's own dates (out 26 or 27 December 2026, back 30 or 31) from the day he asked
     const asked = new Date(Date.UTC(2026, 11, 24))
-    expect(dayPair(asked, 33, 'ru')).toBe('26 или 27 января 2027')
-    expect(dayPair(asked, 37, 'en')).toBe('January 30 or 31, 2027')
+    expect(dayPair(asked, 2, 'ru')).toBe('26 или 27 декабря 2026')
+    expect(dayPair(asked, 6, 'ru')).toBe('30 или 31 декабря 2026')
+    expect(dayPair(asked, 2, 'en')).toBe('December 26 or 27, 2026')
+    expect(dayPair(asked, 6, 'en')).toBe('December 30 or 31, 2026')
     expect(dayPair(new Date(Date.UTC(2027, 0, 17)), 14, 'ru')).toBe('31 января или 1 февраля 2027')
     expect(dayPair(new Date(Date.UTC(2026, 11, 17)), 14, 'en')).toBe('December 31, 2026 or January 1, 2027')
     for (const s of strict.filter((x) => x.id.endsWith('tickets-dbv-milan'))) {
-      expect(s.request).toContain(dayPair(new Date(), 14, s.lang))
-      expect(s.request).toContain(dayPair(new Date(), 18, s.lang))
+      expect(s.request).toContain(dayPair(new Date(), 2, s.lang))
+      expect(s.request).toContain(dayPair(new Date(), 6, s.lang))
+      // the budget for the whole trip is a condition next to the time limit (owner 11:25 CET)
+      expect(s.request).toMatch(/(до|under) 200 €/)
+      expect(s.must!.join(' ')).toMatch(/budget/)
     }
   })
 
