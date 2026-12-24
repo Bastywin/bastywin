@@ -1,4 +1,4 @@
-import { Blocked, withSite, type BrowseDeps } from '../engine'
+import { Blocked, blockedLines, withSite, type BlockedSite, type BrowseDeps } from '../engine'
 import type { FlightLeg, FlightOffer } from '../types'
 
 /**
@@ -382,7 +382,7 @@ export type FlightResult = {
   /** One-way offers (a trip without a return date). */
   oneWay: FlightOffer[]
   searched: PlannedSearch[]
-  blocked: Array<{ site: string; why: string }>
+  blocked: BlockedSite[]
   checkedAt: number
 }
 
@@ -406,7 +406,7 @@ export async function searchFlights(deps: BrowseDeps, t: Trip, lang: 'en' | 'ru'
   const plan = planSearches(t)
   const found: Array<{ s: PlannedSearch; offers: FlightOffer[] }> = []
   const queue = [...plan]
-  const blockedSites = new Map<string, string>()
+  const blockedSites = new Map<string, { why: string; url: string }>()
   await Promise.all(
     Array.from({ length: Math.min(parallel, queue.length) }, async () => {
       for (let s = queue.shift(); s && !deps.signal?.aborted; s = queue.shift()) {
@@ -418,7 +418,7 @@ export async function searchFlights(deps: BrowseDeps, t: Trip, lang: 'en' | 'ru'
           deps.trace.add('checked', `${offers.length} offers: ${s.label}`, KIWI, s.url)
         } catch (e) {
           if (e instanceof Blocked) {
-            blockedSites.set(KIWI, e.why)
+            blockedSites.set(KIWI, { why: e.why, url: e.url ?? s.url })
             deps.trace.add('blocked', e.why, KIWI, s.url)
           } else deps.trace.add('note', `could not read: ${String((e as Error)?.message ?? e).slice(0, 120)}`, KIWI, s.url)
         }
@@ -430,7 +430,7 @@ export async function searchFlights(deps: BrowseDeps, t: Trip, lang: 'en' | 'ru'
     if (!o.meets) deps.trace.add('rejected', `${o.price} ${o.currency}: ${o.misses.join('; ')} — ${legsText(o.out, lang)}${o.back ? ` + ${legsText(o.back, lang)}` : ''}`, KIWI)
   }
   const oneWay = t.back ? [] : found.flatMap((f) => f.offers).sort((a, b) => a.price - b.price)
-  return { trip: t, options, oneWay, searched: plan, blocked: [...blockedSites].map(([site, why]) => ({ site, why })), checkedAt: deps.now() }
+  return { trip: t, options, oneWay, searched: plan, blocked: [...blockedSites].map(([site, b]) => ({ site, why: b.why, url: b.url })), checkedAt: deps.now() }
 }
 
 // ---- a region, a country or "anywhere" as the destination
@@ -674,7 +674,7 @@ export function flightAnswer(r: FlightResult, lang: 'en' | 'ru'): string {
   if (!r.options.length && !r.oneWay.length) {
     lines.push(ru ? 'На kiwi.com для этих дат предложений не нашлось.' : 'kiwi.com showed no offers for these dates.')
   }
-  for (const b of r.blocked) lines.push('', ru ? `⚠ ${b.site} не открылся: ${b.why}` : `⚠ ${b.site} could not be read: ${b.why}`)
+  if (r.blocked.length) lines.push('', ...blockedLines(r.blocked, lang))
   lines.push('', ru ? '_Kiwi показывает по 3 предложения на странице до «Load more»; я нажимал его и искал каждую сторону отдельно. Бронирование — на kiwi.com или у авиакомпании._' : '_Kiwi shows 3 offers per page before "Load more"; I pressed it and also searched each leg one way. Book on kiwi.com or with the airline._')
   return lines.join('\n')
 }

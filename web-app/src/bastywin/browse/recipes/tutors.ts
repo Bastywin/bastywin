@@ -1,4 +1,4 @@
-import { Blocked, withSite, type BrowseDeps } from '../engine'
+import { Blocked, blockedLines, withSite, type BlockedSite, type BrowseDeps } from '../engine'
 import type { Provider } from '../types'
 
 /**
@@ -312,7 +312,7 @@ export function rankScore(p: Provider): number {
   return r * 10 + Math.log2(1 + n) * 3 - lowGrades * 4 + (p.badges.some((b) => /хвал|сертиф/i.test(b)) ? 2 : 0)
 }
 
-export type TutorResult = { query: TutorQuery; providers: Provider[]; rejected: Array<{ name: string; why: string }>; blocked: Array<{ site: string; why: string }>; pages: string[] }
+export type TutorResult = { query: TutorQuery; providers: Provider[]; rejected: Array<{ name: string; why: string }>; blocked: BlockedSite[]; pages: string[] }
 
 function fromRep(r: RawRep, site: string): Provider {
   const pf = priceFrom(r.prices)
@@ -410,7 +410,7 @@ export async function searchTutors(deps: BrowseDeps, q: TutorQuery, opts: { top?
       found.push(...got)
     } catch (e) {
       const why = e instanceof Blocked ? e.why : String((e as Error)?.message ?? e).slice(0, 140)
-      blocked.push({ site, why })
+      blocked.push({ site, why, url })
       deps.trace.add('blocked', why, site, url)
     }
   }
@@ -506,6 +506,7 @@ export function tutorAnswer(r: TutorResult, lang: 'en' | 'ru', show = 5): string
     const sample = r.rejected.slice(0, 3).map((x) => `${x.name} (${x.why})`).join('; ')
     lines.push('', ru ? `Отсеял ${r.rejected.length}: ${sample}${r.rejected.length > 3 ? '…' : ''}` : `Left out ${r.rejected.length}: ${sample}${r.rejected.length > 3 ? '…' : ''}`)
   }
-  for (const b of r.blocked) lines.push('', ru ? `⚠ ${b.site} не открылся: ${b.why}` : `⚠ ${b.site} could not be read: ${b.why}`)
+  // each site that did not open, with the page tried, to open by hand
+  if (r.blocked.length) lines.push('', ...blockedLines(r.blocked, lang))
   return lines.join('\n')
 }

@@ -62,10 +62,31 @@ export class Blocked extends Error {
   constructor(
     readonly site: string,
     readonly why: string,
-    readonly kind: BlockKind = 'unreachable'
+    readonly kind: BlockKind = 'unreachable',
+    /** The page that was tried, for the person to open by hand. */
+    readonly url?: string
   ) {
     super(`${site}: ${why}`)
   }
+}
+
+/** A site the window could not read, with the page tried (answers name it, so the person can open it by hand). */
+export type BlockedSite = { site: string; why: string; url?: string }
+
+const NOT_DIRECT = /;\s*not opened directly \(your choice\)/
+
+/**
+ * The answer's lines for sites that did not open: "⚠ <site> не открылся (<why>): <page tried>", and once, when any
+ * of them was not opened directly from the person's address, that it can be (never past a human check).
+ */
+export function blockedLines(list: BlockedSite[], lang: 'en' | 'ru'): string[] {
+  const ru = lang === 'ru'
+  const lines = list.map((b) => {
+    const why = b.why.replace(NOT_DIRECT, '').trim()
+    return `⚠ ${b.site} ${ru ? 'не открылся' : 'could not be read'}${why ? ` (${why})` : ''}${b.url ? `: ${b.url}` : ''}`
+  })
+  if (list.some((b) => NOT_DIRECT.test(b.why))) lines.push(ru ? 'Bastywin может открыть его напрямую с вашего адреса, если разрешите' : 'Bastywin can open it directly from your address if you allow it')
+  return lines
 }
 
 export class SiteWindow {
@@ -101,7 +122,7 @@ export class SiteWindow {
           else if (await win.passHuman(check)) return win
           else {
             await win.close()
-            throw new Blocked(site, `asks to confirm you are human (${check.why}); not passed`, 'check')
+            throw new Blocked(site, `asks to confirm you are human (${check.why}); not passed`, 'check', url)
           }
         } else {
           const head = opts.refused && probe.textLen < 2500 ? await win.snapshot({ maxText: 800, maxLinks: 1 }).catch(() => undefined) : undefined
@@ -111,7 +132,7 @@ export class SiteWindow {
           if (route === 'tor' && attempt === 0) why = `${refused} (shown to Tor's address)`
           else {
             await win.close()
-            throw new Blocked(site, refused, 'refused')
+            throw new Blocked(site, refused, 'refused', url)
           }
         }
       } catch (e) {
@@ -119,13 +140,13 @@ export class SiteWindow {
         why = String((e as Error)?.message ?? e).replace(/^Error:\s*/, '').slice(0, 160)
       }
       await win?.close()
-      if (route === 'direct' || attempt > 0) throw new Blocked(site, why, kind)
+      if (route === 'direct' || attempt > 0) throw new Blocked(site, why, kind, url)
       deps.trace.add('blocked', `did not open over Tor: ${why}`, site, url)
-      if (!(await deps.routes.afterTor(site, why, deps.interactive))) throw new Blocked(site, `${why}; not opened directly (your choice)`, kind)
+      if (!(await deps.routes.afterTor(site, why, deps.interactive))) throw new Blocked(site, `${why}; not opened directly (your choice)`, kind, url)
       route = 'direct'
       deps.trace.add('note', 'opening directly from your address (you allowed it for this site)', site)
     }
-    throw new Blocked(site, 'could not open', kind)
+    throw new Blocked(site, 'could not open', kind, url)
   }
 
   private async call<T>(js: string, timeoutMs?: number): Promise<T> {

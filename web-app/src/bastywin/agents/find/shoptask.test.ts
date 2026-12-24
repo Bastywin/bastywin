@@ -55,7 +55,7 @@ describe('buying tasks', () => {
     expect(day1.status).toBe('scheduled')
     expect(day1.summary).toContain('Новых объявлений: 2')
     expect(day1.summary).toContain('**40 р.** — Велосипед Stels детский (Минск) — [kufar.by](https://www.kufar.by/item/1)')
-    expect(day1.summary).toMatch(/21vek\.by: не открылся — did not open over Tor/)
+    expect(day1.summary).toContain('⚠ 21vek.by не открылся (did not open over Tor): https://www.21vek.by/search/?term=')
     // the next day one more bike is listed: only it is reported
     day.offers = [...day.offers, bike('Велосипед Forward горный', 55, '3')]
     setTime(day1.schedule!.nextAt)

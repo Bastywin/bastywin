@@ -1,4 +1,4 @@
-import { Blocked, type BrowseDeps } from './engine'
+import { Blocked, blockedLines, type BrowseDeps } from './engine'
 import type { BrowseIntent, Llm } from './intent'
 import { contactsAnswer, siteContacts } from './navigator'
 import { flightAnswer, searchFlights } from './recipes/kiwi'
@@ -31,7 +31,7 @@ export async function runBrowse(intent: BrowseIntent, deps: BrowseDeps & { trace
       text = contactsAnswer(await siteContacts(deps, intent.url, llm), lang)
     } catch (e) {
       if (!(e instanceof Blocked)) throw e
-      text = lang === 'ru' ? `${e.site} не открылся: ${e.why}.` : `${e.site} did not open: ${e.why}.`
+      text = blockedLines([{ site: e.site, why: e.why, url: e.url ?? intent.url }], lang).join('\n')
     }
   }
   else if (intent.kind === 'flights') text = flightAnswer(await searchFlights(deps, intent.trip, lang, 2), lang)

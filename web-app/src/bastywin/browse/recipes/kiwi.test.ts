@@ -100,10 +100,11 @@ describe('Kiwi.com recipe', () => {
     // with the person's real limits (5 h, 200 €) the 10-hour self-transfer trips are not matches
     const strict = buildOptions([{ s: plan[0], offers: rt }], trip, 'en')
     expect(strict.every((o) => !o.meets)).toBe(true)
-    const text = flightAnswer({ trip, options: strict, oneWay: [], searched: plan, blocked: [{ site: 'airserbia.com', why: 'Cloudflare check' }], checkedAt: Date.UTC(2026, 11, 24, 10, 40) }, 'en')
+    const text = flightAnswer({ trip, options: strict, oneWay: [], searched: plan, blocked: [{ site: 'airserbia.com', why: 'did not open over Tor: Cloudflare check; not opened directly (your choice)', url: 'https://www.airserbia.com/en' }], checkedAt: Date.UTC(2026, 11, 24, 10, 40) }, 'en')
     expect(text).toMatch(/Nothing meets your limits/)
     expect(text).toContain(RT)
-    expect(text).toMatch(/airserbia\.com could not be read/)
+    expect(text).toContain('⚠ airserbia.com could not be read (did not open over Tor: Cloudflare check): https://www.airserbia.com/en')
+    expect(text).toContain('Bastywin can open it directly from your address if you allow it')
     expect(text).toMatch(/346 €/)
   })
 })

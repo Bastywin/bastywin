@@ -1,4 +1,4 @@
-import { Blocked, withSite, type BrowseDeps } from '../engine'
+import { Blocked, blockedLines, withSite, type BrowseDeps } from '../engine'
 import type { Listing } from '../types'
 import { shopsFor, type Shop, type ShopCountry } from './shops.data'
 import { BY_CITIES, RU_CITIES } from './tutors'
@@ -450,7 +450,7 @@ export async function readShop(deps: BrowseDeps, shop: Shop, q: BuyQuery, url = 
       const raw = fromJson.length ? fromJson : page.items
       if (!raw.length) {
         const why = refusal(page.pageText, page.title)
-        if (why) throw new Blocked(shop.host, why)
+        if (why) throw new Blocked(shop.host, why, 'refused', url)
         deps.trace.add('checked', 'no listings on the results page', shop.host, url)
         return { shop, url, listings: [], status: 'none' as const }
       }
@@ -562,6 +562,12 @@ export function offerLine(o: Listing, lang: 'en' | 'ru'): string {
   return `**${money(o.price!, o.currency)}**${ship} — ${o.title}${extra ? ` (${extra})` : ''} — [${o.site}](${o.url})`
 }
 
+/** Once per answer: a shop not opened directly from the person's address can be, if they allow it. */
+function directLine(reads: ShopRead[], lang: 'en' | 'ru'): string[] {
+  const off = reads.filter((s) => s.status === 'blocked').map((s) => ({ site: s.shop.host, why: s.why ?? '', url: s.url }))
+  return blockedLines(off, lang).slice(off.length)
+}
+
 export function buyAnswer(r: BuyResult, lang: 'en' | 'ru', show = 6): string {
   const ru = lang === 'ru'
   const q = r.query
@@ -581,10 +587,11 @@ export function buyAnswer(r: BuyResult, lang: 'en' | 'ru', show = 6): string {
   lines.push('', ru ? 'По сайтам:' : 'Site by site:')
   for (const s of r.reads) {
     const mine = r.offers.filter((o) => o.site === s.shop.host)
-    if (s.status === 'blocked') lines.push(`- ${s.shop.host}: ${ru ? 'не открылся' : 'could not be read'} — ${s.why}`)
+    if (s.status === 'blocked') lines.push(`- ${blockedLines([{ site: s.shop.host, why: s.why ?? '', url: s.url }], lang)[0]}`)
     else if (!mine.length) lines.push(`- [${s.shop.host}](${s.url}): ${s.listings.length ? (ru ? `${s.listings.length} объявлений, подходящих нет` : `${s.listings.length} listings, none matching`) : ru ? 'ничего не нашлось' : 'nothing found'}`)
     else lines.push(`- [${s.shop.host}](${s.url}): ${ru ? `${mine.length} подходящих, дешевле всего ${money(mine[0].price!, mine[0].currency)}` : `${mine.length} matching, cheapest ${money(mine[0].price!, mine[0].currency)}`}`)
   }
+  lines.push(...directLine(r.reads, lang))
   if (r.rejected.length) {
     const sample = r.rejected
       .slice(0, 2)
@@ -635,9 +642,10 @@ export function shopDigest(
   } else lines.push(ru ? 'Подходящих предложений сейчас нет.' : 'No matching offers right now.')
   for (const s of r.reads) {
     const mine = r.offers.filter((o) => o.site === s.shop.host)
-    if (s.status === 'blocked') lines.push(`- ${s.shop.host}: ${ru ? 'не открылся' : 'could not be read'} — ${s.why}`)
+    if (s.status === 'blocked') lines.push(`- ${blockedLines([{ site: s.shop.host, why: s.why ?? '', url: s.url }], opts.lang)[0]}`)
     else if (mine.length) lines.push(`- [${s.shop.host}](${s.url}): ${ru ? 'дешевле всего' : 'lowest'} ${money(mine[0].price!, mine[0].currency)} — [${ru ? 'объявление' : 'listing'}](${mine[0].url})`)
     else lines.push(`- [${s.shop.host}](${s.url}): ${ru ? 'подходящих нет' : 'none matching'}`)
   }
+  lines.push(...directLine(r.reads, opts.lang))
   return lines.join('\n')
 }

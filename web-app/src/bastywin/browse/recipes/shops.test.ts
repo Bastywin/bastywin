@@ -227,7 +227,10 @@ describe('shops: a whole search over the saved pages', () => {
     expect(engine.opened.some((o) => o.url.includes('_sop=12'))).toBe(true)
     const text = buyAnswer(r, 'en')
     expect(text).toContain('**178.99 €** — Apple AirPods Pro 2 — [idealo.de](https://www.idealo.de/preisvergleich/OffersOfProduct/202092559_-airpods-pro-2-apple.html)')
-    expect(text).toMatch(/amazon\.com: could not be read — the shop showed an error page/)
+    // each shop that did not open with the page tried, to open by hand; once, that it can be opened directly
+    expect(text).toMatch(/- ⚠ amazon\.com could not be read \(the shop showed an error page.*\): https:\/\/www\.amazon\.com\/s\?k=/)
+    expect(text).not.toContain('not opened directly (your choice)')
+    expect(text.split('Bastywin can open it directly from your address if you allow it').length).toBe(2)
     expect(text).toMatch(/ebay\.com.*listings, none matching/)
     expect(trace.steps.filter((s) => s.kind === 'typed').map((s) => s.site)).toEqual(expect.arrayContaining(['idealo.de', 'ebay.com', 'amazon.com', 'olx.pl']))
   })

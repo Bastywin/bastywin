@@ -106,4 +106,20 @@ describe('tutor catalogues (Belarus)', () => {
     expect(text).toContain('https://minsk.repetitors.info/repetitor/p/LarkinAV/')
     expect(text).toMatch(/Отсеял 1: Арина Б\. \(another city/)
   })
+
+  it('a catalogue that did not open: the page tried, to open by hand, and once that it can be opened directly', () => {
+    const [rep, bel] = tutorPages(q)
+    const blocked = [
+      { site: 'minsk.repetitors.info', why: 'did not open over Tor: net::ERR_TIMED_OUT; not opened directly (your choice)', url: rep },
+      { site: 'profi-bel.by', why: 'asks to confirm you are human (the page shows a CAPTCHA); not passed', url: bel },
+    ]
+    const text = tutorAnswer({ query: q, providers: [], rejected: [], blocked, pages: tutorPages(q) }, 'ru')
+    expect(text).toContain(`⚠ minsk.repetitors.info не открылся (did not open over Tor: net::ERR_TIMED_OUT): ${rep}`)
+    expect(text).toContain(`⚠ profi-bel.by не открылся (asks to confirm you are human (the page shows a CAPTCHA); not passed): ${bel}`)
+    expect(text.split('Bastywin может открыть его напрямую с вашего адреса, если разрешите').length).toBe(2)
+    // a human check alone: nothing to open directly (it is never got around)
+    const en = tutorAnswer({ query: q, providers: [], rejected: [], blocked: [blocked[1]], pages: tutorPages(q) }, 'en')
+    expect(en).toContain(`⚠ profi-bel.by could not be read (asks to confirm you are human (the page shows a CAPTCHA); not passed): ${bel}`)
+    expect(en).not.toContain('open it directly')
+  })
 })
