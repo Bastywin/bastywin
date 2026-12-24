@@ -47,3 +47,11 @@ describe('a topic on two boards at most (ru14: "ремонт сантехник�
     expect(topicKey('сборка мебели Воронеж форум')).not.toBe(t)
   })
 })
+
+describe('no search from a block page (it2: "DDoS-Guard Samara")', () => {
+  it('knows a block page\'s words', async () => {
+    const { botPageQuery } = await import('./queries')
+    for (const q of ['DDoS-Guard Samara', 'Just a moment... ', 'Attention Required! | Cloudflare', 'Vercel Security Checkpoint']) expect(botPageQuery(q)).toBe(true)
+    expect(botPageQuery('маникюр на дому Самара')).toBe(false)
+  })
+})

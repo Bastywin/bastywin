@@ -1,5 +1,5 @@
 import { contactsIn, domainOf, mergeContacts, rankEmails } from './contacts'
-import { queryKey, topicKey } from '../find/queries'
+import { botPageQuery, queryKey, topicKey } from '../find/queries'
 import { anglesPrompt, buyerOptions, leadPrompt, listPrompt, groupTriagePrompt, placeQueries, postsPrompt, postTriagePrompt, profilePrompt, seedQueries, triagePrompt, type Prompt } from './prompts'
 import { cleanProfile, competitorText, healthBusiness, onlyRivals, partnerRoles, partnerSegments, peopleSegment, privatePeopleProfile, searchPlaces, servesPrivatePeople, vendorLead } from './places'
 import type { Candidate, Contact, Hit, HitKind, Lead, LeadKind, Profile, Query, Run, RunEvent } from './types'
@@ -468,7 +468,7 @@ export class LeadRunner {
     for (const q of list) {
       const text = q.text.trim().slice(0, 160)
       const key = normQuery(text)
-      if (!text || existing.has(key)) continue
+      if (!text || existing.has(key) || botPageQuery(text)) continue
       const own = round > 0 && q.angle !== 'list' && q.angle !== 'contact' && !q.forLead
       const topic = topicKey(text)
       if (own && (keys.has(queryKey(text)) || (topic && (topics.get(topic) ?? 0) >= 2))) {

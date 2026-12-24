@@ -19,7 +19,7 @@ import type { Candidate, Contact, Hit, Lead, Profile, Run, RunEvent } from '../l
 import { aboutPlan, anglesPrompt, asPlan, doubtfulNo, focusText, isRoute, isDateCond, isRu, otherMarket, offerMust, planWords, wantsToBuy, listPrompt, moneyIn, readFacts, placeQueries, planPrompt, priceOf, resultPrompt, seedQueries, summaryPrompt, triagePrompt, withPrice } from './prompts'
 import { nextDaily } from './schedule'
 import { checkDates, checkPrice, checkTrip, codeChecked, codeVerdict, echoes, unechoed } from './conditions'
-import { queryKey, uselessQuery } from './queries'
+import { botPageQuery, queryKey, uselessQuery } from './queries'
 import { offerDigest } from './digest'
 import { money, shopDigest } from '../../browse/recipes/shops'
 
@@ -385,7 +385,7 @@ export class FindRunner {
       const text = q.text.replace(/\s+/g, ' ').trim().slice(0, 160)
       const key = normQuery(text)
       if (!text || text.split(' ').length < 2 || existing.has(key)) continue
-      const why = q.angle === 'list' ? undefined : keys.has(queryKey(text)) ? 'same as one made' : profile ? uselessQuery(text, profile) : undefined
+      const why = botPageQuery(text) ? 'a block page' : q.angle === 'list' ? undefined : keys.has(queryKey(text)) ? 'same as one made' : profile ? uselessQuery(text, profile) : undefined
       if (why) {
         dropped.push(`${text} (${why})`)
         continue

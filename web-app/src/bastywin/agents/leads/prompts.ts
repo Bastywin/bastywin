@@ -373,6 +373,18 @@ export function seedQueries(profile: Profile, brief: Brief): Array<{ text: strin
   for (const ex of (brief.examples ?? '').split('\n').map((s) => s.trim()).filter(Boolean).slice(0, 3)) {
     out.push({ text: `${ex} competitors`, angle: 'lookalike' })
   }
+  // a local service for private people: the people asking first, then their community groups, then the partners
+  // who send clients (one town), never LinkedIn job titles. With site windows a run makes only a few searches, so
+  // the first ones decide it (it2 12-24: a handyman's run began with "застройщики Воронеж")
+  if (servesPrivatePeople(profile) || profile.buyerKind === 'person') {
+    const rank: Record<string, number> = { forum: 0, group: 1, segment: 2, lookalike: 3 }
+    const town = areas[0].split(',')[0].trim()
+    return out
+      .filter((q) => q.angle !== 'linkedin' && (q.angle !== 'segment' || !town || q.text.endsWith(town) || q.text.includes(`${town},`)))
+      .map((q, i) => ({ q, i }))
+      .sort((a, b) => (rank[a.q.angle] ?? 4) - (rank[b.q.angle] ?? 4) || a.i - b.i)
+      .map((x) => x.q)
+  }
   return out
 }
 

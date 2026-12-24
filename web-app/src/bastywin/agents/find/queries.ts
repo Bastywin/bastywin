@@ -73,3 +73,10 @@ export function topicKey(text: string): string {
     .join(' ')
 }
 
+/** A bot check's or a block page's words ("DDoS-Guard", "Just a moment...", "Attention Required! | Cloudflare"). */
+const BOT_PAGE = /ddos-guard|just a moment|attention required|access denied|доступ (?:запрещ|огранич)|captcha|капча|cloudflare|are you (?:a )?(?:robot|human)|verify you are human|security (?:check|checkpoint)|vercel security|проверка браузера|you have been blocked/i
+/** A search made of such words finds nothing (it2 12-24: "DDoS-Guard Samara" from a block page's title). */
+export function botPageQuery(text: string): boolean {
+  return BOT_PAGE.test(text)
+}
+

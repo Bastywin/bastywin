@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { advertises, communityQueries, districtOf, postAge, rivalText, tradeStems } from './clients'
 import type { Profile } from './types'
+import { seedQueries } from './prompts'
 
 const base = (p: Partial<Profile>): Profile => ({
   offer: '',
@@ -67,5 +68,15 @@ describe('who is a client of a local service (ru14: nail studios and handyman gr
     expect(postAge('Ольга, 20 декабря 2026: нужен маникюр на дому', 'Ольга', now)).toBe(0)
     expect(postAge('Ольга: нужен маникюр на дому', 'Ольга', now)).toBeUndefined()
     expect(postAge('Дмитрий (Регистрация: 12.05.2012) 21 декабря 2026 ищу мастера собрать шкаф', 'Дмитрий', now)).toBe(0)
+  })
+
+  it('a local service searches the people asking first, then their groups, then partners; no LinkedIn (it2)', () => {
+    const p = { ...handy, buyerKind: 'person' as const, segments: ['застройщики', 'управляющие компании'], roles: ['HR-менеджер'] }
+    const qs = seedQueries(p, { description: HANDY, hours: 1, maxLeads: 0 } as never)
+    expect(qs[0].angle).toBe('forum')
+    expect(qs.some((q) => q.angle === 'linkedin')).toBe(false)
+    const firstSegment = qs.findIndex((q) => q.angle === 'segment')
+    const lastAsk = qs.map((q) => q.angle).lastIndexOf('forum')
+    if (firstSegment >= 0) expect(firstSegment).toBeGreaterThan(lastAsk)
   })
 })
