@@ -703,14 +703,23 @@ export class FindRunner {
       const c = p?.checks
       if (!c || p?.resultKind !== 'offer') return l
       const own = l.what ?? ''
+      const facts = factLine(l.facts ?? [])
+      // a results page's address names the search it shows (kiwi.com/.../new-york-city-.../miami-.../2027-01-10)
+      let where = ''
+      try {
+        where = decodeURIComponent(new URL(l.url).pathname).replace(/[-_/+]+/g, ' ')
+      } catch {
+        // no address
+      }
       const price = priceOf(l.facts)?.value ?? moneyIn(own) ?? ''
       if (c.price && price && checkPrice(c.price, price) === 'no') return `over the price limit (${price})`
-      if (c.trip && (checkTrip(c.trip, own) === 'no' || checkTrip(c.trip, l.name) === 'no')) return 'another route'
-      const route = c.trip ? checkTrip(c.trip, own) : 'yes'
-      const date = c.dates ? checkDates(c.dates, own) : 'yes'
+      if (c.trip && [own, l.name, facts].some((t) => checkTrip(c.trip!, t) === 'no')) return 'another route'
+      // the row's name may be the ask written back ("kayak.com: Dubrovnik → any European city"): no evidence of a route
+      const route = c.trip ? ([own, facts, where].some((t) => checkTrip(c.trip!, t) === 'yes') ? 'yes' : 'unknown') : 'yes'
+      const date = c.dates ? checkDates(c.dates, own, facts) : 'yes'
       if (date === 'no') return { ...l, fit: Math.min(l.fit, GOOD_FIT - 8), differs: [c.dates!.text] }
-      // a row that names none of the trip's places: its route and date are the page's claim, not shown
-      if (route !== 'yes' || (c.price && !price)) return { ...l, fit: Math.min(l.fit, FIND_LIMITS.minFit) }
+      // its route, date or price not shown by the row itself: the page's claim, kept low
+      if (route !== 'yes' || date === 'unknown' || (c.price && !price)) return { ...l, fit: Math.min(l.fit, FIND_LIMITS.minFit) }
       return l
     }
     return new Proxy(store, {
