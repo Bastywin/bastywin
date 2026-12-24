@@ -130,6 +130,41 @@ export function repetitorsReviewsExtract(doc: Document): Array<{ grade: number |
   })
 }
 
+/**
+ * profi.ru / profi-bel.by profile page: the count of every grade over all the reviews (the page's own histogram) and
+ * the reviews it shows (grade, text, the service reviewed), from the page's JSON.
+ */
+export function profiProfileExtract(doc: Document): { marks: Array<{ grade: number; count: number }>; reviews: Array<{ grade: number | null; text: string; service: string }> } {
+  const marks: Array<{ grade: number; count: number }> = []
+  const reviews: Array<{ grade: number | null; text: string; service: string }> = []
+  for (const sc of Array.from(doc.querySelectorAll('script'))) {
+    const t = sc.textContent || ''
+    if (!marks.length) {
+      const m = /"reviewsMarksHistogram":(\[[^\]]*\])/.exec(t)
+      if (m) {
+        try {
+          for (const x of JSON.parse(m[1]) as Array<{ value: string; count: number }>) marks.push({ grade: Number(x.value), count: Number(x.count) || 0 })
+        } catch {
+          // not this script
+        }
+      }
+    }
+    if (sc.getAttribute('type') === 'application/ld+json' && t.includes('"review"')) {
+      try {
+        const j = JSON.parse(t) as { review?: Array<{ reviewBody?: string; description?: string; name?: string; reviewRating?: { ratingValue?: string } }> }
+        for (const r of j.review ?? []) {
+          const g = Number(String(r.reviewRating?.ratingValue ?? '').replace(',', '.'))
+          const text = String(r.reviewBody ?? r.description ?? '').replace(/\s+/g, ' ').trim()
+          if (text && !reviews.some((x) => x.text === text)) reviews.push({ grade: Number.isFinite(g) && g > 0 ? Math.min(5, Math.round(g)) : null, text, service: String(r.name ?? '') })
+        }
+      } catch {
+        // not JSON
+      }
+    }
+  }
+  return { marks, reviews }
+}
+
 type RawProfi = {
   id: string
   name: string
@@ -219,7 +254,7 @@ const priceFrom = (prices: string[]): { value?: number; currency?: string } => {
   return { value: best, currency }
 }
 
-const SUBJECT_WORDS = ['математ', 'физик', 'хими', 'биолог', 'англ', 'немец', 'русск', 'белорус', 'истор', 'обществ', 'информат', 'географ']
+const SUBJECT_WORDS = ['математ', 'физик', 'хими', 'биолог', 'англ', 'немец', 'русск', 'белорус', 'истор', 'обществ', 'информат', 'географ', 'литератур', 'франц', 'испан', 'китай', 'toefl', 'ielts', 'english', 'музык', 'рисован']
 
 /** The word stem that names the subject in prices and reviews ("математика" -> "математ"). */
 export const subjectStem = (name: string): string => SUBJECT_WORDS.find((w) => name.toLowerCase().startsWith(w.slice(0, 4))) ?? name.toLowerCase().slice(0, 5)
@@ -393,7 +428,24 @@ export async function searchTutors(deps: BrowseDeps, q: TutorQuery, opts: { top?
   const top = kept.slice(0, opts.top ?? 4)
   for (const p of top) {
     const sub = BY_CITIES[q.city]?.sub
-    if (q.country !== 'BY' || !sub) continue
+    const x = p as Provider & { gradesRead?: number; lowGrades?: number }
+    if (/(^|\.)profi(-bel)?\.(ru|by)$/.test(p.site) && /\/profile\//.test(p.url)) {
+      // profi.ru / profi-bel.by: the profile page counts every grade given, and shows the latest reviews
+      try {
+        const pr = await withSite(deps, p.url, { waitFor: '[data-testid="profile_reviews_block"], script[type="application/ld+json"]', waitMs: 15_000 }, (w) => w.extract(profiProfileExtract))
+        x.gradesRead = pr.marks.reduce((a, m) => a + m.count, 0) || undefined
+        x.lowGrades = pr.marks.filter((m) => m.grade <= 3).reduce((a, m) => a + m.count, 0)
+        for (const r of pr.reviews) if (!p.reviewList.some((y) => y.text === r.text)) p.reviewList.push({ grade: r.grade ?? undefined, text: r.text, service: r.service })
+        deps.trace.add('checked', `${p.name}: grades of ${x.gradesRead ?? 0} reviews counted, ${x.lowGrades} of 3 or lower; ${pr.reviews.length} reviews read`, p.site, p.url)
+      } catch (e) {
+        deps.trace.add('note', `${p.name}: profile not read (${String((e as Error)?.message ?? e).slice(0, 80)})`, p.site, p.url)
+      }
+    }
+    if (q.country !== 'BY' || !sub || !/repetitors\.info$/.test(p.site)) {
+      p.contact.unshift(`${p.url} (${q.country === 'BY' ? 'кнопка «Выбрать»/«Связаться» на странице' : 'кнопка «Связаться» на странице'})`)
+      deps.trace.add('found', `${p.name} — ${p.rating ?? '?'}★, ${p.reviews ?? 0} reviews, from ${p.priceFrom ?? '?'} ${p.currency ?? ''}`, p.site, p.url)
+      continue
+    }
     const url = `https://${sub}.repetitors.info/repetitor/p/${p.id}/reviews/`
     try {
       const revs = await withSite(deps, url, { waitFor: '.items-main-review__item', waitMs: 15_000 }, (w) => w.extract(repetitorsReviewsExtract))
@@ -429,10 +481,20 @@ export function tutorAnswer(r: TutorResult, lang: 'en' | 'ru', show = 5): string
     const stem = subjectStem(q.subject.name)
     const isExam = (s: string) => /(?<!\p{L})(цт|цэ|егэ|огэ)(?!\p{L})|экзам/iu.test(s)
     const ours = p.prices.filter((s) => s.toLowerCase().includes(stem))
-    const examPrice = (q.exam ? ours.find(isExam) : undefined) ?? ours[0] ?? p.prices.find((s) => !otherSubject(s, stem)) ?? p.prices[0]
+    // a price for another subject ("TOEFL: 2000 ₽" for a maths search) is not shown
+    const examPrice = (q.exam ? ours.find(isExam) : undefined) ?? ours[0] ?? p.prices.find((s) => !otherSubject(s, stem))
     if (examPrice) lines.push(`   - ${ru ? 'Цена' : 'Price'}: ${examPrice}${p.priceFrom && !examPrice.includes(String(p.priceFrom)) ? (ru ? ` (от ${p.priceFrom} ${p.currency === 'BYN' ? 'Br' : '₽'})` : ` (from ${p.priceFrom} ${p.currency})`) : ''}`)
     if (p.district) lines.push(`   - ${ru ? 'Где' : 'Where'}: ${p.district}`)
-    if (x.gradesRead) lines.push(`   - ${ru ? `Отзывы: прочитал ${x.gradesRead}, оценок 3 и ниже: ${x.lowGrades}` : `Reviews: read ${x.gradesRead}, grades of 3 or lower: ${x.lowGrades}`}`)
+    // repetitors.info: every review read; profi: the site's own count of every grade, and its latest reviews read
+    const counted = /profi/.test(p.site)
+    if (x.gradesRead)
+      lines.push(
+        `   - ${
+          ru
+            ? `Отзывы: ${counted ? `оценки всех ${x.gradesRead} посчитаны` : `прочитал ${x.gradesRead}`}, оценок 3 и ниже: ${x.lowGrades}`
+            : `Reviews: ${counted ? `grades of all ${x.gradesRead} counted` : `read ${x.gradesRead}`}, grades of 3 or lower: ${x.lowGrades}`
+        }`
+      )
     const facts = reviewFacts(p.reviewList.map((rv) => rv.text), 2, stem)
     for (const f of facts) lines.push(`   - ${ru ? 'Из отзыва' : 'From a review'}: «${f}»`)
     const badges = p.badges.filter((b) => !/паспорт/i.test(b)).slice(0, 2)

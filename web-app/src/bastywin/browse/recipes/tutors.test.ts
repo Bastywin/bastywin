@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { cityOf, fitsPlace, otzyvy, subjectStem, profiExtract, repetitorsListExtract, repetitorsReviewsExtract, reviewFacts, subjectOf, tutorAnswer, tutorPages, wantsExam, type TutorQuery } from './tutors'
+import { cityOf, fitsPlace, otzyvy, subjectStem, profiExtract, profiProfileExtract, repetitorsListExtract, repetitorsReviewsExtract, reviewFacts, subjectOf, tutorAnswer, tutorPages, wantsExam, type TutorQuery } from './tutors'
 import type { Provider } from '../types'
 
 /** Real pages fetched 2026-12-24 from our Russian server (they time out from abroad), trimmed. */
@@ -51,6 +51,17 @@ describe('tutor catalogues (Belarus)', () => {
     expect(fitsPlace(moscow, q)).toMatch(/another city/)
     expect(fitsPlace({ ...moscow, city: undefined }, q)).toMatch(/roubles/)
     expect(fitsPlace({ ...moscow, city: 'minsk', currency: 'BYN', reviewList: [{ text: 'x', service: 'ЕГЭ по математике' }] }, q)).toMatch(/ЕГЭ/)
+  })
+
+  it('reads a profi profile: every grade given (the page counts them) and the latest reviews', () => {
+    const pr = profiProfileExtract(page('profi-profile-larkin.html'))
+    expect(pr.marks).toEqual([
+      { grade: 3, count: 2 },
+      { grade: 5, count: 88 },
+    ])
+    expect(pr.reviews.length).toBeGreaterThanOrEqual(5)
+    expect(pr.reviews.every((r) => r.text.length > 10 && r.grade !== null)).toBe(true)
+    expect(pr.reviews.map((r) => r.service)).toContain('ЦТ по математике')
   })
 
   it('quotes concrete facts from reviews, not praise', () => {

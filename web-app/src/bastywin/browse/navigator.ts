@@ -79,12 +79,28 @@ export type SiteContacts = {
   reviews?: string
 }
 
-/** Phones, e-mails, messengers and links from what a page shows (its text and its links' addresses). */
+const SOCIAL_HOST = /^https?:\/\/([a-z0-9-]+\.)*(t\.me|telegram\.me|wa\.me|whatsapp\.com|viber\.com|vk\.com|instagram\.com|facebook\.com|linkedin\.com|ok\.ru|youtube\.com|x\.com|twitter\.com|tiktok\.com)\//i
+
+/**
+ * Phones, e-mails, messengers and social pages from what a page shows: its text, and of its links only the tel:,
+ * mailto: and messenger ones (product numbers in other addresses are not phones). The site's own tel: links first.
+ */
 export function contactsOnPage(snap: Pick<Snapshot, 'text' | 'links'>, source: string): Contact[] {
-  const hrefs = snap.links.map((l) => decodeURIComponent(l.href.replace(/^(mailto|tel):/i, ' ')))
+  const safe = (h: string) => {
+    try {
+      return decodeURIComponent(h)
+    } catch {
+      return h
+    }
+  }
+  const tel = snap.links.filter((l) => /^tel:/i.test(l.href)).map((l) => `tel:${safe(l.href.slice(4)).replace(/\s+/g, '')}`)
+  const other = snap.links.filter((l) => /^mailto:/i.test(l.href) || SOCIAL_HOST.test(l.href)).map((l) => safe(l.href.replace(/^mailto:/i, ' ')))
   const seen = new Set<string>()
-  return contactsIn(`${snap.text}\n${hrefs.join('\n')}`, source, 'page').filter((c) => {
-    const k = `${c.type}:${c.value.replace(/\s+/g, '')}`
+  return contactsIn(`${tel.join('\n')}\n${other.join('\n')}\n${snap.text}`, source, 'page').filter((c) => {
+    const digits = c.value.replace(/\D/g, '')
+    // a phone has 9 to 13 digits ("+375 29 302-10-21", "8 (017) 302-10-21"); the same number written twice counts once
+    if (c.type === 'phone' && (digits.length < 9 || digits.length > 13)) return false
+    const k = c.type === 'phone' ? `phone:${digits.slice(-9)}` : `${c.type}:${c.value.replace(/\s+/g, '').toLowerCase()}`
     if (seen.has(k)) return false
     seen.add(k)
     return true
@@ -93,7 +109,7 @@ export function contactsOnPage(snap: Pick<Snapshot, 'text' | 'links'>, source: s
 
 /** A street address in the page text (Russian, Belarusian, English, German forms). */
 export function addressIn(text: string): string | undefined {
-  const m = /(?:г\.\s*[А-ЯЁ][а-яё-]+,\s*)?(?:ул\.|улица|пр-т|проспект|пер\.|переулок|бул\.|бульвар|пл\.|площадь|тракт|ш\.)\s*[^\n,]{2,40},?\s*(?:д\.\s*)?\d+[а-яА-Я]?(?:[,/ ]\s*(?:корп\.|к\.|оф\.|офис|кв\.)\s*\d+)?|\d+\s+[A-Z][\w ]{2,30}\s(?:Street|St\.|Avenue|Ave\.|Road|Rd\.|Boulevard|Blvd\.)|[A-ZÄÖÜ][\wäöüß-]+(?:straße|strasse|weg|platz|allee)\s+\d+\w?/u.exec(text)
+  const m = /(?:г\.\s*[А-ЯЁ][а-яё-]+,\s*)?(?<!\p{L})(?:ул\.|улица(?!\p{L})|пр-т|проспект(?!\p{L})|пер\.|переулок(?!\p{L})|бул\.|бульвар(?!\p{L})|пл\.|площадь(?!\p{L})|тракт(?!\p{L})|ш\.)\s*[^\n,]{2,40},?\s*(?:д\.\s*)?\d+[а-яА-Я]?(?:[,/ ]\s*(?:корп\.|к\.|оф\.|офис|кв\.)\s*\d+)?|\d+\s+[A-Z][\w ]{2,30}\s(?:Street|St\.|Avenue|Ave\.|Road|Rd\.|Boulevard|Blvd\.)|[A-ZÄÖÜ][\wäöüß-]+(?:straße|strasse|weg|platz|allee)\s+\d+\w?/u.exec(text)
   return m?.[0].replace(/\s+/g, ' ').trim()
 }
 
@@ -141,7 +157,14 @@ export function contactsAnswer(r: SiteContacts, lang: 'en' | 'ru'): string {
   const lines = [ru ? `**${r.site}** — контакты со страницы [${r.page}](${r.page}):` : `**${r.site}** — contacts from [${r.page}](${r.page}):`]
   const order = ['phone', 'email', 'telegram', 'whatsapp', 'viber']
   const list = [...r.contacts].sort((a, b) => (order.indexOf(a.type) + 1 || 99) - (order.indexOf(b.type) + 1 || 99))
-  for (const c of list.slice(0, 12)) lines.push(`- ${(LABEL[c.type] ?? [c.type, c.type])[ru ? 0 : 1]}: ${c.value}`)
+  const phones = list.filter((c) => c.type === 'phone')
+  // the site's own addresses first (an airline's page also lists its agents abroad)
+  const own = (c: Contact) => Number(!c.value.toLowerCase().endsWith(`@${r.site}`))
+  const emails = list.filter((c) => c.type === 'email').sort((a, b) => own(a) - own(b))
+  const rest = list.filter((c) => c.type !== 'phone' && c.type !== 'email')
+  for (const c of [...phones.slice(0, 6), ...emails.slice(0, 6), ...rest.slice(0, 6)]) lines.push(`- ${(LABEL[c.type] ?? [c.type, c.type])[ru ? 0 : 1]}: ${c.value}`)
+  const more = Math.max(0, phones.length - 6) + Math.max(0, emails.length - 6)
+  if (more) lines.push(ru ? `- и ещё ${more} телефонов и адресов почты на странице` : `- and ${more} more phones and e-mails on the page`)
   if (r.address) lines.push(`- ${ru ? 'Адрес' : 'Address'}: ${r.address}`)
   if (r.form) lines.push(`- ${ru ? 'Форма для сообщения' : 'Contact form'}: [${r.form}](${r.form})`)
   if (r.reviews) lines.push(`- ${ru ? 'Отзывы' : 'Reviews'}: [${r.reviews}](${r.reviews})`)
