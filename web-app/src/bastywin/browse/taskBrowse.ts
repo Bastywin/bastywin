@@ -7,9 +7,10 @@ import { PageBook, withEvidence } from './evidence'
 import { contactLines, readTaskPage, type RouteAsk, type TaskPageOptions } from './taskPage'
 import { kiwiPlace } from './recipes/kiwi'
 import { stepLine, Trace } from './trace'
-import { departureResults, keepResults, tripFlights, tripOf, type TripAsk } from './trips'
+import { departureResults, keepResults, TRIP_WORDS, tripFlights, tripOf, type TripAsk } from './trips'
 import { buyPrompt, homeCountry, maxPriceOf, productOf, shopCountry } from './intent'
 import { money, searchShops, type BuyQuery, type BuyResult } from './recipes/shops'
+import { SHOPS } from './recipes/shops.data'
 import { cityOf } from './recipes/tutors'
 import { wantsToBuy } from '../agents/find/prompts'
 
@@ -17,9 +18,11 @@ import { wantsToBuy } from '../agents/find/prompts'
  * Site browsing for every task kind (owner 12-24 11:18-11:20 "build it for everything"), joined to the lead and
  * find pipelines by one narrow hook (`Deps.browse`), so the pipelines' own reading and judging stay as they are:
  *
- * - open(url): every page a search found is opened in a site window and read as shown, with its contacts page,
- *   contact form and reviews (and on a ticket site, the route and date typed into its form). Human checks and
- *   refusals are never got around: the site is skipped and the log says it is blocked.
+ * - open(url): every page a search found is read plainly first (as before, through Tor); a site window, read as
+ *   shown with its contacts page, contact form and reviews (and on a ticket site, the route and date typed into its
+ *   form), only for a page the plain read could not give, a host a recipe or a ticket form needs, or a contacts
+ *   follow-up the read page lacks. Human checks and refusals are never got around: the site is skipped for the
+ *   rest of the run and the log says it is blocked, once.
  * - begin(run): a trip's own date-entry searches (flights on Kiwi, any two places), each fare its own result;
  *   a purchase visits the shops of the person's country (the buying recipe), each offer its own result.
  * - end(run): the messages or posts the request asked for, each written from what was read on that page.
@@ -39,7 +42,7 @@ export interface TaskBrowse {
 export type TaskBrowseOptions = {
   /** The browser for one step (the app's site windows; Chromium or saved pages in tests). */
   deps: (trace: Trace, lang: 'en' | 'ru', signal?: AbortSignal) => Promise<BrowseDeps> | BrowseDeps
-  /** The plain page reader, for a site the window could not reach at all (never for a human check or a refusal). */
+  /** The plain page reader, tried first for every page (a window only when it is not enough; see open). */
   fetch?: (url: string) => Promise<Page>
   llm?: (p: Prompt) => Promise<unknown>
   now?: () => number
@@ -69,6 +72,51 @@ export function routeAsk(trip: TripAsk): RouteAsk {
 /** A guessed contacts address ("/contacts", "/kontakty"): the pipelines try a few when a page shows no phone. */
 const GUESSED = /^\/(contact|contacts|kontakty|kontakt|contact-us|contacts-us)\/?$/i
 
+/** A plain read shorter than this (readable text) is a script page: the window shows what it draws. */
+export const MIN_READABLE = 600
+
+/** Hosts our recipes read in site windows: Kiwi, the shop list, the tutor sites. */
+const RECIPE_HOSTS = [...new Set(['kiwi.com', 'profi.ru', 'repetitors.info', ...SHOPS.map((s) => s.host)])]
+const recipeHost = (host: string) => RECIPE_HOSTS.some((h) => host === h || host.endsWith(`.${h}`))
+
+/** The words a reader sees, without markup. */
+export const readableLength = (text: string) =>
+  text
+    .replace(/<(script|style)[^>]*>[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim().length
+
+/** A phone (9 to 15 digits) or an e-mail written in a page's text. */
+export function hasContact(text: string): boolean {
+  if (/[\p{L}\d._%+-]+@[\p{L}\d-]+(?:\.[\p{L}\d-]+)*\.\p{L}{2,}/u.test(text)) return true
+  for (const m of text.match(/\+?\(?\d[\d\s().-]{7,20}\d/g) ?? []) {
+    const n = m.replace(/\D/g, '').length
+    if (n >= 9 && n <= 15 && !/^\d{4}-\d{2}-\d{2}/.test(m.trim())) return true
+  }
+  return false
+}
+
+/** Why a plain read failed, when the site refused it (403/429, Access Denied, a check); otherwise undefined. */
+export function refusedWhy(err: string): string | undefined {
+  if (!err) return undefined
+  if (/access denied/i.test(err)) return 'Access Denied'
+  if (/captcha/i.test(err)) return 'CAPTCHA'
+  const code = /\bHTTP\s*(401|403|429|451)\b/i.exec(err)?.[1]
+  if (code) return code === '429' ? 'HTTP 429, too many requests' : `HTTP ${code}`
+  if (/forbidden|too many requests|request blocked|human|robot|bot check|TOR_TURNED_AWAY/i.test(err)) return err.slice(0, 80)
+  return undefined
+}
+
+/** A page that came back but is a refusal or a human check (a plain read of it gives nothing to use). */
+function refusedPage(p: Page): string | undefined {
+  const t = `${p.title}\n${p.content}`
+  if (readableLength(t) > 2000) return undefined
+  if (/access denied|request blocked|403 forbidden|доступ (к сайту )?ограничен/i.test(t)) return 'Access Denied'
+  if (/captcha|are you a robot|verify (that )?you are (a )?human|checking your browser|just a moment\.\.\.|attention required|не робот/i.test(t)) return 'a human check'
+  return undefined
+}
+
 export function taskBrowse(o: TaskBrowseOptions): { browse: TaskBrowse; book: PageBook; store: (inner: LeadStore) => LeadStore } {
   const book = new PageBook()
   const trace = new Trace(o.now)
@@ -77,7 +125,50 @@ export function taskBrowse(o: TaskBrowseOptions): { browse: TaskBrowse; book: Pa
   // the sites whose contacts were looked for: their text, or '' when none was found
   const contactsOf = new Map<string, string>()
 
+  // this run's hosts: refused (a human check, Access Denied, 403/429) are skipped; plain reads that failed or came
+  // back as a script page go straight to a window; a ticket site's form is filled once per host
+  let blocked = new Map<string, string>()
+  let windowOnly = new Set<string>()
+  let formTried = new Set<string>()
+  const block = (host: string, why: string) => {
+    if (blocked.has(host)) return
+    blocked.set(host, why)
+    const line = `blocked: ${host} (${why}), skipped for this run`
+    if (ctx) ctx.log(line)
+    else trace.add('blocked', `${why}, skipped for this run`, host)
+  }
+
+  /** Why a page that was read plainly still needs a window, or '' when the plain read is enough. */
+  const windowWhy = (host: string, text: string, opts: TaskPageOptions, origin: string): string => {
+    if (readableLength(text) < MIN_READABLE) return 'script'
+    if (recipeHost(host)) return 'recipe'
+    // a ticket site in a trip task: the route goes into its form, once per host in the run
+    if (opts.route && !formTried.has(host) && TRIP_WORDS.test(text)) return 'form'
+    // the contacts follow-up, only when the page shows no contact and the site's contacts were not looked for yet
+    if (opts.contacts && origin && !contactsOf.has(origin) && !hasContact(text)) return 'contacts'
+    return ''
+  }
+
+  /** The site window: the page as shown, its contacts and reviews pages, a ticket site's form. */
+  async function windowRead(url: string, origin: string, opts: TaskPageOptions, lang: 'en' | 'ru'): Promise<OpenedPage> {
+    const deps = await o.deps(trace, lang, ctx?.signal)
+    const p = await readTaskPage(deps, url, opts)
+    book.put({ url, final: p.final, text: p.content, via: 'window', departures: p.route?.departures.length })
+    if (origin && opts.contacts) contactsOf.set(origin, p.contactsPage ? `[${p.contactsPage}]\n${contactLines(p, lang)}` : '')
+    if (opts.route) formTried.add(hostOf(url))
+    if (ctx && p.route?.entered && p.route.departures.length) {
+      const kept = await keepResults(ctx.store, ctx.runId, departureResults(p.route.departures, lang), `${p.route.ask.from} → ${p.route.ask.to}`, hostOf(p.final), (o.now ?? Date.now)())
+      ctx.log(`${hostOf(p.final)}: ${kept} departures kept`)
+    }
+    return { title: p.title, content: p.content, url: p.final, links: p.links }
+  }
+
   const browse: TaskBrowse = {
+    /**
+     * A plain read first (it2 12-24: a window for every page halved the pages read); a site window only for a page
+     * the plain read could not give (failed, refused, a script page), a host a recipe or a ticket form needs, or a
+     * contacts follow-up the read page lacks. A host that refused is not asked again in the run.
+     */
     async open(url: string): Promise<OpenedPage> {
       const lang = ctx?.lang ?? o.defaults?.lang ?? 'en'
       const opts: TaskPageOptions = ctx?.opts ?? { contacts: true, reviews: false, lang, ...o.defaults }
@@ -96,28 +187,66 @@ export function taskBrowse(o: TaskBrowseOptions): { browse: TaskBrowse; book: Pa
         if (!text) throw new Error('no contacts page on the site')
         return { title: hostOf(url), content: text }
       }
-      const deps = await o.deps(trace, lang, ctx?.signal)
-      try {
-        const p = await readTaskPage(deps, url, opts)
-        book.put({ url, final: p.final, text: p.content, via: 'window', departures: p.route?.departures.length })
-        if (origin && opts.contacts) contactsOf.set(origin, p.contactsPage ? `[${p.contactsPage}]\n${contactLines(p, lang)}` : '')
-        if (ctx && p.route?.entered && p.route.departures.length) {
-          const kept = await keepResults(ctx.store, ctx.runId, departureResults(p.route.departures, lang), `${p.route.ask.from} → ${p.route.ask.to}`, hostOf(p.final), (o.now ?? Date.now)())
-          ctx.log(`${hostOf(p.final)}: ${kept} departures kept`)
+      const host = hostOf(url)
+      const no = blocked.get(host)
+      if (no) throw new Error(`blocked: ${host} (${no}), skipped for this run`)
+
+      let fetched: Page | undefined
+      let fetchWhy = ''
+      const plain = async () => {
+        try {
+          fetched = await o.fetch!(url)
+          const refused = refusedPage(fetched)
+          if (refused) [fetched, fetchWhy] = [undefined, refused]
+        } catch (e) {
+          fetchWhy = String((e as Error)?.message ?? e).replace(/^Error:\s*/, '')
         }
-        return { title: p.title, content: p.content, url: p.final, links: p.links }
-      } catch (e) {
-        // a human check or a refusal is never read around: the site is skipped, and the log says why
-        if (e instanceof Blocked && e.kind !== 'unreachable') throw new Error(`blocked: ${e.why}`)
-        if (!o.fetch || deps.signal?.aborted) throw e
-        const page = await o.fetch(url)
-        book.put({ url, final: url, text: `${page.title}\n${page.content}`, via: 'http' })
-        trace.add('note', 'the window did not open it; read the page as plain text instead', hostOf(url), url)
+      }
+      // a host whose plain read failed or gave a script page earlier in the run goes straight to the window
+      const skipped = windowOnly.has(host)
+      if (o.fetch && !skipped && !ctx?.signal?.aborted) await plain()
+      const text = fetched ? `${fetched.title}\n${fetched.content}` : ''
+      const kept = (extra = '') => {
+        const page = extra ? { ...fetched!, content: `${fetched!.content}\n\n${extra}` } : fetched!
+        book.put({ url, final: url, text: extra ? `${text}\n${extra}` : text, via: 'http' })
         return page
+      }
+      const why = fetched ? windowWhy(host, text, opts, origin) : 'fetch'
+      if (!why) {
+        // a read page with no contact: the site's contacts found earlier in this run are added
+        const known = origin && opts.contacts && !hasContact(text) ? contactsOf.get(origin) : ''
+        return kept(known || '')
+      }
+      if (!fetched && fetchWhy && o.fetch) windowOnly.add(host)
+      if (why === 'script') windowOnly.add(host)
+      try {
+        return await windowRead(url, origin, opts, lang)
+      } catch (e) {
+        // a human check or a refusal is never read around: the site is skipped for the run, and the log says why
+        if (e instanceof Blocked && e.kind !== 'unreachable') {
+          block(host, e.why)
+          throw new Error(`blocked: ${e.why}`)
+        }
+        if (ctx?.signal?.aborted) throw e
+        // the window could not open it at all: what the plain read gave (said), or the plain read's refusal
+        if (skipped && o.fetch) await plain()
+        if (fetched) {
+          trace.add('note', 'the window did not open it; read the page as plain text instead', host, url)
+          return kept()
+        }
+        const refusal = refusedWhy(fetchWhy)
+        if (refusal) {
+          block(host, refusal)
+          throw new Error(`blocked: ${refusal}`)
+        }
+        throw e
       }
     },
 
     async begin(run, store, signal, log) {
+      blocked = new Map()
+      windowOnly = new Set()
+      formTried = new Set()
       const lang = /[а-яё]/i.test(`${run.brief.description} ${run.profile?.item ?? ''}`) ? 'ru' : 'en'
       const find = run.brief.mode === 'find'
       const kind = run.profile?.resultKind

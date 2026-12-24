@@ -57,7 +57,7 @@ export function anywhereIn(text: string): { region?: string } | undefined {
   return { region: REGIONS.find(([re]) => re.test(near))?.[1] }
 }
 
-const TRIP_WORDS = /билет|ticket|рейс|flight|перел[её]т|авиа|\bfly\b|лететь|полететь|автобус|\bbus\b|coach|поезд|\btrain\b|электричк|маршрутк|ехать|поехать|доехать|добраться|travel to|get to|туда и обратно|round trip|one way|в одну сторону/i
+export const TRIP_WORDS = /билет|ticket|рейс|flight|перел[её]т|авиа|\bfly\b|лететь|полететь|автобус|\bbus\b|coach|поезд|\btrain\b|электричк|маршрутк|ехать|поехать|доехать|добраться|travel to|get to|туда и обратно|round trip|one way|в одну сторону/i
 const ROUTE = /\bfrom\b.+\bto\b|(?:^|\s)из\s.+\s(?:в|во|до|на)\s|\s[—–-]\s|→/i
 
 export function transportOf(text: string): Transport {

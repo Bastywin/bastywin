@@ -109,8 +109,9 @@ describe('a page a task found, read in a site window', () => {
     const engine = new FixtureEngine(SITE)
     let fetched = 0
     const tb = taskBrowse({ deps: (trace) => deps(engine, trace), fetch: async () => (fetched++, { title: '', content: 'text' }) })
+    // the plain read gave a script page; the window shows a check: nothing of the site is returned
     await expect(tb.browse.open('https://check.example/page')).rejects.toThrow(/blocked: asks to confirm you are human/)
-    expect(fetched).toBe(0)
+    expect(fetched).toBe(1)
     // a site the window cannot reach at all is read as plain text instead, and that is said
     const page = await tb.browse.open('https://nowhere.example/')
     expect(page.content).toBe('text')
