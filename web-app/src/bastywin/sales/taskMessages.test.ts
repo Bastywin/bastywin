@@ -81,3 +81,103 @@ describe('messages a task asks for', () => {
     expect(lead.message).toMatchObject({ channel: 'message', to: '+420601234567' })
   })
 })
+
+const TUTOR = 'Я репетитор по английскому для детей в Ростове-на-Дону. Хочу найти клиентов через местные группы: найди группы ВКонтакте и чаты в Telegram для родителей школьников и напиши пост для каждой, без навязчивой рекламы.'
+const ATELIER = 'У меня ателье по ремонту одежды в Перми, в Мотовилихе. Хочу найти клиентов в своём районе: найди местные группы и чаты района во ВКонтакте и Telegram, где можно рассказать об ателье, и напиши пост для каждой.'
+const CLEANING = 'У нас небольшая клининговая компания в Казани, три человека: генеральная уборка квартир, уборка после ремонта, мойка окон. Найди заказчиков и подготовь им письма.'
+
+describe('posts and letters say only what the person gave (it4 12-24: «ателье «Иголка»», «Я Ольга», «Алина / Чистый дом Казань»)', () => {
+  it("the sender's own words, without what the agent is asked to do", async () => {
+    const { senderText } = await import('./taskMessages')
+    expect(senderText(TUTOR)).toBe('Я репетитор по английскому для детей в Ростове-на-Дону.')
+    expect(senderText(ATELIER)).toBe('У меня ателье по ремонту одежды в Перми, в Мотовилихе.')
+    expect(senderText(CLEANING)).toBe('У нас небольшая клининговая компания в Казани, три человека: генеральная уборка квартир, уборка после ремонта, мойка окон.')
+  })
+
+  it('finds invented names, and not the ones given', async () => {
+    const { inventedNames } = await import('./taskMessages')
+    const known = `${ATELIER}\nПодслушано Мотовилиха`
+    expect(inventedNames('Если нужно срочно, в ателье «Иголка» это делается за день. Я Наталья, и я занимаюсь ремонтом одежды.', known).sort()).toEqual(['«Иголка»', 'Наталья'])
+    expect(inventedNames('Я Ольга, и я помогаю в изучении английского языка детям.', TUTOR)).toEqual(['Ольга'])
+    const altera = 'Altera — агентство недвижимости в Казани. Продажа и аренда квартир. info@alteraestate.ru'
+    expect(inventedNames('Здравствуйте, Алина. Мы делаем уборку после ремонта.\n\nС уважением,\nАлина\nЧистый дом Казань', CLEANING, altera).sort()).toEqual(['Алина', 'Чистый дом Казань'])
+    // given names, a post's own last line, placeholders, "Я помогаю" are fine
+    expect(inventedNames('Здравствуйте, Андрей. Видел, что вы продаёте квартиры после ремонта.', CLEANING, 'Андрей Петров, директор агентства')).toEqual([])
+    expect(inventedNames('Я помогаю школьникам с английским.\nПишите в личные сообщения', TUTOR)).toEqual([])
+    expect(inventedNames('Меня зовут [имя], телефон [телефон]. Об этом писали в «Подслушано Мотовилиха».', known)).toEqual([])
+  })
+
+  it('a post is to the members, not a reply', async () => {
+    const { checkPost } = await import('./taskMessages')
+    const g = { name: 'Подслушано Ростов-на-Дону', location: 'Ростов-на-Дону' } as Lead
+    const body = 'Вы упомянули новости о ремонте уличного освещения на улице Бориса Слюсаря. ' + 'Я помогаю детям с английским языком, занятия проходят в игре и без зубрёжки. '.repeat(4)
+    expect(checkPost({ title: 'Английский для детей', body }, 'Я репетитор по английскому', g).join(' ')).toContain('reply')
+  })
+
+  it('asked for posts, every group one can post in gets one, schools none; an invented name is rewritten, then dropped', async () => {
+    const store = new MemoryStore()
+    const run = newRun({ description: TUTOR, hours: 0.5, maxLeads: 0 }, 0)
+    await store.putRun(run)
+    const lead = (key: string, kind: Lead['kind'], fit: number, url: string, evidence: Lead['evidence']): Lead => ({ key, runId: run.id, kind, name: key, what: '', location: 'Ростов-на-Дону', fit, why: '', url, contacts: [], people: [], sources: [url], query: 'q', foundAt: 0, evidence })
+    for (const l of [
+      lead('Школа №86', 'business', 67, 'https://school86.example/', 'page'),
+      lead('Детский сад Капитошка', 'business', 67, 'https://kapitoshka.example/', 'page'),
+      lead('МамаЧат | Ростов-на-Дону', 'group', 59, 'https://t.me/mamachat_rnd', 'opened'),
+      lead('Подслушано Ростов-на-Дону', 'group', 59, 'https://t.me/s/rostov0/', 'opened'),
+      lead('Мамы Ростова На Дону', 'group', 59, 'https://t.me/rostovnadonu_mama', 'opened'),
+      lead('Telegram: Launch @rostov_bot', 'group', 59, 'https://t.me/rostov_bot', 'opened'),
+    ])
+      await store.putLead(l)
+    const clean = 'Совет родителям: десять минут английских мультфильмов в день помогают ребёнку привыкнуть к звучанию языка. Я репетитор по английскому для детей в Ростове-на-Дону, занимаюсь с младшими и средними школьниками, на занятиях много разговора и игр. Если хотите попробовать, напишите мне в личные сообщения или по телефону [телефон], подберём удобное время.'
+    const prompts: Prompt[] = []
+    const llm = async (p: Prompt) => {
+      prompts.push(p)
+      const group = /THE GROUP: ([^\n(,]+)/.exec(p.user)?.[1]?.trim() ?? ''
+      const rewrite = p.user.includes('YOUR FIRST VERSION')
+      if (group.startsWith('Мамы')) return { title: 'Английский для детей', body: `${clean} Я Ольга.` }
+      if (group.startsWith('МамаЧат') && !rewrite) return { title: 'Английский для детей', body: `Я Ольга. ${clean}` }
+      return { title: 'Английский для детей', body: clean }
+    }
+    const lines: string[] = []
+    const n = await writeTaskMessages({ llm, now: () => 0 }, run, store, askedWriting(TUTOR)!, (l) => lines.push(l))
+    const leads = await store.leads(run.id)
+    const msg = (k: string) => leads.find((l) => l.key === k)?.message
+    expect(n).toBe(2)
+    expect(msg('МамаЧат | Ростов-на-Дону')).toMatchObject({ channel: 'post', to: 'https://t.me/mamachat_rnd', subject: 'Английский для детей' })
+    expect(msg('МамаЧат | Ростов-на-Дону')!.body).not.toContain('Ольга')
+    expect(msg('Подслушано Ростов-на-Дону')?.channel).toBe('post')
+    expect(msg('Мамы Ростова На Дону')).toBeUndefined()
+    expect(msg('Школа №86')).toBeUndefined()
+    expect(msg('Telegram: Launch @rostov_bot')).toBeUndefined()
+    expect(lines, lines.join(' | ')).toContain('post to Мамы Ростова На Дону not kept: it kept inventing names')
+    const first = prompts[0]
+    expect(first.system).toContain('You write one post for a local online group')
+    expect(first.user).toContain('ABOUT THE SENDER: Я репетитор по английскому для детей в Ростове-на-Дону.')
+    expect(first.user).not.toContain('найди группы')
+  })
+
+  it("a partner's letter says why it helps them and what is asked, and the sender is not named", async () => {
+    const store = new MemoryStore()
+    const run = newRun({ description: CLEANING, hours: 0.5, maxLeads: 0 }, 0)
+    await store.putRun(run)
+    await store.putLead({ key: 'altera', runId: run.id, kind: 'business', name: 'Altera', what: 'агентство недвижимости', location: 'Казань', fit: 67, why: 'партнёр: может присылать клиентов · агентства недвижимости · Казань', url: 'https://alteraestate.example/', contacts: [{ type: 'email', value: 'info@alteraestate.example', source: 'x', confidence: 'page' }], people: [], sources: [], query: 'q', foundAt: 0, evidence: 'page' })
+    const prompts: Prompt[] = []
+    const llm = async (p: Prompt) => {
+      prompts.push(p)
+      return {
+        subject: 'уборка перед показом',
+        title: '',
+        body: 'Здравствуйте. На вашем сайте много квартир после ремонта, которые вы готовите к показу. Мы небольшая клининговая команда из трёх человек: уборка после ремонта и мойка окон. Чистая квартира на показе выглядит лучше, а вашим покупателям после сделки часто нужна генеральная уборка. Если вам удобно, мы могли бы сделать одну пробную уборку перед ближайшим показом. Обсудим?\n\n{{signature}}',
+        hook: 'квартиры после ремонта к показу',
+      }
+    }
+    await writeTaskMessages({ llm, now: () => 0, page: () => 'Altera: продажа квартир после ремонта, подготовка к показу.' }, run, store, askedWriting(CLEANING)!, () => undefined)
+    expect(prompts[0].user).toContain('Sells: У нас небольшая клининговая компания в Казани')
+    expect(prompts[0].user).not.toContain('Найди заказчиков')
+    expect(prompts[0].user).toContain('рекомендовали отправителя своим клиентам')
+    expect(prompts[0].user).toContain('не придумывайте их')
+    const m = (await store.leads(run.id))[0].message!
+    expect(m).toMatchObject({ channel: 'email', to: 'info@alteraestate.example', subject: 'уборка перед показом' })
+    expect(m.body).not.toContain('{{signature}}')
+  })
+})
