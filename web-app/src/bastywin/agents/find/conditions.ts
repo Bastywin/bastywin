@@ -468,3 +468,18 @@ export function echoes(text: string, request: string): boolean {
   return shared / t.size >= 0.6
 }
 
+/**
+ * A condition code checks on each offer (its price, dates, earliest year, the make or size it names): an offer that
+ * does not show it is not known to fit, and is no good result (it1 12-24: fares with no date and a flight-tracking
+ * API outranked the one fare for January 10, and the API's "$0.05/result" raised the price alert).
+ */
+export function codeChecked(cond: string, checks: Checks | undefined, isDate: (c: string) => boolean): boolean {
+  if (!checks) return false
+  return Boolean(
+    (checks.price && isPriceCond(cond)) ||
+      (checks.dates && isDate(cond)) ||
+      (checks.yearMin && isYearCond(cond, checks.yearMin)) ||
+      checks.named?.some((n) => n.cond === cond)
+  )
+}
+

@@ -18,7 +18,7 @@ import { searchPlaces } from '../leads/places'
 import type { Candidate, Contact, Hit, Lead, Profile, Run, RunEvent } from '../leads/types'
 import { aboutPlan, anglesPrompt, asPlan, doubtfulNo, focusText, isRoute, isDateCond, isRu, otherMarket, offerMust, planWords, wantsToBuy, listPrompt, moneyIn, readFacts, placeQueries, planPrompt, priceOf, resultPrompt, seedQueries, summaryPrompt, triagePrompt, withPrice } from './prompts'
 import { nextDaily } from './schedule'
-import { checkTrip, codeVerdict, echoes } from './conditions'
+import { checkTrip, codeChecked, codeVerdict, echoes } from './conditions'
 import { queryKey, uselessQuery } from './queries'
 import { money, shopDigest } from '../../browse/recipes/shops'
 
@@ -239,7 +239,8 @@ export class FindRunner {
     const since = run.schedule?.sessionStart ?? run.startedAt ?? 0
     let best: Run['alert']
     for (const l of await this.deps.store.leads(this.runId)) {
-      if ((l.seenAt ?? l.foundAt) < since || l.differs?.length) continue
+      // only a good result: one shown to fit (its route, date, price), never a page that merely shows a number
+      if ((l.seenAt ?? l.foundAt) < since || l.differs?.length || l.fit < GOOD_FIT) continue
       const p = priceOf(l.facts)
       if (p && p.price < limit && (!best || p.price < best.price)) best = { at: this.deps.now(), name: l.name, value: p.value, price: p.price, url: l.url }
     }
@@ -623,8 +624,10 @@ export class FindRunner {
     // a purchase looks for prices: an offer page that shows none (an airline's route page, "цена не указана") is no
     // good result, whatever else it says (it1 12-24: eight priceless route pages topped a ticket search)
     const priceless = this.wantsPrice(run) && !priceOf(facts)
+    const unsure = this.unsure(run, unknown, own, read)
     const fit = Math.min(
-      priceless ? GOOD_FIT - 1 : 100,
+      // below a fare of the route for another date: that one at least shows a real price of the trip
+      priceless || unsure ? FIND_LIMITS.minFit : 100,
       60 - Math.min(16, (type - 1) * 4) + meets.length * 8 + (inPlace ? 10 : 0) + (reach ? 8 : 0) + facts.filter((f) => f.value).length * 2 -
         (otherDate ? 12 : 0)
     )
@@ -661,6 +664,20 @@ export class FindRunner {
       if (found.length) return { url: origin + paths[i], contacts: found }
     }
     return undefined
+  }
+
+  /**
+   * An offer not shown to fit what code checks: a price, a date, a year or a make it leaves unsaid, or a trip none
+   * of whose places its words or page name. Kept, but never a good result, and never a price alert.
+   */
+  private unsure(run: Run, unknown: string[], ...texts: string[]): boolean {
+    const p = run.profile!
+    if (p.resultKind !== 'offer') return false
+    if (unknown.some((m) => codeChecked(m, p.checks, isDateCond))) return true
+    // its own words or its page, each read apart (a location "Казань" put before the page's "Москва — Казань" is no
+    // route the wrong way round)
+    const trip = p.checks?.trip
+    return Boolean(trip && !texts.some((t) => checkTrip(trip, t) === 'yes'))
   }
 
   /** A purchase whose results are compared by price: a price limit, a price alert, or a price among the facts. */
@@ -807,7 +824,7 @@ export class FindRunner {
           name,
           what: note.slice(0, 120),
           location,
-          fit: Math.min(64, 50 + (inPlace ? 6 : 0) + meets.length * 4) - (otherDate ? 8 : 0),
+          fit: Math.min(this.unsure(run, must.filter((_, i) => said[i] === 'unknown'), `${name} ${note}`, pageAbout) ? FIND_LIMITS.minFit : 64, 50 + (inPlace ? 6 : 0) + meets.length * 4) - (otherDate ? 8 : 0),
           why: note,
           contacts: contactsIn(note, c.url, 'page'),
           sources: [c.url],

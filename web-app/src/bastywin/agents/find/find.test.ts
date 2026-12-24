@@ -3,7 +3,7 @@ import { MemoryStore } from '../leads/memoryStore'
 import { looksLikeList, newRun, urlKey, type Deps } from '../leads/pipeline'
 import type { Prompt } from '../leads/prompts'
 import type { Hit } from '../leads/types'
-import { FindRunner, lookupQuery, townKey } from './pipeline'
+import { FindRunner, GOOD_FIT, lookupQuery, townKey } from './pipeline'
 import { placeOf } from '../leads/pipeline'
 import { aboutPlan, asPlan, marketOf, namedMarkets, otherMarket, doubtfulNo, focusText, isDateCond, isRoute, isPreference, latinNames, priceNumber, priceOf, seedQueries, wantsToBuy } from './prompts'
 import { nextDaily, parseAt } from './schedule'
@@ -332,6 +332,8 @@ describe('a price watch and dates (task test set: fare pages show prices for sam
         'American Airlines: Dallas (DFW) to Miami, one-way $120, Jan 9. Delta: New York to Miami, round trip $140, Jan 9 - Jan 19. ' +
         'Prices were found in the last 72 hours and may change. '.repeat(3),
       'https://jetblue.example/nyc-mia': 'JetBlue one-way New York (JFK) to Miami on January 10 from $130.',
+      // it1 12-24: a flight-tracking API's price list came first and raised the alert ("$0.050/result")
+      'https://flightaware.example/aeroapi': 'AeroAPI: flight status and tracking data API. Pricing: $0.050 per result query. Start for free.',
     }
     const llm = async (p: Prompt): Promise<unknown> => {
       if (p.system.startsWith('You plan a long web search')) {
@@ -352,6 +354,7 @@ describe('a price watch and dates (task test set: fare pages show prices for sam
         }
       }
       if (p.system.includes('You read one web page and describe')) {
+        if (p.user.includes('flightaware')) return { single: true, type: 1, name: 'AeroAPI', what: 'Flight status & tracking data API', location: '', facts: { price: '$0.050/result', airline: 'FlightAware' }, must: ['unknown', 'unknown'], why: 'flight data' }
         return { single: true, type: 1, name: 'JetBlue', what: 'one-way fare', location: 'New York', facts: { price: '$130', airline: 'JetBlue' }, must: ['yes', 'yes'], why: 'one-way New York to Miami on January 10' }
       }
       if (p.system.includes('You sum up a long search')) return '1. JetBlue $130.'
@@ -363,6 +366,7 @@ describe('a price watch and dates (task test set: fare pages show prices for sam
         // a fare page whose title and address name no word of the plan: its priced entries still count
         { title: 'Trip library: JFK, LGA, EWR - MIA', url: 'https://fares.example/library/trip/JFK,LGA-MIA', snippet: 'fares from $89' },
         { title: 'JetBlue New York to Miami', url: 'https://jetblue.example/nyc-mia', snippet: 'book a flight' },
+        { title: 'AeroAPI flight tracking', url: 'https://flightaware.example/aeroapi', snippet: 'flight data API' },
       ],
       fetch: async (url) => {
         const k = Object.keys(pages).find((p) => urlKey(p) === urlKey(url))
@@ -382,13 +386,16 @@ describe('a price watch and dates (task test set: fare pages show prices for sam
     await r.plan()
     const done = await r.loop(new AbortController().signal)
     const leads = (await store.leads(run.id)).sort((a, b) => b.fit - a.fit)
-    expect(leads.map((l) => l.name)).toEqual(['JetBlue', 'Frontier'])
+    // an offer that names neither the route nor the date is kept below, never good, never an alert
+    expect(leads.map((l) => l.name).filter((n) => n !== 'AeroAPI')).toEqual(['JetBlue', 'Frontier'])
+    const api = leads.find((l) => l.name === 'AeroAPI')
+    if (api) expect(api.fit).toBeLessThan(GOOD_FIT)
     expect(leads[1].differs).toEqual(['January 10'])
     expect(leads[0].differs).toBeUndefined()
     // a cheaper fare for another date is no news for the 10th
     expect(done.alert).toMatchObject({ name: 'JetBlue', price: 130 })
     // the card counts what was kept (a batch of pages once wrote back the count from before)
-    expect(done.stats.leads).toBe(2)
+    expect(done.stats.leads).toBe(api ? 3 : 2)
     // Dallas to Miami is another route
     expect(store.events.some((e) => e.text.includes('1 other routes'))).toBe(true)
     expect(store.events.some((e) => e.text.includes('skipped Delta'))).toBe(true)
