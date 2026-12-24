@@ -93,7 +93,12 @@ export function repetitorsListExtract(doc: Document, pageUrl?: string): RawRep[]
     const prices = Array.from(card.querySelectorAll('.hide_list_item')).map((li) => `${clean(li.querySelector('.dt')?.textContent)}: ${clean(li.querySelector('.dd')?.textContent)}`)
     let district = ''
     for (const ib of Array.from(card.querySelectorAll('.info-block'))) {
-      if (ib.querySelector('img.l3') || ib.classList.contains('aic')) district = clean(ib.querySelector('.right')?.textContent)
+      if (ib.querySelector('img.l3') || ib.classList.contains('aic'))
+        district = String(ib.querySelector('.right')?.textContent || '')
+          .split(/\s{2,}|,/)
+          .map((x) => x.trim())
+          .filter(Boolean)
+          .join(', ')
     }
     out.push({
       id: m[1],
@@ -214,19 +219,41 @@ const priceFrom = (prices: string[]): { value?: number; currency?: string } => {
   return { value: best, currency }
 }
 
-/** One or two concrete facts from reviews: scores, results, before/after ("РТ 52→87→99", "сдал ЦТ на 92"). */
-export function reviewFacts(texts: string[], max = 2): string[] {
-  const out: string[] = []
+const SUBJECT_WORDS = ['математ', 'физик', 'хими', 'биолог', 'англ', 'немец', 'русск', 'белорус', 'истор', 'обществ', 'информат', 'географ']
+
+/** The word stem that names the subject in prices and reviews ("математика" -> "математ"). */
+export const subjectStem = (name: string): string => SUBJECT_WORDS.find((w) => name.toLowerCase().startsWith(w.slice(0, 4))) ?? name.toLowerCase().slice(0, 5)
+
+/** Says another subject and not ours ("цт физика у нас 94" for a maths request). */
+const otherSubject = (s: string, stem?: string) => {
+  if (!stem) return false
+  const t = s.toLowerCase()
+  return !t.includes(stem) && SUBJECT_WORDS.some((w) => w !== stem && t.includes(w))
+}
+
+/**
+ * One or two concrete facts from reviews: scores, results, before/after ("РТ 52→87→99", "сдал ЦТ на 92"). With the
+ * subject's stem, facts naming the subject come first and facts about another subject are skipped.
+ */
+export function reviewFacts(texts: string[], max = 2, stem?: string): string[] {
+  const hits: string[] = []
   for (const t of texts) {
     for (const s of t.split(/(?<=[.!?])\s+/)) {
-      if (out.length >= max) return out
-      if (s.length < 20 || s.length > 260) continue
+      if (s.length < 20 || s.length > 260 || otherSubject(s, stem)) continue
       if (/(\d{2,3}\s*(?:→|->|—>|до|на)\s*\d{2,3})|(\d{2,3}\s*балл)|((цт|цэ|рт|егэ|огэ)[^.]{0,40}\d{2,3})|(\d{2,3}[^.]{0,20}(цт|цэ|рт|егэ))|(с\s+\d\s+на\s+\d)/i.test(s)) {
-        if (!out.includes(s.trim())) out.push(s.trim())
+        if (!hits.includes(s.trim())) hits.push(s.trim())
       }
     }
   }
-  return out
+  const named = stem ? hits.filter((s) => s.toLowerCase().includes(stem)) : []
+  return [...named, ...hits.filter((s) => !named.includes(s))].slice(0, max)
+}
+
+/** "81 отзыв", "53 отзыва", "90 отзывов". */
+export const otzyvy = (n: number) => {
+  const d = n % 10
+  const dd = n % 100
+  return `${n} ${d === 1 && dd !== 11 ? 'отзыв' : d >= 2 && d <= 4 && (dd < 12 || dd > 14) ? 'отзыва' : 'отзывов'}`
 }
 
 export type TutorQuery = { text: string; country: 'BY' | 'RU'; city: string; subject: ReturnType<typeof subjectOf>; exam: boolean; maxPrice?: number }
@@ -397,13 +424,16 @@ export function tutorAnswer(r: TutorResult, lang: 'en' | 'ru', show = 5): string
   r.providers.slice(0, show).forEach((p, i) => {
     const x = p as Provider & { gradesRead?: number; lowGrades?: number }
     const rating = p.rating ? `${String(p.rating).replace('.', ',')}★` : ''
-    const reviews = p.reviews ? (ru ? `${p.reviews} отзывов` : `${p.reviews} reviews`) : ''
+    const reviews = p.reviews ? (ru ? otzyvy(p.reviews) : `${p.reviews} reviews`) : ''
     lines.push(`${i + 1}. **${p.name}** — ${[rating, reviews].filter(Boolean).join(', ')}`)
-    const examPrice = p.prices.find((s) => /цт|цэ|егэ|экзам/i.test(s)) ?? p.prices[0]
+    const stem = subjectStem(q.subject.name)
+    const isExam = (s: string) => /(?<!\p{L})(цт|цэ|егэ|огэ)(?!\p{L})|экзам/iu.test(s)
+    const ours = p.prices.filter((s) => s.toLowerCase().includes(stem))
+    const examPrice = (q.exam ? ours.find(isExam) : undefined) ?? ours[0] ?? p.prices.find((s) => !otherSubject(s, stem)) ?? p.prices[0]
     if (examPrice) lines.push(`   - ${ru ? 'Цена' : 'Price'}: ${examPrice}${p.priceFrom && !examPrice.includes(String(p.priceFrom)) ? (ru ? ` (от ${p.priceFrom} ${p.currency === 'BYN' ? 'Br' : '₽'})` : ` (from ${p.priceFrom} ${p.currency})`) : ''}`)
     if (p.district) lines.push(`   - ${ru ? 'Где' : 'Where'}: ${p.district}`)
     if (x.gradesRead) lines.push(`   - ${ru ? `Отзывы: прочитал ${x.gradesRead}, оценок 3 и ниже: ${x.lowGrades}` : `Reviews: read ${x.gradesRead}, grades of 3 or lower: ${x.lowGrades}`}`)
-    const facts = reviewFacts(p.reviewList.map((rv) => rv.text))
+    const facts = reviewFacts(p.reviewList.map((rv) => rv.text), 2, stem)
     for (const f of facts) lines.push(`   - ${ru ? 'Из отзыва' : 'From a review'}: «${f}»`)
     const badges = p.badges.filter((b) => !/паспорт/i.test(b)).slice(0, 2)
     if (badges.length) lines.push(`   - ${badges.join(', ')}`)

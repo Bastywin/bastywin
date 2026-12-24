@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { cityOf, fitsPlace, profiExtract, repetitorsListExtract, repetitorsReviewsExtract, reviewFacts, subjectOf, tutorAnswer, tutorPages, wantsExam, type TutorQuery } from './tutors'
+import { cityOf, fitsPlace, otzyvy, subjectStem, profiExtract, repetitorsListExtract, repetitorsReviewsExtract, reviewFacts, subjectOf, tutorAnswer, tutorPages, wantsExam, type TutorQuery } from './tutors'
 import type { Provider } from '../types'
 
 /** Real pages fetched 2026-12-24 from our Russian server (they time out from abroad), trimmed. */
@@ -29,6 +29,8 @@ describe('tutor catalogues (Belarus)', () => {
     expect(g.reviews).toBe(81)
     expect(g.prices).toContain('ЦТ по математике: 34 — 37 Br/60 мин.')
     expect(g.district).toBe('Московский')
+    const larkin = list.find((x) => x.id === 'LarkinAV')
+    if (larkin) expect(larkin.district).toBe('Дистанционно, Московский, Центральный')
     expect(g.url).toBe('https://minsk.repetitors.info/repetitor/p/GubanovNN/')
   })
 
@@ -58,6 +60,12 @@ describe('tutor catalogues (Belarus)', () => {
       'Сын сдал ЦТ по математике на 92 балла.',
     ])
     expect(f).toEqual(['Начинали с РТ 52 баллов, потом 87 и на ЦТ сдали на 99.', 'Сын сдал ЦТ по математике на 92 балла.'])
+    // for a maths request: the maths result first, a physics result skipped
+    expect(reviewFacts(['Цт физика у нас 94!, хотя в школе была 6.', 'Начинали с РТ 52 баллов, потом 87.', 'ЦТ по математике сдала на 69 баллов.'], 2, subjectStem('математика'))).toEqual([
+      'ЦТ по математике сдала на 69 баллов.',
+      'Начинали с РТ 52 баллов, потом 87.',
+    ])
+    expect([1, 2, 5, 11, 21, 53, 81, 90, 112].map(otzyvy)).toEqual(['1 отзыв', '2 отзыва', '5 отзывов', '11 отзывов', '21 отзыв', '53 отзыва', '81 отзыв', '90 отзывов', '112 отзывов'])
   })
 
   it('answers with names, rating, price, reviews read, a fact, and how to contact (with the link)', () => {
@@ -68,7 +76,7 @@ describe('tutor catalogues (Belarus)', () => {
       url: 'https://minsk.repetitors.info/repetitor/p/LarkinAV/',
       rating: 4.96,
       reviews: 90,
-      prices: ['ЦТ по математике: 30 Br/60 мин.'],
+      prices: ['ЦТ по физике: 30 Br/60 мин.', 'математика: 30 Br/60 мин.', 'ЦТ по математике: 30 Br/60 мин.'],
       priceFrom: 30,
       currency: 'BYN',
       badges: ['Очень хвалят'],
@@ -81,7 +89,7 @@ describe('tutor catalogues (Belarus)', () => {
     }
     const text = tutorAnswer({ query: q, providers: [p], rejected: [{ name: 'Арина Б.', why: 'another city (msk)' }], blocked: [], pages: tutorPages(q) }, 'ru')
     expect(text).toContain('**Андрей Викторович Ларькин** — 4,96★, 90 отзывов')
-    expect(text).toContain('ЦТ по математике: 30 Br/60 мин.')
+    expect(text).toContain('Цена: ЦТ по математике: 30 Br/60 мин.')
     expect(text).toContain('оценок 3 и ниже: 0')
     expect(text).toContain('«Дочь сдала ЦТ по математике на 95 баллов.»')
     expect(text).toContain('https://minsk.repetitors.info/repetitor/p/LarkinAV/')

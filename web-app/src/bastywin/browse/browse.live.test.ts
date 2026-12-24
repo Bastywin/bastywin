@@ -5,6 +5,8 @@ import type { BrowseDeps } from './engine'
 import { Trace, stepLine } from './trace'
 import { flightAnswer, kiwiPlace, searchFlights } from './recipes/kiwi'
 import { addDays, isoDay } from './dates'
+import { memoryStore, RouteMemory } from './routes'
+import { cityOf, searchTutors, subjectOf, tutorAnswer, wantsExam, type TutorQuery } from './recipes/tutors'
 
 /**
  * Recipes against the live sites, without a model (the full scenarios with the small model are in
@@ -21,11 +23,15 @@ export function liveDeps(trace: Trace, engine = new CdpEngine()): BrowseDeps {
   return {
     engine,
     trace,
-    interactive: false,
-    routes: {
-      first: async () => (process.env.BROWSE_ROUTE === 'direct' ? 'direct' : 'tor'),
-      afterTor: async () => process.env.BROWSE_ALLOW_DIRECT === '1',
-    },
+    interactive: true,
+    // as in the app: Tor first; a site that blocks Tor is asked about once ("open directly?"), and the answer is kept
+    routes:
+      process.env.BROWSE_ROUTE === 'direct'
+        ? { first: async () => 'direct', afterTor: async () => false }
+        : new RouteMemory(memoryStore(), async (site, why) => {
+            console.log(`[asked] open ${site} directly? (${why}) -> ${process.env.BROWSE_ALLOW_DIRECT === '1' ? 'yes' : 'no'}`)
+            return process.env.BROWSE_ALLOW_DIRECT === '1'
+          }),
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
     now: () => Date.now(),
   }
@@ -51,8 +57,27 @@ describe.skipIf(!live)('Browsing recipes, live', () => {
       engine.shutdown()
       const text = flightAnswer(r, 'en')
       console.log(text)
-      save('flights', { answer: text, options: r.options.slice(0, 20), steps: trace.steps })
+      save('flights', { answer: text, options: r.options.filter((o) => o.meets).concat(r.options.filter((o) => !o.meets).slice(0, 10)), steps: trace.steps })
       expect(r.options.length + r.blocked.length).toBeGreaterThan(0)
+    },
+    20 * 60_000
+  )
+
+  it.skipIf(!want('tutors'))(
+    'лучший репетитор по математике в Минске, ЦТ/ЦЭ, с отзывами и контактами',
+    async () => {
+      const text = 'найди лучшего репетитора по математике в Минске, подготовка к ЦТ/ЦЭ, с отзывами и контактами'
+      const trace = new Trace()
+      trace.onStep((s) => console.log(stepLine(s, 'ru')))
+      const c = cityOf(text)!
+      const q: TutorQuery = { text, country: c.country, city: c.key, subject: subjectOf(text), exam: wantsExam(text) }
+      const engine = new CdpEngine()
+      const r = await searchTutors(liveDeps(trace, engine), q, { top: 4 })
+      engine.shutdown()
+      const answer = tutorAnswer(r, 'ru')
+      console.log(answer)
+      save('tutors', { answer, providers: r.providers, rejected: r.rejected, blocked: r.blocked, steps: trace.steps })
+      expect(r.providers.length + r.blocked.length).toBeGreaterThan(0)
     },
     20 * 60_000
   )
