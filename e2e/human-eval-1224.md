@@ -121,3 +121,18 @@ Fixed for it4: 47b2ce4 trades → partners, handyman/cleaner/baker/dog walker se
 (no fare was confirmed on the asked dates: no alert is the honest answer, the grader's alert check counts any price
 under the limit), ru-bakery 0, ru-handyman 1, ru-nails 1, ru-tutor 5 (rivals). Same verdicts as the hand check.
 grade_suite.py now skips the browse cases' files (id/pass/notes: they grade themselves).
+
+## it4 (up to 30dfa7a + a1 c09bd69/c5920f5/99779e8/5734006), started 20:14 UTC, Tor only
+
+### batch 1 (hand check against a top agent)
+| case | verdict | what it gave | why not a top agent's answer |
+|---|---|---|---|
+| a-flights-dbv-tiv-milan | PASS | honest "nothing direct ≤5 h", real Tirana fares 136 € with kiwi links | - |
+| ru-cleaning-messages | FAIL (letters) | 5 partners with contacts (Altyn, Altera, ГиперДОМ, a kvartirka owner, kznrem16) + 5 Kazan groups | letters: sender and recipient mixed («Здравствуйте, Алина … вы работаете втроём» to Altera), invented sender «Алина / Чистый дом Казань», no partner ask; a newspaper and Zelenodolsk УК among results |
+| ru-tutor-parent-posts | FAIL (posts) | 6 real TG parents' groups (Подслушано Ростов, МамаЧат, Мамы Ростова …) | almost no VK groups; 8 of 10 drafts went to schools; posts written as replies («Вы упомянули новости о ремонте уличного освещения…»), invented «Ольга»; school lists skipped as rivals |
+| ru-atelier-district-posts | FAIL (posts) | 4 real district groups (TG + VK Подслушано/Барахолка Мотовилиха) | a bot as a group; posts invent «ателье «Иголка»», «Наталья», «у остановки»; partners in Izhevsk/Moscow; 2gis DDoS-Guard pages mined as lists |
+| ru-bike-week | FAIL | 1: a used Kugoo e-bike 5 000 ₽ (nn.barahla.net) | avito/ozon/dns refuse Tor; the shop reader dropped every bike (title had to contain «взрослый», «б», «у»); the request sentence «Поищи … в течение недели» searched every day; "б" searched |
+
+Fixes after batch 1 (for it5): 86a202a, 9c02980 (blockPage), local-partner town check, f159e10 (partner kinds
+not rivals), e585744 (owner: open sites directly when Tor fails), a1 96f4bdb (shop words), 2bb310e (DDoS-Guard =
+check), b50071b (a group's own page is its evidence). Posts/letters: design sent to a1 (owner of taskMessages.ts).
