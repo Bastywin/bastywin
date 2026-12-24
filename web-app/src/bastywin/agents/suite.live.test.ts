@@ -230,7 +230,8 @@ describe.skipIf(!live)('Task test set, live', () => {
       const out = process.env.SUITE_OUT ?? '/out'
       mkdirSync(out, { recursive: true })
       const only = (process.env.SUITE_ONLY ?? '').split(',').filter(Boolean)
-      const todo = SCENARIOS.filter((s) => !only.length || only.includes(s.id))
+      // in the order asked (the case that matters most first)
+      const todo = only.length ? only.map((id) => SCENARIOS.find((s) => s.id === id)).filter((s): s is Scenario => Boolean(s)) : SCENARIOS
       console.log(`SUITE ${todo.length} scenarios · ${minutes} min each · ${parallel} at once`)
       const queue = [...todo]
       const results: Run[] = []
