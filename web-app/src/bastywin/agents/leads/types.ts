@@ -243,6 +243,15 @@ export type Lead = {
   /** find, daily: when it was last seen, and its facts on earlier days when they changed (a price that moved). */
   seenAt?: number
   history?: Array<{ at: number; facts: Array<{ label: string; value: string }> }>
+  /**
+   * What the result rests on (site browsing, owner 12-24): 'page' = its page was opened and shows the price,
+   * contact or date; 'opened' = opened, but none of them on it; 'snippet' = only a search result (ranked below).
+   */
+  evidence?: 'page' | 'opened' | 'snippet'
+  /** What its opened page did not bear out (a price the page does not show), or why it was not opened. */
+  unverified?: string[]
+  /** The message or post the request asked for, written from what was read on this result's own page. */
+  message?: { channel: string; to: string; subject: string; body: string; hook: string; problems?: string[] }
 }
 
 export type LeadKind = 'business' | 'person' | 'group'

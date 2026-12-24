@@ -66,8 +66,8 @@ export async function siteSearch(deps: BrowseDeps, siteUrl: string, words: strin
   })
 }
 
-const CONTACT_LINK = /контакт|contact|kontakt|impressum|о нас|о компании|about|связаться|обратная связь|feedback|где купить/i
-const REVIEW_LINK = /отзыв|review|bewertung|opinie|avis|testimonial/i
+export const CONTACT_LINK = /контакт|contact|kontakt|impressum|о нас|о компании|about|связаться|обратная связь|feedback|где купить/i
+export const REVIEW_LINK = /отзыв|review|bewertung|opinie|avis|testimonial/i
 
 export type SiteContacts = {
   site: string
@@ -113,7 +113,7 @@ export function addressIn(text: string): string | undefined {
   return m?.[0].replace(/\s+/g, ' ').trim()
 }
 
-const pickLinks = (links: SnapLink[], re: RegExp, host: string) =>
+export const pickLinks = (links: SnapLink[], re: RegExp, host: string) =>
   links.filter((l) => (re.test(l.text) || re.test(l.href)) && /^https?:/.test(l.href) && new URL(l.href).hostname.replace(/^www\./, '').endsWith(host))
 
 /** Finds a site's contacts page and reads how to reach them; notes its reviews page. */
