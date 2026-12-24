@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { brandWords, citiesOf, cleanProfile, isPlace, privatePeopleProfile, searchPlaces, sellerOnly, vendorLead } from './places'
+import { brandWords, citiesOf, cleanProfile, isPlace, partnerRoles, partnerSegments, privatePeopleProfile, searchPlaces, sellerOnly, vendorLead } from './places'
 import { placeQueries, seedQueries } from './prompts'
 import { errText, firmName } from './pipeline'
 import type { Brief, Profile } from './types'
@@ -155,3 +155,16 @@ describe('where and what the lead search looks for (search v2, owner 12-22)', ()
   })
 })
 
+
+describe("a beauty master's partners (it6 12-24: a home manicurist got 'компании: подарки и льготы сотрудникам' and a metrology firm)", () => {
+  it('are those whose clients get ready for a day out, never employers', () => {
+    const seg = partnerSegments(true, false, 'маникюр на дому, мастер маникюра')
+    expect(seg).toContain('фотостудии')
+    expect(seg.join(' ')).not.toMatch(/сотрудник/)
+    expect(partnerRoles(true, false, 'мастер маникюра').join(' ')).not.toMatch(/HR/)
+    expect(partnerSegments(false, false, 'lash extensions and brows')).toContain('photo studios')
+    // a tutor's and a salon's stay their own
+    expect(partnerSegments(true, false, 'репетитор по английскому')).toContain('школы')
+    expect(partnerSegments(true, false, 'салон красоты')).toContain('компании: подарки и льготы сотрудникам')
+  })
+})

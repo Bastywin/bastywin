@@ -193,7 +193,7 @@ export function partnerSegments(ru: boolean, health = false, trade = ''): string
  * (it3 12-24: an English tutor in Krasnodar got the salon's partners, wedding agencies and hotels; a handyman got
  * developers). A salon's, and any other trade's, stay the list above.
  */
-const TRADES: Array<{ re: RegExp; ru: string[]; en: string[]; rolesRu: string[]; rolesEn: string[] }> = [
+const TRADES: Array<{ re: RegExp; not?: RegExp; ru: string[]; en: string[]; rolesRu: string[]; rolesEn: string[] }> = [
   {
     re: /репетитор|учител|преподава|подготовк\S* к (?:егэ|огэ|цт|экзам)|tutor|teacher|lessons?\b/i,
     ru: ['школы', 'детские сады', 'детские центры и кружки', 'родительские сообщества района'],
@@ -243,8 +243,19 @@ const TRADES: Array<{ re: RegExp; ru: string[]; en: string[]; rolesRu: string[];
     rolesRu: ['администратор ветклиники', 'управляющий зоомагазином'],
     rolesEn: ['vet clinic manager', 'pet shop manager'],
   },
+  {
+    // a home manicurist got "компании: подарки и льготы сотрудникам" and a metrology firm as a partner (it6 12-24):
+    // those whose own clients get ready for a day out send a beauty master clients; a salon (gift cards for staff,
+    // hotel guests) keeps the list above
+    re: /маникюр|педикюр|ногт|нейл|бров|ресниц|визаж|макияж|парикмах|стилист|наращиван|manicure|pedicure|\bnails?\b|\bbrows?\b|lash|make-?up|hairdress|hair stylist/i,
+    not: /салон|(?<![\p{L}])спа(?![\p{L}])|\bsalon|\bspa\b/iu,
+    ru: ['свадебные салоны', 'фотостудии', 'фитнес-клубы и студии танцев', 'магазины косметики'],
+    en: ['bridal shops', 'photo studios', 'gyms and dance studios', 'beauty supply shops'],
+    rolesRu: ['администратор свадебного салона', 'администратор фотостудии', 'администратор фитнес-клуба'],
+    rolesEn: ['bridal shop manager', 'photo studio manager', 'gym manager'],
+  },
 ]
-const tradeOf = (text: string) => (text.trim() ? TRADES.find((t) => t.re.test(text)) : undefined)
+const tradeOf = (text: string) => (text.trim() ? TRADES.find((t) => t.re.test(text) && !t.not?.test(text)) : undefined)
 /** The words a profile says its trade in. */
 export const tradeText = (p: Profile) => [p.offer, ...(p.sellerKinds ?? []), ...(p.sellerWords ?? []), ...(p.keywords ?? []).slice(0, 4)].join(' ')
 
