@@ -89,6 +89,9 @@ export function blockedLines(list: BlockedSite[], lang: 'en' | 'ru'): string[] {
   return lines
 }
 
+/** A connection that broke on the way (not a refusal): worth one more try. */
+const TRANSIENT = /net::ERR_(?:HTTP2_PROTOCOL_ERROR|QUIC_PROTOCOL_ERROR|CONNECTION_RESET|CONNECTION_CLOSED|EMPTY_RESPONSE|NETWORK_CHANGED|SSL_PROTOCOL_ERROR)/
+
 export class SiteWindow {
   private constructor(
     private deps: BrowseDeps,
@@ -105,6 +108,7 @@ export class SiteWindow {
     const site = hostOf(url)
     let route = await deps.routes.first(site)
     let kind: BlockKind = 'unreachable'
+    let again = false
     for (let attempt = 0; attempt < 2; attempt++) {
       let win: SiteWindow | undefined
       let why = ''
@@ -140,6 +144,15 @@ export class SiteWindow {
         why = String((e as Error)?.message ?? e).replace(/^Error:\s*/, '').slice(0, 160)
       }
       await win?.close()
+      // (it5 12-24: minsk.repetitors.info gave net::ERR_HTTP2_PROTOCOL_ERROR on one direct visit) a connection that
+      // broke on the way is tried once more on the same route before the site is given up
+      if (route === 'direct' && !again && TRANSIENT.test(why)) {
+        again = true
+        deps.trace.add('note', `the connection broke (${why.match(TRANSIENT)![0]}): trying once more`, site, url)
+        await deps.sleep(2000)
+        attempt--
+        continue
+      }
       if (route === 'direct' || attempt > 0) throw new Blocked(site, why, kind, url)
       deps.trace.add('blocked', `did not open over Tor: ${why}`, site, url)
       if (!(await deps.routes.afterTor(site, why, deps.interactive))) throw new Blocked(site, `${why}; not opened directly (your choice)`, kind, url)
