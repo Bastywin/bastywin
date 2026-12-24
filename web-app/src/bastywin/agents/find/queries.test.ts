@@ -38,3 +38,12 @@ describe('searches worth making (owner 12-24: 84 searches, most the same one in 
     expect(uselessQuery('plumber Denver review sites', { ...base, resultKind: 'business' })).toBeUndefined()
   })
 })
+
+describe('a topic on two boards at most (ru14: "ремонт сантехники Воронеж reddit / group / classifieds / группы")', () => {
+  it('the board a search names is not its topic', async () => {
+    const { topicKey } = await import('./queries')
+    const t = topicKey('ремонт сантехники Воронеж reddit')
+    for (const q of ['ремонт сантехники Воронеж group', 'ремонт сантехники Воронеж classifieds', 'ремонт сантехники Воронеж группы', 'ремонт сантехники Воронеж сообщество']) expect(topicKey(q)).toBe(t)
+    expect(topicKey('сборка мебели Воронеж форум')).not.toBe(t)
+  })
+})

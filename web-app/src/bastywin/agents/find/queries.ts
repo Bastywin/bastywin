@@ -50,3 +50,26 @@ export function uselessQuery(text: string, p: Profile): string | undefined {
   }
   return undefined
 }
+
+/** Where to look, not what: a search that only swaps these is the same search on another board. */
+const PLATFORM = new Set(
+  (
+    'reddit forum forums group groups community communities discussion classifieds telegram facebook nextdoor vk ' +
+    'вконтакте форум форумы группа группы сообщество сообщества обсуждение обсуждения телеграм телеграмм чат чаты ' +
+    'объявления отзывы reviews'
+  )
+    .split(' ')
+    .map(stem)
+)
+
+/**
+ * The topic of a search without the board it names ("ремонт сантехники Воронеж reddit / group / classifieds /
+ * группы / сообщество" is one topic): a topic is searched on two boards at most (ru14: 81 searches, most such swaps).
+ */
+export function topicKey(text: string): string {
+  return queryKey(text)
+    .split(' ')
+    .filter((w) => w && !PLATFORM.has(w))
+    .join(' ')
+}
+
