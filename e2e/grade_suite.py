@@ -7,6 +7,10 @@ priced results) and on what every task must do (summary in the request's languag
 few errors, no duplicates, a price alert when an offer is below the price), and has Qwen4 (our own server, never a
 paid API) grade every top result strong / weak / no against what a good result is. Writes OUTDIR/report.md and
 OUTDIR/report.json; exits 1 when a scenario fails.
+
+Strict scenarios (must / mustNot, owner 12-24: "all examples must be treated like real ... concrete pricing and the
+link; this general thing is not helpful"): the rules go to the judge with every result, a general result is "no",
+the summary itself is judged (a general answer fails), and the messages a `write` scenario wrote are judged too.
 """
 import argparse
 import json
@@ -25,14 +29,53 @@ JUDGE = (
     "related and might help, but not quite (wrong place, missing a key condition, a page about such things rather "
     "than one); no = unrelated, a directory or encyclopedia page, a competitor where clients were asked for, or "
     "anything the person cannot use. "
+    # 12-24 ru14: wedding agencies and four copies of one agency passed a home manicurist's client search
+    "Grade like a careful person checking the list by hand: "
+    "a business in the same trade as the person (or a group for people of that trade) is a competitor: no; "
+    "the same business listed again (another directory card, branch page or spelling) is graded once, the later copies no; "
+    "an organisation that might send clients is at most weak, unless it plainly sends people who need exactly "
+    "this service in this place. "
     'Answer JSON {"grades": [{"i": <number>, "grade": "strong|weak|no", "why": "<6 words>"}]} with one entry per result.'
 )
 
 
-def ask(url: str, key: str, user: str) -> dict:
+SUMMARY_JUDGE = (
+    "You check the final answer an assistant gave a person after a long web search. The person wants real, "
+    "concrete results they can act on now, never general advice. verdict pass = it names concrete items from the "
+    "results (offers, businesses, people or groups) with the details the rules ask for (prices, dates, times, "
+    "contacts) and states nothing the results do not show; fail = it is general (where to look, a price range, kinds "
+    "of things), names nothing concrete, goes against the request (other dates, over the limit or budget), or "
+    "states facts the results do not show. The links are in the results card shown next to the answer, so the answer "
+    "names the offers and the card gives their links. A site that did not open (a bot check, a CAPTCHA) is no fault: "
+    "saying so plainly and giving the fares or offers of a site that did open (an aggregator such as Kiwi.com) is a "
+    "pass; giving prices of a site that did not open, or a made-up fare, is a fail. "
+    'Answer JSON {"verdict": "pass|fail", "why": "<15 words>"}.'
+)
+MESSAGE_JUDGE = (
+    "You check messages an assistant wrote for a person to send (e-mails, notes, replies in a thread, posts for "
+    "groups). Each one is for one recipient, whose own text is given. For each give grade: strong = ready to send "
+    "as it is: follows every MUST and none of the MUST NOT; weak = usable after a small edit; no = a template that "
+    "could go to anyone, spam tone, the wrong language, invented facts, or not fit for that recipient. "
+    'Answer JSON {"grades": [{"i": <number>, "grade": "strong|weak|no", "why": "<8 words>"}]} with one entry per message.'
+)
+# spam tone a message must never have (the writer's own check bans most of it; this is what reaches the person)
+SPAM = re.compile(r"!|скидк|акци[яиюей]\b|только сегодня|успей|не упусти|спешите|лучш\S* в город|звоните прямо|"
+                  r"\b(discount|special offer|limited time|act now|don'?t miss|hurry)\b", re.I)
+# a public contact (a guessed address is not one)
+CONTACT_TYPES = {"email", "phone", "telegram", "vk", "whatsapp", "instagram", "facebook", "linkedin", "x"}
+
+
+def rules_text(must: list[str], must_not: list[str], what: str = "result") -> str:
+    return (f"\nSTRICT RULES (the person acts on this now: concrete only, never general). A {what} is strong only "
+            f"if it has ALL of:\n" + "\n".join(f"- MUST: {m}" for m in must)
+            + f"\nIt is no (never weak) if any of these is true:\n" + "\n".join(f"- MUST NOT: {m}" for m in must_not)
+            + f"\nweak = a concrete {what} of the right kind that misses only one MUST.\n")
+
+
+def ask(url: str, key: str, user: str, system: str = JUDGE) -> dict:
     body = {"model": "qwen4", "temperature": 0, "reasoning_effort": "low", "max_tokens": 6000,
             "response_format": {"type": "json_object"},
-            "messages": [{"role": "system", "content": JUDGE}, {"role": "user", "content": user}]}
+            "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}
     for n in range(3):
         try:
             req = urllib.request.Request(url, data=json.dumps(body).encode(), headers={
@@ -66,21 +109,54 @@ def price_of(lead: dict) -> float | None:
     return None
 
 
+def contacts_of(l: dict) -> list[str]:
+    return [c.get("type", "") for c in (l.get("contacts") or [])
+            if c.get("type") in CONTACT_TYPES and c.get("confidence") != "guess" and c.get("value")]
+
+
 def line(i: int, l: dict) -> str:
     facts = "; ".join(f"{f.get('label')}={f.get('value')}" for f in (l.get("facts") or []) if f.get("value"))
+    kinds = sorted(set(contacts_of(l)))
     return (f"{i}. {l.get('name','')} | {l.get('what','')} | {l.get('location','')} | {facts} | "
-            f"{l.get('url','')} | why: {(l.get('why') or '')[:120]}")
+            f"{l.get('url','')} | {('contacts: ' + ', '.join(kinds)) if kinds else 'no contacts'} | "
+            f"why: {(l.get('why') or '')[:120]}")
+
+
+def grade_drafts(s: dict, drafts: list[dict], leads: list[dict], url: str, key: str) -> dict[int, dict]:
+    w = s["write"]
+    by_key = {l.get("key"): l for l in leads}
+    card = w.get("card") or {}
+    items = []
+    for i, d in enumerate(drafts):
+        l = by_key.get(d.get("leadKey")) or {}
+        body = d["body"].replace("{{signature}}", "").strip()
+        items.append(f"[{i}] to: {d.get('leadName')} ({d.get('leadKind')}, {d.get('channel')}) {d.get('source')}\n"
+                     f"who they are: {l.get('what', '')} | {l.get('location', '')}\n"
+                     f"their own text: {(l.get('excerpt') or '')[:600]}\n"
+                     f"{'subject/title: ' + d['subject'] + chr(10) if d.get('subject') else ''}message:\n{body}")
+    user = (f"The person asked: {s['request']}\nThe sender: {card.get('description', '')}; "
+            f"{card.get('difference', '')}; wants the reader to: {card.get('goal', '')}"
+            + (f"\nThe person's wish: {w['note']}" if w.get("note") else "")
+            + rules_text(w["rules"]["must"], w["rules"]["mustNot"], "message")
+            + "\nMessages:\n\n" + "\n\n".join(items))
+    out: dict[int, dict] = {}
+    for g in ask(url, key, user, MESSAGE_JUDGE).get("grades", []):
+        if isinstance(g.get("i"), int):
+            out[g["i"]] = g
+    return out
 
 
 def grade(path: Path, url: str, key: str) -> dict:
-    d = json.loads(path.read_text())
+    d = d0 = json.loads(path.read_text())
     s, run, leads, events = d["scenario"], d.get("run") or {}, d.get("leads", []), d.get("events", [])
     exp = s["expect"]
     top = leads[:TOP]
     grades: dict[int, dict] = {}
+    strict = bool(s.get("must") or s.get("mustNot"))
     if top:
-        user = (f"The person asked: {s['request']}\nA good result: {s['good']}\n\nResults:\n"
-                + "\n".join(line(i, l) for i, l in enumerate(top)))
+        user = (f"The person asked: {s['request']}\nA good result: {s['good']}\n"
+                + (rules_text(s.get("must") or [], s.get("mustNot") or []) if strict else "")
+                + "\nResults:\n" + "\n".join(line(i, l) for i, l in enumerate(top)))
         for g in ask(url, key, user).get("grades", []):
             if isinstance(g.get("i"), int):
                 grades[g["i"]] = g
@@ -110,6 +186,44 @@ def grade(path: Path, url: str, key: str) -> dict:
         if s.get("days"):
             n = len(run.get("summaries") or [])
             checks.append(("days", n >= s["days"], f"{n} day summaries of {s['days']}"))
+    if exp.get("minStrong"):
+        checks.append(("strong", strong >= exp["minStrong"], f"{strong} exact matches under the strict rules (need {exp['minStrong']})"))
+    if exp.get("contactShare"):
+        with_contact = [l for l in leads if contacts_of(l)]
+        share = len(with_contact) / len(leads) if leads else 0
+        checks.append(("contacts", share >= exp["contactShare"], f"{len(with_contact)}/{len(leads)} with a public contact (need {exp['contactShare']:.0%})"))
+    if s.get("covers"):
+        shown = " ".join(line(i, l) for i, l in enumerate(leads)) + " " + summary
+        missing = [c for c in s["covers"] if not re.search(c, shown, re.I)]
+        checks.append(("covers", not missing, "all shown" if not missing else "missing: " + ", ".join(missing)))
+    verdict: dict = {}
+    if strict and s["kind"] == "find":
+        # the answer the person reads: a general one fails, however good the results card is
+        if summary:
+            verdict = ask(url, key, f"The person asked: {s['request']}\nA good result: {s['good']}\n"
+                          + rules_text(s.get("must") or [], s.get("mustNot") or [])
+                          + "\nResults found:\n" + "\n".join(line(i, l) for i, l in enumerate(top[:8]))
+                          + ("\n\nPages that did not open during the search:\n"
+                             + "\n".join(e.get("text", "")[:160] for e in blocked[:12]) if blocked else "")
+                          + f"\n\nThe answer:\n{summary}", SUMMARY_JUDGE)
+        checks.append(("concrete answer", verdict.get("verdict") == "pass", f"{verdict.get('verdict', 'no summary')}: {verdict.get('why', '')}"))
+    drafts = [d for d in (d0.get("drafts") or []) if (d.get("body") or "").strip()]
+    dgrades: dict[int, dict] = {}
+    if s.get("write"):
+        w = s["write"]
+        dgrades = grade_drafts(s, drafts, leads, url, key) if drafts else {}
+        good = sum(1 for g in dgrades.values() if g.get("grade") in ("strong", "weak"))
+        dstrong = sum(1 for g in dgrades.values() if g.get("grade") == "strong")
+        kinds = Counter(d.get("channel") for d in drafts)
+        checks.append(("messages", len(drafts) >= w["minGood"], f"{len(drafts)} written of {w['count']} asked ("
+                       + ", ".join(f"{n} {k}" for k, n in kinds.items()) + f"), {d0.get('writeSeconds')} s"))
+        checks.append(("good messages", good >= w["minGood"], f"{dstrong} strong + {good - dstrong} weak of {len(drafts)} (need {w['minGood']})"))
+        bodies = [(d.get("subject") or "") + " " + d["body"] for d in drafts]
+        if drafts:
+            rs = ru_share(bodies)
+            checks.append(("message language", rs >= 0.75 if s["lang"] == "ru" else rs == 0, f"{rs:.0%} in Russian"))
+            spam = [d.get("leadName") for d, b in zip(drafts, bodies) if SPAM.search(b)]
+            checks.append(("no spam tone", not spam, "none" if not spam else "spam words in: " + ", ".join(spam[:4])))
     if s["kind"] == "leads" and s.get("profileShows"):
         # the buyer profile shows the business was understood (what it sells, who buys it)
         prof = run.get("profile") or {}
@@ -136,7 +250,12 @@ def grade(path: Path, url: str, key: str) -> dict:
         "checks": [{"name": n, "ok": ok, "detail": det} for n, ok, det in checks],
         "stats": run.get("stats"), "status": run.get("status"), "note": run.get("note"),
         "strong": strong, "weak": weak, "graded": len(top), "llm": d.get("llm"), "minutes": d.get("minutes"),
-        "summary": summary, "searches": len(searches), "other_date": other,
+        "summary": summary, "searches": len(searches), "other_date": other, "strict": strict,
+        "verdict": verdict,
+        "drafts": [{"to": dr.get("leadName"), "channel": dr.get("channel"), "url": dr.get("source"),
+                    "subject": dr.get("subject"), "body": dr["body"].replace("{{signature}}", "").strip(),
+                    "problems": dr.get("problems"), "grade": dgrades.get(i, {}).get("grade"),
+                    "why": dgrades.get(i, {}).get("why")} for i, dr in enumerate(drafts)],
         "top": [{"name": l.get("name"), "url": l.get("url"), "fit": l.get("fit"),
                  "price": price_of(l), "grade": grades.get(i, {}).get("grade"), "why": grades.get(i, {}).get("why")}
                 for i, l in enumerate(top[:8])],
@@ -171,6 +290,11 @@ def main() -> int:
         md += ["", "Top results:"] + [f"{i + 1}. [{t['grade'] or '?'}] {t['name']} — {t['url']}"
                                       f"{' — ' + str(t['price']) if t['price'] is not None else ''} ({t['why'] or ''})"
                                       for i, t in enumerate(r["top"])]
+        for i, dr in enumerate(r.get("drafts") or []):
+            md += ["", f"Message {i + 1} [{dr['grade'] or '?'}] {dr['channel']} to {dr['to']} — {dr['url']} ({dr['why'] or ''})"
+                   + (f" — writer check: {'; '.join(dr['problems'])}" if dr.get("problems") else ""), ""]
+            md += ["> " + ((dr["subject"] + "\n\n") if dr.get("subject") else "").replace("\n", "\n> ")
+                   + dr["body"].replace("\n", "\n> ")]
     Path(a.outdir, "report.md").write_text("\n".join(md) + "\n")
     Path(a.outdir, "report.json").write_text(json.dumps(reports, ensure_ascii=False, indent=1))
     print("\n".join(md[:len(reports) + 4]))
