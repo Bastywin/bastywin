@@ -135,6 +135,11 @@ export function townInName(name: string): string | undefined {
   return name.match(/(?:^|[\s,(«"])(?:г\.|гор\.|города?)\s?([А-ЯЁ][а-яё]+(?:-[А-ЯЁа-яё][а-яё]+)*)/u)?.[1]
 }
 
+/** A Telegram bot: t.me/<name>bot, or "Telegram: Launch @<name>bot". */
+export function isBot(url: string, title = ''): boolean {
+  return /(?:t\.me|telegram\.me)\/(?:s\/)?[A-Za-z0-9_]*bot\/?(?:[?#]|$)/i.test(url) || /@[A-Za-z0-9_]*bot\b/i.test(title)
+}
+
 export function namedCommunity(h: { url: string; title: string; snippet: string }): boolean {
   if (!/^https?:\/\/(?:m\.)?(?:vk\.com|ok\.ru)\/(?!id\d|wall|photo|video|feed|search|topic|board|app\d|market|im\b|away|profile|music|clips|story|@)[A-Za-z0-9_.]{3,}\/?(?:$|\?)/i.test(h.url)) return false
   return communityGroup(h.title) || /сообществ|участник|подписчик|групп[аеыу]|паблик|чат(?![\p{L}])|community|members|subscribers/iu.test(`${h.title} ${h.snippet.slice(0, 300)}`)
@@ -967,6 +972,11 @@ export class LeadRunner {
   private async readGroup(run: Run, c: Candidate, page: Page | undefined) {
     const key = groupKey(c.url)
     if (await this.deps.store.getLead(this.runId, key)) return
+    // a Telegram bot is no group of people (it6 12-24: "Telegram: Launch @motoviliha25_bot" kept at fit 85)
+    if (isBot(c.url, c.title)) {
+      await this.log('info', `skipped ${c.url}: a bot, not a group`)
+      return
+    }
     if (page) run.stats.pages++
     const text = page ? `${page.title}\n${page.content}` : `${c.title}\n${c.snippet}`
     // a studio's page, a master's channel, a forum for the trade's masters: rivals, not where clients are (ru14)

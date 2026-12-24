@@ -3,7 +3,7 @@ import { advertises, communityGroup, communityQueries, districtOf, postAge, riva
 import type { Profile } from './types'
 import { namesPlace, partnerName } from './places'
 import { seedQueries } from './prompts'
-import { namedCommunity, townInName } from './pipeline'
+import { isBot, namedCommunity, townInName } from './pipeline'
 
 const base = (p: Partial<Profile>): Profile => ({
   offer: '',
@@ -157,5 +157,14 @@ describe('a partner whose own name says another town (it6 12-24: «МБОУ СО
     expect(townInName('МБОУ "Школа № 3 имени Синяка Федора Васильевича"')).toBeUndefined()
     expect(namesPlace('донецка', 'Ростов-на-Дону')).toBe(false)
     expect(namesPlace('ростова-на-дону', 'Ростов-на-Дону')).toBe(true)
+  })
+})
+
+describe('a Telegram bot is no group (it6 12-24: "Telegram: Launch @motoviliha25_bot")', () => {
+  it('by its address or its title', () => {
+    expect(isBot('https://t.me/motoviliha25_bot', 'Telegram: Launch @motoviliha25_bot')).toBe(true)
+    expect(isBot('https://t.me/somebot')).toBe(true)
+    expect(isBot('https://t.me/motoviliha25', 'Подслушано Мотовилиха')).toBe(false)
+    expect(isBot('https://t.me/s/rostov0/', 'Подслушано Ростов-на-Дону')).toBe(false)
   })
 })
