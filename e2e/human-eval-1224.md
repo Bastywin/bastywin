@@ -201,3 +201,17 @@ d2360a8, 2b02a28.
 | ru-tutor-students | PASS with notes | Krasnodar TG groups (Подслушано, mothers, flea market), kindergartens, a children's centre | no parents/adults asking; «Центр развития Перемена» may be a rival |
 | ru-bakery-messages | FAIL (writing) | Подслушано Тула (TG/VK/FB), Tula parents' VK, wedding/event agencies | posts: milk-quality tip, «могу заказать торт», placeholders; letter to an event studio: «Я видел, что вы упомянули», advice to them, «Я сам занимаюсь пекарем», no ask (fixed by 625a76c/72e7f12) |
 | en-handyman-messages | FAIL (letters) | Leeds letting agents and property managers with contacts | Stoneacre's message to facebook.com/rightmove.co.uk (9f6e061); one letter without a question; no residents asking |
+
+### Fixes after it6 batch 3 (for it7)
+| fault seen | fix |
+|---|---|
+| one firm listed 2-4 times (Stoneacre in "Chapel Allerton, Leeds" / "Leeds" / "LS15"; IRINA KULIKOVA / Ирина Куликова; ВЖКК Voronezh / Воронеж) | 19e5da7 sameFirm: Latin-letter firm words, a shorter name may begin a longer one, towns by shared stems; a local search ignores the town |
+| a leads run ended with a bare table | cdcaf2a, 4516a59 code-written summary: counts by kind, best three, messages written, what was not found and where people ask |
+| a tutor asking for parents' VK groups and TG chats got one "мамы ... чат" search | 493cd6b children's services search parents' groups first |
+| a home manicurist's partners: "companies: staff gifts", a metrology firm | c2f4d06 beauty masters' partners: bridal shops, photo studios, gyms, cosmetics shops (salons keep the default) |
+| windows-1251 pages read as "????" by the plugin's reader | ab58ee2 decode_page by header or meta charset (bw_web needs a restart) |
+| one drom list read twice, once under "&amp;" | cccc3cc plainUrl before keying and reading |
+| every drom tyre skipped as "not a set of 4" | fadc93f code quantity check (same count yes, other no, silent unknown) |
+
+Looked at and left: public Telegram previews (t.me/s/<channel>, ?q=) for people asking. Krasnodar's channels gave news, no asks;
+chats have no preview. The summary now tells the person to join the chats and answer there.
