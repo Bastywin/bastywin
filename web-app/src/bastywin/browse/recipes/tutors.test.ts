@@ -62,6 +62,9 @@ describe('tutor catalogues (Belarus)', () => {
     expect(pr.reviews.length).toBeGreaterThanOrEqual(5)
     expect(pr.reviews.every((r) => r.text.length > 10 && r.grade !== null)).toBe(true)
     expect(pr.reviews.map((r) => r.service)).toContain('ЦТ по математике')
+    // its own price list, one offer per service
+    expect(pr.offers).toHaveLength(9)
+    expect(pr.offers).toContainEqual({ service: 'ЦТ по математике', price: 'от 30' })
   })
 
   it('quotes concrete facts from reviews, not praise', () => {

@@ -134,9 +134,11 @@ export function repetitorsReviewsExtract(doc: Document): Array<{ grade: number |
  * profi.ru / profi-bel.by profile page: the count of every grade over all the reviews (the page's own histogram) and
  * the reviews it shows (grade, text, the service reviewed), from the page's JSON.
  */
-export function profiProfileExtract(doc: Document): { marks: Array<{ grade: number; count: number }>; reviews: Array<{ grade: number | null; text: string; service: string }> } {
+export function profiProfileExtract(doc: Document): { marks: Array<{ grade: number; count: number }>; reviews: Array<{ grade: number | null; text: string; service: string }>; offers: Array<{ service: string; price: string }> } {
   const marks: Array<{ grade: number; count: number }> = []
   const reviews: Array<{ grade: number | null; text: string; service: string }> = []
+  // (it6 12-24: 1 of 5 tutors showed a price) the profile's own price list: one offer per service ("ЦТ по математике", "от 30")
+  const offers: Array<{ service: string; price: string }> = []
   for (const sc of Array.from(doc.querySelectorAll('script'))) {
     const t = sc.textContent || ''
     if (!marks.length) {
@@ -147,6 +149,27 @@ export function profiProfileExtract(doc: Document): { marks: Array<{ grade: numb
         } catch {
           // not this script
         }
+      }
+    }
+    if (sc.getAttribute('type') === 'application/ld+json' && t.includes('"hasOfferCatalog"') && !offers.length) {
+      try {
+        const find = (x: unknown): unknown => {
+          if (!x || typeof x !== 'object') return undefined
+          if ((x as Record<string, unknown>).hasOfferCatalog) return (x as Record<string, unknown>).hasOfferCatalog
+          for (const v of Object.values(x as Record<string, unknown>)) {
+            const f = find(v)
+            if (f) return f
+          }
+          return undefined
+        }
+        const cat = find(JSON.parse(t)) as { itemListElement?: Array<{ price?: string; itemOffered?: { name?: string } }> } | undefined
+        for (const o of cat?.itemListElement ?? []) {
+          const service = String(o.itemOffered?.name ?? '').trim()
+          const price = String(o.price ?? '').trim()
+          if (service && /\d/.test(price) && !offers.some((x) => x.service === service)) offers.push({ service, price })
+        }
+      } catch {
+        // not JSON
       }
     }
     if (sc.getAttribute('type') === 'application/ld+json' && t.includes('"review"')) {
@@ -162,7 +185,7 @@ export function profiProfileExtract(doc: Document): { marks: Array<{ grade: numb
       }
     }
   }
-  return { marks, reviews }
+  return { marks, reviews, offers }
 }
 
 type RawProfi = {
@@ -452,6 +475,16 @@ export async function searchTutors(deps: BrowseDeps, q: TutorQuery, opts: { top?
         x.gradesRead = pr.marks.reduce((a, m) => a + m.count, 0) || undefined
         x.lowGrades = pr.marks.filter((m) => m.grade <= 3).reduce((a, m) => a + m.count, 0)
         for (const r of pr.reviews) if (!p.reviewList.some((y) => y.text === r.text)) p.reviewList.push({ grade: r.grade ?? undefined, text: r.text, service: r.service })
+        // the profile's price list where the catalogue showed none (profi-bel.by asks Belarusian roubles, whatever its data says)
+        if (!p.prices.some((x) => /\d/.test(x)) && pr.offers.length) {
+          const cur = /\.by$/.test(p.site) ? 'BYN' : 'RUB'
+          p.prices = pr.offers.map((o) => `${o.service}: ${o.price} ${cur === 'BYN' ? 'Br' : '₽'}`)
+          const ns = pr.offers.map((o) => Number(/\d+(?:[.,]\d+)?/.exec(o.price)?.[0].replace(',', '.'))).filter((n) => n > 0)
+          if (ns.length) {
+            p.priceFrom = Math.min(...ns)
+            p.currency = cur
+          }
+        }
         deps.trace.add('checked', `${p.name}: grades of ${x.gradesRead ?? 0} reviews counted, ${x.lowGrades} of 3 or lower; ${pr.reviews.length} reviews read`, p.site, p.url)
       } catch (e) {
         deps.trace.add('note', `${p.name}: profile not read (${String((e as Error)?.message ?? e).slice(0, 80)})`, p.site, p.url)
