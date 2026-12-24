@@ -111,6 +111,15 @@ describe('who is a client of a local service (ru14: nail studios and handyman gr
     expect(partnerName('Фотостудия Свет', nails)).toBe(true)
   })
 
+  it("a list entry in the seller's own trade is a rival even when it shares a partner word (it4: an atelier's 'Мастерская … по ремонту одежды')", () => {
+    const atelier = base({ offer: 'Ремонт и подгонка одежды', sellerKinds: ['ателье', 'швея'], areas: ['Пермь'], segments: ['люди, ищущие ремонт одежды', 'свадебные салоны', 'магазины одежды без подгонки'] })
+    const trade = tradeStems(atelier, 'Я швея, ремонт и подгонка одежды в Мотовилихе')
+    expect(partnerName('Мастерская Александра Мастерские по ремонту одежды', atelier)).toBe(true)
+    expect(rivalText('Мастерская Александра Мастерские по ремонту одежды', trade)).toBe(true)
+    expect(rivalText('Свадебный салон «Фиеста»', trade)).toBe(false)
+    expect(rivalText('Магазин одежды Zarina', trade)).toBe(false)
+  })
+
   it("a town's community groups are where a local service's clients are (it3: Подслушано and mothers' chats judged not buyers)", () => {
     for (const t of ['Подслушано Краснодар', 'Мамы Краснодара | Чат', 'Барахолка Краснодар', 'Соседи Кировский район Самара', 'ЖК Самолёт Краснодар', 'Highlands Denver Neighbors', 'Denver Moms Group']) expect(communityGroup(t)).toBe(true)
     for (const t of ['Репетитор по английскому языку Краснодар', 'Маникюр Самара | Nice Nails Studio', 'Мастер на час Воронеж']) expect(communityGroup(t)).toBe(false)

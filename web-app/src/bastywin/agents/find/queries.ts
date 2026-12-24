@@ -80,3 +80,19 @@ export function botPageQuery(text: string): boolean {
   return BOT_PAGE.test(text)
 }
 
+const BLOCK_TITLE = /^\s*(?:ddos-guard|just a moment|attention required|access denied|доступ (?:запрещ|огранич)\S*|проверка браузера|вы не робот|are you (?:a )?(?:robot|human)|security check(?:point)?|vercel security checkpoint|captcha|капча|you have been blocked|403 forbidden|forbidden)(?![\p{L}])/iu
+
+/**
+ * A page that is a site's block or bot check, not the page asked for: by its title, or by its words when it has
+ * little else (it4 12-24: every 2gis.ru page came back as "DDoS-Guard" and was read as a list of businesses, its
+ * "names" looked up, one a Moscow atelier). Never read, and its site is not asked again in the run.
+ */
+export function blockPage(page: { title?: string; content?: string } | undefined): string | undefined {
+  if (!page) return undefined
+  const title = (page.title ?? '').trim()
+  if (BLOCK_TITLE.test(title)) return title.slice(0, 40)
+  const body = (page.content ?? '').replace(/\s+/g, ' ').trim()
+  if (body.length < 600 && BOT_PAGE.test(`${title} ${body}`)) return (BOT_PAGE.exec(`${title} ${body}`)?.[0] ?? 'a bot check').slice(0, 40)
+  return undefined
+}
+

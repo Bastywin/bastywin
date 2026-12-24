@@ -76,3 +76,15 @@ describe('the request as a search (it4: "…до 7000 рублей. Поищи �
     expect(qs).toContain('б/у велосипеды Нижний Новгород')
   })
 })
+
+describe('a block page is no page (it4: every 2gis.ru page came back as "DDoS-Guard" and was read as a list)', () => {
+  it('knows a block page by its title, or by its words when it has nothing else', async () => {
+    const { blockPage } = await import('./queries')
+    expect(blockPage({ title: 'DDoS-Guard', content: 'Checking your browser before accessing 2gis.ru' })).toBe('DDoS-Guard')
+    expect(blockPage({ title: 'Just a moment...', content: '' })).toBeTruthy()
+    expect(blockPage({ title: '2ГИС', content: 'Проверка браузера. Подождите несколько секунд, вы будете перенаправлены. DDoS-Guard' })).toBeTruthy()
+    expect(blockPage({ title: 'Ателье «Нить» — ремонт одежды в Перми', content: 'Ремонт одежды, подгонка по фигуре. '.repeat(40) })).toBeUndefined()
+    // an article about a bot check is a page
+    expect(blockPage({ title: 'Cloudflare raises prices for small sites', content: 'Cloudflare said on Tuesday that its plans will cost more. '.repeat(30) })).toBeUndefined()
+  })
+})

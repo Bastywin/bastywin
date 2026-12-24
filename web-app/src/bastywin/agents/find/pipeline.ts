@@ -19,7 +19,7 @@ import type { Candidate, Contact, Hit, Lead, Profile, Run, RunEvent } from '../l
 import { aboutPlan, anglesPrompt, asPlan, doubtfulNo, focusText, isRoute, isDateCond, isRu, otherMarket, offerMust, planWords, wantsToBuy, listPrompt, moneyIn, readFacts, placeQueries, planPrompt, priceOf, resultPrompt, seedQueries, summaryPrompt, triagePrompt, withPrice } from './prompts'
 import { nextDaily } from './schedule'
 import { checkDates, checkPrice, checkTrip, codeChecked, codeVerdict, echoes, partName, routeInUrl, unechoed } from './conditions'
-import { botPageQuery, queryKey, uselessQuery } from './queries'
+import { blockPage, botPageQuery, queryKey, uselessQuery } from './queries'
 import { oddPrice, offerDigest } from './digest'
 import { entryLink } from './links'
 import { money, shopDigest } from '../../browse/recipes/shops'
@@ -79,6 +79,8 @@ export function lookupQuery(name: string, thing: string | undefined, location: s
 
 export class FindRunner {
   private lastSearch = 0
+  /** Sites whose pages came back as a block page in this run: not asked again. */
+  private blockedHosts = new Set<string>()
   private engineFails: Record<string, number> = {}
   private engineRestUntil: Record<string, number> = {}
   private searchCount = 0
@@ -537,8 +539,17 @@ export class FindRunner {
   }
 
   private async readPage(url: string, quiet = false): Promise<Page | undefined> {
+    const host = domainOf(url)
+    if (this.blockedHosts.has(host)) return undefined
     try {
       const page = await (this.deps.browse ? this.deps.browse.open(url) : this.deps.fetch(url))
+      const block = blockPage(page)
+      if (block) {
+        // a block page is no page: never read, the site not asked again (it4: 2gis "DDoS-Guard" read as lists)
+        this.blockedHosts.add(host)
+        await this.log('read', `blocked: ${host} (the page is a block page: «${block}»), skipped for this run`)
+        return undefined
+      }
       await this.log('read', url)
       return page
     } catch (e) {

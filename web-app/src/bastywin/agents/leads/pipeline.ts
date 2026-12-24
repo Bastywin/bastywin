@@ -1,5 +1,5 @@
 import { contactsIn, domainOf, mergeContacts, rankEmails } from './contacts'
-import { botPageQuery, queryKey, topicKey } from '../find/queries'
+import { blockPage, botPageQuery, queryKey, topicKey } from '../find/queries'
 import { anglesPrompt, buyerOptions, leadPrompt, listPrompt, groupTriagePrompt, placeQueries, postsPrompt, postTriagePrompt, profilePrompt, seedQueries, triagePrompt, type Prompt } from './prompts'
 import { cleanProfile, competitorText, healthBusiness, onlyRivals, partnerRoles, partnerSegments, peopleSegment, partnerName, privatePeopleProfile, searchPlaces, servesPrivatePeople, tradeText, vendorLead } from './places'
 import type { Candidate, Contact, Hit, HitKind, Lead, LeadKind, Profile, Query, Run, RunEvent } from './types'
@@ -311,6 +311,8 @@ function asProfile(x: unknown): Profile {
 
 export class LeadRunner {
   private lastSearch = 0
+  /** Sites whose pages came back as a block page in this run: not asked again. */
+  private blockedHosts = new Set<string>()
   /** Searches in this session that brought anything back: none means the web is out of reach, not that nothing is left. */
   private answered = 0
   /** Engines that keep failing (a robot check on every request) rest for a while instead of slowing every search. */
@@ -712,8 +714,17 @@ export class LeadRunner {
   }
 
   private async readPage(url: string, quietIfMissing = false): Promise<Page | undefined> {
+    const host = domainOf(url)
+    if (this.blockedHosts.has(host)) return undefined
     try {
       const page = await (this.deps.browse ? this.deps.browse.open(url) : this.deps.fetch(url))
+      const block = blockPage(page)
+      if (block) {
+        // a block page is no page: never read, the site not asked again (it4: 2gis "DDoS-Guard" read as lists)
+        this.blockedHosts.add(host)
+        await this.log('read', `blocked: ${host} (the page is a block page: «${block}»), skipped for this run`)
+        return undefined
+      }
       await this.log('read', url)
       return page
     } catch (e) {
@@ -1083,6 +1094,7 @@ export class LeadRunner {
     const places = new Set([...run.profile!.areas, run.brief.area ?? ''].map((a) => a.toLowerCase().split(',')[0].trim()))
     const here = new Set<string>()
     const local = servesPrivatePeople(run.profile!)
+    const trade = local ? tradeStems(run.profile!, run.brief.description) : []
     for (const e of answer?.entries ?? []) {
       if (!e.name?.trim()) continue
       const nm = e.name.trim().toLowerCase()
@@ -1093,6 +1105,9 @@ export class LeadRunner {
       if (competitorText(e.name, run.profile!.sellerKinds) || competitorText(e.name, run.profile!.rivalNames)) continue
       // a local service: only the kinds that send it clients (a "salons nearby" list names its rivals)
       if (local && !partnerName(e.name, run.profile!)) continue
+      // its own trade in the name is a rival, whatever partner word it shares (it4: "Мастерская Александра
+      // Мастерские по ремонту одежды" passed as a partner of an atelier by "одежды" of "магазины одежды")
+      if (local && rivalText(e.name, trade)) continue
       const site = (e.website ?? '').trim()
       if (/^(https?:\/\/)?[a-z0-9-]+(\.[a-z0-9-]+)+/i.test(site)) {
         const url = /^https?:\/\//.test(site) ? site : `https://${site}`
