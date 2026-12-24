@@ -103,7 +103,10 @@ describe('conditions the code checks (owner 12-24: his ticket task kept 1 result
     expect(checkTrip(ny, 'Flight Hartford - Florida (BDL - USFL) $177+')).toBe('no')
     expect(checkTrip(ny, 'Boston (BOS) to Fort Lauderdale (FLL)')).toBe('no')
     expect(checkTrip(ny, 'Spirit Airlines - Book cheap flights $84')).toBe('unknown')
-    expect(checkTrip(ny, 'JFK–MIA American Airlines $159')).toBe('unknown')
+    // the trip's own airports by code (it3: codes the app knows are evidence; an unknown one proves nothing)
+    expect(checkTrip(ny, 'JFK–MIA American Airlines $159')).toBe('yes')
+    expect(checkTrip(ny, 'MIA–JFK American Airlines $159')).toBe('no')
+    expect(checkTrip(ny, 'BDL–MIA Breeze $79')).toBe('unknown')
   })
 
   it('writes the conditions once: one date range, the price, no trip ends, no bare kind of thing', () => {
