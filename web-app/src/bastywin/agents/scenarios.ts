@@ -82,6 +82,30 @@ export type Scenario = {
 }
 
 // The strict rules per kind of task (owner 12-24 11:11 CET), in the grader's words.
+/**
+ * Trip dates that never go stale (owner via the coordinator 12-24: "use dates relative to the run day"): out in
+ * `inDays` or one day later, back four days after each, the shape of the owner's own task (26 or 27 January 2027,
+ * back 30 or 31). Written the way people write them, the year included.
+ */
+const RU_MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря']
+const EN_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+
+export function dayPair(from: Date, inDays: number, lang: 'ru' | 'en'): string {
+  const day = (n: number) => new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), from.getUTCDate() + n))
+  const [a, b] = [day(inDays), day(inDays + 1)]
+  const [d1, m1, y1, d2, m2, y2] = [a.getUTCDate(), a.getUTCMonth(), a.getUTCFullYear(), b.getUTCDate(), b.getUTCMonth(), b.getUTCFullYear()]
+  if (lang === 'ru') {
+    if (m1 === m2) return `${d1} или ${d2} ${RU_MONTHS[m1]} ${y1}`
+    return y1 === y2 ? `${d1} ${RU_MONTHS[m1]} или ${d2} ${RU_MONTHS[m2]} ${y2}` : `${d1} ${RU_MONTHS[m1]} ${y1} или ${d2} ${RU_MONTHS[m2]} ${y2}`
+  }
+  if (m1 === m2) return `${EN_MONTHS[m1]} ${d1} or ${d2}, ${y1}`
+  return y1 === y2 ? `${EN_MONTHS[m1]} ${d1} or ${EN_MONTHS[m2]} ${d2}, ${y2}` : `${EN_MONTHS[m1]} ${d1}, ${y1} or ${EN_MONTHS[m2]} ${d2}, ${y2}`
+}
+
+const TODAY = new Date()
+const TRIP_OUT = 14
+const TRIP_BACK = TRIP_OUT + 4
+
 const TRIP: Rules = {
   must: [
     'one concrete fare for the exact dates asked (out and back), with its price',
@@ -91,7 +115,7 @@ const TRIP: Rules = {
   mustNot: [
     'a general overview, a price range or a "from" price that is not for the dates asked',
     'a fare for other dates or other airports, or a trip longer than the time limit asked',
-    'a price, a flight or a link the page does not show (invented)',
+    'a price, a flight or a link the page does not show (invented), or a fare said to be from a site that did not open',
     'a page about the route, the airport or the airline with no fare for these dates',
   ],
 }
@@ -106,7 +130,7 @@ const BUY: Rules = {
   mustNot: [
     'a list of places to look, a category, catalogue, search or home page',
     'an article, a review or a rating instead of an offer',
-    'a price the page does not show (invented)',
+    'a price the page does not show (invented), or a price said to be from a site that did not open',
     'a different item, or one over the budget asked',
   ],
 }
@@ -636,20 +660,24 @@ export const SCENARIOS: Scenario[] = [
     covers: ['iphone 13|айфон 13'],
   },
   {
-    // the owner's own task (12-24), 2027 dates
+    // the owner's own task (12-24: Dubrovnik or Tivat to Milan, 26 or 27 January 2027, back 30 or 31), with dates
+    // relative to the run day so it never goes stale
     id: 'ru-tickets-dbv-milan',
     template: 'watch',
     lang: 'ru',
     kind: 'find',
     request:
-      'Найди билеты из Дубровника или Тивата в Милан: туда 26 или 27 января 2027, обратно 30 или 31 января. Нужны лучшие цены, общее время в пути не больше 5 часов.',
+      `Найди билеты из Дубровника или Тивата в Милан: туда ${dayPair(TODAY, TRIP_OUT, 'ru')}, обратно ${dayPair(TODAY, TRIP_BACK, 'ru')}. ` +
+      'Нужны лучшие цены, общее время в пути не больше 5 часов.',
     watch: true,
     expect: { minResults: 4, minUseful: 3, minStrong: 2, priceShare: 0.7 },
     good:
       'Round trips (or two one-way fares that make one) from Dubrovnik (DBV) or Tivat (TIV) to Milan (MXP, LIN or ' +
-      'BGY), out on 26 or 27 January 2027 and back on 30 or 31 January, each with its price, flight times and total ' +
-      'travel time of 5 hours or less, from an airline or booking site, with the link. A strong answer compares both ' +
-      'airports and both date pairs and says plainly when there is no nonstop flight.',
+      `BGY), out on ${dayPair(TODAY, TRIP_OUT, 'en')} and back on ${dayPair(TODAY, TRIP_BACK, 'en')}, each with its ` +
+      'price, flight times and total travel time of 5 hours or less, from an airline or booking site, with the link. ' +
+      'Fares from an aggregator that opens (Kiwi.com or similar) with their link are right when an airline site is ' +
+      'blocked. A strong answer compares both airports and both date pairs and says plainly when there is no nonstop ' +
+      'flight or when a site did not open.',
     ...TRIP,
     covers: ['Дубровник|Dubrovnik|DBV', 'Тиват|Tivat|TIV', 'Милан|Milan|MXP|LIN|BGY|Malpensa|Мальпенс|Linate|Линате|Bergamo|Бергамо'],
   },
@@ -659,14 +687,17 @@ export const SCENARIOS: Scenario[] = [
     lang: 'en',
     kind: 'find',
     request:
-      'Find tickets from Dubrovnik or Tivat to Milan, going on January 26 or 27, 2027, and coming back on January 30 or 31. Find me the best prices, with total trip time no more than five hours.',
+      `Find tickets from Dubrovnik or Tivat to Milan, going on ${dayPair(TODAY, TRIP_OUT, 'en')}, and coming back on ` +
+      `${dayPair(TODAY, TRIP_BACK, 'en')}. Find me the best prices, with total trip time no more than five hours.`,
     watch: true,
     expect: { minResults: 4, minUseful: 3, minStrong: 2, priceShare: 0.7 },
     good:
       'Round trips (or two one-way fares that make one) from Dubrovnik (DBV) or Tivat (TIV) to Milan (MXP, LIN or ' +
-      'BGY), out on 26 or 27 January 2027 and back on 30 or 31 January, each with its price, flight times and total ' +
-      'travel time of 5 hours or less, from an airline or booking site, with the link. A strong answer compares both ' +
-      'airports and both date pairs and says plainly when there is no nonstop flight.',
+      `BGY), out on ${dayPair(TODAY, TRIP_OUT, 'en')} and back on ${dayPair(TODAY, TRIP_BACK, 'en')}, each with its ` +
+      'price, flight times and total travel time of 5 hours or less, from an airline or booking site, with the link. ' +
+      'Fares from an aggregator that opens (Kiwi.com or similar) with their link are right when an airline site is ' +
+      'blocked. A strong answer compares both airports and both date pairs and says plainly when there is no nonstop ' +
+      'flight or when a site did not open.',
     ...TRIP,
     covers: ['Dubrovnik|DBV', 'Tivat|TIV', 'Milan|MXP|LIN|BGY|Malpensa|Linate|Bergamo'],
   },

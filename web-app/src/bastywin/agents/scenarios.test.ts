@@ -169,6 +169,20 @@ describe('task test set: everyday needs under the strict rules (owner 12-24: "tr
     expect(strict.filter((x) => x.id.endsWith('bike-week')).every((x) => x.template === 'watch' && x.days === 7)).toBe(true)
   })
 
+  it('writes trip dates relative to the run day, as people write them, so the ticket task never goes stale', async () => {
+    const { dayPair } = await import('./scenarios')
+    // the owner's own dates (26 or 27 January 2027, back 30 or 31) from the day he asked
+    const asked = new Date(Date.UTC(2026, 11, 24))
+    expect(dayPair(asked, 33, 'ru')).toBe('26 или 27 января 2027')
+    expect(dayPair(asked, 37, 'en')).toBe('January 30 or 31, 2027')
+    expect(dayPair(new Date(Date.UTC(2027, 0, 17)), 14, 'ru')).toBe('31 января или 1 февраля 2027')
+    expect(dayPair(new Date(Date.UTC(2026, 11, 17)), 14, 'en')).toBe('December 31, 2026 or January 1, 2027')
+    for (const s of strict.filter((x) => x.id.endsWith('tickets-dbv-milan'))) {
+      expect(s.request).toContain(dayPair(new Date(), 14, s.lang))
+      expect(s.request).toContain(dayPair(new Date(), 18, s.lang))
+    }
+  })
+
   for (const s of strict) {
     it(`${s.id}: says what every result must show and what fails it${s.write ? `, and writes ${s.write.channel === 'post' ? 'posts for the groups' : 'messages to the leads'}` : ''}`, () => {
       expect(s.must!.length).toBeGreaterThan(0)

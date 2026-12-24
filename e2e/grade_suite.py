@@ -39,7 +39,11 @@ SUMMARY_JUDGE = (
     "results (offers, businesses, people or groups) with the details the rules ask for (prices, dates, times, "
     "contacts) and states nothing the results do not show; fail = it is general (where to look, a price range, kinds "
     "of things), names nothing concrete, goes against the request (other dates, over the limit or budget), or "
-    'states facts the results do not show. Answer JSON {"verdict": "pass|fail", "why": "<15 words>"}.'
+    "states facts the results do not show. The links are in the results card shown next to the answer, so the answer "
+    "names the offers and the card gives their links. A site that did not open (a bot check, a CAPTCHA) is no fault: "
+    "saying so plainly and giving the fares or offers of a site that did open (an aggregator such as Kiwi.com) is a "
+    "pass; giving prices of a site that did not open, or a made-up fare, is a fail. "
+    'Answer JSON {"verdict": "pass|fail", "why": "<15 words>"}.'
 )
 MESSAGE_JUDGE = (
     "You check messages an assistant wrote for a person to send (e-mails, notes, replies in a thread, posts for "
@@ -193,6 +197,8 @@ def grade(path: Path, url: str, key: str) -> dict:
             verdict = ask(url, key, f"The person asked: {s['request']}\nA good result: {s['good']}\n"
                           + rules_text(s.get("must") or [], s.get("mustNot") or [])
                           + "\nResults found:\n" + "\n".join(line(i, l) for i, l in enumerate(top[:8]))
+                          + ("\n\nPages that did not open during the search:\n"
+                             + "\n".join(e.get("text", "")[:160] for e in blocked[:12]) if blocked else "")
                           + f"\n\nThe answer:\n{summary}", SUMMARY_JUDGE)
         checks.append(("concrete answer", verdict.get("verdict") == "pass", f"{verdict.get('verdict', 'no summary')}: {verdict.get('why', '')}"))
     drafts = [d for d in (d0.get("drafts") or []) if (d.get("body") or "").strip()]
