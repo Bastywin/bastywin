@@ -35,7 +35,8 @@ export interface LeadStore {
   addEvent(ev: RunEvent): Promise<void>
 }
 
-export type Page = { title: string; content: string }
+/** A page as read: its text, and (from a plain read or a site window) its links to the same site with their words. */
+export type Page = { title: string; content: string; links?: Array<{ url: string; text: string }> }
 
 export interface Deps {
   /** Asks the local model; resolves with the parsed JSON answer. */

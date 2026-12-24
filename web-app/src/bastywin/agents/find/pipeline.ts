@@ -21,6 +21,7 @@ import { nextDaily } from './schedule'
 import { checkDates, checkPrice, checkTrip, codeChecked, codeVerdict, echoes, routeInUrl, unechoed } from './conditions'
 import { botPageQuery, queryKey, uselessQuery } from './queries'
 import { oddPrice, offerDigest } from './digest'
+import { entryLink } from './links'
 import { money, shopDigest } from '../../browse/recipes/shops'
 
 /**
@@ -896,7 +897,9 @@ export class FindRunner {
         kept++
         const meets = must.filter((_, i) => said[i] === 'yes')
         const inPlace = this.inPlace(run, `${location} ${note}`)
-        await this.keep(run, c, {
+        // its own page among the list's links (a listing, a product card), else the list
+        const own = entryLink(page?.links, name, priceOf(facts)?.value, c.url)
+        await this.keep(run, own ? { ...c, url: own } : c, {
           // one name, town and price is one entry however a page writes the place ("Москва — Казань", "Москва, Казань")
           key: `list:${firmName(name)}|${route || trip ? 'route' : townKey(location)}|${priceOf(facts)?.price ?? ''}`,
           name,
@@ -905,7 +908,7 @@ export class FindRunner {
           fit: Math.min(this.unsure(run, must.filter((_, i) => said[i] === 'unknown'), `${name} ${note}`, pageAbout) ? FIND_LIMITS.minFit : 64, 50 + (inPlace ? 6 : 0) + meets.length * 4) - (otherDate ? 8 : 0),
           why: note,
           contacts: contactsIn(note, c.url, 'page'),
-          sources: [c.url],
+          sources: own ? [own, c.url] : [c.url],
           facts,
           meets,
           unknown: must.filter((_, i) => said[i] === 'unknown'),

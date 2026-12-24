@@ -104,7 +104,8 @@ function makeDeps(modelId?: string): Deps {
   const llm = withJsonRetry((p) => askModel(p, modelId))
   const plainRead = async (url: string) => {
     const p = await readPage(url, { apiKey, provider: cfg.searchProvider, endpoint })
-    return { title: p.title ?? '', content: p.content ?? '' }
+    // its links too: a list's entries are given their own pages (find/links.ts)
+    return { title: p.title ?? '', content: p.content ?? '', links: p.links }
   }
   // every task opens the pages it found in hidden site windows through Tor (browse/taskBrowse.ts); a site that
   // refuses Tor is asked about now when the person is at the app, else reported blocked and asked about later
