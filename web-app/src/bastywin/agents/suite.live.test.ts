@@ -7,7 +7,11 @@ import type { Hit, Run } from './leads/types'
 import { withJsonRetry } from './leads/llmRetry'
 import { FindRunner } from './find/pipeline'
 import { SCENARIOS, type Scenario } from './scenarios'
-import { linksIn } from '../siteReader'
+import { linksIn, readSite } from '../siteReader'
+import { MemoryDraftStore } from '../sales/draftStore'
+import { DraftRunner } from '../sales/writer'
+import type { Draft, DraftJob } from '../sales/types'
+import type { FetchedPage } from '@janhq/tauri-plugin-websearch-api'
 
 /**
  * The task test set, live (owner 12-22: "test this very extensively ... run it every time"): every scenario in
@@ -17,8 +21,18 @@ import { linksIn } from '../siteReader'
  *   SUITE_LLM=http://127.0.0.1:18081  llama-server (OpenAI API)     SUITE_WEB=http://127.0.0.1:18099  bw_web over Tor
  *   SUITE_MINUTES=20 (per scenario; a daily task splits it over its days)   SUITE_PARALLEL=4   SUITE_ONLY=id,id
  *   SUITE_OUT=/out (one <id>.json per scenario, <id>.json.partial every minute while it runs)
+ * A scenario with `write` then has messages written to its best leads, as "write them messages" in the Sales chat
+ * does (at most WRITE_MINUTES after the search), and they go into its <id>.json for the grader.
  */
 const live = process.env.SUITE_LIVE === '1'
+const WRITE_MINUTES = 15
+
+/** A page through bw_web, as the app's site reader gets it (a business is written to from its own site). */
+async function page(url: string): Promise<FetchedPage> {
+  const r = await fetch(`${process.env.SUITE_WEB ?? 'http://127.0.0.1:18099'}/fetch?url=${encodeURIComponent(url)}`)
+  if (!r.ok) throw new Error(await r.text())
+  return (await r.json()) as FetchedPage
+}
 
 function depsFor(store: MemoryStore, counters: { calls: number; ms: number; errors: number }): Deps {
   const llmBase = process.env.SUITE_LLM ?? 'http://127.0.0.1:18081'
@@ -90,6 +104,8 @@ async function runScenario(s: Scenario, minutes: number, out: string): Promise<R
     if (s.days) run.schedule = { at: '09:00', days: s.days, sessionHours: minutes / 60 / s.days, done: 0, nextAt: 0 }
   }
   await store.putRun(run)
+  let drafts: Draft[] = []
+  let writeSeconds: number | undefined
   const save = async (path: string, done?: Run) =>
     writeFileSync(
       path,
@@ -99,6 +115,7 @@ async function runScenario(s: Scenario, minutes: number, out: string): Promise<R
         run: done ?? (await store.getRun(run.id)),
         leads: (await store.leads(run.id)).sort((a, b) => b.fit - a.fit),
         events: store.events,
+        ...(s.write ? { drafts, writeSeconds } : {}),
         llm: { ...counters, seconds: Math.round(counters.ms / 1000) },
         elapsedMin: Math.round((Date.now() - t0) / 6000) / 10,
       })
@@ -130,9 +147,56 @@ async function runScenario(s: Scenario, minutes: number, out: string): Promise<R
   } finally {
     clearInterval(timer)
   }
+  if (s.kind === 'leads' && s.write) {
+    const tw = Date.now()
+    drafts = await writeDrafts(s, deps, store, run.id).catch((e) => {
+      console.log(`${s.id} WRITING FAILED: ${e instanceof Error ? e.message : String(e)}`)
+      return []
+    })
+    writeSeconds = Math.round((Date.now() - tw) / 1000)
+  }
   await save(`${out}/${s.id}.json`, done)
   console.log(`DONE ${s.id} ${done.status} ${done.note ?? ''} ${JSON.stringify(done.stats)}`)
   return done
+}
+
+/** The scenario's messages to the leads found, the way the Sales chat writes them (sales/writer.ts DraftRunner). */
+async function writeDrafts(s: Scenario, deps: Deps, store: MemoryStore, runId: string): Promise<Draft[]> {
+  const w = s.write!
+  const drafts = new MemoryDraftStore()
+  const job: DraftJob = {
+    id: `suite-${s.id}`,
+    threadId: 'suite',
+    runId,
+    createdAt: Date.now(),
+    status: 'writing',
+    card: w.card,
+    settings: { channel: w.channel, count: w.count, kinds: w.kinds, ...(w.note ? { note: w.note } : {}) },
+    signature: [w.card.sender, w.card.company].filter(Boolean).join('\n'),
+    written: 0,
+  }
+  await drafts.putJob(job)
+  const stop = new AbortController()
+  const cap = setTimeout(() => stop.abort(), WRITE_MINUTES * 60_000)
+  try {
+    await new DraftRunner(
+      {
+        llm: deps.llm,
+        store: drafts,
+        run: (id) => store.getRun(id),
+        leads: (id) => store.leads(id),
+        readSite: (url) => readSite(url, page, { pages: 3, maxChars: 3600 }),
+        now: () => Date.now(),
+        sleep: (ms) => new Promise((res) => setTimeout(res, ms)),
+      },
+      job.id
+    ).loop(stop.signal)
+  } finally {
+    clearTimeout(cap)
+  }
+  const list = await drafts.drafts(job.id)
+  console.log(`WROTE ${s.id} ${list.filter((d) => d.body).length} of ${w.count} messages`)
+  return list
 }
 
 describe.skipIf(!live)('Task test set, live', () => {

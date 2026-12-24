@@ -13,6 +13,8 @@ describe('conditions the code checks (owner 12-24: his ticket task kept 1 result
     expect(requestDates('between Dec 28 and Jan 3')).toMatchObject({ from: '12-28', to: '01-03' })
     expect(requestDates('One-way flight from New York to Miami on January 10')).toMatchObject({ from: '01-10', to: '01-10' })
     expect(requestDates('билет Москва — Казань на 10 января')).toMatchObject({ from: '01-10', to: '01-10' })
+    expect(requestDates('going on December 27 or 28, coming back on January 3 or 4')).toMatchObject({ from: '12-27', to: '12-28' })
+    expect(requestDates('туда 27 или 28 декабря')).toMatchObject({ from: '12-27', to: '12-28' })
     expect(requestDates('a plumber in Denver')).toBeUndefined()
   })
 

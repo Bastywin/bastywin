@@ -265,7 +265,20 @@ export class FindRunner {
     const today = run.schedule ? all.filter((l) => (l.seenAt ?? l.foundAt) >= since) : all
     // a day that saw nothing again still reports (the best found so far, and that nothing new came up)
     const results = (today.length ? today : all).sort((a, b) => b.fit - a.fit).slice(0, FIND_LIMITS.summaryOf)
-    if (!results.length || !run.profile) return undefined
+    if (!run.profile) return undefined
+    if (!results.length) {
+      // nothing kept: say so plainly, with what was asked and how much was searched (a top agent never goes silent)
+      const ru = this.ru(run)
+      const must = (run.profile.must ?? []).join(', ')
+      const text = ru
+        ? `Ничего подходящего не нашлось${must ? ` (${must})` : ''}. Запросов: ${run.stats.queries}, прочитано страниц: ${run.stats.pages}.`
+        : `Nothing found that fits${must ? ` (${must})` : ''}. Searches: ${run.stats.queries}, pages read: ${run.stats.pages}.`
+      const fresh = await this.run()
+      fresh.summary = text
+      if (fresh.schedule) fresh.summaries = [...(fresh.summaries ?? []), { at: this.deps.now(), text }]
+      await this.save(fresh)
+      return text
+    }
     const earlier = run.summaries?.length ? run.summaries[run.summaries.length - 1].text : undefined
     const prompt = summaryPrompt(run.profile, results, this.ru(run) ? 'ru' : 'en', run.schedule ? { since, earlier } : undefined)
     const text = String(await this.deps.llm(prompt)).trim()

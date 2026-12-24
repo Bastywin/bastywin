@@ -34,7 +34,7 @@ const MONTHS: Array<[number, RegExp]> = [
 ]
 const MONTH_WORD = '(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|январ\\p{L}*|феврал\\p{L}*|март\\p{L}*|апрел\\p{L}*|ма[йяе]|июн\\p{L}*|июл\\p{L}*|август\\p{L}*|сентябр\\p{L}*|октябр\\p{L}*|ноябр\\p{L}*|декабр\\p{L}*|янв|фев|мар|апр|авг|сен|окт|ноя|дек)\\.?'
 const DAY = '(\\d{1,2})(?:st|nd|rd|th|-?(?:го|е|ое))?'
-const TO = '\\s*(?:through|thru|to|until|till|and|-|–|—|по|до)\\s*'
+const TO = '\\s*(?:through|thru|to|until|till|and|or|-|–|—|по|до|или|и)\\s*'
 
 function monthOf(word: string): number | undefined {
   const w = word.replace(/\.$/, '')

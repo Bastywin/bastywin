@@ -2,12 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { MemoryStore } from './leads/memoryStore'
 import { newRun, urlKey, type Deps } from './leads/pipeline'
 import type { Prompt } from './leads/prompts'
-import type { Hit } from './leads/types'
+import type { Hit, Lead, LeadKind } from './leads/types'
 import { FindRunner } from './find/pipeline'
 import { checkPrice, priceLimit } from './find/conditions'
 import { SCENARIOS, type Scenario } from './scenarios'
 import { leadsTaskReply, isTaskRequest, taskHint, taskMessage, taskReply, type TaskRequest } from '../tasks'
 import { suggestTemplate, templateById } from '../taskTemplates'
+import { channelFor, leadsToWrite } from '../sales/writer'
 
 /**
  * The task test set (scenarios.ts) on every test run: for each request the person might type, the chat offers a
@@ -37,8 +38,10 @@ type ListEntry = { name: string; website: string; location: string; note: string
 function scriptedWeb(s: Scenario, list?: ListEntry[]) {
   const ru = s.lang === 'ru'
   const priced = Boolean(s.watch || s.expect.priceShare)
-  const low = s.alertBelow ? Math.round(s.alertBelow * 0.9) : 1000
-  const high = s.alertBelow ? Math.round(s.alertBelow * 1.3) : 3000
+  // one fare under the request's own limit (or its alert price) and one over it
+  const cap = s.alertBelow ?? priceLimit(s.request)?.max
+  const low = cap ? Math.round(cap * 0.9) : 1000
+  const high = cap ? Math.round(cap * 1.3) : 3000
   const cur = ru ? '₽' : '$'
   const pages: Record<string, string> = {
     'https://alpha.example/': `Alpha. ${s.request}. ${priced ? `${low} ${cur}` : ''} Phone +1 555 0101`,
@@ -153,6 +156,73 @@ describe('task test set: the Sales cases', () => {
   }
 })
 
+describe('task test set: everyday needs under the strict rules (owner 12-24: "treat them like real ... concrete pricing and the link")', () => {
+  const strict = SCENARIOS.filter((x) => x.must)
+  const lead = (kind: LeadKind, url: string): Lead => ({
+    key: url, runId: 'r', kind, name: kind, what: '', location: '', fit: 50, why: '', url, people: [], sources: [url], query: '', foundAt: 0,
+    contacts: kind === 'business' ? [{ type: 'email', value: 'info@a.example', source: url, confidence: 'page' }] : [],
+  })
+
+  it('is mostly Russian: clients, messages, group posts, cheap buys watched for a week, the owner\'s ticket task in both languages', () => {
+    expect(strict.length).toBeGreaterThanOrEqual(12)
+    expect(strict.filter((x) => x.lang === 'ru').length / strict.length).toBeGreaterThanOrEqual(0.75)
+    expect(strict.filter((x) => x.write?.channel === 'post').length).toBeGreaterThanOrEqual(2)
+    expect(strict.filter((x) => x.write && x.write.channel !== 'post').length).toBeGreaterThanOrEqual(2)
+    expect(strict.filter((x) => x.id.endsWith('tickets-dbv-milan')).map((x) => x.lang).sort()).toEqual(['en', 'ru'])
+    expect(strict.filter((x) => x.id.endsWith('bike-week')).every((x) => x.template === 'watch' && x.days === 7)).toBe(true)
+  })
+
+  it('writes trip dates relative to the run day, as people write them, so the ticket task never goes stale', async () => {
+    const { dayPair } = await import('./scenarios')
+    // the owner's own dates (out 26 or 27 December 2026, back 30 or 31) from the day he asked
+    const asked = new Date(Date.UTC(2026, 11, 24))
+    expect(dayPair(asked, 2, 'ru')).toBe('26 или 27 декабря 2026')
+    expect(dayPair(asked, 6, 'ru')).toBe('30 или 31 декабря 2026')
+    expect(dayPair(asked, 2, 'en')).toBe('December 26 or 27, 2026')
+    expect(dayPair(asked, 6, 'en')).toBe('December 30 or 31, 2026')
+    expect(dayPair(new Date(Date.UTC(2027, 0, 17)), 14, 'ru')).toBe('31 января или 1 февраля 2027')
+    expect(dayPair(new Date(Date.UTC(2026, 11, 17)), 14, 'en')).toBe('December 31, 2026 or January 1, 2027')
+    for (const s of strict.filter((x) => x.id.endsWith('tickets-dbv-milan'))) {
+      expect(s.request).toContain(dayPair(new Date(), 2, s.lang))
+      expect(s.request).toContain(dayPair(new Date(), 6, s.lang))
+      // the budget for the whole trip is a condition next to the time limit (owner 11:25 CET)
+      expect(s.request).toMatch(/(до|under) 200 €/)
+      expect(s.must!.join(' ')).toMatch(/budget/)
+    }
+  })
+
+  for (const s of strict) {
+    it(`${s.id}: says what every result must show and what fails it${s.write ? `, and writes ${s.write.channel === 'post' ? 'posts for the groups' : 'messages to the leads'}` : ''}`, () => {
+      expect(s.must!.length).toBeGreaterThan(0)
+      expect(s.mustNot!.length).toBeGreaterThan(0)
+      // a link to the one thing found is always asked for, and an invented price, contact or a general answer always fails
+      expect(s.must!.join(' ')).toMatch(/link/)
+      expect(s.mustNot!.join(' ')).toMatch(/invented|competitor/)
+      expect(s.expect.minStrong).toBeGreaterThan(0)
+      expect(s.expect.minStrong).toBeLessThanOrEqual(s.expect.minUseful)
+      for (const c of s.covers ?? []) expect(() => new RegExp(c, 'i')).not.toThrow()
+      if (s.kind === 'find') expect(s.expect.priceShare).toBeGreaterThanOrEqual(0.7)
+      if (s.kind === 'leads' && !s.write?.kinds.includes('group')) expect(s.expect.contactShare).toBeGreaterThan(0)
+      // a week asked for is a week of runs
+      if (/недел|\bweek\b/i.test(s.request)) expect(s.days).toBe(7)
+      if (!s.write) return
+      expect(s.kind).toBe('leads')
+      expect(s.write.minGood).toBeLessThanOrEqual(s.write.count)
+      expect(s.write.rules.must.length).toBeGreaterThan(0)
+      expect(s.write.rules.mustNot.join(' ')).toMatch(/spam/)
+      expect(s.write.card.description).toBeTruthy()
+      // the writer picks the leads the scenario asks for: posts go to the groups only
+      const picked = leadsToWrite([lead('business', 'https://a.example/'), lead('group', 'https://vk.com/club1'), lead('person', 'https://forum.example/t/1')], {
+        channel: s.write.channel,
+        count: s.write.count,
+        kinds: s.write.kinds,
+      })
+      if (s.write.channel === 'post') expect(picked.map((l) => channelFor(l, 'post'))).toEqual(['post'])
+      else expect(picked.length).toBeGreaterThan(0)
+    })
+  }
+})
+
 describe('task test set: a scripted run of each find task', () => {
   for (const s of SCENARIOS.filter((x) => x.kind === 'find')) {
     it(`${s.id}: searches in ${s.lang}, keeps results, sums up in ${s.lang}${s.watch ? ', raises the price alert' : ''}${s.days ? `, runs ${s.days} days` : ''}`, async () => {
@@ -177,8 +247,9 @@ describe('task test set: a scripted run of each find task', () => {
       const results = await w.store.leads(run.id)
       // over the request's own price limit, Beta goes (the code compares the price: owner 12-24)
       const limit = priceLimit(s.request)
-      const over = Boolean(s.watch || s.expect.priceShare) && limit && checkPrice(limit, `${w.high} ${w.cur}`) === 'no'
-      expect(results.map((l) => l.name).sort()).toEqual(over ? ['Alpha'] : ['Alpha', 'Beta'])
+      const priced = Boolean(s.watch || s.expect.priceShare)
+      const fits = (price: number) => !priced || !limit || checkPrice(limit, `${price} ${w.cur}`) !== 'no'
+      expect(results.map((l) => l.name).sort()).toEqual([...(fits(w.low) ? ['Alpha'] : []), ...(fits(w.high) ? ['Beta'] : [])])
       // searches: the request itself first for offers; a Russian request gets no English filler words
       const queries = w.sent.map((q) => q.split(':').slice(1).join(':'))
       expect(queries.length).toBeGreaterThan(0)
