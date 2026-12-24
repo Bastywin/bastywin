@@ -894,7 +894,9 @@ export class LeadRunner {
     if (page) run.stats.pages++
     const text = page ? `${page.title}\n${page.content}` : `${c.title}\n${c.snippet}`
     // a studio's page, a master's channel, a forum for the trade's masters: rivals, not where clients are (ru14)
-    if (rivalText(`${c.title} ${c.snippet} ${text.slice(0, 600)}`, tradeStems(run.profile!, run.brief.description))) {
+    // only for a service to private people: a B2B seller's buyers share its words (advisors' groups for plan software)
+    const local = servesPrivatePeople(run.profile!) || run.profile!.buyerKind === 'person'
+    if (local && rivalText(`${c.title} ${c.snippet} ${text.slice(0, 600)}`, tradeStems(run.profile!, run.brief.description))) {
       await this.log('info', `skipped group ${c.title.slice(0, 60)}: the same trade (rivals or its masters)`)
       return
     }
@@ -967,7 +969,7 @@ export class LeadRunner {
     // a name the page does not show is invented
     if (checkName && !text.toLowerCase().includes(asker.toLowerCase().slice(0, 12))) return
     // a master of the same trade advertising, not a client asking (ru14: "Муж на час. ВОРОНЕЖ. ...")
-    if (advertises(need, tradeStems(run.profile!, run.brief.description))) {
+    if ((servesPrivatePeople(run.profile!) || run.profile!.buyerKind === 'person') && advertises(need, tradeStems(run.profile!, run.brief.description))) {
       await this.log('info', `skipped ${asker}: an ad of the same trade, not a client`)
       return
     }
