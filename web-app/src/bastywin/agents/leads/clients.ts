@@ -113,3 +113,22 @@ export function communityQueries(ru: boolean, town: string, district?: string): 
       ]
     : [...(district ? [`${district} ${town} neighbors facebook group`, `${district} ${town} community group`] : []), `${town} moms facebook group`, `${town} community facebook group`]
 }
+
+/**
+ * How old a post is, in years, by the date written near its author's name ("12.03.2015", "March 2019", "5 лет назад",
+ * "3 yr. ago"); undefined when the page shows none. Why (ru14 12-24): the handyman's "clients" were people who asked
+ * on forumhouse and otvet.mail.ru years ago; a top agent writes only to people who asked recently.
+ */
+export function postAge(text: string, asker: string, now: number): number | undefined {
+  const at = asker ? text.toLowerCase().indexOf(asker.toLowerCase().slice(0, 12)) : -1
+  const near = (at >= 0 ? text.slice(Math.max(0, at - 200), at + 400) : text.slice(0, 600))
+    // a profile's "member since 2012" or a page's "© 2015–2026" is not when the post was written
+    .replace(/(?:member since|joined|registered|since|регистрац\p{L}*|зарегистрирован\p{L}*|на форуме с|с нами с|©)[^\n]{0,25}/giu, ' ')
+  const ago = near.match(/(\d{1,2})\s*(?:лет|года?|years?|yrs?\.?)\s*(?:назад|ago)/i)
+  if (ago) return Number(ago[1])
+  if (/(?:год|year|yr\.?)\s*(?:назад|ago)/i.test(near)) return 1
+  const year = new Date(now).getUTCFullYear()
+  const years = [...near.matchAll(/(?<!\d)(20[0-3]\d)(?!\d)/g)].map((m) => Number(m[1])).filter((y) => y <= year)
+  if (!years.length) return undefined
+  return year - Math.max(...years)
+}

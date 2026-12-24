@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { advertises, communityQueries, districtOf, rivalText, tradeStems } from './clients'
+import { advertises, communityQueries, districtOf, postAge, rivalText, tradeStems } from './clients'
 import type { Profile } from './types'
 
 const base = (p: Partial<Profile>): Profile => ({
@@ -57,5 +57,15 @@ describe('who is a client of a local service (ru14: nail studios and handyman gr
     expect(districtOf('a dog walker in the Highlands neighborhood of Denver')).toBe('Highlands')
     expect(communityQueries(true, 'Самара', 'Кировский')).toEqual(expect.arrayContaining(['подслушано Кировский Самара', 'Кировский район Самара группа']))
     expect(communityQueries(false, 'Denver', 'Highlands')[0]).toBe('Highlands Denver neighbors facebook group')
+  })
+
+  it('knows how old a post is (ru14: the handyman\'s "clients" asked on forums years ago)', () => {
+    const now = Date.UTC(2026, 11, 24)
+    expect(postAge('Сергей_76 12.03.2015 Подскажите, кто может поменять смеситель в Воронеже?', 'Сергей_76', now)).toBe(11)
+    expect(postAge('Анна, 5 лет назад: ищу мастера на час', 'Анна', now)).toBe(5)
+    expect(postAge('u/denverdad · 3 yr. ago need a plumber for a tankless heater', 'denverdad', now)).toBe(3)
+    expect(postAge('Ольга, 20 декабря 2026: нужен маникюр на дому', 'Ольга', now)).toBe(0)
+    expect(postAge('Ольга: нужен маникюр на дому', 'Ольга', now)).toBeUndefined()
+    expect(postAge('Дмитрий (Регистрация: 12.05.2012) 21 декабря 2026 ищу мастера собрать шкаф', 'Дмитрий', now)).toBe(0)
   })
 })

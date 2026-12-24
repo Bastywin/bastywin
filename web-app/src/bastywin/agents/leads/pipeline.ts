@@ -3,7 +3,7 @@ import { queryKey, topicKey } from '../find/queries'
 import { anglesPrompt, buyerOptions, leadPrompt, listPrompt, groupTriagePrompt, placeQueries, postsPrompt, postTriagePrompt, profilePrompt, seedQueries, triagePrompt, type Prompt } from './prompts'
 import { cleanProfile, competitorText, healthBusiness, onlyRivals, partnerRoles, partnerSegments, peopleSegment, privatePeopleProfile, searchPlaces, servesPrivatePeople, vendorLead } from './places'
 import type { Candidate, Contact, Hit, HitKind, Lead, LeadKind, Profile, Query, Run, RunEvent } from './types'
-import { advertises, partnerNote, rivalText, tradeStems } from './clients'
+import { advertises, partnerNote, rivalText, tradeStems, postAge } from './clients'
 
 /**
  * The Lead Finder's work loop, free of the app: the model, search, page reading and storage come in as `Deps`,
@@ -999,6 +999,12 @@ export class LeadRunner {
       await this.log('info', `skipped ${asker}: an ad of the same trade, not a client`)
       return
     }
+    // asked years ago: no one to write to now
+    const age = postAge(text, asker, this.deps.now())
+    if (age !== undefined && age >= 2) {
+      await this.log('info', `skipped ${asker}: asked ${age} years ago`)
+      return
+    }
     const key = `${postKey(c.url)}#${asker.toLowerCase()}`
     if (await this.deps.store.getLead(this.runId, key)) return
     const place = `${location} ${text.slice(0, 2000)}`.toLowerCase()
@@ -1008,7 +1014,7 @@ export class LeadRunner {
     })
     const reachable = contacts.some((x) => x.type === 'email' || x.type === 'phone')
     // they said they need it: that is the reason to write now
-    const fit = Math.min(100, intentScore + (inArea ? 10 : 0) + (reachable ? 5 : 0))
+    const fit = Math.min(100, intentScore + (inArea ? 10 : 0) + (reachable ? 5 : 0)) - (age === 1 ? 15 : 0)
     await this.deps.store.putLead({
       key,
       runId: this.runId,
