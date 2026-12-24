@@ -1,0 +1,40 @@
+import { describe, expect, it } from 'vitest'
+import { queryKey, uselessQuery } from './queries'
+import type { Profile } from '../leads/types'
+
+const base: Profile = {
+  offer: '',
+  sellerWords: [],
+  summary: '',
+  buyerKind: 'both',
+  segments: [],
+  roles: [],
+  triggers: [],
+  areas: [],
+  languages: ['en'],
+  keywords: [],
+  exclude: [],
+}
+const trip: Profile = { ...base, item: 'flight', resultKind: 'offer', checks: { trip: { from: ['Dubrovnik', 'Tivat'], to: [] } } }
+
+describe('searches worth making (owner 12-24: 84 searches, most the same one in other words)', () => {
+  it('the same search with a word that changes nothing is one search', () => {
+    const k = queryKey('flight Dubrovnik Tivat December 26-30 deals')
+    expect(queryKey('flight Dubrovnik Tivat December 26-30 cheap')).toBe(k)
+    expect(queryKey('cheap flights Dubrovnik Tivat December 26-30 comparison')).toBe(k)
+    expect(queryKey('flight from Dubrovnik December 27')).not.toBe(queryKey('flight from Tivat December 27'))
+    expect(queryKey('ремонт смесителя Воронеж недорого')).toBe(queryKey('ремонт смесителя Воронеж'))
+  })
+
+  it('an offer search never looks for sites about sites; two starts are never one route', () => {
+    expect(uselessQuery('flight comparison sites Europe', trip)).toBeTruthy()
+    expect(uselessQuery('flight search engine comparison', trip)).toBeTruthy()
+    expect(uselessQuery('flight booking forums Dubrovnik Tivat advice', trip)).toBeTruthy()
+    expect(uselessQuery('flight Dubrovnik Tivat', trip)).toBe('two starts as one route')
+    expect(uselessQuery('flights from Dubrovnik December 27', trip)).toBeUndefined()
+    expect(uselessQuery('Dubrovnik or Tivat flights December', trip)).toBeUndefined()
+    expect(uselessQuery('Tivat airport departures December', trip)).toBeUndefined()
+    // looking for a business, review sites and forums are good places
+    expect(uselessQuery('plumber Denver review sites', { ...base, resultKind: 'business' })).toBeUndefined()
+  })
+})

@@ -19,6 +19,7 @@ import type { Candidate, Contact, Hit, Lead, Profile, Run, RunEvent } from '../l
 import { aboutPlan, anglesPrompt, asPlan, doubtfulNo, focusText, isRoute, isDateCond, isRu, otherMarket, offerMust, planWords, wantsToBuy, listPrompt, moneyIn, readFacts, placeQueries, planPrompt, priceOf, resultPrompt, seedQueries, summaryPrompt, triagePrompt, withPrice } from './prompts'
 import { nextDaily } from './schedule'
 import { checkTrip, codeVerdict } from './conditions'
+import { queryKey, uselessQuery } from './queries'
 import { money, shopDigest } from '../../browse/recipes/shops'
 
 /**
@@ -362,16 +363,28 @@ export class FindRunner {
   }
 
   private async addQueries(list: Array<{ text: string; angle: string }>, round: number): Promise<number> {
-    const existing = new Set((await this.deps.store.queries(this.runId)).map((q) => normQuery(q.text)))
+    const made = await this.deps.store.queries(this.runId)
+    const existing = new Set(made.map((q) => normQuery(q.text)))
+    // the same search in other words ("... deals", "... cheap", "... comparison") is made once
+    const keys = new Set(made.map((q) => queryKey(q.text)))
+    const profile = (await this.run()).profile
     let added = 0
+    const dropped: string[] = []
     for (const q of list) {
       const text = q.text.replace(/\s+/g, ' ').trim().slice(0, 160)
       const key = normQuery(text)
       if (!text || text.split(' ').length < 2 || existing.has(key)) continue
+      const why = q.angle === 'list' ? undefined : keys.has(queryKey(text)) ? 'same as one made' : profile ? uselessQuery(text, profile) : undefined
+      if (why) {
+        dropped.push(`${text} (${why})`)
+        continue
+      }
       existing.add(key)
+      keys.add(queryKey(text))
       await this.deps.store.putQuery({ id: id(), runId: this.runId, text, angle: q.angle, round, status: 'pending', results: 0, leads: 0, createdAt: this.deps.now() })
       added++
     }
+    if (dropped.length) await this.log('info', `searches not made: ${dropped.slice(0, 6).join(' · ')}`)
     return added
   }
 
