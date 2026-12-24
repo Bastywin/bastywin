@@ -539,7 +539,8 @@ export class FindRunner {
       await this.log('read', url)
       return page
     } catch (e) {
-      if (!quiet) await this.log('error', `could not read ${url}: ${errText(e).slice(0, 120)}`)
+      // a host that refused once is skipped for the run: the browsing step said so once already
+      if (!quiet && !/skipped for this run/.test(errText(e))) await this.log('error', `could not read ${url}: ${errText(e).slice(0, 120)}`)
       return undefined
     }
   }

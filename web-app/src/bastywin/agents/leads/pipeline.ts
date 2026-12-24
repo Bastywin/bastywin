@@ -710,7 +710,7 @@ export class LeadRunner {
       await this.log('read', url)
       return page
     } catch (e) {
-      if (!quietIfMissing) await this.log('error', `could not read ${url}: ${errText(e).slice(0, 120)}`)
+      if (!quietIfMissing && !/skipped for this run/.test(errText(e))) await this.log('error', `could not read ${url}: ${errText(e).slice(0, 120)}`)
       return undefined
     }
   }
