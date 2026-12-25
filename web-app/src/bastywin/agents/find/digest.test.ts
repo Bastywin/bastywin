@@ -248,3 +248,27 @@ describe('a set asked for, priced one by one (it7 12-25: a 25 051 ₽ used set "
     expect(text.slice(text.indexOf('May fit'))).toContain('Carrera Valour — £30')
   })
 })
+
+describe('a return trip is answered both ways, with the whole trip\'s cost (it7 12-25)', () => {
+  const trip = {
+    must: ['under 200 €', 'December 27–28'],
+    checks: { price: { max: 200, cur: 'EUR' }, trip: { from: ['Dubrovnik', 'Tivat'], to: ['Milan'] }, dates: { from: '12-27', to: '12-28', text: 'December 27–28' }, back: { from: '12-31', to: '01-01', text: 'December 31 – January 1' } },
+  } as unknown as Profile
+  it('lists the fares home apart and adds the cheapest pair up', () => {
+    const text = offerDigest(
+      trip,
+      [
+        lead('Air Serbia DBV → MXP', '€105', 72, 'https://fares.example/out', { facts: [{ label: 'price', value: '€105' }] }),
+        lead('Ryanair MXP → DBV', '€60', 72, 'https://fares.example/back', { facts: [{ label: 'price', value: '€60' }], leg: 'back' }),
+      ],
+      { ru: false, good: 60, queries: 8, pages: 64 }
+    )
+    expect(text.slice(0, text.indexOf('Back ('))).not.toContain('Ryanair')
+    expect(text).toContain('Back (December 31 – January 1):\n1. Ryanair MXP → DBV — €60')
+    expect(text).toContain('Cheapest there and back: Air Serbia DBV → MXP + Ryanair MXP → DBV ≈ 165 € — within the limit.')
+  })
+  it('says when no fare home was found', () => {
+    const text = offerDigest(trip, [lead('Air Serbia DBV → MXP', '€105', 72, 'https://fares.example/out')], { ru: false, good: 60, queries: 8, pages: 64 })
+    expect(text).toContain('No fare home was found for these days')
+  })
+})

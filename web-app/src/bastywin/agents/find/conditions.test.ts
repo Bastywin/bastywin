@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkDates, checkNamed, partName, echoes, unechoed, checkPrice, checkTrip, checkYear, codeVerdict, datesIn, isTripCond, namedTokens, priceLimit, requestChecks, requestDates, requestTrip, routeInUrl, withChecks, yearMin, requestSpecs, checkSpec, requestAudience, checkAudience, requestState, checkState, isStateCond, headingSays, requestQuantity, checkQuantity, requestDuration, checkDuration, durationsIn, requestMode, checkMode, isModeCond, requestNear, checkNear } from './conditions'
+import { checkDates, checkNamed, partName, echoes, unechoed, checkPrice, checkTrip, checkYear, codeVerdict, datesIn, isTripCond, namedTokens, priceLimit, requestChecks, requestDates, requestTrip, routeInUrl, withChecks, yearMin, requestSpecs, checkSpec, requestAudience, checkAudience, requestState, checkState, isStateCond, headingSays, requestQuantity, checkQuantity, requestDuration, checkDuration, durationsIn, requestMode, checkMode, isModeCond, requestNear, checkNear, requestBack, isBack, backChecks } from './conditions'
 import { asPlan, isDateCond, offerMust, requestQuery, seedQueries, specificItem } from './prompts'
 
 const OWNER = 'Find me tickets from Dubrovnik or Tivat on days December 26th through December 30th to any European city that are under 100 euro.'
@@ -582,5 +582,32 @@ describe('tyre sizes as ads write them, and parts listings (it7 12-25)', () => {
     expect(partName('Bike parts, New or good Condition!', 'an adult bike in Manchester')).toBeTruthy()
     expect(partName('Raleigh bike, spares or repair', 'an adult bike in Manchester')).toBeTruthy()
     expect(partName('Carrera Valour', 'an adult bike in Manchester')).toBeUndefined()
+  })
+})
+
+describe('a return trip (it7 12-25: a round trip DBV/TIV-Milan answered with fares out only)', () => {
+  const en = 'Find tickets from Dubrovnik or Tivat to Milan, going on December 27 or 28, 2026, and coming back on December 31, 2026 or January 1, 2027. Find me the best prices: under 200 € total, with total trip time no more than five hours.'
+  const ru = 'Найди билеты из Дубровника или Тивата в Милан: туда 26 или 27 декабря 2026, обратно 30 или 31 декабря 2026. Нужны лучшие цены: до 200 € за всё.'
+  it('reads the days out and the days back', () => {
+    expect(requestBack(en)).toMatchObject({ from: '12-31', to: '01-01' })
+    expect(requestBack(ru)).toMatchObject({ from: '12-30', to: '12-31' })
+    const c = requestChecks(en, ['under 200 €'])
+    expect(c.dates).toMatchObject({ from: '12-27', to: '12-28' })
+    expect(c.back).toMatchObject({ from: '12-31', to: '01-01' })
+    expect(requestChecks(ru, []).back).toMatchObject({ from: '12-30', to: '12-31' })
+    // one way: no return
+    expect(requestChecks('One-way flight from New York to Miami on January 10', []).back).toBeUndefined()
+    expect(requestChecks('Find me tickets from Dubrovnik or Tivat on days December 26th through December 30th to any European city', []).back).toBeUndefined()
+  })
+  it('a fare home is the trip the other way, judged on the days back', () => {
+    const c = requestChecks(en, ['under 200 €'])
+    expect(isBack(c, ['Ryanair MXP → DBV, Thu 31 Dec'])).toBe(true)
+    expect(isBack(c, ['Milan Bergamo (BGY) to Dubrovnik (DBV)'])).toBe(true)
+    expect(isBack(c, ['Air Serbia DBV → MXP, Sun 27 Dec'])).toBe(false)
+    expect(isBack(c, ['Ryanair'])).toBe(false)
+    const b = backChecks(c)!
+    expect(b.trip).toEqual({ from: ['Milan'], to: ['Dubrovnik', 'Tivat'] })
+    expect(codeVerdict('December 27–28', b, isDateCond, ['Thu 31 Dec'], [])).toBe('yes')
+    expect(codeVerdict('December 27–28', b, isDateCond, ['Sun 27 Dec'], [])).toBe('no')
   })
 })

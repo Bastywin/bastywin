@@ -335,6 +335,8 @@ export function planLines(p: Profile): string {
   const out = [`Looking for: ${p.offer}`, `One result is: ${p.item}`]
   const trip = p.checks?.trip
   if (trip) out.push(`Trip: from ${trip.from.join(' or ')} to ${trip.to.length ? trip.to.join(' or ') : 'anywhere'}`)
+  // a return trip: fares home count too (it7 12-25: they were judged the wrong way)
+  if (trip && p.checks?.back) out.push(`And back: from ${trip.to.join(' or ')} to ${trip.from.join(' or ')} on ${p.checks.back.text} (fares home are results too)`)
   else if (p.areas.length) out.push(`Places: ${p.areas.join('; ')}`)
   if (p.must?.length) out.push(`Must: ${p.must.join('; ')}`)
   return out.join('\n')
@@ -620,6 +622,16 @@ export function seedQueries(p: Profile, brief: Brief): Array<{ text: string; ang
     const last = p.checks?.dates && p.checks.dates.to !== p.checks.dates.from ? dayText(p.checks.dates.to, ru) : ''
     const first = trip.from[0]
     if (last) out.push({ text: `${item} ${ru ? `из ${first}` : `from ${first}`}${trip.to[0] ? (ru ? ` в ${trip.to[0]}` : ` to ${trip.to[0]}`) : ''} ${last}`.replace(/\s+/g, ' ').trim(), angle: 'trip' })
+    // the way back of a return trip, on its days: searched as its own trip (it7 12-25: no fare home was looked for)
+    const back = p.checks?.back
+    if (back && trip.to[0]) {
+      const home = dayText(back.from, ru)
+      for (const from of trip.from.slice(0, 2)) {
+        const route = ru ? `из ${named(trip.to[0])} в ${named(from)}` : `from ${named(trip.to[0])} to ${named(from)}`
+        out.push({ text: `${item} ${route} ${home}`.replace(/\s+/g, ' ').trim(), angle: 'trip' })
+      }
+      if (back.to !== back.from) out.push({ text: `${item} ${ru ? `из ${named(trip.to[0])} в ${named(trip.from[0])}` : `from ${named(trip.to[0])} to ${named(trip.from[0])}`} ${dayText(back.to, ru)}`.replace(/\s+/g, ' ').trim(), angle: 'trip' })
+    }
     if (/flight|plane|fly|air|самол|авиа|рейс|перел[её]т/i.test(`${item} ${brief.description}`))
       for (const from of trip.from.slice(0, 2)) out.push({ text: ru ? `аэропорт ${from} расписание вылетов` : `${from} airport departures airlines`, angle: 'trip' })
   }

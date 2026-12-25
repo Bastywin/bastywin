@@ -163,3 +163,71 @@ describe('a site window\'s offers meet the market, part and code checks (it7 12-
     expect(store.events.some((e) => e.text.includes('a part or an accessory'))).toBe(true)
   })
 })
+
+describe('a site window\'s fares home on a return trip (it7 12-25: a round trip answered with fares out only)', () => {
+  it('keeps a fare home on the days back as the way back, drops one on another day', async () => {
+    let t = Date.UTC(2026, 11, 25, 2, 0)
+    const store = new MemoryStore()
+    const ask = 'Find tickets from Dubrovnik or Tivat to Milan, going on December 27 or 28, 2026, and coming back on December 31, 2026 or January 1, 2027. Find me the best prices: under 200 € total.'
+    const fare = (key: string, name: string, what: string, price: string) => ({
+      key,
+      runId: '',
+      kind: 'business' as const,
+      name,
+      what,
+      location: '',
+      fit: 72,
+      why: '',
+      url: `https://fares.example/${key}`,
+      contacts: [],
+      people: [],
+      sources: [`https://fares.example/${key}`],
+      query: 'trip',
+      engine: 'fares.example',
+      foundAt: t,
+      facts: [{ label: 'price', value: price }],
+    })
+    const browse: TaskBrowse = {
+      open: async () => {
+        throw new Error('no pages here')
+      },
+      begin: async (run, s) => {
+        await s.putLead({ ...fare('out', 'Air Serbia: DBV→MXP', 'DBV→MXP Sun 27 Dec 15:05, 4h 45m', '€105'), runId: run.id })
+        await s.putLead({ ...fare('back', 'Ryanair: BGY→DBV', 'BGY→DBV Thu 31 Dec 10:05, 1h 50m', '€60'), runId: run.id })
+        await s.putLead({ ...fare('late', 'Ryanair: BGY→DBV', 'BGY→DBV Tue 5 Jan 10:05, 1h 50m', '€30'), runId: run.id })
+      },
+      end: async () => undefined,
+    }
+    const llm = async (p: Prompt): Promise<unknown> => {
+      if (p.system.startsWith('You plan a long web search')) {
+        return { goal: ask, item: 'flight', kinds: ['airline fare'], must: ['under 200 €'], places: ['Dubrovnik', 'Tivat', 'Milan'], fields: ['price'], languages: ['en'], resultKind: 'offer' }
+      }
+      if (p.system.startsWith('You plan web searches for a long search')) return { queries: [] }
+      return {}
+    }
+    const deps: Deps = {
+      llm,
+      search: async () => [],
+      fetch: async () => {
+        throw { message: 'HTTP 404' }
+      },
+      engines: ['duckduckgo'],
+      store,
+      now: () => t,
+      sleep: async (ms) => {
+        t += ms
+      },
+      browse,
+    }
+    const run = newRun({ description: ask, hours: 0.1, maxLeads: 0, mode: 'find' }, t)
+    await store.putRun(run)
+    const r = new FindRunner(deps, run.id)
+    await r.plan()
+    const done = await r.loop(new AbortController().signal)
+    const leads = await store.leads(run.id)
+    expect(leads.find((l) => l.key === 'out')?.leg).toBeUndefined()
+    expect(leads.find((l) => l.key === 'back')?.leg).toBe('back')
+    expect(leads.find((l) => l.key === 'late')).toBeUndefined()
+    expect(done.summary).toContain('Cheapest there and back')
+  })
+})

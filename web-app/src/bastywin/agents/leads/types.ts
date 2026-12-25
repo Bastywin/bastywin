@@ -242,6 +242,8 @@ export type Lead = {
   unknown?: string[]
   /** find, offers: the date conditions its page shows otherwise (a fare for other dates): ranked lower, never an alert. */
   differs?: string[]
+  /** find, a return trip: a fare of the way back (the trip the other way, on the days of the return). */
+  leg?: 'back'
   /** find, daily: when it was last seen, and its facts on earlier days when they changed (a price that moved). */
   seenAt?: number
   history?: Array<{ at: number; facts: Array<{ label: string; value: string }> }>

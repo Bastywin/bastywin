@@ -19,7 +19,7 @@ import { searchPlaces } from '../leads/places'
 import type { Candidate, Contact, Hit, Lead, Profile, Run, RunEvent } from '../leads/types'
 import { aboutPlan, anglesPrompt, asPlan, doubtfulNo, focusText, isRoute, isDateCond, isRu, otherMarket, offerMust, planWords, wantsToBuy, listPrompt, moneyIn, readFacts, placeQueries, planPrompt, priceOf, resultPrompt, seedQueries, summaryPrompt, triagePrompt, withPrice } from './prompts'
 import { nextDaily } from './schedule'
-import { checkAudience, checkDates, checkPrice, checkTrip, codeChecked, codeVerdict, echoes, isPriceCond, partName, routeInUrl, unechoed } from './conditions'
+import { backChecks, checkAudience, checkDates, checkPrice, checkTrip, codeChecked, codeVerdict, echoes, isBack, isPriceCond, partName, routeInUrl, unechoed, type Checks } from './conditions'
 import { blockPage, botPageQuery, queryKey, uselessQuery } from './queries'
 import { firmsDigest, oddPrice, offerDigest } from './digest'
 import { entryLink } from './links'
@@ -690,8 +690,12 @@ export class FindRunner {
     const must = p.must ?? []
     const facts0 = readFacts(p.fields ?? [], answer.facts)
     const own = `${answer.name} ${answer.what ?? ''} ${answer.why ?? ''}`
+    // a return trip's fare home: judged as the trip the other way on the days of the return (it7 12-25)
+    const routeTexts = [`${own} ${answer.location ?? ''}`, routeInUrl(c.url)]
+    const back = p.resultKind === 'offer' && isBack(p.checks, routeTexts)
+    const checks = back ? backChecks(p.checks) : p.checks
     // its own words, or its link's route in codes (aviasales' /routes/kzn/mow is Kazan → Moscow)
-    if (p.checks?.trip && p.resultKind === 'offer' && [`${own} ${answer.location ?? ''}`, routeInUrl(c.url)].some((t) => checkTrip(p.checks!.trip!, t) === 'no')) {
+    if (checks?.trip && p.resultKind === 'offer' && routeTexts.some((t) => checkTrip(checks.trip!, t) === 'no')) {
       await this.log('info', `skipped ${answer.name.trim()}: another route`)
       return
     }
@@ -701,13 +705,14 @@ export class FindRunner {
     const said0 = [answer.name, what0].filter((x) => x && !echoes(x, run.brief.description)).join(' ')
     const said = must.map((m, i) => {
       // a price and a date are read off the offer and compared by code (owner 12-24: the model said "no" to real fares)
-      const code = codeVerdict(m, p.checks, isDateCond, [factLine(facts0), said0, read], [priceOf(facts0)?.value ?? '', said0], `${answer.name} ${what0}`, read)
+      const code = codeVerdict(m, checks, isDateCond, [factLine(facts0), said0, read], [priceOf(facts0)?.value ?? '', said0], `${answer.name} ${what0}`, read)
       if (code) return code
       const a = answer.must?.[i] ?? 'unknown'
       return a === 'no' && doubtfulNo(m, read, p.resultKind === 'business') ? 'unknown' : a
     })
     const fails = must.filter((_, i) => said[i] === 'no')
-    const otherDate = this.otherDate(run, fails, `${own} ${read}`)
+    // a fare home on another day is no fare of the trip at all
+    const otherDate = !back && this.otherDate(run, fails, `${own} ${read}`)
     if (fails.length && !otherDate) {
       await this.log('info', `skipped ${answer.name.trim()}: not ${fails.join(', ')}`)
       return
@@ -720,7 +725,7 @@ export class FindRunner {
     // a purchase looks for prices: an offer page that shows none (an airline's route page, "цена не указана") is no
     // good result, whatever else it says (it1 12-24: eight priceless route pages topped a ticket search)
     const priceless = this.wantsPrice(run) && !priceOf(facts)
-    const unsure = this.unsure(run, unknown, own, read, routeInUrl(c.url))
+    const unsure = this.unsure(run, unknown, checks, own, read, routeInUrl(c.url))
     const fit = Math.min(
       // below a fare of the route for another date: that one at least shows a real price of the trip
       priceless || unsure ? FIND_LIMITS.minFit : 100,
@@ -741,6 +746,7 @@ export class FindRunner {
       meets,
       unknown,
       differs: otherDate ? fails : undefined,
+      ...(back ? { leg: 'back' as const } : {}),
       excerpt: text.replace(/\s+/g, ' ').trim().slice(0, 1200),
     })
   }
@@ -766,13 +772,13 @@ export class FindRunner {
    * An offer not shown to fit what code checks: a price, a date, a year or a make it leaves unsaid, or a trip none
    * of whose places its words or page name. Kept, but never a good result, and never a price alert.
    */
-  private unsure(run: Run, unknown: string[], ...texts: string[]): boolean {
+  private unsure(run: Run, unknown: string[], checks: Checks | undefined, ...texts: string[]): boolean {
     const p = run.profile!
     if (p.resultKind !== 'offer') return false
-    if (unknown.some((m) => codeChecked(m, p.checks, isDateCond))) return true
+    if (unknown.some((m) => codeChecked(m, checks, isDateCond))) return true
     // its own words or its page, each read apart (a location "Казань" put before the page's "Москва — Казань" is no
     // route the wrong way round)
-    const trip = p.checks?.trip
+    const trip = checks?.trip
     return Boolean(trip && !texts.some((t) => checkTrip(trip, t) === 'yes'))
   }
 
@@ -811,14 +817,20 @@ export class FindRunner {
         if (codeVerdict(m, c, isDateCond, [facts, own], [price, own], `${l.name} ${own}`) === 'no') return `not ${m}`
       }
       const coded = routeInUrl(l.url)
-      if (c.trip && [own, l.name, facts, coded].some((t) => checkTrip(c.trip!, t) === 'no')) return 'another route'
+      // a return trip's fare home: the trip the other way, on the days of the return
+      // (a row that names no place: the results page's address names the search, kiwi.com/.../milan-italy/dubrovnik-...)
+      const rowTexts = [own, l.name, facts, coded]
+      const back = isBack(c, rowTexts) || (Boolean(c.trip) && rowTexts.every((t) => checkTrip(c.trip!, t) !== 'yes') && isBack(c, [where]))
+      const cx = back ? backChecks(c)! : c
+      const leg = back ? { leg: 'back' as const } : {}
+      if (cx.trip && [own, l.name, facts, coded].some((t) => checkTrip(cx.trip!, t) === 'no')) return 'another route'
       // the row's name may be the ask written back ("kayak.com: Dubrovnik → any European city"): no evidence of a route
-      const route = c.trip ? ([own, facts, where, coded].some((t) => checkTrip(c.trip!, t) === 'yes') ? 'yes' : 'unknown') : 'yes'
-      const date = c.dates ? checkDates(c.dates, own, facts) : 'yes'
-      if (date === 'no') return { ...l, fit: Math.min(l.fit, GOOD_FIT - 8), differs: [c.dates!.text] }
+      const route = cx.trip ? ([own, facts, where, coded].some((t) => checkTrip(cx.trip!, t) === 'yes') ? 'yes' : 'unknown') : 'yes'
+      const date = cx.dates ? checkDates(cx.dates, own, facts) : 'yes'
+      if (date === 'no') return back ? 'a fare home on another day' : { ...l, fit: Math.min(l.fit, GOOD_FIT - 8), differs: [c.dates!.text] }
       // its route, date or price not shown by the row itself: the page's claim, kept low
-      if (route !== 'yes' || date === 'unknown' || (c.price && !price)) return { ...l, fit: Math.min(l.fit, FIND_LIMITS.minFit) }
-      return l
+      if (route !== 'yes' || date === 'unknown' || (c.price && !price)) return { ...l, ...leg, fit: Math.min(l.fit, FIND_LIMITS.minFit) }
+      return { ...l, ...leg }
     }
     return new Proxy(store, {
       get: (t, k, r) => {
@@ -886,7 +898,7 @@ export class FindRunner {
     const coded = routeInUrl(c.url)
     // a list of another route's fares ("/routes/kzn/mow" for Moscow → Kazan): none of its entries is the trip
     const trip0 = run.profile!.resultKind === 'offer' ? run.profile!.checks?.trip : undefined
-    if (trip0 && checkTrip(trip0, coded) === 'no') {
+    if (trip0 && checkTrip(trip0, coded) === 'no' && !isBack(run.profile!.checks, [coded])) {
       await this.log('info', `list ${domainOf(c.url)}: another route (${coded})`)
       return
     }
@@ -948,7 +960,11 @@ export class FindRunner {
         offTopic++
         continue
       }
-      if (trip && checkTrip(trip, about) === 'no') {
+      // a return trip's fare home: the entry names the trip the other way, or names no place on a list of the way back
+      const back =
+        p.resultKind === 'offer' && (isBack(p.checks, [about]) || (Boolean(trip) && checkTrip(trip!, about) === 'unknown' && isBack(p.checks, [coded || pageAbout])))
+      const checks = back ? backChecks(p.checks) : p.checks
+      if (trip && checkTrip(checks!.trip!, about) === 'no') {
         otherRoute++
         continue
       }
@@ -965,14 +981,14 @@ export class FindRunner {
       const note0 = unechoed(e.note ?? '', must)
       const own = [name, note0 && !echoes(note0, run.brief.description) ? note0 : '', e.location ?? ''].join(' ')
       const said = must.map((m, i) => {
-        const code = codeVerdict(m, p.checks, isDateCond, [factLine(entryFacts), own], [priceOf(entryFacts)?.value ?? '', note0, name], `${name} ${note0}`, '', pageAbout)
+        const code = codeVerdict(m, checks, isDateCond, [factLine(entryFacts), own], [priceOf(entryFacts)?.value ?? '', note0, name], `${name} ${note0}`, '', pageAbout)
         if (code) return code
         const a = e.must?.[i] ?? 'unknown'
         // a size or a year the page itself is about counts for its entries ("посудомоечные машины 45 см")
         return a === 'no' && doubtfulNo(m, /\d/.test(m) ? `${about} ${pageAbout}` : about, p.resultKind === 'business') ? 'unknown' : a
       })
       const fails = must.filter((_, i) => said[i] === 'no')
-      const otherDate = this.otherDate(run, fails, about)
+      const otherDate = !back && this.otherDate(run, fails, about)
       if (fails.length && !otherDate) {
         await this.log('info', `skipped ${name} (listed on ${domainOf(c.url)}): not ${fails.join(', ')}`)
         continue
@@ -994,7 +1010,7 @@ export class FindRunner {
       // airport's departures board): kept to show how the trip can be made, below the priced offers (it6 12-24: ten
       // Dubrovnik-Milan itineraries on December 26-28, four under five hours, were dropped for want of a price)
       const onDays = Boolean(p.checks?.dates) && must.some((m, i) => isDateCond(m) && said[i] === 'yes')
-      const way = Boolean(trip) && p.resultKind === 'offer' && onDays && (checkTrip(trip!, about) === 'yes' || checkTrip(trip!, pageAbout) === 'yes')
+      const way = Boolean(trip) && p.resultKind === 'offer' && onDays && (checkTrip(checks!.trip!, about) === 'yes' || checkTrip(checks!.trip!, pageAbout) === 'yes')
       // an offer needs its price: a directory of firms with ratings lists no offers
       const isOffer = p.resultKind !== 'offer' || Boolean(priceOf(facts) ?? moneyIn(note)) || way
       if (note && isOffer && kept < FIND_LIMITS.perList) {
@@ -1005,11 +1021,11 @@ export class FindRunner {
         const own = entryLink(page?.links, name, priceOf(facts)?.value, c.url)
         await this.keep(run, own ? { ...c, url: own } : c, {
           // one name, town and price is one entry however a page writes the place ("Москва — Казань", "Москва, Казань")
-          key: `list:${firmName(name)}|${route || trip ? 'route' : townKey(location)}|${priceOf(facts)?.price ?? ''}`,
+          key: `list:${firmName(name)}|${route || trip ? (back ? 'back' : 'route') : townKey(location)}|${priceOf(facts)?.price ?? ''}`,
           name,
           what: note.slice(0, 120),
           location,
-          fit: Math.min(this.unsure(run, must.filter((_, i) => said[i] === 'unknown'), `${name} ${note}`, pageAbout) ? FIND_LIMITS.minFit : 64, 50 + (inPlace ? 6 : 0) + meets.length * 4) - (otherDate ? 8 : 0),
+          fit: Math.min(this.unsure(run, must.filter((_, i) => said[i] === 'unknown'), checks, `${name} ${note}`, pageAbout) ? FIND_LIMITS.minFit : 64, 50 + (inPlace ? 6 : 0) + meets.length * 4) - (otherDate ? 8 : 0),
           why: note,
           contacts: contactsIn(note, c.url, 'page'),
           sources: own ? [own, c.url] : [c.url],
@@ -1017,6 +1033,7 @@ export class FindRunner {
           meets,
           unknown: must.filter((_, i) => said[i] === 'unknown'),
           differs: otherDate ? fails : undefined,
+          ...(back ? { leg: 'back' as const } : {}),
           excerpt: note,
         })
       }
@@ -1041,7 +1058,7 @@ export class FindRunner {
   private async keep(
     run: Run,
     c: Candidate,
-    r: Pick<Lead, 'key' | 'name' | 'what' | 'location' | 'fit' | 'why' | 'contacts' | 'sources' | 'facts' | 'meets' | 'unknown' | 'differs' | 'excerpt'>
+    r: Pick<Lead, 'key' | 'name' | 'what' | 'location' | 'fit' | 'why' | 'contacts' | 'sources' | 'facts' | 'meets' | 'unknown' | 'differs' | 'excerpt' | 'leg'>
   ) {
     // a firm is sought (a supplier, a maker): a shop's product listing is no firm (it6 12-24: an Amazon search page's
     // "Oliva Dorado Organic Extra Virgin Olive Oil" and spanish-oil.com's "Olive Oil Merula 500ml" were kept as
@@ -1091,6 +1108,7 @@ export class FindRunner {
       unknown: (r.unknown ?? []).filter((u) => !(existing?.meets ?? []).includes(u)),
       // the date matches once any page shows it does
       differs: r.differs?.length && (!existing || existing.differs?.length) ? r.differs : undefined,
+      ...(r.leg ?? existing?.leg ? { leg: r.leg ?? existing?.leg } : {}),
       seenAt: now,
       history,
     }

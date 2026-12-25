@@ -27,7 +27,7 @@ export type Quantity = { cond: string; n: number }
 export type Duration = { cond: string; max: number }
 export type Mode = { cond: string; want: 'air' | 'rail' | 'bus' }
 export type Near = { cond: string; place: string; metro?: number; states?: string[] }
-export type Checks = { price?: PriceLimit; dates?: DateRange; trip?: Trip; yearMin?: number; named?: Named[]; specs?: Spec[]; audience?: Audience; state?: State; quantity?: Quantity; duration?: Duration; mode?: Mode; near?: Near }
+export type Checks = { price?: PriceLimit; dates?: DateRange; back?: DateRange; trip?: Trip; yearMin?: number; named?: Named[]; specs?: Spec[]; audience?: Audience; state?: State; quantity?: Quantity; duration?: Duration; mode?: Mode; near?: Near }
 export type Verdict = 'yes' | 'no' | 'unknown'
 
 const MONTHS: Array<[number, RegExp]> = [
@@ -82,7 +82,7 @@ export function requestDates(text: string): DateRange | undefined {
   const done = (from?: string, to?: string) => (from && to ? { from, to, text: rangeText(from, to, ru) } : undefined)
   let m: RegExpMatchArray | null
   // Month D through Month D / Month D - D
-  if ((m = t.match(new RegExp(`${MONTH_WORD}\\s+${DAY}${TO}(?:${MONTH_WORD}\\s+)?${DAY}`, 'iu')))) {
+  if ((m = t.match(new RegExp(`${MONTH_WORD}\\s+${DAY}(?:,?\\s*20\\d\\d)?${TO}(?:${MONTH_WORD}\\s+)?${DAY}`, 'iu')))) {
     const m1 = monthOf(m[1])!
     const m2 = m[3] ? monthOf(m[3])! : m1
     return done(md(m1, +m[2]), md(m2, +m[4]))
@@ -99,6 +99,33 @@ export function requestDates(text: string): DateRange | undefined {
   }
   const one = datesIn(t)
   return one.length ? done(one[0], one[0]) : undefined
+}
+
+// the return of a trip as a request writes it: "coming back on December 31", "returning Jan 3", "обратно 30 или 31 декабря"
+const BACK_AT = /(?:coming back|come back|fly(?:ing)? back|returning|return(?:\s+flight)?|back)\s+(?:on\s+|by\s+|from\s+\p{Lu}[\p{L}-]*\s+on\s+)?([^.;]*)|(?:обратно|назад|вернуться|возвращ\p{L}*)\s+([^.;]*)/iu
+
+/**
+ * The days of a trip's return, when the request asks for one ("going on December 27 or 28, and coming back on
+ * December 31 or January 1"): the way back is searched and judged on these days (it7 12-25: only outbound fares were
+ * looked for in a round trip, and fares home were dropped as the wrong way).
+ */
+export function requestBack(description: string): DateRange | undefined {
+  const m = description.match(BACK_AT)
+  const part = m ? (m[1] ?? m[2] ?? '') : ''
+  return part && datesIn(part).length ? requestDates(part) : undefined
+}
+
+/** The way back of a return trip: the trip the other way, judged on the days of the return. */
+export function backChecks(c: Checks | undefined): Checks | undefined {
+  if (!c?.trip?.to.length || !c.back) return undefined
+  return { ...c, trip: { from: c.trip.to, to: c.trip.from }, dates: c.back }
+}
+
+/** An offer whose own words make it the way back of a return trip: the trip the other way, never this way. */
+export function isBack(c: Checks | undefined, texts: string[]): boolean {
+  const b = backChecks(c)
+  if (!b) return false
+  return texts.some((t) => checkTrip(b.trip!, t) === 'yes') && !texts.some((t) => checkTrip(b.trip!, t) === 'no')
 }
 
 /** Every day a text names, as "MM-DD": "Fri Jan 22", "27 Dec", "27 декабря", "2026-12-27", "27.12.2026", "12/27". */
@@ -224,6 +251,18 @@ export function priceIn(text: string): { amount: number; cur: string } | undefin
 }
 
 /** A price against a limit; money the limit does not name is the limit's money. */
+/**
+ * Prices added up in one money: the first price's, or `cur` (a fare out in US$ and one home in € make one trip).
+ * Rough, as the limits are: undefined when a price is not one code reads, or its money is unknown.
+ */
+export function moneyTotal(values: string[], cur?: string): { amount: number; cur: string } | undefined {
+  const ps = values.map(priceIn)
+  if (!ps.length || ps.some((x) => !x || !IN_EUR[x.cur])) return undefined
+  const to = cur && IN_EUR[cur] ? cur : ps[0]!.cur
+  const eur = ps.reduce((n, x) => n + x!.amount * IN_EUR[x!.cur], 0)
+  return { amount: eur / IN_EUR[to], cur: to }
+}
+
 export function checkPrice(limit: PriceLimit, ...texts: string[]): Verdict {
   for (const [i, t] of texts.entries()) {
     // the first text is the price fact itself: a bare number there ("25,893") is in the limit's money
@@ -995,6 +1034,8 @@ export function requestChecks(description: string, must: string[], item = '', pl
   const price = priceLimit(description) ?? must.map(priceLimit).find(Boolean)
   const dates = requestDates(description) ?? requestDates(must.filter((m) => datesIn(m).length).join(' - '))
   const trip = requestTrip(description)
+  // a return asked for: the outbound days are those before it ("going on 27 or 28, coming back on 31")
+  const back = trip?.to.length ? requestBack(description) : undefined
   const year = yearMin(description)
   const specs = requestSpecs(description)
   const audience = requestAudience(description)
@@ -1022,6 +1063,7 @@ export function requestChecks(description: string, must: string[], item = '', pl
   return {
     ...(price ? { price } : {}),
     ...(dates ? { dates } : {}),
+    ...(back && dates && back.from !== dates.from ? { back } : {}),
     ...(trip ? { trip } : {}),
     ...(year ? { yearMin: year } : {}),
     ...(named.length ? { named } : {}),

@@ -1,6 +1,6 @@
 import type { Lead, Profile } from '../leads/types'
 import { isDateCond, priceOf } from './prompts'
-import { durationsIn } from './conditions'
+import { durationsIn, moneyTotal } from './conditions'
 
 const money = (v: string) => (/€|eur/i.test(v) ? 'eur' : /£|gbp/i.test(v) ? 'gbp' : /₽|руб|rub/i.test(v) ? 'rub' : /\$|usd/i.test(v) ? 'usd' : '')
 
@@ -57,10 +57,13 @@ const BARE = /^(?:yes|no|true|false|unknown|n\/a|none|да|нет|неизвес
 
 export function offerDigest(
   p: Profile,
-  results: Lead[],
+  all: Lead[],
   o: { ru: boolean; good: number; since?: number; queries: number; pages: number; blocked?: string[] }
 ): string {
   const ru = o.ru
+  // a return trip's fares home are answered apart, after the way there
+  const results = all.filter((l) => l.leg !== 'back')
+  const backs = all.filter((l) => l.leg === 'back')
   const must = (p.must ?? []).join(', ')
   // a price of one when the request wants a set ("комплект из 4 штук") and the offer does not say it is a set: the set
   // costs the count times it (it7 12-25: a 25 051 ₽ set of used tyres was "cheapest" beside new ones at 3 837 ₽ each)
@@ -175,6 +178,32 @@ export function offerDigest(
           : 'Closest, but the page does not confirm everything:'
     )
     out.push(...unsure.slice(0, 3).map(line))
+  }
+  // a return trip: the fares home on the days of the return, and the cheapest whole trip (it7 12-25: a round trip was
+  // answered with fares out only)
+  const home = p.checks?.back
+  if (home && p.checks?.trip) {
+    const bOdd = new Set(backs.filter((l) => oddPrice(l, backs)))
+    const bGood = backs.filter((l) => l.fit >= o.good && !l.differs?.length && !bOdd.has(l) && priceOf(l.facts)).sort((a, b) => cost(a) - cost(b))
+    const bWays = dates ? backs.filter((l) => !priceOf(l.facts) && !l.differs?.length && (l.meets ?? []).includes(dates)).sort((a, b) => longest(a) - longest(b)) : []
+    out.push(ru ? `Обратно (${home.text}):` : `Back (${home.text}):`)
+    if (bGood.length) out.push(...bGood.slice(0, 5).map(line))
+    else if (bWays.length) out.push(...bWays.slice(0, 3).map((l, i) => `${i + 1}. ${l.name.trim()}${l.what ? ` · ${ownWords(l.what, l.name) || l.what.slice(0, 120)}` : ''} — ${l.url}`))
+    else out.push(ru ? 'Обратных билетов на эти дни не нашлось — проверьте у перевозчиков.' : 'No fare home was found for these days; check with the airlines.')
+    const there = good.find((l) => priceOf(l.facts))
+    if (there && bGood[0]) {
+      const total = moneyTotal([priceOf(there.facts)!.value, priceOf(bGood[0].facts)!.value], p.checks.price?.cur)
+      if (total) {
+        const sym: Record<string, string> = { EUR: '€', USD: '$', GBP: '£', RUB: '₽' }
+        const sum = `${groups(total.amount, ru)} ${sym[total.cur] ?? total.cur}`
+        const limit = p.checks.price ? (total.amount <= p.checks.price.max ? (ru ? ' — в пределах лимита' : ' — within the limit') : ru ? ' — дороже лимита' : ' — over the limit') : ''
+        out.push(
+          ru
+            ? `Дешевле всего туда и обратно: ${there.name.trim()} + ${bGood[0].name.trim()} ≈ ${sum}${limit}.`
+            : `Cheapest there and back: ${there.name.trim()} + ${bGood[0].name.trim()} ≈ ${sum}${limit}.`
+        )
+      }
+    }
   }
   // the sites that showed a block page are not covered: the answer says so (it5 12-24: Avito refused the visit and the
   // answer read as if the whole market had been searched)
