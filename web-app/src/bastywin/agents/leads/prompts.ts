@@ -1,5 +1,5 @@
 import { peopleSegment, searchPlaces, servesPrivatePeople } from './places'
-import { childAudience, communityQueries, districtOf } from './clients'
+import { childAudience, communityQueries, districtOf, townOf } from './clients'
 import type { Brief, Hit, Profile } from './types'
 
 /**
@@ -367,8 +367,10 @@ export function seedQueries(profile: Profile, brief: Brief): Array<{ text: strin
   // a local service for private people: the town's and district's own community groups, where its clients gather and
   // can be written to (ru14: a home manicurist in Kirovsky district got event agencies; a top agent names these groups)
   if (servesPrivatePeople(profile) || profile.buyerKind === 'person') {
-    const town = areas[0].split(',')[0].trim()
-    for (const text of communityQueries(ru, town, districtOf(brief.description, areas[0]), childAudience(brief.description))) out.push({ text, angle: 'group' })
+    // "Мотовилиха, Пермь": the town is the part that is not the district (it10 12-25)
+    const district = districtOf(brief.description, areas[0])
+    const town = townOf(areas[0], district)
+    for (const text of communityQueries(ru, town, district, childAudience(brief.description))) out.push({ text, angle: 'group' })
   }
   // groups where buyers gather, to post in
   for (const area of areas.slice(0, 1)) {

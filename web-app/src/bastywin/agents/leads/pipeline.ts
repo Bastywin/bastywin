@@ -4,7 +4,7 @@ import { blockPage, botPageQuery, queryKey, topicKey } from '../find/queries'
 import { anglesPrompt, buyerOptions, leadPrompt, listPrompt, groupTriagePrompt, placeQueries, postsPrompt, postTriagePrompt, profilePrompt, seedQueries, triagePrompt, type Prompt } from './prompts'
 import { citiesOf, cleanProfile, competitorText, healthBusiness, knownCity, namesPlace, onlyRivals, partnerRoles, partnerSegments, peopleSegment, peopleTrade, partnerName, privatePeopleProfile, searchPlaces, servesPrivatePeople, tradeText, vendorLead } from './places'
 import type { Candidate, Contact, Hit, HitKind, Lead, LeadKind, Profile, Query, Run, RunEvent } from './types'
-import { advertises, asksForTrade, communityGroup, districtOf, institutionChannel, redditAge, officialChannel, shopGroup, otherDistrict, partnerNote, rivalText, titleOfTrade, tradeStems, postAge } from './clients'
+import { advertises, asksForTrade, communityGroup, districtOf, institutionChannel, redditAge, officialChannel, shopGroup, otherDistrict, partnerNote, townOf, rivalText, titleOfTrade, tradeStems, postAge } from './clients'
 
 /**
  * The Lead Finder's work loop, free of the app: the model, search, page reading and storage come in as `Deps`,
@@ -1366,17 +1366,22 @@ export class LeadRunner {
       return
     }
     // a group of another district of the town ranks below the town's own and the district's (it7 12-25)
-    const elsewhere = local ? otherDistrict(c.title, districtOf(run.brief.description, run.profile!.areas[0] ?? '')) : undefined
+    const district = local ? districtOf(run.brief.description, run.profile!.areas[0] ?? '') : undefined
+    const elsewhere = otherDistrict(c.title, district)
+    // in a district's request its own groups come before the whole town's (it10 12-25: Perm-wide channels at 85 above
+    // «Подслушано Мотовилиха» and «Соседи Мотовилихинский район»), and each says which it is
+    const ownPart = Boolean(district) && namesPlace(`${c.title} ${c.snippet.slice(0, 160)}`, district!)
     // an authority's channel posts its own news: listed, below the residents' own groups (it8 12-25: @admkir63 first)
     const official = officialChannel(`${c.title}\n${text}`)
     const school = official && institutionChannel(`${c.title}\n${text}`)
     // a shop's own group takes no one else's posts either (it9 12-25: a dress shop's VK group got an atelier's post)
     const shop = !official && shopGroup(`${c.title}\n${text}`)
-    const fit = Math.min(100, c.guess + (inArea ? 10 : 0)) - (elsewhere ? 25 : 0) - (official || shop ? 30 : 0)
+    const townWide = Boolean(district) && inArea && !elsewhere && !ownPart
+    const fit = Math.min(100, c.guess + (inArea ? 10 : 0) + (ownPart ? 10 : 0)) - (townWide ? 10 : 0) - (elsewhere ? 25 : 0) - (official || shop ? 30 : 0)
     // where it is, as far as it says: "Пермь, Мотовилиха" only for a group that names Мотовилиха
     const where = run.brief.area ?? run.profile!.areas[0] ?? ''
-    const [town, part] = where.split(',').map((x) => x.trim())
-    const location = !inArea ? '' : elsewhere ? `${town}, ${elsewhere} район` : part && !namesPlace(`${c.title} ${c.snippet}`, part) ? town : where
+    const [town, part] = district ? [townOf(where, district), district] : where.split(',').map((x) => x.trim())
+    const location = !inArea ? '' : elsewhere ? `${town}, ${elsewhere} район` : district ? (ownPart ? `${town}, ${district}` : town) : part && !namesPlace(`${c.title} ${c.snippet}`, part) ? town : where
     const lead: Lead = {
       key,
       runId: this.runId,

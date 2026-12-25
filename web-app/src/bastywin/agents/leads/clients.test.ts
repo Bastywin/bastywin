@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { advertises, asksForTrade, childAudience, redditAge, communityGroup, communityQueries, districtOf, officialChannel, shopGroup, otherDistrict, postAge, rivalText, titleOfTrade, tradeStems } from './clients'
+import { advertises, asksForTrade, childAudience, redditAge, communityGroup, communityQueries, districtOf, officialChannel, shopGroup, otherDistrict, postAge, rivalText, titleOfTrade, townOf, tradeStems } from './clients'
 import type { Profile } from './types'
 import { cleanProfile, namesPlace, partnerName } from './places'
 import { seedQueries } from './prompts'
@@ -387,5 +387,19 @@ describe('a cake shop\'s channel is a baker\'s rival (it9 12-25: «Elza.ekler | 
     expect(rivalText('ПОДСЛУШАНО ТУЛА Городское сообщество. По рекламе: @KseniaShilova', ['торт', 'капке', 'выпеч'])).toBe(false)
     // a directory of the trade's own people (it10 12-25)
     expect(rivalText('Все репетиторы в Ростове-на-Дону /Ростов-на-Дону', ['репет', 'англи'])).toBe(true)
+  })
+})
+
+describe('a plan area written district first (it10 12-25: «Мотовилиха, Пермь»)', () => {
+  const ATELIER = 'У меня ателье по ремонту одежды в Перми, в Мотовилихе. Хочу найти клиентов в своём районе'
+  it('the part the request names later is the district', () => {
+    expect(districtOf(ATELIER, 'Мотовилиха, Пермь')).toBe('Мотовилиха')
+    expect(districtOf(ATELIER, 'Пермь, Мотовилиха')).toBe('Мотовилиха')
+    expect(townOf('Мотовилиха, Пермь', 'Мотовилиха')).toBe('Пермь')
+    expect(townOf('Пермь, Мотовилиха', 'Мотовилиха')).toBe('Пермь')
+    expect(otherDistrict('Соседи Мотовилихинский район - Пермь', districtOf(ATELIER, 'Мотовилиха, Пермь'))).toBeUndefined()
+    expect(otherDistrict('Подслушано Пермь Индустриальный район', districtOf(ATELIER, 'Мотовилиха, Пермь'))).toBe('Индустриальный')
+    expect(communityQueries(true, townOf('Мотовилиха, Пермь', 'Мотовилиха'), 'Мотовилиха')).toContain('подслушано Мотовилиха')
+    expect(communityQueries(true, 'Пермь', 'Мотовилиха')).toContain('Мотовилиха Пермь группа вконтакте')
   })
 })

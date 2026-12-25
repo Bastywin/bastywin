@@ -137,6 +137,11 @@ export function districtOf(description: string, area = ''): string | undefined {
   }
   const en = description.match(/\b(?:in|near)\s+(?:the\s+)?([A-Z][A-Za-z]+(?:\s[A-Z][A-Za-z]+)?)\s+(?:neighbo(?:u)?rhood|district|area)\b/)
   if (en) return en[1]
+  // the plan's area "Мотовилиха, Пермь", the part first: a Russian request names the town first ("в Перми, в
+  // Мотовилихе"), so the part it names later is the district (it10 12-25: «Пермь» was taken for the district and
+  // «Соседи Мотовилихинский район» ranked as another district's group)
+  const first = laterPart(description, area)
+  if (first) return first
   // the plan's area "Пермь, Мотовилиха": a part of the town that the request itself names ("в Мотовилихе"; it7 12-25,
   // no group of the district was searched), not a region, a state or a country
   const part = area.split(',')[1]?.trim() ?? ''
@@ -151,6 +156,33 @@ export function districtOf(description: string, area = ''): string | undefined {
  * with the plan's area "Пермь": it8 12-25, again no group of the district searched): in its own form, guessed from
  * the case («Мотовилихе» -> «Мотовилиха», «Сормове» -> «Сормово», «Марьине» -> «Марьино»).
  */
+/** Where a place's name first stands in a request, in any case («Перми», «Мотовилихе»); -1 when it is not named. */
+function placeAt(description: string, place: string): number {
+  const w = place.toLowerCase().replace(/ё/g, 'е').split(/\s+/)[0] ?? ''
+  if (w.length < 3) return -1
+  const stem = !/[а-я]/.test(w) ? w : w.length > 5 ? w.slice(0, w.length - 2) : w.length > 3 ? w.slice(0, w.length - 1) : w
+  return description.toLowerCase().replace(/ё/g, 'е').search(new RegExp(`(?<![\\p{L}])${stem.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'u'))
+}
+
+const partLike = (x: string) => /^[А-ЯЁ][\p{L}-]+(?:\s[А-ЯЁ][\p{L}-]+)?$/u.test(x) && !REGION_WORD.test(x) && !isCountry(x)
+
+/** "Мотовилиха, Пермь" with a Russian request that names Пермь first: the area's first part is the district. */
+function laterPart(description: string, area: string): string | undefined {
+  const [a, b] = area.split(',').map((x) => x.trim())
+  if (!a || !b || !/[а-яё]/i.test(description) || !partLike(a)) return undefined
+  const pa = placeAt(description, a)
+  const pb = placeAt(description, b)
+  return pa >= 0 && pb >= 0 && pa > pb ? a : undefined
+}
+
+/** The town of an area whose district is `district`: its other part ("Мотовилиха, Пермь" -> "Пермь"). */
+export function townOf(area: string, district: string | undefined): string {
+  const parts = area.split(',').map((x) => x.trim()).filter(Boolean)
+  if (!district) return parts[0] ?? ''
+  const low = (x: string) => x.toLowerCase().replace(/ё/g, 'е')
+  return parts.find((p) => low(p) !== low(district)) ?? parts[0] ?? ''
+}
+
 function partAfterTown(description: string, town: string): string | undefined {
   if (town.length < 3) return undefined
   // the town as the request writes it, in any case: its first word's start, then as many words as it has
