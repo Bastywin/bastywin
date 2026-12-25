@@ -1,6 +1,6 @@
 import type { Lead, Profile } from '../leads/types'
 import { isDateCond, priceOf } from './prompts'
-import { GROUND_FACT, durationsIn, moneyTotal } from './conditions'
+import { GROUND_FACT, clockClash, durationsIn, moneyTotal } from './conditions'
 
 const money = (v: string) =>
   /€|eur/i.test(v) ? 'eur' : /£|gbp/i.test(v) ? 'gbp' : /₽|руб|rub/i.test(v) ? 'rub' : /\$|usd/i.test(v) ? 'usd' : /₹|inr|rs\.?\s*\d/i.test(v) ? 'inr' : /₺|tl\b|try\b/i.test(v) ? 'try' : /zł|pln/i.test(v) ? 'pln' : /₴|грн|uah/i.test(v) ? 'uah' : ''
@@ -163,6 +163,12 @@ export function offerDigest(
               : ' · found on an earlier day, not rechecked today'
             : ''
     const nameless = shown && main && !money(shown) ? (ru ? ' (валюта не указана)' : ' (currency not shown)') : ''
+    // times that are not this flight's (a1 12-25: "9:40 Внуково - 18:00 Казань" for a 3 h 25 m flight)
+    const clash = clockClash(`${l.name} ${l.what ?? ''} ${(l.facts ?? []).map((f) => f.value).join(' ')}`)
+      ? ru
+        ? ' · время вылета и прилёта не сходится со временем в пути — проверьте на странице'
+        : ' · the times shown do not match the time on the way, check the page'
+      : ''
     const note = odd.has(l)
       ? ru
         ? ' · цена не похожа на настоящую — проверьте на странице'
@@ -176,7 +182,7 @@ export function offerDigest(
           ? ` · не подтверждено: ${l.unknown.join(', ')}`
           : ` · not confirmed: ${l.unknown.join(', ')}`
         : ''
-    return `${i + 1}. ${l.name.trim()} — ${price}${nameless}${was && was !== price ? (ru ? ` (было ${was})` : ` (was ${was})`) : ''}${facts.length ? ` · ${facts.join(' · ')}` : ''}${note}${fresh} — ${shownUrl(l.url)}`
+    return `${i + 1}. ${l.name.trim()} — ${price}${nameless}${clash}${was && was !== price ? (ru ? ` (было ${was})` : ` (was ${was})`) : ''}${facts.length ? ` · ${facts.join(' · ')}` : ''}${note}${fresh} — ${shownUrl(l.url)}`
   }
   // a way of the trip that costs no less than another in the same money and takes far longer (a quarter and two hours
   // more): no one would pick it, so it is counted, not listed (it8 12-25 en-flight-watch: 150-161 € fares of 13-19 h

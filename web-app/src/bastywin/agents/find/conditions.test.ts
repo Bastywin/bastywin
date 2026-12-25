@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { serviceOffer, pickupNear, checkDates, checkNamed, partName, echoes, unechoed, checkPrice, checkTrip, checkYear, codeVerdict, datesIn, isTripCond, namedTokens, priceLimit, requestChecks, requestDates, requestTrip, routeInUrl, withChecks, yearMin, requestSpecs, checkSpec, requestAudience, checkAudience, requestState, checkState, isStateCond, headingSays, requestQuantity, checkQuantity, requestDuration, checkDuration, durationsIn, requestMode, checkMode, isModeCond, requestNear, checkNear, requestBack, isBack, backChecks, dateEvidence, otherCabin, siblingKind, dateInUrl, averagePrice } from './conditions'
+import { serviceOffer, pickupNear, checkDates, checkNamed, partName, echoes, unechoed, checkPrice, checkTrip, checkYear, codeVerdict, datesIn, isTripCond, namedTokens, priceLimit, requestChecks, requestDates, requestTrip, routeInUrl, withChecks, yearMin, requestSpecs, checkSpec, requestAudience, checkAudience, requestState, checkState, isStateCond, headingSays, requestQuantity, checkQuantity, requestDuration, checkDuration, durationsIn, requestMode, checkMode, isModeCond, requestNear, checkNear, requestBack, isBack, backChecks, dateEvidence, otherCabin, siblingKind, dateInUrl, averagePrice, clockClash } from './conditions'
 import { asPlan, isDateCond, offerMust, requestQuery, seedQueries, specificItem } from './prompts'
 
 const OWNER = 'Find me tickets from Dubrovnik or Tivat on days December 26th through December 30th to any European city that are under 100 euro.'
@@ -783,5 +783,15 @@ describe('an entry\'s own other date beside the request written back (it9 12-25:
     const note = `${name}. This is under the €100 limit and for the requested dates December 26–30.`
     expect(codeVerdict('December 26–30', checks, isDateCond, ['price: €29.98', note], [], name, '', 'Cheap flights from Dubrovnik, Sat, Dec 26, 2026')).toBe('no')
     expect(codeVerdict('December 26–30', checks, isDateCond, ['price: €42', 'Dubrovnik → Dublin 27.12'], [], 'Dubrovnik → Dublin', '', '')).toBe('yes')
+  })
+})
+
+describe('clock times that are not the row\'s flight (a1 12-25: "9:40 Внуково - 18:00 Казань, 3 ч 25 мин")', () => {
+  it('flags a span that differs from the time on the way, not a time zone\'s whole hours', () => {
+    expect(clockClash('Рейс 9:40 Внуково - 18:00 Казань, 3 ч 25 мин')).toBe(true)
+    expect(clockClash('SVO 07:05 → KZN 08:45, 1 ч 40 мин')).toBe(false)
+    expect(clockClash('DBV 10:00 → LGW 12:05, 3h 05m')).toBe(false)
+    expect(clockClash('EWR→MIA 10.01 06:03–13:38, 7h 35m, 1 stop')).toBe(false)
+    expect(clockClash('Смартавиа 9:40 Внуково - 18:00 Казань')).toBe(false)
   })
 })

@@ -3,7 +3,7 @@ import { MemoryStore } from '../leads/memoryStore'
 import { looksLikeList, newRun, urlKey, type Deps } from '../leads/pipeline'
 import type { Prompt } from '../leads/prompts'
 import type { Hit } from '../leads/types'
-import { FindRunner, GOOD_FIT, lookupQuery, offerName, shopsNotRead, townKey, sameFare, retailHost, productName, dayCell, cellInRange } from './pipeline'
+import { FindRunner, GOOD_FIT, lookupQuery, offerName, shopsNotRead, townKey, sameFare, retailHost, productName, dayCell, cellInRange, askedDays, weekdaysRuleOut } from './pipeline'
 import { placeOf } from '../leads/pipeline'
 import { aboutPlan, asPlan, marketOf, namedMarkets, otherMarket, doubtfulNo, focusText, isDateCond, isRoute, isPreference, latinNames, priceNumber, priceOf, seedQueries, wantsToBuy, allowedOnly } from './prompts'
 import { nextDaily, parseAt } from './schedule'
@@ -736,5 +736,21 @@ describe('a fare calendar\'s cell (it9 12-25: booking.com "Sun 25" at €103 as 
     expect(cellInRange(25, { from: '12-27', to: '12-28' })).toBe(false)
     expect(cellInRange(27, { from: '12-27', to: '12-28' })).toBe(true)
     expect(cellInRange(2, { from: '12-30', to: '01-03' })).toBe(true)
+  })
+})
+
+describe('a schedule row\'s weekdays against the asked days (a1 runsOn; it9 12-25: Икар «сб» for Sunday the 10th)', () => {
+  const now = Date.UTC(2026, 11, 25)
+  it('turns the asked days into dates: the request\'s year, else the next time the day comes', () => {
+    expect(askedDays({ from: '01-10', to: '01-10' }, 'билет Москва — Казань на 10 января', now)).toEqual(['2027-01-10'])
+    expect(askedDays({ from: '12-27', to: '12-28' }, 'going on December 27 or 28, 2026', now)).toEqual(['2026-12-27', '2026-12-28'])
+    expect(askedDays({ from: '12-30', to: '01-02' }, 'from December 30 to January 2', now)).toEqual(['2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02'])
+  })
+  it('rules a row out only when none of its weekdays is an asked day', () => {
+    const sunday = askedDays({ from: '01-10', to: '01-10' }, 'на 10 января', now)
+    expect(weekdaysRuleOut('Икар EO 63 16:10 Шереметьево 17:45 Казань сб', sunday)).toBe(true)
+    expect(weekdaysRuleOut('Аэрофлот SU 1276 ежедневно', sunday)).toBe(false)
+    expect(weekdaysRuleOut('Победа DP 6843 SVO 07:05 → KZN', sunday)).toBe(false)
+    expect(weekdaysRuleOut('Икар EO 63 10 января, вс', sunday)).toBe(false)
   })
 })

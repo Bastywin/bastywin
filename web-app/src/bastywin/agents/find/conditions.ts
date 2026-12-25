@@ -1449,6 +1449,22 @@ export function averagePrice(text: string): boolean {
   return /(?<![\p{L}])(?:average|typical|estimated|indicative)\s+(?:prices?|fares?|costs?)|based on average|средн\p{L}*\s+(?:цен\p{L}*|стоимост\p{L}*)|ориентировочн\p{L}*\s+цен\p{L}*/iu.test(text)
 }
 
+/**
+ * A row whose clock times and its own time on the way disagree by more than half an hour, not by whole hours (a time
+ * zone): the times belong to another flight ("9:40 Внуково - 18:00 Казань, 3 ч 25 мин"; a1 12-25 on it9).
+ */
+export function clockClash(text: string): boolean {
+  const m = [...text.matchAll(CLOCKS)][0]
+  const dur = Math.max(0, ...durationsIn(text))
+  if (!m || !dur) return false
+  const dep = Number(m[1]) * 60 + Number(m[2])
+  const arr = Number(m[3]) * 60 + Number(m[4])
+  const span = arr >= dep ? arr - dep : arr + 1440 - dep
+  const diff = Math.abs(span - dur)
+  const rest = diff % 60
+  return diff > 30 && rest > 3 && rest < 57
+}
+
 const STATE_COND = /^(?:б\/у|бу|б\.у\.|used|new|brand new|pre-?owned|second-?hand|refurbished|нов\p{L}*|подержанн\p{L}*|восстановленн\p{L}*)$/iu
 
 /** The conditions that are the thing's own state or size, as a listing would write them of itself ("б/у", "128 ГБ"). */

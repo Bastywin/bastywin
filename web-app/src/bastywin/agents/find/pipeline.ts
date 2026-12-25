@@ -18,6 +18,7 @@ import {
 import { searchPlaces } from '../leads/places'
 import { redditAge } from '../leads/clients'
 import type { Candidate, Contact, Hit, Lead, Profile, Run, RunEvent } from '../leads/types'
+import { runsOn } from '../../browse/dates'
 import { aboutPlan, anglesPrompt, asPlan, doubtfulNo, focusText, isRoute, isDateCond, isRu, otherMarket, offerMust, planWords, wantsToBuy, listPrompt, moneyIn, readFacts, placeQueries, planPrompt, priceOf, resultPrompt, seedQueries, summaryPrompt, triagePrompt, withPrice } from './prompts'
 import { nextDaily } from './schedule'
 import { GROUND_FACT, averagePrice, backChecks, dateInUrl, otherCabin, serviceOffer, siblingKind, pickupNear, checkNear, isUsed, checkAudience, checkDates, checkPrice, checkTrip, codeChecked, codeVerdict, echoes, isBack, isPriceCond, partName, routeInUrl, unechoed, type Checks, type Verdict } from './conditions'
@@ -94,6 +95,29 @@ export function lookupQuery(name: string, thing: string | undefined, location: s
  * An offer listed under its poster's name ("mfreeze", "Иван П.": no number, one or two words) is named by the first
  * sentence of its note, when that names the thing. A train or a model ("Ласточка 752") keeps its name.
  */
+/**
+ * The asked days as ISO dates (the request's year, else the next time the day comes), at most a month of them: what a
+ * row's weekdays are read against.
+ */
+export function askedDays(r: { from: string; to: string }, request: string, now: number): string[] {
+  const today = new Date(now)
+  const named = request.match(/(?<!\d)(20\d\d)(?!\d)/)?.[1]
+  const [fm, fd] = r.from.split('-').map(Number)
+  const [tm, td] = r.to.split('-').map(Number)
+  const passed = fm * 100 + fd < (today.getUTCMonth() + 1) * 100 + today.getUTCDate()
+  const year = named ? Number(named) : today.getUTCFullYear() + (passed ? 1 : 0)
+  const start = Date.UTC(year, fm - 1, fd)
+  const end = Date.UTC(fm * 100 + fd <= tm * 100 + td ? year : year + 1, tm - 1, td)
+  const out: string[] = []
+  for (let t = start; t <= end && out.length < 31; t += 86400000) out.push(new Date(t).toISOString().slice(0, 10))
+  return out
+}
+
+/** A row that lists the weekdays it runs on, none of them an asked day ("Икар EO 63 … сб" for Sunday, January 10). */
+export function weekdaysRuleOut(text: string, days: string[]): boolean {
+  return days.length > 0 && days.every((d) => runsOn(text, d) === false)
+}
+
 /** A fare calendar's cell: a weekday and a day number only ("Sun 25", "Сб, 26"); its day. */
 export function dayCell(name: string): number | undefined {
   const m = name.trim().match(/^(?:mon|tue|wed|thu|fri|sat|sun|пн|вт|ср|чт|пт|сб|вс)[a-zа-я]*\.?,?\s+(\d{1,2})$/iu)
@@ -749,9 +773,11 @@ export class FindRunner {
     })
     // the page's own link was searched for another day: its fare is that day's (dt=2027-02-05)
     const linkDay = checks?.dates ? dateInUrl(c.url) : undefined
-    if (linkDay && checkDates(checks!.dates!, linkDay) === 'no') {
-      for (let i = 0; i < must.length; i++) if (isDateCond(must[i]) && said[i] === 'unknown') said[i] = 'no'
-    }
+    // a schedule row's weekdays, none of them an asked day (a1's runsOn; it9 12-25: Икар «сб» for Sunday the 10th)
+    const offDay = checks?.dates && weekdaysRuleOut(`${answer.name} ${answer.what ?? ''} ${factLine(facts0)}`, askedDays(checks.dates, run.brief.description, this.deps.now()))
+    const linkOther = Boolean(linkDay && checkDates(checks!.dates!, linkDay) === 'no')
+    // the link's day decides only where the page said nothing; the row's own weekdays always do
+    for (let i = 0; i < must.length; i++) if (isDateCond(must[i]) && (offDay || (linkOther && said[i] === 'unknown'))) said[i] = 'no'
     const fails = must.filter((_, i) => said[i] === 'no')
     // a fare home on another day is no fare of the trip at all
     const otherDate = !back && this.otherDate(run, fails, `${own} ${read}`)
@@ -1066,7 +1092,8 @@ export class FindRunner {
         // a size or a year the page itself is about counts for its entries ("посудомоечные машины 45 см")
         return a === 'no' && doubtfulNo(m, /\d/.test(m) ? `${about} ${pageAbout}` : about, p.resultKind === 'business') ? 'unknown' : a
       })
-      if (cellDay !== undefined && checks?.dates && !cellInRange(cellDay, checks.dates)) {
+      const offDay = checks?.dates && weekdaysRuleOut(`${own} ${factLine(entryFacts)}`, askedDays(checks.dates, run.brief.description, this.deps.now()))
+      if ((cellDay !== undefined && checks?.dates && !cellInRange(cellDay, checks.dates)) || offDay) {
         for (let i = 0; i < must.length; i++) if (isDateCond(must[i])) said[i] = 'no'
       }
       const fails = must.filter((_, i) => said[i] === 'no')
