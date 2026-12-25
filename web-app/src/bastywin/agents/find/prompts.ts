@@ -1,7 +1,7 @@
 import { citiesOf, isPlace, searchPlaces } from '../leads/places'
 import type { Prompt } from '../leads/prompts'
 import type { Brief, Hit, Lead, Profile } from '../leads/types'
-import { dayText, requestChecks, requestTrip, withChecks } from './conditions'
+import { dayText, requestChecks, requestTrip, serviceKind, withChecks } from './conditions'
 
 /**
  * Long search ("Create a task" under a chat answer, owner 12-22): prompts for any kind of search, not only buyers:
@@ -646,10 +646,14 @@ export function seedQueries(p: Profile, brief: Brief): Array<{ text: string; ang
   }
   // tickets, flats, products: the request itself is the best first search, then the thing on sale in each place
   if (p.resultKind === 'offer') out.push({ text: requestQuery(brief.description), angle: 'request' })
+  // a thing on sale is searched with its size ("купить зимние шины 205/55 R16", it8 12-25: only the request carried
+  // it), and never among the services around it (tyre fitting for tyres) unless the request asks for one
+  const spec = p.resultKind === 'offer' ? (p.checks?.specs ?? []).map((sp) => sp.cond).filter((c) => !item.toLowerCase().includes(c.toLowerCase())).slice(0, 2).join(' ') : ''
+  const kinds = p.resultKind === 'offer' && !trip ? p.segments.filter((k) => !serviceKind(k, brief.description)) : p.segments
   for (const place of where) {
     const town = place.split(',')[0].trim()
-    if (p.resultKind === 'offer') out.push({ text: `${ru ? 'купить' : ''} ${item} ${ru ? '' : 'for sale'} ${town}`.replace(/\s+/g, ' ').trim(), angle: 'offer' })
-    for (const k of p.segments.slice(0, 3)) out.push({ text: `${short(k)} ${place}`.trim(), angle: 'kind' })
+    if (p.resultKind === 'offer') out.push({ text: `${ru ? 'купить' : ''} ${item} ${spec} ${ru ? '' : 'for sale'} ${town}`.replace(/\s+/g, ' ').trim(), angle: 'offer' })
+    for (const k of kinds.slice(0, 3)) out.push({ text: `${short(k)} ${place}`.trim(), angle: 'kind' })
     if (trip && p.resultKind === 'offer') continue
     out.push({ text: `${ru ? 'лучшие' : 'best'} ${item} ${town}`.trim(), angle: 'rating' })
     out.push({ text: `${item} ${town} ${ru ? 'отзывы' : 'reviews'}`.trim(), angle: 'reviews' })

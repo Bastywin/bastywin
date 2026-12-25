@@ -75,6 +75,20 @@ describe('the request as a search (it4: "…до 7000 рублей. Поищи �
     expect(qs).not.toContain('б Нижний Новгород')
     expect(qs).toContain('б/у велосипеды Нижний Новгород')
   })
+
+  it('a thing on sale is searched with its size, not among the services around it (it8 tyres 12-25)', async () => {
+    const { seedQueries } = await import('./prompts')
+    const { requestChecks } = await import('./conditions')
+    const description = 'Нужны зимние шины 205/55 R16, комплект из 4 штук, можно б/у, в Новосибирске. Где дешевле всего?'
+    const p: Profile = { ...base, languages: ['ru'], item: 'зимние шины', resultKind: 'offer', areas: ['Новосибирск'], segments: ['б/у шиномонтаж', 'магазин шин', 'avto-сервис'], keywords: ['б/у шины 205/55 R16'], checks: requestChecks(description, []) }
+    const qs = seedQueries(p, { description, hours: 1, maxLeads: 0 }).map((q) => q.text)
+    expect(qs).toContain('купить зимние шины 205/55 R16 Новосибирск')
+    expect(qs).toContain('магазин шин Новосибирск')
+    expect(qs.some((q) => /шиномонтаж|сервис/.test(q))).toBe(false)
+    // a request for the service keeps it
+    const fit = 'Где сделать шиномонтаж зимних шин в Новосибирске недорого?'
+    expect(seedQueries({ ...p, checks: requestChecks(fit, []) }, { description: fit, hours: 1, maxLeads: 0 }).map((q) => q.text)).toContain('б/у шиномонтаж Новосибирск')
+  })
 })
 
 describe('a block page is no page (it4: every 2gis.ru page came back as "DDoS-Guard" and was read as a list)', () => {

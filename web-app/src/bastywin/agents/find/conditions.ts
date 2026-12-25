@@ -630,6 +630,16 @@ export function serviceOffer(name: string, what: string, price: string, request:
   return request.toLowerCase().includes(stem) ? undefined : m[1]
 }
 
+/**
+ * A kind of place that sells a service, not the thing: "б/у шиномонтаж", "avto-сервис", "tyre fitting" among the kinds
+ * of a plan for winter tyres (it8 12-25: two of its first four searches went to tyre-fitting places). A request that
+ * asks for the service keeps it.
+ */
+export function serviceKind(kind: string, request: string): boolean {
+  const m = kind.match(SERVICE) ?? kind.match(/(сервис\p{L}*|servic\p{L}*|мастерск\p{L}*|workshop)/iu)
+  return !!m && !request.toLowerCase().includes(m[1].toLowerCase().slice(0, 5))
+}
+
 const UNITS: Array<[string, string]> = [
   ['cm', 'см|cm|сантиметр\\p{L}*'],
   ['mm', 'мм|mm|миллиметр\\p{L}*'],
