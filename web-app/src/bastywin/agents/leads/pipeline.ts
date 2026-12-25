@@ -237,7 +237,8 @@ export function authority(name: string, url: string): boolean {
 
 /** A "not found" page: "404", "Страница не найдена", "Page not found". */
 export function notFound(title: string): boolean {
-  return /(?<![\d.,])404(?![\d.,])|не найден[аo]?|page not found|not found|запрошенная страница/i.test(title)
+  // an expired or parked site is not there either (it10 12-25: "Squarespace - Website Expired" kept as a partner)
+  return /(?<![\d.,])404(?![\d.,])|не найден[аo]?|page not found|not found|запрошенная страница|website expired|(?:domain|account) (?:has )?(?:expired|been suspended)|domain (?:is )?for sale|(?:сайт|домен|аккаунт)\s+(?:заблокирован|не оплачен|продаётся|продается)|срок (?:регистрации|оплаты) (?:домена|хостинга)/i.test(title)
 }
 
 /** A name that is only the site's own address, for a page below its home: "big-book-relax.ru" for /svadebnye-agentstva/. */
@@ -1229,6 +1230,13 @@ export class LeadRunner {
     // atelier in Perm's Motovilikha district)
     if (partner && !inArea && answer.location?.trim() && run.profile!.areas.length) {
       await this.log('info', `skipped ${c.url}: in another town (${answer.location.trim().slice(0, 40)})`)
+      return
+    }
+    // nor one whose own page, opened, never names the town (it10 12-25: Evernest and Anthony's, US property managers,
+    // as partners of a handyman in Leeds)
+    const areas = [...run.profile!.areas, run.brief.area ?? ''].filter((a) => a.split(',')[0].trim().length > 2)
+    if (partner && !inArea && page && !snippetOnly && areas.length && !areas.some((a) => namesPlace(`${c.title} ${c.snippet} ${text}`.toLowerCase(), a))) {
+      await this.log('info', `skipped ${c.url}: its page names no place of ${areas[0]}`)
       return
     }
     // or a town written in its own name ("МБОУ СОШ №2 г.Донецка" for a tutor in Rostov-on-Don; it6 12-24)

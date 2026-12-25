@@ -127,3 +127,12 @@ describe('one VK group however it is linked (it10 12-25: «Подслушано 
     expect(groupKey('https://vk.com/wall-71063651_123')).not.toBe('vk:wall')
   })
 })
+
+describe('an expired or parked site is not there (it10 12-25: "Website Expired" as a partner)', () => {
+  it('by its title', () => {
+    expect(notFound('Squarespace - Website Expired')).toBe(true)
+    expect(notFound('This domain is for sale!')).toBe(true)
+    expect(notFound('Сайт заблокирован')).toBe(true)
+    expect(notFound('Montgomery Property Management | Leeds')).toBe(false)
+  })
+})
