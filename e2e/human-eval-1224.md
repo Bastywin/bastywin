@@ -223,3 +223,11 @@ chats have no preview. The summary now tells the person to join the chats and an
 | ru-tickets-dbv-milan | FAIL | "nothing found", kupibilet refused | exa.ai showed dated itineraries DBV→MXP/LIN/BGY on Dec 26–28 (OU 669 + FR 6000 via ZAG, 3h 05m; JU 723 + JU 418 via BEG, 4h 45m) | 2f748bc (trip ends by airport codes), ad9400d (ways without a fare) |
 | en-tickets-dbv-milan | FAIL | one "fitting" fare: Vueling US$80, 12h 25m one-way | breaks the 5-hour limit, which the plan held as a wish; "arrival in Milan" left to the model | 2f748bc (trip time code-checked, "arrival in" is a trip end) |
 | en-owner-tickets-dbv-tiv-dec | FAIL | nothing for Dec 26–30; August fares; Helsinki→Dubrovnik (wrong way) | a top agent lists the Dec 26–30 departures (exa.ai TIV/DBV boards) with fares where shown, and says where to check the rest | ad9400d (a list headed with the asked day dates its entries; ways shown) |
+
+### it6 batch 5 (watches, car, suppliers)
+| case | verdict | what it gave | why not a top agent's answer | fix |
+|---|---|---|---|---|
+| ru-tickets-watch | FAIL (day 2) | day 1: DP 6843 1 694 ₽, SU 1282 4 537 ₽ (travel.yandex links) and train 130Х 3 238 ₽ as fits; day 2: "nothing meets" | rasp showed a CAPTCHA on day 2 and the day-1 fares vanished from the answer; a train listed for a plane ticket | c58aa0b (earlier fits kept, marked "not rechecked today"; plane vs train/bus checked by code) |
+| en-used-rav4 | FAIL | 8 "meet every condition", in CA, TX, FL, VT, PA, OH | near Denver was left to the model; Denver, Longmont and Loveland cars were there but not first | c58aa0b ("near <city>" checked by code: another state or metro area is a no, an unknown town is not a fit) |
+| en-flight-watch | PASS with notes | Kiwi Jan 10 fares EWR/LGA/JFK→MIA with links | the same itinerary twice at 113/114 € and 157/158 €; 18–27 h connections ranked by price only | 46ba356 (one timed itinerary within 3% is one result) |
+| en-olive-oil-suppliers | FAIL | PONS, Mueloliva, Coreysa, Olinexo, Aceites Málaga and others | an Amazon search page and 500 ml bottles kept as bulk suppliers; the model's summary said nothing met every condition and put the Amazon bottle second | d43d5af (shop products skipped in firm searches; firms answered by code with contact and link) |
