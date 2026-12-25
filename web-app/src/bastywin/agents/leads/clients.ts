@@ -193,8 +193,23 @@ const INSTITUTION = /(?<![\p{L}])(?:МБОУ|МАОУ|ГБОУ|МКОУ|МОУ|�
 const PARENTS_CHAT =
   /родительск\p{L}*\s+(?:чат|комитет|сообществ|групп|клуб)|(?:чат|групп\p{L}*|сообществ\p{L}*)\s+(?:для\s+)?родител|родкомитет|parents?['’]?\s+(?:chat|group|association|forum)|(?<![\p{L}])PTA(?![\p{L}])/iu
 export function officialChannel(head: string): boolean {
+  return OFFICIAL.test(head.slice(0, 500)) || institutionChannel(head)
+}
+
+/** A school's or kindergarten's own channel, not its parents' chat. */
+export function institutionChannel(head: string): boolean {
   const h = head.slice(0, 500)
-  return OFFICIAL.test(h) || (INSTITUTION.test(h) && !PARENTS_CHAT.test(h))
+  return INSTITUTION.test(h) && !PARENTS_CHAT.test(h)
+}
+
+// a shop's own group: its mall and floor, its sizes, its new collection (it9 12-25: «ПЕРМЬ • 42-56 размеры • МАЛИБУ |
+// ПЛАТЬЯ … ТЦ КВАРТЕТ, 2 этаж» got an atelier's post)
+const SHOP_GROUP =
+  /(?<![\p{L}])(?:ТЦ|ТРЦ|ТРК)(?![\p{L}])\s*[«"]?\p{L}|(?<![\p{L}\d])\d{2}\s*[-–]\s*\d{2}\s*размер|размер\p{L}*\s*\d{2}\s*[-–]\s*\d{2}|нов\p{L}*\s+коллекци|в наличии|шоу-?рум|(?<![\p{L}])(?:new collection|in stock|showroom)(?![\p{L}])/iu
+/** A shop's own group, where its owner posts its goods; not a town's community, whatever it sells. */
+export function shopGroup(head: string): boolean {
+  const h = head.slice(0, 300)
+  return SHOP_GROUP.test(h) && !COMMUNITY.test(h)
 }
 
 /** Where a local service's clients gather and can be written to: the town's and district's own community groups. */

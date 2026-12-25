@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { advertises, asksForTrade, childAudience, redditAge, communityGroup, communityQueries, districtOf, officialChannel, otherDistrict, postAge, rivalText, titleOfTrade, tradeStems } from './clients'
+import { advertises, asksForTrade, childAudience, redditAge, communityGroup, communityQueries, districtOf, officialChannel, shopGroup, otherDistrict, postAge, rivalText, titleOfTrade, tradeStems } from './clients'
 import type { Profile } from './types'
 import { cleanProfile, namesPlace, partnerName } from './places'
 import { seedQueries } from './prompts'
@@ -367,5 +367,14 @@ describe('a school\'s own channel takes no outside posts; its parents\' chat doe
     expect(officialChannel('Школа № 43 (Ростов-на-Дону) | Уважаемые родители! 2026 | ВКонтакте')).toBe(true)
     expect(officialChannel('Telegram: View @shkola6bstaysk Общешкольный родительский чат МБОУ СОШ №6 | Ростовская область 827 members')).toBe(false)
     expect(officialChannel('Telegram: View @mamy_rostova Мамы / Ростов-на-Дону 1 024 members')).toBe(false)
+  })
+})
+
+describe('a shop\'s own group is no community (it9 12-25: a dress shop\'s VK group got an atelier\'s post)', () => {
+  it('by its mall, sizes or collection', () => {
+    expect(shopGroup('ПЕРМЬ • 42-56 размеры • МАЛИБУ | ПЛАТЬЯ\nМАЛИБУ 📍ТЦ КВАРТЕТ, 2 этаж Наши счастливые девушки, линейка новой коллекции')).toBe(true)
+    expect(shopGroup('Барахолка Пермь | Объявления. Детские вещи в наличии, размеры 92-104')).toBe(false)
+    expect(shopGroup('Подслушано Мотовилиха | Пермь. Новости района, ТЦ «Семья» закрыли на ремонт')).toBe(false)
+    expect(shopGroup('От мамы к маме Пермь')).toBe(false)
   })
 })

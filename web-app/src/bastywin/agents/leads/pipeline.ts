@@ -4,7 +4,7 @@ import { blockPage, botPageQuery, queryKey, topicKey } from '../find/queries'
 import { anglesPrompt, buyerOptions, leadPrompt, listPrompt, groupTriagePrompt, placeQueries, postsPrompt, postTriagePrompt, profilePrompt, seedQueries, triagePrompt, type Prompt } from './prompts'
 import { asksGroupsOnly, citiesOf, cleanProfile, competitorText, healthBusiness, knownCity, namesPlace, onlyRivals, partnerRoles, partnerSegments, peopleSegment, peopleTrade, partnerName, privatePeopleProfile, searchPlaces, servesPrivatePeople, tradeText, vendorLead } from './places'
 import type { Candidate, Contact, Hit, HitKind, Lead, LeadKind, Profile, Query, Run, RunEvent } from './types'
-import { advertises, asksForTrade, communityGroup, districtOf, redditAge, officialChannel, otherDistrict, partnerNote, rivalText, titleOfTrade, tradeStems, postAge } from './clients'
+import { advertises, asksForTrade, communityGroup, districtOf, institutionChannel, redditAge, officialChannel, shopGroup, otherDistrict, partnerNote, rivalText, titleOfTrade, tradeStems, postAge } from './clients'
 
 /**
  * The Lead Finder's work loop, free of the app: the model, search, page reading and storage come in as `Deps`,
@@ -481,6 +481,14 @@ export function sameWords(a: string[], b: string[]): boolean {
   // the firm's own name after two words of its trade at least ("Свадебное агентство …"; one more word is a brand of its
   // own: "Bright Home Care" is not "Home Care"), with no numbers, long enough not to be a common phrase
   return l.length - s.length >= 2 && !l.some((w) => /\d/.test(w)) && s.join('').length >= 8 && s.every((w, i) => l[l.length - s.length + i] === w)
+}
+
+/** Why a channel of its own (an authority's, a school's, a shop's) ranks low: others' posts are not published there. */
+export function ownChannelNote(ru: boolean, whose: 'authority' | 'school' | 'shop'): string {
+  const who = ru
+    ? { authority: 'официальный канал власти', school: 'канал школы или детского сада', shop: 'группа магазина' }[whose]
+    : { authority: "an authority's own channel", school: "a school's own channel", shop: "a shop's own group" }[whose]
+  return ru ? `${who}: чужую рекламу там обычно не публикуют` : `${who}: sellers' posts are usually not allowed`
 }
 
 // a numbered institution's kind, however a page writes it ("СОШ", "Средняя общеобразовательная школа", "Школа")
@@ -1172,9 +1180,11 @@ export class LeadRunner {
       runId: this.runId,
       // the matched type decides: a segment when only businesses buy is a business, a kind of person is a person
       // (a personal profile such as linkedin.com/in/ is a decision maker: a person even when businesses buy)
+      // a partner that sends clients is a business (it9 12-25: «PUDRA салон свадебных платьев» and a clothes shop's
+      // site were partners of kind "person")
       kind: /linkedin\.com\/in\//.test(c.url)
         ? 'person'
-        : run.profile!.buyerKind === 'business' || firmLike(answer.name)
+        : partner || run.profile!.buyerKind === 'business' || firmLike(answer.name)
           ? 'business'
           : type > run.profile!.segments.length || run.profile!.buyerKind === 'person'
             ? 'person'
@@ -1283,7 +1293,10 @@ export class LeadRunner {
     const elsewhere = local ? otherDistrict(c.title, districtOf(run.brief.description, run.profile!.areas[0] ?? '')) : undefined
     // an authority's channel posts its own news: listed, below the residents' own groups (it8 12-25: @admkir63 first)
     const official = officialChannel(`${c.title}\n${text}`)
-    const fit = Math.min(100, c.guess + (inArea ? 10 : 0)) - (elsewhere ? 25 : 0) - (official ? 30 : 0)
+    const school = official && institutionChannel(`${c.title}\n${text}`)
+    // a shop's own group takes no one else's posts either (it9 12-25: a dress shop's VK group got an atelier's post)
+    const shop = !official && shopGroup(`${c.title}\n${text}`)
+    const fit = Math.min(100, c.guess + (inArea ? 10 : 0)) - (elsewhere ? 25 : 0) - (official || shop ? 30 : 0)
     // where it is, as far as it says: "Пермь, Мотовилиха" only for a group that names Мотовилиха
     const where = run.brief.area ?? run.profile!.areas[0] ?? ''
     const [town, part] = where.split(',').map((x) => x.trim())
@@ -1296,7 +1309,7 @@ export class LeadRunner {
       what: c.snippet.replace(/\s+/g, ' ').trim().slice(0, 200),
       location,
       fit,
-      why: [buyerOptions(run.profile!)[0] ?? '', inArea ? run.brief.area ?? '' : '', elsewhere ? `${elsewhere} район, не ваш` : '', official ? (/[А-Яа-яЁё]/.test(run.brief.description) ? 'официальный канал власти: рекламу там обычно не публикуют' : "an authority's own channel: sellers' posts are usually not allowed") : ''].filter(Boolean).join(' · '),
+      why: [buyerOptions(run.profile!)[0] ?? '', inArea ? run.brief.area ?? '' : '', elsewhere ? `${elsewhere} район, не ваш` : '', official || shop ? ownChannelNote(/[А-Яа-яЁё]/.test(run.brief.description), school ? 'school' : shop ? 'shop' : 'authority') : ''].filter(Boolean).join(' · '),
       url: c.url,
       contacts: [],
       people: [],
