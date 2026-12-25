@@ -3,7 +3,7 @@ import { MemoryStore } from '../leads/memoryStore'
 import { looksLikeList, newRun, urlKey, type Deps } from '../leads/pipeline'
 import type { Prompt } from '../leads/prompts'
 import type { Hit } from '../leads/types'
-import { FindRunner, GOOD_FIT, lookupQuery, offerName, shopsNotRead, townKey, sameFare, retailHost, productName, dayCell, cellInRange, askedDays, weekdaysRuleOut, sameUnit, originLabel, otherTrade, askedDayPrice } from './pipeline'
+import { FindRunner, GOOD_FIT, lookupQuery, offerName, shopsNotRead, townKey, sameFare, retailHost, productName, dayCell, cellInRange, askedDays, weekdaysRuleOut, sameUnit, originLabel, otherTrade, askedDayPrice, wordless } from './pipeline'
 import { placeOf } from '../leads/pipeline'
 import { aboutPlan, asPlan, firmMust, marketOf, namedMarkets, otherMarket, doubtfulNo, focusText, isDateCond, isRoute, isPreference, latinNames, priceNumber, priceOf, seedQueries, wantsToBuy, allowedOnly } from './prompts'
 import { nextDaily, parseAt } from './schedule'
@@ -797,5 +797,24 @@ describe('a firm search keeps the request\'s own "that …" ask (it10 12-25: no 
     expect(firmMust('business', ['export to US'], d)).toEqual(['export to US'])
     expect(firmMust('offer', [], d)).toEqual([])
     expect(firmMust('business', [], 'Найди поставщиков сыра в Казани, которые работают с ресторанами')).toEqual(['работают с ресторанами'])
+  })
+})
+
+describe('a name of codes only says nothing of what it is (it10 12-25: transistors as a bike)', () => {
+  it('codes and numbers, not words', () => {
+    expect(wordless('ГТ703 ГТ705 КТ602Б ГТ402 1Т910АД')).toBe(true)
+    expect(wordless('X-200 4/16')).toBe(true)
+    expect(wordless('Stels 230')).toBe(false)
+    expect(wordless('BMX 20')).toBe(false)
+    expect(wordless('Горный велосипед PHILLIPS')).toBe(false)
+  })
+})
+
+describe('a four-letter plan word in its other forms (it10 12-25)', () => {
+  it('bike / bikes, шина / шины', () => {
+    const plan = (item: string) => asPlan({ item, kinds: [item], places: [], must: [], resultKind: 'offer' }, { description: item, hours: 1, maxLeads: 0 })
+    expect(aboutPlan('Bikes for sale in Manchester | Gumtree', plan('bike'))).toBe(true)
+    expect(aboutPlan('Зимние шины R16', plan('шина'))).toBe(true)
+    expect(aboutPlan('Щенки мальтипу', plan('велосипед'))).toBe(false)
   })
 })

@@ -249,11 +249,19 @@ export function planWords(p: Profile): string[] {
 
 /** Some word of the text is a word of the plan: what we look for, its kinds, conditions or words. */
 export function aboutPlan(text: string, p: Profile): boolean {
-  const have = new Set(condWords(text).map(stem5))
+  const words = condWords(text).map((w) => w.toLowerCase())
+  const have = new Set(words.map(stem5))
   return planWords(p)
     .flatMap(condWords)
-    .map(stem5)
-    .some((w) => w.length >= 4 && !/^\d+$/.test(w) && have.has(w))
+    .some((w) => {
+      if (/^\d+$/.test(w)) return false
+      const s = stem5(w)
+      if (s.length >= 5) return have.has(s)
+      // a four-letter word in its other forms: "bike" / "bikes", «шина» / «шины», "tyre" / "tyres" (it10 12-25)
+      if (s.length < 4) return false
+      const root = s.slice(0, 3)
+      return words.some((t) => t.length <= 6 && t.startsWith(root) && /^\p{L}+$/u.test(t))
+    })
 }
 
 /** A trip from one place to another: "из Москвы в Казань", "Москва — Казань", "from New York to Miami". */

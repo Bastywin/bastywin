@@ -227,6 +227,11 @@ export function otherTrade(item: string, name: string, about: string): boolean {
  * января цена 1 694 ₽.» (it10 12-25 ru-tickets-watch: the January 10 fare stayed "not confirmed" and the case found
  * no fare for the day). Only a sentence whose every day is asked, with money in it.
  */
+/** A name of codes and numbers only ("ГТ703 ГТ705 КТ602Б", "X-200 4/16"): it says nothing of what it is. */
+export function wordless(name: string): boolean {
+  return !/\p{L}{3,}/u.test(name.replace(/[\p{L}]*\d[\p{L}\d]*/gu, ' '))
+}
+
 export function askedDayPrice(text: string, r: DateRange): { price: string; said: string } | undefined {
   for (const seg of text.split(/;\s+|(?<=[.!?])\s+/u)) {
     const days = datesIn(seg)
@@ -1150,8 +1155,12 @@ export class FindRunner {
       const about = `${name} ${e.note ?? ''} ${e.location ?? ''}`
       // an offer with a price on a fare or shop page is what a purchase looks for, in whatever words it is listed
       // ("Победа DP 6843, 1 692 ₽" on an English page about air tickets)
-      const priced = p.resultKind === 'offer' && Boolean(moneyIn(about) ?? priceOf(readFacts(p.fields ?? [], e.facts)))
-      if (!onTopic && !priced && !aboutPlan(about, p)) {
+      // a thing bought in a shop or off a board is said by its own words: on a board's "all goods" page a price says
+      // nothing of what is sold (it10 12-25 ru-bike-week: «ГТ703 ГТ705 КТ602Б ГТ402 1Т910АД» at 100 ₽, transistors,
+      // was a bike that "may fit"; puppies on the same page were dropped only for their price)
+      const fares = Boolean(trip) || route || Boolean(p.checks?.dates)
+      const priced = p.resultKind === 'offer' && fares && Boolean(moneyIn(about) ?? priceOf(readFacts(p.fields ?? [], e.facts)))
+      if ((!onTopic && !priced && !aboutPlan(about, p)) || (p.resultKind === 'offer' && !fares && wordless(name) && !aboutPlan(about, p))) {
         offTopic++
         continue
       }
