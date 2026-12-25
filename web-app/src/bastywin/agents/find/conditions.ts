@@ -592,7 +592,21 @@ const MAKE_WORDS = /^(?:certified|preowned|owned|used|new|dealer|dealership|moto
 // it6 12-24 en-bike-week: two helmets and a unicycle kept as adult bikes
 const PART =
   /(?<![\p{L}])(oem|floor\s*mats?|rack\s+and\s+pinion|bumpers?|headlights?|head\s*lamps?|tail\s*lights?|taillights?|side\s+mirrors?|grilles?|fenders?|hub\s*caps?|seat\s+covers?|roof\s+(?:rack|rails?|box)|cargo\s+(?:liner|mat|tray|cover|net)|(?:tow|trailer)\s+hitch|key\s*fob|for\s+parts|parts\s+only|parting\s+out|part\s+out|die-?cast|toy|чехл\p{L}*|чехол|коврик\p{L}*|запчаст\p{L}*|бампер\p{L}*|колпак\p{L}*|рейлинг\p{L}*|фаркоп\p{L}*|на\s+разбор|в\s+разбор\p{L}*|игрушк\p{L}*|миниатюр\p{L}*|сувенир\p{L}*|брелок\p{L}*|miniature|figurine|keychain|helmets?|bike\s+locks?|d-?locks?|(?:bike\s+|floor\s+)?pumps?|inner\s+tubes?|unicycles?|exercise\s+bikes?|stationary\s+bikes?|шлем\p{L}*|велозам\p{L}*|насос\p{L}*|камер[аы]\s+для|моноцикл\p{L}*|велотренаж\p{L}*|вело(?:компьютер|фонар|сумк|звон|корзин|перчат|кресл|багажник|чех|очк|форм|штан|камер|покрыш|руль|седл|подножк|крыл|фляг|держател|замок|стойк)\p{L}*|(?:фонар\p{L}*|звонок|сумк\p{L}*|корзин\p{L}*|кресл\p{L}*|багажник|крыль\p{L}*|подножк\p{L}*|держател\p{L}*|чех\p{L}*|камер\p{L}*|покрышк\p{L}*)\s+(?:на|для)\s+велосипед\p{L}*|(?:bike|cycle|cycling)\s+(?:computers?|lights?|bags?|baskets?|bells?|racks?|saddles?|pedals?|gloves?|mirrors?|stands?|covers?|shorts|jerseys?)|panniers?|kickstands?|(?:bike|bicycle|cycle|car|auto)\s+parts|spare\s+parts|spares)(?![\p{L}])|(?<![\d:])1\s?:\s?(?:[5-9]|1[0-2]|16|18|20|24|32|35|36|43|48|64|72|87)(?!\d)/iu
+// a component named first: "Цепь KMC X9 9ск 106 зв", "8 Pcs Disc Brake Pads for Mountain Bike" (it8 12-25: both the
+// cheapest "bikes"); "Велосипед с дисковыми тормозами" names the bike first
+const COMPONENT =
+  /^(?:цеп[ьи]|кассет\p{L}*|звезд\p{L}*|втулк\p{L}*|тормоз\p{L}*|колодк\p{L}*|переключател\p{L}*|манетк\p{L}*|шатун\p{L}*|педал\p{L}*|руль|рул[яи]|вилк\p{L}*|обод\p{L}*|спиц\p{L}*|покрышк\p{L}*|седл\p{L}*|рам[аыу]|грипс\p{L}*|трос\p{L}*|chains?|cassettes?|sprockets?|hubs?|brakes?|brake|pads?|derailleurs?|shifters?|cranks?(?:sets?)?|pedals?|handlebars?|forks?|rims?|spokes?|tyres?|tires?|inner|tubes?|saddles?|frames?|grips?|cables?|disc|rotors?|bottom|wheelsets?)$/iu
+function componentHead(name: string): string | undefined {
+  const words = name
+    .replace(/^\s*(?:\d+\s*(?:pcs|pc|шт\.?|x)?|(?:a\s+)?(?:pair|set)\s+of|комплект|набор|пара)\s+/i, '')
+    .split(/[\s,/]+/)
+    .slice(0, 2)
+  return words.find((w) => COMPONENT.test(w.replace(/[^\p{L}]/gu, '')))
+}
+
 export function partName(name: string, request: string): string | undefined {
+  const head = componentHead(name)
+  if (head && !request.toLowerCase().includes(head.toLowerCase().replace(/[^\p{L}]/gu, '').slice(0, 4))) return head
   const m = name.match(PART)
   if (!m) return undefined
   const word = m[0].toLowerCase()
@@ -1001,6 +1015,16 @@ function nameRe(name: string): RegExp {
     nameRes.set(name, re)
   }
   return re
+}
+
+/**
+ * A used thing is collected in person: the town asked is a near check unless delivery is asked (it8 12-25: a Bristol
+ * bike among Manchester bikes "under £80, used is fine"). Only another town named says no.
+ */
+export function pickupNear(description: string, areas: string[]): Near | undefined {
+  if (!USED_ASK.test(description) || /доставк|доставят|почт|delivery|deliver|shipping|shipped|posted/i.test(description) || !areas[0]) return undefined
+  const n = requestNear(`in ${areas[0].split(',')[0].trim()}`)
+  return n && placed(n) ? n : undefined
 }
 
 /** A metro area's city named in a text; a ", XX" part of the name is its state, to be written too ("Aurora, CO"). */

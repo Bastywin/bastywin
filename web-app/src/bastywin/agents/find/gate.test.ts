@@ -243,3 +243,52 @@ describe('a site window\'s fares home on a return trip (it7 12-25: a round trip 
     expect(done.summary).toContain('Cheapest there and back')
   })
 })
+
+describe('a site window\'s row leaves open what it does not say (it8 12-25: WB\'s "велосипед горный" 3 000 ₽ as meeting «взрослый», a chain and a Bristol bike)', () => {
+  it('keeps an open row below the fits, drops a component and another town\'s used bike', async () => {
+    let t = Date.UTC(2026, 11, 25, 4, 0)
+    const store = new MemoryStore()
+    const ask = "I'm looking for a bicycle, really cheap: an adult bike, used is fine, in Manchester, under £80."
+    const row = (key: string, name: string, price: string, location = '') => ({
+      key, runId: '', kind: 'business' as const, name, what: '', location, fit: 80, why: '', url: `https://www.ebay.co.uk/itm/${key}`,
+      contacts: [], people: [], sources: [], query: 'bike', engine: 'ebay', foundAt: t, facts: [{ label: 'price', value: price }],
+    })
+    const browse: TaskBrowse = {
+      open: async () => {
+        throw new Error('no pages here')
+      },
+      begin: async (run, s) => {
+        await s.putLead({ ...row('mtb', 'Mountain bike 26 gears', '£30'), runId: run.id })
+        await s.putLead({ ...row('adult', "Men's Adult Apollo Mountain Bike", '£18', 'Manchester'), runId: run.id })
+        await s.putLead({ ...row('pads', '8 Pcs Disc Brake Pads for Mountain Bike Cycling', '£7.89'), runId: run.id })
+        await s.putLead({ ...row('bristol', 'Apollo Slant Adult Mountain Bike Red - Bristol', '£20', 'Bristol'), runId: run.id })
+      },
+      end: async () => undefined,
+    }
+    const llm = async (p: Prompt): Promise<unknown> => {
+      if (p.system.startsWith('You plan a long web search')) {
+        return { goal: ask, item: 'bike', kinds: ['used bike listing'], must: ['under £80', 'adult bike'], places: ['Manchester'], fields: ['price'], languages: ['en'], resultKind: 'offer' }
+      }
+      if (p.system.startsWith('You plan web searches for a long search')) return { queries: [] }
+      if (!p.schema) return '1. Apollo £18.'
+      return {}
+    }
+    const deps: Deps = {
+      llm, search: async () => [], fetch: async () => { throw { message: 'HTTP 404' } }, engines: ['duckduckgo'], store, now: () => t,
+      sleep: async (ms) => { t += ms }, browse,
+    }
+    const run = newRun({ description: ask, hours: 0.1, maxLeads: 0, mode: 'find' }, t)
+    await store.putRun(run)
+    const r = new FindRunner(deps, run.id)
+    await r.plan()
+    await r.loop(new AbortController().signal)
+    const leads = await store.leads(run.id)
+    const by = (k: string) => leads.find((l) => l.key === k)
+    expect(by('pads')).toBeUndefined()
+    expect(by('bristol')).toBeUndefined()
+    expect(by('adult')!.fit).toBeGreaterThanOrEqual(GOOD_FIT)
+    expect(by('mtb')!.fit).toBeLessThan(GOOD_FIT)
+    expect(by('mtb')!.unknown?.join(' ')).toMatch(/adult/)
+  })
+})
+

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { serviceOffer, checkDates, checkNamed, partName, echoes, unechoed, checkPrice, checkTrip, checkYear, codeVerdict, datesIn, isTripCond, namedTokens, priceLimit, requestChecks, requestDates, requestTrip, routeInUrl, withChecks, yearMin, requestSpecs, checkSpec, requestAudience, checkAudience, requestState, checkState, isStateCond, headingSays, requestQuantity, checkQuantity, requestDuration, checkDuration, durationsIn, requestMode, checkMode, isModeCond, requestNear, checkNear, requestBack, isBack, backChecks, dateEvidence } from './conditions'
+import { serviceOffer, pickupNear, checkDates, checkNamed, partName, echoes, unechoed, checkPrice, checkTrip, checkYear, codeVerdict, datesIn, isTripCond, namedTokens, priceLimit, requestChecks, requestDates, requestTrip, routeInUrl, withChecks, yearMin, requestSpecs, checkSpec, requestAudience, checkAudience, requestState, checkState, isStateCond, headingSays, requestQuantity, checkQuantity, requestDuration, checkDuration, durationsIn, requestMode, checkMode, isModeCond, requestNear, checkNear, requestBack, isBack, backChecks, dateEvidence } from './conditions'
 import { asPlan, isDateCond, offerMust, requestQuery, seedQueries, specificItem } from './prompts'
 
 const OWNER = 'Find me tickets from Dubrovnik or Tivat on days December 26th through December 30th to any European city that are under 100 euro.'
@@ -649,6 +649,24 @@ describe('a service around the thing is not the thing (it8 12-25: шиномон
   })
   it('reads "БУ" written without a slash as used', () => {
     expect(checkState({ cond: 'б/у', want: 'used' }, 'Nordman 5 205 55 R16 шины зимние шипованные БУ КОМПЛЕКТ 4ШТ')).toBe('yes')
+  })
+})
+
+describe('a component named first is no bike; a used thing is collected in town (it8 12-25)', () => {
+  it('reads the head words', () => {
+    expect(partName('Цепь KMC X9 9ск 106 зв', 'Ищу велосипед очень дёшево: взрослый, можно б/у')).toBeTruthy()
+    expect(partName('8 Pcs Disc Brake Pads for Mountain Bike Cycling Adjustment Gap', 'an adult bike in Manchester')).toBeTruthy()
+    expect(partName('Велосипед горный с дисковыми тормозами', 'Ищу велосипед очень дёшево: взрослый')).toBeUndefined()
+    expect(partName('Mountain Bike rock rider 100', 'an adult bike in Manchester')).toBeUndefined()
+    expect(partName('Chain for Shimano 9 speed', 'a bike chain for Shimano 9 speed')).toBeUndefined()
+  })
+  it('asks the town for a used thing unless it is delivered', () => {
+    const n = pickupNear("I'm looking for a bicycle, really cheap: an adult bike, used is fine, in Manchester, under £80.", ['Manchester'])
+    expect(n?.place).toBe('Manchester')
+    expect(checkNear(n!, 'Apollo Slant Adult Mountain Bike Red - Bristol Bristol')).toBe('no')
+    expect(checkNear(n!, 'Mountain Bike rock rider 100 Farnworth, Manchester')).toBe('yes')
+    expect(pickupNear('Хочу купить посудомоечную машину Bosch шириной 45 см в Казани, подешевле, с доставкой', ['Казань'])).toBeUndefined()
+    expect(pickupNear('Хочу купить новую посудомоечную машину в Казани', ['Казань'])).toBeUndefined()
   })
 })
 

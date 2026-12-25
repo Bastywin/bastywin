@@ -16,10 +16,11 @@ import {
   type Page,
 } from '../leads/pipeline'
 import { searchPlaces } from '../leads/places'
+import { redditAge } from '../leads/clients'
 import type { Candidate, Contact, Hit, Lead, Profile, Run, RunEvent } from '../leads/types'
 import { aboutPlan, anglesPrompt, asPlan, doubtfulNo, focusText, isRoute, isDateCond, isRu, otherMarket, offerMust, planWords, wantsToBuy, listPrompt, moneyIn, readFacts, placeQueries, planPrompt, priceOf, resultPrompt, seedQueries, summaryPrompt, triagePrompt, withPrice } from './prompts'
 import { nextDaily } from './schedule'
-import { backChecks, serviceOffer, checkAudience, checkDates, checkPrice, checkTrip, codeChecked, codeVerdict, echoes, isBack, isPriceCond, partName, routeInUrl, unechoed, type Checks } from './conditions'
+import { backChecks, serviceOffer, pickupNear, checkNear, checkAudience, checkDates, checkPrice, checkTrip, codeChecked, codeVerdict, echoes, isBack, isPriceCond, partName, routeInUrl, unechoed, type Checks, type Verdict } from './conditions'
 import { blockPage, botPageQuery, queryKey, uselessQuery } from './queries'
 import { firmsDigest, oddPrice, offerDigest } from './digest'
 import { entryLink } from './links'
@@ -815,12 +816,23 @@ export class FindRunner {
       const abroad = otherMarket(run.brief.description, p.areas, l.url, price, l.location ?? '')
       if (abroad) return `a shop in another country (${abroad})`
       if (partName(l.name, run.brief.description)) return 'a part or an accessory, not the thing'
+      const pickup = c.trip || c.near ? undefined : pickupNear(run.brief.description, p.areas)
+      if (pickup && checkNear(pickup, `${l.name} ${l.location ?? ''}`) === 'no') return 'in another town, collected in person'
       // who it is for, asked or not among the conditions ("an adult bike" may be the plan's item, not a condition)
       if (c.audience && checkAudience(c.audience, `${l.name} ${own}`) === 'no') return `not ${c.audience.cond}`
+      const said: Record<string, Verdict | undefined> = {}
       for (const m of p.must ?? []) {
         if (isPriceCond(m) || (c.dates && isDateCond(m))) continue
-        if (codeVerdict(m, c, isDateCond, [facts, own], [price, own], `${l.name} ${own}`) === 'no') return `not ${m}`
+        said[m] = codeVerdict(m, c, isDateCond, [facts, own], [price, own], `${l.name} ${own}`)
+        if (said[m] === 'no') return `not ${m}`
       }
+      // what the row confirms and what it leaves open: an open code-checked condition (a size, a make, who it is for)
+      // keeps it below the fits (it8 12-25: WB's "велосипед горный" at 3 000 ₽ listed as meeting «взрослый»)
+      const who = c.audience ? checkAudience(c.audience, `${l.name} ${own}`) : undefined
+      const open = Object.keys(said).filter((m) => said[m] === 'unknown' && (codeChecked(m, c, isDateCond) || m === c.audience?.cond))
+      if (c.audience && who === 'unknown' && !open.includes(c.audience.cond)) open.push(c.audience.cond)
+      const met = Object.keys(said).filter((m) => said[m] === 'yes')
+      const marks = { meets: met, unknown: open.length ? open : undefined, ...(open.length ? { fit: Math.min(l.fit, FIND_LIMITS.minFit) } : {}) }
       const coded = routeInUrl(l.url)
       // a return trip's fare home: the trip the other way, on the days of the return
       // (a row that names no place: the results page's address names the search, kiwi.com/.../milan-italy/dubrovnik-...)
@@ -835,8 +847,8 @@ export class FindRunner {
       const date = cx.dates ? checkDates(cx.dates, own, facts) : 'yes'
       if (date === 'no') return back ? 'a fare home on another day' : { ...l, fit: Math.min(l.fit, GOOD_FIT - 8), differs: [c.dates!.text] }
       // its route, date or price not shown by the row itself: the page's claim, kept low
-      if (route !== 'yes' || date === 'unknown' || (c.price && !price)) return { ...l, ...leg, fit: Math.min(l.fit, FIND_LIMITS.minFit) }
-      return { ...l, ...leg }
+      if (route !== 'yes' || date === 'unknown' || (c.price && !price)) return { ...l, ...leg, ...marks, fit: Math.min(l.fit, FIND_LIMITS.minFit) }
+      return { ...l, ...leg, ...marks }
     }
     return new Proxy(store, {
       get: (t, k, r) => {
@@ -1077,6 +1089,18 @@ export class FindRunner {
       const service = serviceOffer(r.name, r.what ?? '', priceOf(r.facts)?.value ?? '', run.brief.description)
       if (service) {
         await this.log('info', `skipped ${r.name}: a service (${service}), not the thing`)
+        return
+      }
+      // a forum thread a year old or more holds no offer now (it8 12-25: a 2021 r/manchester comment "Facebook
+      // marketplace or gumtree — £30" among bikes)
+      const age = redditAge(c.url, this.deps.now())
+      if (age !== undefined && age >= 1) {
+        await this.log('info', `skipped ${r.name}: a thread from ${age} year(s) ago`)
+        return
+      }
+      const pickup = run.profile!.checks?.trip || run.profile!.checks?.near ? undefined : pickupNear(run.brief.description, run.profile!.areas)
+      if (pickup && checkNear(pickup, `${r.name} ${r.location}`) === 'no') {
+        await this.log('info', `skipped ${r.name}: in another town (${r.location || r.name.slice(-30)}), collected in person`)
         return
       }
       const abroad = otherMarket(run.brief.description, run.profile!.areas, c.url, priceOf(r.facts)?.value ?? '', r.location)
