@@ -70,7 +70,8 @@ describe('Kiwi.com recipe', () => {
     const pg = p.find((s) => s.url.includes('/podgorica-montenegro/milan-italy/'))
     expect(pg?.ground?.text).toMatch(/Tivat|Dubrovnik/)
     // a named airport is never searched again as "nearby"
-    expect(p.filter((s) => s.url.includes('/tivat-montenegro/milan-italy/2026-12-26/no-return'))).toHaveLength(1)
+    expect(p.filter((s) => s.url.includes('/tivat-montenegro/milan-italy/2026-12-26/no-return') && s.url.includes('sortBy=price'))).toHaveLength(1)
+    expect(p.filter((s) => s.url.includes('/tivat-montenegro/milan-italy/2026-12-26/no-return')).every((s) => !s.ground)).toBe(true)
   })
 
   it('time and budget are hard conditions', () => {

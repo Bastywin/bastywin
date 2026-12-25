@@ -23,7 +23,9 @@ describe('a trip in any task: the route and date go into the sites', () => {
     expect(t).toMatchObject({ out: '2026-12-26', back: '2026-12-30', flexOut: true })
     const plan = planSearches({ from: [{ slug: 'dubrovnik-croatia', name: 'Dubrovnik', ru: 'Дубровник', codes: ['DBV'] }], to: [{ slug: 'milan-italy', name: 'Milan', ru: 'Милан', codes: ['MXP'] }], out: t!.out, back: t!.back, flexOut: true, nearby: false })
     const oneWay = plan.filter((s) => s.kind === 'out').map((s) => s.url.match(/\d{4}-\d{2}-\d{2}/)![0])
-    expect(oneWay).toEqual(['2026-12-26', '2026-12-27', '2026-12-28', '2026-12-29', '2026-12-30'])
+    expect([...new Set(oneWay)]).toEqual(['2026-12-26', '2026-12-27', '2026-12-28', '2026-12-29', '2026-12-30'])
+    // the first day also fastest first, the way back too (it7 12-25: the cheapest page had no nonstop)
+    expect(plan.filter((s) => s.url.includes('sortBy=duration') && s.url.includes('/no-return')).map((s) => `${s.kind} ${s.url.match(/\d{4}-\d{2}-\d{2}/)![0]}`)).toEqual(['out 2026-12-26', 'back 2026-12-30'])
     expect(plan.some((s) => s.kind === 'round')).toBe(true)
     // a return named: a round trip, no extra days
     const r = await tripOf('flights Dubrovnik to Milan, out December 26, back December 30', ['Dubrovnik', 'Milan'], today)
@@ -150,6 +152,14 @@ describe('a trip in any task: the route and date go into the sites', () => {
       ['Air X: OSR→BRQ 09:30–11:00', '55 €', 84],
     ])
     expect(list.every((x) => x.key.startsWith('trip:'))).toBe(true)
+    // (it7 12-25 NYC -> Miami) 20 cheap 1-stop fares of 7-27 h and two dearer 3 h nonstops: the nonstops are kept too
+    const slow = (price: number, i: number): FlightOffer => ({ ...offer(price, `0${i % 10}:${10 + i}`), legs: [{ ...offer(price, '07:00').legs[0], dep: `0${i % 10}:${10 + i}`, minutes: 420 + i * 60, stops: 1, carriers: ['Frontier'] }] })
+    const fast = (price: number, dep: string): FlightOffer => ({ ...offer(price, dep), legs: [{ ...offer(price, dep).legs[0], minutes: 185, carriers: ['Delta'] }] })
+    const many = [...Array.from({ length: 20 }, (_, i) => slow(105 + i, i)), fast(180, '08:00'), fast(195, '12:00')].sort((a, b) => a.price - b.price)
+    const kept = flightResults({ ...r, oneWay: many }, 'en')
+    expect(kept).toHaveLength(15)
+    expect(kept.filter((x) => x.name.startsWith('Delta')).map((x) => x.facts?.[0].value)).toEqual(['180 €', '195 €'])
+    expect(kept[0].facts?.[0].value).toBe('105 €')
     const d = departureResults(
       [
         { site: 'bus.example', url: 'https://bus.example/r', date: '2026-12-25', dep: '06:40', arr: '09:05', price: 12, currency: 'EUR', priceText: '12 €', text: 'Острава ÚAN 06:40 → Брно 09:05 RegioJet 12 €', route: 'Острава ÚAN → Брно RegioJet' },

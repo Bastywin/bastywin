@@ -254,10 +254,16 @@ export function planSearches(t: Trip): PlannedSearch[] {
         add({ url: kiwiUrl(f.slug, to.slug, t.out, t.back, 'duration', t.currency), kind: 'round', from: f.slug, to: to.slug, label: `${f.name} ⇄ ${to.name}, ${t.out} – ${t.back}, fastest first` })
       }
       add({ url: kiwiUrl(f.slug, to.slug, t.out, undefined, 'price', t.currency), kind: 'out', from: f.slug, to: to.slug, label: `${f.name} → ${to.name}, ${t.out}, one way` })
+      // (it7 12-25 en-flight-watch NYC -> Miami: cheapest first showed only 1-stop Frontier fares of 7-27 h, no 3 h
+      // nonstop) the same day fastest first too, so the quickest flights are read beside the cheapest
+      add({ url: kiwiUrl(f.slug, to.slug, t.out, undefined, 'duration', t.currency), kind: 'out', from: f.slug, to: to.slug, label: `${f.name} → ${to.name}, ${t.out}, one way, fastest first` })
       for (const day of t.flexOut && t.back ? daysBetween(t.out, t.back).slice(1, 5) : []) {
         add({ url: kiwiUrl(f.slug, to.slug, day, undefined, 'price', t.currency), kind: 'out', from: f.slug, to: to.slug, label: `${f.name} → ${to.name}, ${day}, one way (any of the days asked)` })
       }
-      if (t.back) add({ url: kiwiUrl(to.slug, f.slug, t.back, undefined, 'price', t.currency), kind: 'back', from: to.slug, to: f.slug, label: `${to.name} → ${f.name}, ${t.back}, one way` })
+      if (t.back) {
+        add({ url: kiwiUrl(to.slug, f.slug, t.back, undefined, 'price', t.currency), kind: 'back', from: to.slug, to: f.slug, label: `${to.name} → ${f.name}, ${t.back}, one way` })
+        add({ url: kiwiUrl(to.slug, f.slug, t.back, undefined, 'duration', t.currency), kind: 'back', from: to.slug, to: f.slug, label: `${to.name} → ${f.name}, ${t.back}, one way, fastest first` })
+      }
     }
   }
   if (t.nearby !== false) {
@@ -302,7 +308,7 @@ export type TripOption = {
   named: boolean
 }
 
-function legMinutes(o: FlightOffer): number {
+export function legMinutes(o: FlightOffer): number {
   return Math.max(...o.legs.map((l) => l.minutes))
 }
 
@@ -342,6 +348,8 @@ export function buildOptions(found: Array<{ s: PlannedSearch; offers: FlightOffe
         .sort((a, b) => a.o.price - b.o.price)
         .slice(0, 6)
         .concat([...xs].sort((a, b) => a.o.price - b.o.price).slice(0, 3))
+        // the quickest too (it7: the cheapest were all 1-stop, 7-27 h)
+        .concat([...xs].sort((a, b) => legMinutes(a.o) - legMinutes(b.o) || a.o.price - b.o.price).slice(0, 2))
     for (const a of best(outs)) {
       for (const b of best(backs)) {
         if (a.o.currency !== b.o.currency) continue
@@ -429,7 +437,19 @@ export async function searchFlights(deps: BrowseDeps, t: Trip, lang: 'en' | 'ru'
   for (const o of options.slice(0, 40)) {
     if (!o.meets) deps.trace.add('rejected', `${o.price} ${o.currency}: ${o.misses.join('; ')} — ${legsText(o.out, lang)}${o.back ? ` + ${legsText(o.back, lang)}` : ''}`, KIWI)
   }
-  const oneWay = t.back ? [] : found.flatMap((f) => f.offers).sort((a, b) => a.price - b.price)
+  // the same flight read on the cheapest-first and the fastest-first page is one fare
+  const owSeen = new Set<string>()
+  const oneWay = t.back
+    ? []
+    : found
+        .flatMap((f) => f.offers)
+        .sort((a, b) => a.price - b.price)
+        .filter((o) => {
+          const k = o.legs.map((l) => `${l.from}${l.dep}${l.to}${l.arr}`).join('|') + o.price
+          if (owSeen.has(k)) return false
+          owSeen.add(k)
+          return true
+        })
   return { trip: t, options, oneWay, searched: plan, blocked: [...blockedSites].map(([site, b]) => ({ site, why: b.why, url: b.url })), checkedAt: deps.now() }
 }
 

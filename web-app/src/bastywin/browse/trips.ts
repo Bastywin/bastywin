@@ -3,7 +3,7 @@ import type { LeadStore } from '../agents/leads/pipeline'
 import type { Lead } from '../agents/leads/types'
 import { parseDates } from './dates'
 import { maxPriceOf, type Llm } from './intent'
-import { countrySlug, curSign, EUROPE, kiwiPlace, legText, searchAnywhere, searchFlights, type Destination, type FlightResult, type Trip } from './recipes/kiwi'
+import { countrySlug, curSign, EUROPE, kiwiPlace, legMinutes, legText, searchAnywhere, searchFlights, type Destination, type FlightResult, type Trip } from './recipes/kiwi'
 import type { BrowseDeps } from './engine'
 import { raspCountry, raspUrl, type RaspKind, type RaspSearch, type RaspTrip } from './recipes/rasp'
 import type { Departure } from './taskPage'
@@ -211,7 +211,11 @@ export function flightResults(r: FlightResult, lang: 'en' | 'ru'): Kept[] {
       })
     })
   } else {
-    r.oneWay.slice(0, 15).forEach((o, i) => {
+    // the 12 cheapest and the 3 quickest (it7 12-25 NYC -> Miami: the 15 cheapest were all 1-stop, 7-27 h; the 3 h
+    // nonstops were dearer and never kept)
+    const cheap = r.oneWay.slice(0, 12)
+    const quick = [...r.oneWay].sort((a, b) => legMinutes(a) - legMinutes(b) || a.price - b.price).filter((o) => !cheap.includes(o)).slice(0, 3)
+    ;[...cheap, ...quick].sort((a, b) => a.price - b.price).forEach((o, i) => {
       out.push({
         key: `trip:${o.url}|${o.legs.map((l) => `${l.from}${l.depAt ?? l.dep}`).join('|')}|${o.price}`,
         name: `${carriers(o)}: ${o.legs.map((l) => `${l.from}→${l.to} ${l.dep}–${l.arr}`).join(', ')}`,
