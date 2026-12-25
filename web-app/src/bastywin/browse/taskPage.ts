@@ -177,9 +177,22 @@ export function departuresExtract(doc: Document): { items: Array<{ times: string
   const TIME = /(?<![\d:])(?:[01]?\d|2[0-3]):[0-5]\d(?![\d:])/g
   const body = doc.body
   if (!body) return { items: [] }
+  // (it6 12-24) a row's words as a person reads them: its cells apart. textContent ran the cells together
+  // ("Москва — КазаньПобедаBoeing 737-800 Шереметьево1 Казань1 ч 40 мин"); only formatting inside a word joins.
+  const INLINE = /^(B|I|EM|STRONG|U|S|MARK|SUP|SUB|WBR|SMALL|ABBR|FONT)$/i
+  const words = (el: Node): string => {
+    let out = ''
+    el.childNodes.forEach((n) => {
+      if (n.nodeType === 3) out += n.nodeValue || ''
+      else if (n.nodeType === 1 && !/^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/i.test((n as Element).tagName))
+        out += INLINE.test((n as Element).tagName) ? words(n) : ` ${words(n)} `
+    })
+    return out
+  }
   const ok = (el: Element) => {
     if (/^(SCRIPT|STYLE|NOSCRIPT|SVG|SELECT|OPTION|HEAD)$/i.test(el.tagName)) return false
-    const t = clean(el.textContent)
+    // run together, "Boeing 737-800" + "07:05" read "737-80007:05" and the time was not seen
+    const t = clean(words(el))
     return t.length >= 10 && t.length <= 700 && (t.match(TIME) || []).length >= 2 && PRICE.test(t)
   }
   const found = Array.from(body.querySelectorAll('*')).filter(ok)
@@ -191,7 +204,7 @@ export function departuresExtract(doc: Document): { items: Array<{ times: string
     .filter((el) => (counts.get(sig(el)) || 0) >= 2)
     .slice(0, 80)
     .map((el) => {
-      const t = clean(el.textContent)
+      const t = clean(words(el))
       const a = (el.closest('a[href]') || el.querySelector('a[href]')) as HTMLAnchorElement | null
       return { times: (t.match(TIME) || []).slice(0, 2), price: (PRICE.exec(t) || [''])[0], text: t.slice(0, 240), link: a ? a.href : '' }
     })

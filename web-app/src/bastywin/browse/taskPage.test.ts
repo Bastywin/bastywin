@@ -3,7 +3,7 @@ import { FixtureEngine, fixtureClock } from './__tests__/fixtureEngine'
 import { Trace, stepLine } from './trace'
 import type { BrowseDeps } from './engine'
 import type { SnapField } from './types'
-import { dateForms, dateInRow, formRows, readTaskPage, routeFields, routeWords, type RawRow, ownLinks } from './taskPage'
+import { dateForms, dateInRow, departuresExtract, formRows, readTaskPage, routeFields, routeWords, type RawRow, ownLinks } from './taskPage'
 import { taskBrowse } from './taskBrowse'
 import { MemoryStore } from '../agents/leads/memoryStore'
 import { newRun } from '../agents/leads/pipeline'
@@ -213,5 +213,26 @@ describe('a page\'s own links: one per address (it6 12-24)', () => {
     expect(links[0]).toEqual({ url: 'https://shop.by/item/0', text: 'Хит · Велосипед 0' })
     expect(links.at(-1)!.url).toBe('https://shop.by/item/79')
     expect(links.some((l) => l.url.includes('other.by'))).toBe(false)
+  })
+})
+
+
+describe('a ticket row read cell by cell (it6 12-24 ru-tickets-watch: "Москва — КазаньПобедаBoeing 737-800 Шереметьево1 Казань1 ч 40 мин")', () => {
+  const row = (n: string, carrier: string, plane: string, dep: string, arr: string, price: string) =>
+    `<a class="seg" href="https://rasp.yandex.ru/thread/${n}"><div class="t"><span>${n}</span><span>Москва — Казань</span></div>` +
+    `<div class="c">${carrier}</div><div class="m">${plane}</div><div class="d">${dep}<div>Шереметьево</div></div>` +
+    `<div class="a">${arr}<div>Казань</div></div><div class="p">от <b>1 694</b> ₽</div></a>`
+  const doc = new DOMParser().parseFromString(
+    `<html><body><div class="list">${row('DP 6843', 'Победа', 'Boeing 737-800', '07:05', '08:45', '1 694')}${row('SU 1282', 'Аэрофлот', 'Airbus A320', '15:35', '17:10', '4 537')}</div></body></html>`,
+    'text/html',
+  )
+
+  it('keeps the cells apart and joins only formatting inside a word', () => {
+    const { items } = departuresExtract(doc)
+    expect(items).toHaveLength(2)
+    expect(items[0].text).toBe('DP 6843 Москва — Казань Победа Boeing 737-800 07:05 Шереметьево 08:45 Казань от 1 694 ₽')
+    expect(items[0].times).toEqual(['07:05', '08:45'])
+    expect(items[0].price).toMatch(/1 694\s?₽/)
+    expect(routeWords(items[0].text)).not.toMatch(/КазаньПобеда|Boeing 737-800Шереметьево/)
   })
 })

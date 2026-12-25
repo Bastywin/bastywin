@@ -280,6 +280,10 @@ export function taskBrowse(o: TaskBrowseOptions): { browse: TaskBrowse; book: Pa
       // Kiwi has no domestic flights there); planes, trains and buses as asked. Kiwi still runs for flights.
       const rasp = raspPlan(trip)
       if (rasp.length) {
+        // (it6 12-24 ru-tickets-watch: a plane request kept trains 130Х/232М/286М, their names run together) Yandex
+        // Schedules is read by its recipe, on the page of the asked transport only: its own form, if a search finds
+        // the site, would list every transport and is read cell-blind, so it is not filled again this run
+        formTried.add(RASP)
         try {
           const deps = await o.deps(trace, lang, signal)
           const r = await searchRasp(deps, rasp)
