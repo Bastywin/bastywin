@@ -547,3 +547,16 @@ describe('where the offer is (it6 12-24: RAV4s in CA, TX, FL and OH under "Meet 
     expect(requestChecks('flight from New York to Miami', ['in Miami']).near).toBeUndefined()
   })
 })
+
+describe('bike accessories are no bike (it7 12-25: «велокомпьютер» kept for «взрослый велосипед до 7000»)', () => {
+  it('names them, and leaves a bike that comes with one', () => {
+    const ask = 'Ищу велосипед очень дёшево: взрослый, можно б/у, в Нижнем Новгороде, до 7000 рублей.'
+    expect(partName('велокомпьютер', ask)).toBeTruthy()
+    expect(partName('Фонарь для велосипеда, 2 шт', ask)).toBeTruthy()
+    expect(partName('Детское кресло на велосипед', ask)).toBeTruthy()
+    expect(partName('Bike lights set USB', 'an adult bike in Manchester')).toBeTruthy()
+    expect(partName('Велосипед городской с багажником и корзиной', ask)).toBeUndefined()
+    expect(partName('стелс 230 алюминиевый', ask)).toBeUndefined()
+    expect(partName('Велосипед складной взрослый', ask)).toBeUndefined()
+  })
+})
