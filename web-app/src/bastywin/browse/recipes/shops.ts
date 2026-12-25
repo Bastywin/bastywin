@@ -343,11 +343,33 @@ const isRuAdj = (w: string) => /^[а-я]{4,}(ый|ий|ой|ая|яя|ое|ее|
 
 const stem = (w: string) => (/[а-я]/.test(w) && w.length > 5 ? w.slice(0, Math.max(5, w.length - 2)) : w)
 
+// (it8 ru-winter-tyres, rixtrema-42: the product "зимние шины 205/55 R16 комплект 4 шт" put every single-tyre card
+// aside for lacking "компле", "4", "шт") how many to buy is not a word of the thing: a count ("комплект из 4 штук",
+// "4 шт", "set of 4", "пара", "pair") and a bare «комплект» leave the title words; a piece's price is shown for the count
+const QTY =
+  /(?<![\p{L}\p{N}])(?:(?:комплект\p{L}*|набор\p{L}*|упаковк\p{L}*|set|pack|kit)\s+(?:из\s+|of\s+)?(\d{1,3})(?:\s*(?:шт\.?|штук\p{L}*|pcs?\.?|pieces?))?|(?:из\s+)?(\d{1,3})\s*(?:шт\.?|штук\p{L}*|pcs?\.?|pieces?)|(пар[аую]|pair)(?:\s+of)?)(?![\p{L}\p{N}])/giu
+const BARE_SET = /(?<!\p{L})комплект\p{L}*(?!\p{L})/giu
+/** How many pieces the person wants (2-50), when the words say a count; else undefined. */
+export function quantityOf(text: string): number | undefined {
+  for (const m of text.toLowerCase().matchAll(QTY)) {
+    const n = m[3] ? 2 : Number(m[1] ?? m[2])
+    if (n >= 2 && n <= 50) return n
+  }
+  return undefined
+}
+/** The listing is itself a set or a lot ("комплект 4 шт", "set of 4", "пара"): its price is not multiplied. */
+function titleIsLot(title: string): boolean {
+  return new RegExp(QTY.source, 'iu').test(title.toLowerCase()) || /(?<!\p{L})(?:комплект|набор|lot of|\d\s?[x×]\s?\p{L})/iu.test(title)
+}
+const EACH = /за (?:штуку|шт\.?|одну|один|колесо|шину)|(?<!\p{L})(?:each|apiece|per (?:piece|item|tyre|tire|unit))(?!\p{L})/iu
+
 function productWords(product: string): Array<{ w: string; soft: boolean }> {
   const all = product
     .toLowerCase()
     .replace(/ё/g, 'е')
     .replace(CONDITION, ' ')
+    .replace(QTY, ' ')
+    .replace(BARE_SET, ' ')
     .split(/[^\p{L}\p{N}]+/u)
     .filter((w) => w && !STOP.has(w))
     .map((w) => ({ w: stem(w), soft: (isRuAdj(w) || SOFT_EN.has(w)) && !SAID_ADJ.test(w) }))
@@ -538,10 +560,12 @@ export function notTheThing(l: Listing, q: BuyQuery): string | undefined {
     // (it7 12-25: "85 USD (over your 80)" for a limit of £80, about £67) another currency is compared roughly converted
     // (a daily watch's query carries only the request's words: the currency is read from them)
     const cur = q.currency ?? askedCurrency(`${q.text ?? ''} ${q.product}`, q.country)
-    const total = l.price + (l.shipping ?? 0)
+    // a limit for "4 шины до 30 000" is for the four, unless it says "за штуку" / "each"
+    const n = !titleIsLot(l.title) && !EACH.test(`${q.text ?? ''} ${q.product}`) ? quantityOf(`${q.product} ${q.text ?? ''}`) ?? 1 : 1
+    const total = l.price * n + (l.shipping ?? 0)
     const conv = l.currency && l.currency !== cur && ROUGH_USD[l.currency] && ROUGH_USD[cur]
     const inAsked = conv ? Math.round(usd(total, l.currency) / ROUGH_USD[cur]) : total
-    if (inAsked > q.maxPrice) return `${total} ${l.currency ?? ''} (${conv ? `about ${inAsked} ${cur}, ` : ''}over your ${q.maxPrice})`
+    if (inAsked > q.maxPrice) return `${n > 1 ? `${n} × ${l.price} = ` : ''}${total} ${l.currency ?? ''} (${conv ? `about ${inAsked} ${cur}, ` : ''}over your ${q.maxPrice})`
   }
   return sizeNote
 }
@@ -769,12 +793,13 @@ export async function searchShops(deps: BrowseDeps, q: BuyQuery, parallel = 2, s
 const sign = (c?: string) => ({ EUR: '€', USD: '$', GBP: '£', PLN: 'zł', BYN: 'р.', RUB: '₽' } as Record<string, string>)[c ?? ''] ?? c ?? ''
 export const money = (v: number, c?: string) => `${Number.isInteger(v) ? v : v.toFixed(2)} ${sign(c)}`.trim()
 
-export function offerLine(o: Listing, lang: 'en' | 'ru'): string {
+export function offerLine(o: Listing, lang: 'en' | 'ru', qty?: number): string {
   const ru = lang === 'ru'
+  const lot = qty && qty > 1 && o.price !== undefined && !titleIsLot(o.title) ? ` (${qty} ${ru ? 'шт.' : 'pcs'} ≈ ${money(o.price * qty, o.currency)})` : ''
   const ship = o.shipping === undefined ? '' : o.shipping === 0 ? (ru ? ' + бесплатная доставка' : ' + free delivery') : ru ? ` + доставка ${money(o.shipping, o.currency)}` : ` + ${money(o.shipping, o.currency)} delivery`
   const cond = o.condition ? (o.condition === 'new' ? (ru ? 'новое' : 'new') : ru ? 'б/у' : 'used') : ''
   const extra = [cond, o.location, o.date].filter(Boolean).join(', ')
-  return `**${money(o.price!, o.currency)}**${ship} — ${o.title}${extra ? ` (${extra})` : ''} — [${o.site}](${o.url})`
+  return `**${money(o.price!, o.currency)}**${lot}${ship} — ${o.title}${extra ? ` (${extra})` : ''} — [${o.site}](${o.url})`
 }
 
 /** Once per answer: a shop not opened directly from the person's address can be, if they allow it. */
@@ -786,6 +811,7 @@ function directLine(reads: ShopRead[], lang: 'en' | 'ru'): string[] {
 export function buyAnswer(r: BuyResult, lang: 'en' | 'ru', show = 6): string {
   const ru = lang === 'ru'
   const q = r.query
+  const qty = EACH.test(`${q.text ?? ''} ${q.product}`) ? undefined : quantityOf(`${q.product} ${q.text ?? ''}`)
   const time = new Date(r.checkedAt).toTimeString().slice(0, 5)
   const lines: string[] = [
     `**${q.product}${q.maxPrice ? (ru ? `, до ${q.maxPrice}` : `, max ${q.maxPrice}`) : ''}** — ${ru ? `проверено в ${time} на ${r.reads.length} сайтах` : `checked at ${time} on ${r.reads.length} sites`}`,
@@ -796,10 +822,10 @@ export function buyAnswer(r: BuyResult, lang: 'en' | 'ru', show = 6): string {
   const kids = grown.length ? r.offers.filter((o) => kidsOne(o, q)) : []
   if (r.offers.length) {
     lines.push(ru ? 'Самые дешёвые:' : 'Cheapest:')
-    ;(kids.length ? grown : r.offers).slice(0, show).forEach((o, i) => lines.push(`${i + 1}. ${offerLine(o, lang)}`))
+    ;(kids.length ? grown : r.offers).slice(0, show).forEach((o, i) => lines.push(`${i + 1}. ${offerLine(o, lang, qty)}`))
     if (kids.length) {
       lines.push('', ru ? 'Детские (возраст в запросе не назван):' : "Children's (no age was named):")
-      kids.slice(0, 3).forEach((o) => lines.push(`- ${offerLine(o, lang)}`))
+      kids.slice(0, 3).forEach((o) => lines.push(`- ${offerLine(o, lang, qty)}`))
     }
   } else lines.push(ru ? 'Подходящих объявлений на этих сайтах сейчас нет.' : 'No matching listings on these sites right now.')
   // (it6 12-24) a shop selling new goods shows no price when the thing is out of stock (21vek: «Apple AirPods Pro 2
@@ -812,7 +838,7 @@ export function buyAnswer(r: BuyResult, lang: 'en' | 'ru', show = 6): string {
   }
   if (r.unconfirmed?.length) {
     lines.push('', ru ? 'Размер в названии не указан — проверить на странице:' : 'The size is not in the title — check it on the page:')
-    r.unconfirmed.slice(0, 3).forEach((o) => lines.push(`- ${offerLine(o, lang)}`))
+    r.unconfirmed.slice(0, 3).forEach((o) => lines.push(`- ${offerLine(o, lang, qty)}`))
   }
   lines.push('', ru ? 'По сайтам:' : 'Site by site:')
   for (const s of r.reads) {
@@ -862,6 +888,7 @@ export function shopDigest(
   opts: { lang: 'en' | 'ru'; keep?: boolean; prev?: Low; isNew?: (o: Listing) => boolean; day?: number; days?: number }
 ): string {
   const ru = opts.lang === 'ru'
+  const qty = EACH.test(`${r.query.text ?? ''} ${r.query.product}`) ? undefined : quantityOf(`${r.query.product} ${r.query.text ?? ''}`)
   const lines: string[] = []
   const head = opts.day && opts.days ? (ru ? `Проверка ${opts.day} из ${opts.days}` : `Check ${opts.day} of ${opts.days}`) : ru ? 'Проверка' : 'Check'
   lines.push(`**${head}: ${r.query.product}** — ${ru ? `${r.reads.length} сайтов` : `${r.reads.length} sites`}`)
@@ -870,11 +897,11 @@ export function shopDigest(
     const fresh = r.offers.filter((o) => opts.isNew?.(o) ?? true)
     if (fresh.length) {
       lines.push(ru ? `Новых объявлений: ${fresh.length}` : `New listings: ${fresh.length}`)
-      fresh.slice(0, 8).forEach((o, i) => lines.push(`${i + 1}. ${offerLine(o, opts.lang)}`))
+      fresh.slice(0, 8).forEach((o, i) => lines.push(`${i + 1}. ${offerLine(o, opts.lang, qty)}`))
     } else lines.push(ru ? 'Новых объявлений с прошлой проверки нет.' : 'No new listings since the last check.')
-    if (low && !fresh.includes(low)) lines.push(ru ? `Дешевле всего по-прежнему: ${offerLine(low, opts.lang)}` : `Still the cheapest: ${offerLine(low, opts.lang)}`)
+    if (low && !fresh.includes(low)) lines.push(ru ? `Дешевле всего по-прежнему: ${offerLine(low, opts.lang, qty)}` : `Still the cheapest: ${offerLine(low, opts.lang, qty)}`)
   } else if (low) {
-    lines.push(`${ru ? 'Дешевле всего сейчас' : 'Lowest now'}: ${offerLine(low, opts.lang)}`)
+    lines.push(`${ru ? 'Дешевле всего сейчас' : 'Lowest now'}: ${offerLine(low, opts.lang, qty)}`)
     const p = opts.prev
     if (p && p.currency === low.currency) {
       const d = Math.round((low.price! - p.price) * 100) / 100

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { askedCurrency, buyAnswer, childWheel, cleanLink, kidsOne, dnsExtract, kufarExtract, listingsExtract, readShop, notTheThing, parsePrice, refusal, searchShops, softWordsOf, sortOut, titleSaysUsed, toListings, wordsOf, type BuyQuery } from './shops'
+import { askedCurrency, buyAnswer, childWheel, cleanLink, kidsOne, dnsExtract, kufarExtract, listingsExtract, offerLine, quantityOf, readShop, notTheThing, parsePrice, refusal, searchShops, softWordsOf, sortOut, titleSaysUsed, toListings, wordsOf, type BuyQuery } from './shops'
 import { SHOPS, shopsFor } from './shops.data'
 import { homeCountry, shopCountry } from '../intent'
 import { FixtureEngine, fixtureClock } from '../__tests__/fixtureEngine'
@@ -457,5 +457,34 @@ describe('the item town on eBay cards (it8, a pickup in Manchester)', () => {
     expect(read(raw.replace(card, 'from United States</span>')).location).toBe('from United States')
     const html = raw.replace(card, 'Located in United Kingdom</span></div><div class="s-card__attribute-row"><span class="su-styled-text secondary large">Collection in person</span>')
     expect(read(html).location).toBe('United Kingdom')
+  })
+})
+
+describe('a count is how many to buy, not a word of the thing (it8 ru-winter-tyres)', () => {
+  const tyres: BuyQuery = { product: 'зимние шины 205/55 R16 комплект 4 шт', country: 'RU', text: 'найди зимние шины 205/55 R16 комплект из 4 штук' }
+  const card = (title: string, price = 6500) => ({ site: 'wildberries.ru', title, price, currency: 'RUB', url: 'https://www.wildberries.ru/catalog/1/detail.aspx' })
+  it('leaves the count out of the title words', () => {
+    const w = wordsOf(tyres.product)
+    expect(w).toEqual(expect.arrayContaining(['205', '55', 'r16']))
+    expect(w.some((x) => /^(компле|4|шт)/.test(x))).toBe(false)
+    expect(wordsOf('кроссовки nike пара')).not.toContain('пар')
+    expect(wordsOf('набор инструментов')).toContain('набор')
+  })
+  it('keeps single tyres', () => {
+    expect(notTheThing(card('Шины зимние Triangle PL01 205/55 R16 94R'), tyres) ?? '').not.toMatch(/not the thing/)
+    expect(notTheThing(card('Sailun Ice Blazer WST3 205/55 R16 шины зимние'), tyres) ?? '').not.toMatch(/not the thing/)
+  })
+  it('reads the count', () => {
+    expect([quantityOf('комплект из 4 штук'), quantityOf('set of 4 tyres'), quantityOf('2 шт'), quantityOf('a pair of speakers'), quantityOf('iPhone 13 128GB'), quantityOf('1 шт')]).toEqual([4, 4, 2, 2, undefined, undefined])
+  })
+  it('shows a piece for the count, a set as it is', () => {
+    expect(offerLine(card('Шины зимние Triangle PL01 205/55 R16'), 'ru', 4)).toMatch(/4 шт\. ≈ 26/)
+    expect(offerLine(card('Nordman 7 205/55 R16 комплект 4 шт', 26000), 'ru', 4)).not.toMatch(/≈/)
+  })
+  it('compares the limit with the count, unless the person said each', () => {
+    const q = { ...tyres, maxPrice: 30000 }
+    expect(notTheThing(card('Шины зимние Triangle PL01 205/55 R16', 9000), q)).toMatch(/4 × 9000 = 36000/)
+    expect(notTheThing(card('Шины зимние Triangle PL01 205/55 R16', 7000), q) ?? '').not.toMatch(/over your/)
+    expect(notTheThing(card('Шины зимние Triangle PL01 205/55 R16', 9000), { ...q, text: 'зимние шины 205/55 R16, 4 шт, до 30 000 за штуку' }) ?? '').not.toMatch(/over your/)
   })
 })
