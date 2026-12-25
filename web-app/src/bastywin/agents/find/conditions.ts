@@ -1121,6 +1121,25 @@ function priceText(p: PriceLimit, ru: boolean): string {
   return ru ? `до ${v}` : `under ${v}`
 }
 
+// a model's hedge in a fact it wrote: what it guessed, not what the page says
+const HEDGE = /(?<![\p{L}])(?:implied|assumed|presumably|not specified|not stated|not shown|not given|unspecified|probably|likely|по контексту|предположительн\p{L}*|вероятно|не указан\p{L}*|не уточн\p{L}*|неизвестн\p{L}*)(?![\p{L}])/iu
+
+/**
+ * What in a text is evidence of a day: its facts, less those the model hedged ("December 26–30 (implied by context)")
+ * and those that only write the asked range back (it7 12-25: a Dubrovnik-Krakow route page "from €33" and a Volotea
+ * return "€77" met "December 26–30" on such facts). A day of its own ("Sat 26 Dec 06:00") stays.
+ */
+export function dateEvidence(text: string, r: DateRange): string {
+  return text
+    .split(/;\s+/)
+    .filter((seg) => {
+      if (HEDGE.test(seg)) return false
+      const asked = r.from !== r.to ? requestDates(seg) : undefined
+      return !(asked && asked.from === r.from && asked.to === r.to)
+    })
+    .join('; ')
+}
+
 /**
  * The code's own answer for a condition, or undefined when the model's answer stands. `own` is the offer's own words
  * (its name and note): the model, the year and the make are read off them, never off the rest of a list page.
@@ -1138,7 +1157,9 @@ export function codeVerdict(
   if (!checks) return undefined
   if (checks.price && isPriceCond(cond)) return checkPrice(checks.price, ...priceTexts)
   if (checks.dates && isDate(cond)) {
-    const v = checkDates(checks.dates, ...dateTexts)
+    // the facts and notes the model wrote (the first two texts) lose its guesses and the request written back; the page
+    // itself (a third) is read as it is
+    const v = checkDates(checks.dates, ...dateTexts.map((t, i) => (i < 2 ? dateEvidence(t, checks.dates!) : t)))
     // a list headed with the asked days ("TIV Departures | Sat, Dec 26, 2026") lists flights on them; an entry's own
     // other date still decides, and a heading's other date ("Seen 23 Dec") says nothing
     return v === 'unknown' && heading && checkDates(checks.dates, heading) === 'yes' ? 'yes' : v

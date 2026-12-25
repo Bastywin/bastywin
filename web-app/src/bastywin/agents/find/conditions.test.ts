@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkDates, checkNamed, partName, echoes, unechoed, checkPrice, checkTrip, checkYear, codeVerdict, datesIn, isTripCond, namedTokens, priceLimit, requestChecks, requestDates, requestTrip, routeInUrl, withChecks, yearMin, requestSpecs, checkSpec, requestAudience, checkAudience, requestState, checkState, isStateCond, headingSays, requestQuantity, checkQuantity, requestDuration, checkDuration, durationsIn, requestMode, checkMode, isModeCond, requestNear, checkNear, requestBack, isBack, backChecks } from './conditions'
+import { checkDates, checkNamed, partName, echoes, unechoed, checkPrice, checkTrip, checkYear, codeVerdict, datesIn, isTripCond, namedTokens, priceLimit, requestChecks, requestDates, requestTrip, routeInUrl, withChecks, yearMin, requestSpecs, checkSpec, requestAudience, checkAudience, requestState, checkState, isStateCond, headingSays, requestQuantity, checkQuantity, requestDuration, checkDuration, durationsIn, requestMode, checkMode, isModeCond, requestNear, checkNear, requestBack, isBack, backChecks, dateEvidence } from './conditions'
 import { asPlan, isDateCond, offerMust, requestQuery, seedQueries, specificItem } from './prompts'
 
 const OWNER = 'Find me tickets from Dubrovnik or Tivat on days December 26th through December 30th to any European city that are under 100 euro.'
@@ -609,5 +609,17 @@ describe('a return trip (it7 12-25: a round trip DBV/TIV-Milan answered with far
     expect(b.trip).toEqual({ from: ['Milan'], to: ['Dubrovnik', 'Tivat'] })
     expect(codeVerdict('December 27–28', b, isDateCond, ['Thu 31 Dec'], [])).toBe('yes')
     expect(codeVerdict('December 27–28', b, isDateCond, ['Sun 27 Dec'], [])).toBe('no')
+  })
+})
+
+describe('a date the model wrote back or guessed is no evidence (it7 12-25: route pages "met" December 26–30)', () => {
+  const r = { from: '12-26', to: '12-30', text: 'December 26–30' }
+  it('drops hedged facts and the asked range written back, keeps a day of its own', () => {
+    expect(dateEvidence('price: from €33.00; dates: December 26–30 (prices listed for specific dates)', r)).toBe('price: from €33.00')
+    expect(dateEvidence('price: €77 (return); dates: December 26-30 (implied by context)', r)).toBe('price: €77 (return)')
+    expect(dateEvidence('price: €29.79; departs: Sat 26 Dec 06:00', r)).toBe('price: €29.79; departs: Sat 26 Dec 06:00')
+    const checks = requestChecks('Find me tickets from Dubrovnik or Tivat on days December 26th through December 30th to any European city that are under 100 euro', ['under 100 euro'])
+    expect(codeVerdict('December 26–30', checks, isDateCond, ['price: from €33.00; dates: December 26–30 (implied by context)', 'Dubrovnik – Krakow flight ticket price'], [])).toBe('unknown')
+    expect(codeVerdict('December 26–30', checks, isDateCond, ['price: €29.79; departs: Sat 26 Dec 06:00', 'Ryanair DBV→KRK'], [])).toBe('yes')
   })
 })
