@@ -401,7 +401,9 @@ export class FindRunner {
         ? all.filter((l) => (l.seenAt ?? l.foundAt) < since && l.fit >= GOOD_FIT && !l.differs?.length)
         : []
     // a day that saw nothing again still reports (the best found so far, and that nothing new came up)
-    const results = (today.length ? [...today, ...before] : all).sort((a, b) => b.fit - a.fit).slice(0, FIND_LIMITS.summaryOf)
+    const pool = (today.length ? [...today, ...before] : all).sort((a, b) => b.fit - a.fit)
+    // the model reads the best few; code reads them all (it7 12-25: 34 good bikes, the answer chose the cheapest of 8)
+    const results = pool.slice(0, FIND_LIMITS.summaryOf)
     if (!run.profile) return undefined
     if (!results.length) {
       // nothing kept: say so plainly, with what was asked and how much was searched (a top agent never goes silent)
@@ -421,7 +423,7 @@ export class FindRunner {
     // (nothing to invent)
     if (run.profile.resultKind === 'offer' || run.profile.resultKind === 'business') {
       const o = { ru: this.ru(run), good: GOOD_FIT, since: run.schedule ? since : undefined, queries: run.stats.queries, pages: run.stats.pages, blocked: [...this.blockedHosts, ...this.notRead] }
-      const text = run.profile.resultKind === 'offer' ? offerDigest(run.profile, results, o) : firmsDigest(run.profile, results, o)
+      const text = run.profile.resultKind === 'offer' ? offerDigest(run.profile, pool, o) : firmsDigest(run.profile, pool, o)
       const fresh = await this.run()
       fresh.summary = text
       if (fresh.schedule) fresh.summaries = [...(fresh.summaries ?? []), { at: this.deps.now(), text }]

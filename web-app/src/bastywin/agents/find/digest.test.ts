@@ -216,3 +216,35 @@ describe('the quickest trip and the close ones (it6 12-24: 18-27 h connections r
     expect(text).toContain('not confirmed: near Denver — https://cargurus.example/2')
   })
 })
+
+describe('a set asked for, priced one by one (it7 12-25: a 25 051 ₽ used set "cheapest" beside new tyres at 3 837 ₽ each)', () => {
+  it('counts the set\'s cost for an offer that does not say it is a set, and says so', () => {
+    const tyres = { must: ['205/55 R16', 'комплект из 4 штук'], checks: { quantity: { cond: 'комплект из 4 штук', n: 4 } } } as unknown as Profile
+    const text = offerDigest(
+      tyres,
+      [
+        lead('Nordman 5 205/55 R16 БУ КОМПЛЕКТ 4ШТ', '25051 ₽', 85, 'https://wb.example/1', { facts: [{ label: 'цена', value: '25051 ₽' }] }),
+        lead('MIRAGE MR-W662 205/55 R16', '3837 ₽', 64, 'https://market.example/2', { facts: [{ label: 'цена', value: '3837 ₽' }], unknown: ['комплект из 4 штук'] }),
+      ],
+      { ru: true, good: 60, queries: 4, pages: 64 }
+    )
+    expect(text).toContain('Подходят по всем условиям (205/55 R16, комплект из 4 штук): 1.')
+    expect(text).toContain('Возможно, подходят (страница подтверждает не всё), сначала дешёвые:')
+    expect(text).toContain('MIRAGE MR-W662 205/55 R16 — 3837 ₽ за шт. · 4 шт. ≈ 15 348 ₽')
+  })
+  it('"meets every condition" holds only what the page confirms', () => {
+    const bike = { must: ['under £80', 'adult bike'] } as Profile
+    const text = offerDigest(
+      bike,
+      [
+        lead('Carrera Valour', '£30', 80, 'https://gumtree.example/1', { unknown: ['adult bike'] }),
+        lead('Mountain Bike rock rider 100', '£35', 80, 'https://gumtree.example/2'),
+      ],
+      { ru: false, good: 60, queries: 4, pages: 64 }
+    )
+    const fitsPart = text.slice(0, text.indexOf('May fit'))
+    expect(fitsPart).toContain('Mountain Bike rock rider 100')
+    expect(fitsPart).not.toContain('Carrera')
+    expect(text.slice(text.indexOf('May fit'))).toContain('Carrera Valour — £30')
+  })
+})

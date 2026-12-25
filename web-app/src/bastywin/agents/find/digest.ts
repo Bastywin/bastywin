@@ -50,6 +50,9 @@ export function ownWords(what: string, name: string): string {
  * summary named route pages with no price and dropped every link). A top agent answers "Ryanair DBV→KRK, Sat 26 Dec,
  * €29.79, <link>", and code writes that line without inventing anything.
  */
+/** A whole number with its thousands apart, as each language writes them: "15 348", "15,348". */
+const groups = (n: number, ru: boolean) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ru ? ' ' : ',')
+
 const BARE = /^(?:yes|no|true|false|unknown|n\/a|none|да|нет|неизвестно|не указано|не указан[аоы]?|-|—)$/i
 
 export function offerDigest(
@@ -59,9 +62,17 @@ export function offerDigest(
 ): string {
   const ru = o.ru
   const must = (p.must ?? []).join(', ')
-  const cost = (l: Lead) => priceOf(l.facts)?.price ?? Infinity
+  // a price of one when the request wants a set ("комплект из 4 штук") and the offer does not say it is a set: the set
+  // costs the count times it (it7 12-25: a 25 051 ₽ set of used tyres was "cheapest" beside new ones at 3 837 ₽ each)
+  const q = p.checks?.quantity
+  const single = (l: Lead) => Boolean(q && (l.unknown ?? []).includes(q.cond) && priceOf(l.facts))
+  const cost = (l: Lead) => (priceOf(l.facts)?.price ?? Infinity) * (single(l) ? q!.n : 1)
   const odd = new Set(results.filter((l) => oddPrice(l, results)))
-  const fits = results.filter((l) => l.fit >= o.good && !l.differs?.length && !odd.has(l)).sort((a, b) => cost(a) - cost(b) || b.fit - a.fit)
+  const good = results.filter((l) => l.fit >= o.good && !l.differs?.length && !odd.has(l)).sort((a, b) => cost(a) - cost(b) || b.fit - a.fit)
+  // "meets every condition" is said only of what the page confirms (it7 12-25: listings "not confirmed: adult bike" were
+  // listed under it); the rest that look good follow apart
+  const fits = good.filter((l) => !l.unknown?.length)
+  const probable = good.filter((l) => l.unknown?.length)
   // fares of the trip on other days; an offer that differs otherwise (another place, a train) is no answer at all
   const other = results.filter((l) => l.differs?.length && l.differs.every(isDateCond) && priceOf(l.facts) && !odd.has(l)).sort((a, b) => cost(a) - cost(b))
   // a trip's ways on the asked days with no fare on the page (a schedule's itineraries): how the trip can be made,
@@ -77,7 +88,16 @@ export function offerDigest(
   const line = (l: Lead, i: number) => {
     // a page's markup around the money ("15 000*₽*") is no part of the price (it6 12-24, drom.ru)
     const shown = priceOf(l.facts)?.value?.replace(/[*_]+/g, '').replace(/\s{2,}/g, ' ').trim()
-    const price = shown || (ru ? 'цена не указана' : 'no price shown')
+    const each = shown && single(l) ? shown.replace(/\d[\d\s.,]*\d|\d/, groups(cost(l), ru)) : ''
+    const price = shown
+      ? each
+        ? ru
+          ? `${shown} за шт. · ${q!.n} шт. ≈ ${each}`
+          : `${shown} each · ${q!.n} ≈ ${each}`
+        : shown
+      : ru
+        ? 'цена не указана'
+        : 'no price shown'
     const facts = (l.facts ?? [])
       // a field the model answered with a bare "yes" or "unknown" says nothing to the reader (it6: "· yes")
       .filter((f) => f.value && !BARE.test(f.value.trim()) && f.value !== priceOf(l.facts)?.value && !/price|cost|fare|цен|стоим|тариф/i.test(f.label))
@@ -130,6 +150,10 @@ export function offerDigest(
   } else {
     out.push(ru ? `Ничего не выполняет все условия${must ? ` (${must})` : ''}.` : `Nothing meets every condition${must ? ` (${must})` : ''}.`)
   }
+  if (probable.length) {
+    out.push(ru ? 'Возможно, подходят (страница подтверждает не всё), сначала дешёвые:' : 'May fit (the page does not confirm everything), cheapest first:')
+    out.push(...probable.slice(0, Math.max(3, 5 - fits.length)).map(line))
+  }
   if (other.length) {
     out.push(ru ? 'Цены этого маршрута на другие даты:' : 'Prices for other dates:')
     out.push(...other.slice(0, 3).map(line))
@@ -140,9 +164,9 @@ export function offerDigest(
   }
   // few fit: the closest ones too, with what their page does not say (it6 12-24: RAV4s in Longmont and Loveland, CO,
   // a town code does not place, are near Denver)
-  if (fits.length < 3 && unsure.length) {
+  if (fits.length + probable.length < 3 && unsure.length) {
     out.push(
-      fits.length
+      fits.length + probable.length
         ? ru
           ? 'Ещё близкие, но страница подтверждает не всё:'
           : 'Also close, but the page does not confirm everything:'

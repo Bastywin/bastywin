@@ -569,3 +569,18 @@ describe('a place code cannot locate is left to the model (a country, an unknown
     expect(codeVerdict('in Spain', checks, isDateCond, ['location: Priego de Córdoba, Spain', ''], [], 'Mueloliva')).toBe('yes')
   })
 })
+
+describe('tyre sizes as ads write them, and parts listings (it7 12-25)', () => {
+  it('reads "205 55 16" and "235/65/17"', () => {
+    const spec = requestSpecs('зимние шины 205/55 R16')[0]
+    expect(checkSpec(spec, 'Шины бу зимние 205 55 16 Dunlop Ice Touch')).toBe('yes')
+    expect(checkSpec(spec, 'Nordman 5 235/65/17')).toBe('no')
+    expect(checkSpec(spec, 'Зимние шины 205/55R16 Nokian')).toBe('yes')
+    expect(checkSpec(spec, 'Шины 225/60/17 летние')).toBe('no')
+  })
+  it('a parts listing is no bike', () => {
+    expect(partName('Bike parts, New or good Condition!', 'an adult bike in Manchester')).toBeTruthy()
+    expect(partName('Raleigh bike, spares or repair', 'an adult bike in Manchester')).toBeTruthy()
+    expect(partName('Carrera Valour', 'an adult bike in Manchester')).toBeUndefined()
+  })
+})
