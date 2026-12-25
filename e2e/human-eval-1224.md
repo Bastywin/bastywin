@@ -367,3 +367,12 @@ asked currency, bicycle = bike, helmet = accessory), a113532.
 | en-flight-watch | PASS with notes | 26 fares on Jan 10: Frontier EWR→MIA 109 € (7h 35m, 1 stop), American JFK/EWR→MIA 182 € direct (3h 15m) | the same Frontier flight at 109 € ("found on an earlier day") and 110 € ("NEW"), each Kiwi row twice | 6a7751b (one flight seen again takes today's price) |
 
 ### it9 by hand: 16 of 20 PASS or PASS with notes (batch 1: 3/4, batch 2 tickets: 3/4, batch 3: 3/4, batch 4: 3/4, batch 5: 4/4); it8 was 14/20, it7 10/20. FAIL: ru-bike-week, en-owner-tickets-dbv-tiv-dec, en-used-rav4, ru-bakery-messages, all fixed for it10 (started 08:39 UTC 12-25 at 646cce3, BW_DIRECT=1); 6a7751b waits for it11.
+
+## it10 (646cce3: all fixes to c3b3c53, a1 to ae91baa), started 08:39 UTC 12-25, BW_DIRECT=1, 20 cases, par 4
+### batch 1 (shopping)
+| case | verdict | what it gave | why not a top agent's answer | fix |
+|---|---|---|---|---|
+| ru-winter-tyres | PASS | 27 winter tyres 205/55 R16, each "за шт. · 4 шт. ≈ …": MIRAGE 15 952 ₽, ATTAR 16 228 ₽, Cordiant Snow Cross 2 17 636 ₽ for four (market.yandex.ru) | used sets ("можно б/у") not found: Avito and drom were not reached; 4 searches in 30 min | 1f38ced (ad tag out of links) |
+| ru-buy-dishwasher | PASS | 21 Bosch 45 cm machines from 40 703 ₽ (WB SPV2IKX10E), then 42 076 / 44 832 ₽ | kazan.1000v1.ru «50 778 р.» shown as "currency not shown" | 1f38ced |
+| ru-bike-week | PASS with notes | Nizhny used bikes: Stels 230 5 000 ₽ (vkupiprodai), Rush Hour 27.5 6 700 ₽, BMX 6 900 ₽; WB Stels 4 350 ₽ (was FAIL: ratings as prices) | a listing of transistors (ГТ703, КТ602Б) at 100 ₽ under "may fit" | — |
+| en-bike-week | PASS with notes | 12 Gumtree Manchester bikes £40–60 (KS road bike, Apollo Transfer £58.50 in Egerton) | four links are Gumtree search pages, not the ads; a 2021 Specialized Pitch Expert at £50 not flagged as unlikely | — |
