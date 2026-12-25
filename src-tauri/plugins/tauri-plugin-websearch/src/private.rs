@@ -519,7 +519,9 @@ pub fn clean(fragment: &str) -> String {
     let inline = |name: &str| {
         matches!(name.to_ascii_lowercase().as_str(), "b" | "i" | "em" | "strong" | "u" | "s" | "mark" | "sup" | "sub" | "wbr" | "small" | "abbr" | "font")
     };
-    let no_tags = re(r"(?s)<!--.*?-->|<(/?)([a-zA-Z][a-zA-Z0-9-]*)?[^>]*>").replace_all(fragment, |c: &regex::Captures| {
+    // what a style, script or drawing holds is no text (Gumtree's cards carry their CSS inside the link: it7 12-25)
+    let no_code = re(r"(?is)<style\b.*?</style\s*>|<script\b.*?</script\s*>|<svg\b.*?</svg\s*>").replace_all(fragment, " ");
+    let no_tags = re(r"(?s)<!--.*?-->|<(/?)([a-zA-Z][a-zA-Z0-9-]*)?[^>]*>").replace_all(&no_code, |c: &regex::Captures| {
         match c.get(2) {
             Some(name) if !inline(name.as_str()) => " ",
             _ => "",
@@ -803,6 +805,10 @@ mod tests {
         assert_eq!(super::clean("Ka<b>zan</b> flights"), "Kazan flights");
         assert_eq!(super::clean("$<!-- -->49"), "$49");
         assert_eq!(super::clean("one<br/>two"), "one two");
+        assert_eq!(
+            super::clean("<style>.css-1{display:flex}</style><div>Featured</div><span>1/11</span><div>Mafia Lucky 6 Pro</div><svg><path d=\"M0\"/></svg><div>£30</div>"),
+            "Featured 1/11 Mafia Lucky 6 Pro £30"
+        );
     }
 
     #[test]
