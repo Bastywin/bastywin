@@ -94,6 +94,24 @@ export function shownUrl(url: string): string {
 const SET_WORDS = /комплект|набор|(?<!\d)[2-9]\s*(?:шт|штук|pcs|pieces|tyres|tires)|set of|(?<![\p{L}])пар[аы]?(?![\p{L}])|\bpair\b|\b[2-9]\s*x\b/iu
 const BARE = /^(?:yes|no|true|false|unknown|n\/a|none|да|нет|неизвестно|не указано|не указан[аоы]?|-|—)$/i
 
+const offerWords = (s: string) =>
+  new Set(
+    s
+      .toLowerCase()
+      .replace(/ё/g, 'е')
+      .split(/[^\p{L}\p{N}]+/u)
+      .filter((w) => w.length > 1)
+  )
+
+/** The same offer: the same price, and the shorter name's words (three at least) nearly all in the other. */
+export function sameOffer(a: Lead, b: Lead): boolean {
+  const pa = priceOf(a.facts)?.price
+  if (pa === undefined || pa !== priceOf(b.facts)?.price) return false
+  const [x, y] = [offerWords(a.name), offerWords(b.name)]
+  const [s, l] = x.size <= y.size ? [x, y] : [y, x]
+  return s.size >= 3 && [...s].filter((w) => l.has(w)).length >= s.size * 0.8
+}
+
 export function offerDigest(
   p: Profile,
   all: Lead[],
@@ -131,7 +149,9 @@ export function offerDigest(
   // "meets every condition" is said only of what the page confirms (it7 12-25: listings "not confirmed: adult bike" were
   // listed under it); the rest that look good follow apart
   const fits = good.filter((l) => !l.unknown?.length)
-  const probable = good.filter((l) => l.unknown?.length)
+  // one offer read twice, from its card and from a category page, is listed once, where it meets everything (it11 12-25:
+  // MIRAGE MR-W662 at 4 125 ₽ in both lists)
+  const probable = good.filter((l) => l.unknown?.length && !fits.some((f) => sameOffer(f, l)))
   // fares of the trip on other days; an offer that differs otherwise (another place, a train) is no answer at all
   const other = results.filter((l) => l.differs?.length && l.differs.every(isDateCond) && priceOf(l.facts) && !odd.has(l)).sort((a, b) => apart(a) - apart(b) || cost(a) - cost(b))
   // a trip's ways on the asked days with no fare on the page (a schedule's itineraries): how the trip can be made,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { firmsDigest, offerDigest, shownUrl } from './digest'
+import { firmsDigest, offerDigest, sameOffer, shownUrl } from './digest'
 import { requestChecks } from './conditions'
 import type { Lead, Profile } from '../leads/types'
 
@@ -434,5 +434,18 @@ describe('roubles written «р.» are roubles (it10 12-25: «50 778 р.» "curre
     ], { ru: true, good: 60, queries: 1, pages: 2 })
     expect(text).not.toContain('валюта не указана')
     expect(shownUrl('https://market.yandex.ru/card/x/1?do-waremd5=abc&cpm-adv=1')).toBe('https://market.yandex.ru/card/x/1?do-waremd5=abc')
+  })
+})
+
+describe('one offer from its card and a category page is listed once (it11 12-25: MIRAGE at 4 125 ₽ in both lists)', () => {
+  it('kept where it meets everything', () => {
+    const tyre = (name: string, url: string, unknown: string[]) => lead(name, '4125 ₽', 70, url, { facts: [{ label: 'цена', value: '4125 ₽' }], unknown, meets: unknown.length ? ['205/55 R16'] : ['205/55 R16', 'комплект из 4 штук'] })
+    const card = tyre('Шины зимние MIRAGE MR-W662 205/55 R16 91H шипованная зимняя резина', 'https://market.example/card/1', [])
+    const row = tyre('MIRAGE MR-W662 205/55 R16 91H шипованная зимняя резина', 'https://market.example/category', ['комплект из 4 штук'])
+    expect(sameOffer(card, row)).toBe(true)
+    const text = offerDigest({ must: ['205/55 R16', 'комплект из 4 штук'] } as Profile, [card, row], { ru: true, good: 60, queries: 1, pages: 2 })
+    expect(text).not.toContain('Возможно, подходят')
+    const other = lead('American Airlines: EWR→MIA 12:20–15:39', '182 €', 70, 'https://k.example/2')
+    expect(sameOffer(lead('American Airlines: EWR→MIA 06:00–09:15', '182 €', 70, 'https://k.example/1'), other)).toBe(false)
   })
 })
