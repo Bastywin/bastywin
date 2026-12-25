@@ -105,6 +105,10 @@ function forTrade(text: string, trade: string[]): boolean {
   for (const m of text.matchAll(/(?<![\p{L}])(?:для|for)\s+((?:[\p{L}-]+\s+){0,3}[\p{L}-]+)/giu)) {
     if (words(m[1]).some((w) => /(?:ов|ей|ев|s)$/i.test(w) && trade.includes(stem(w)))) return true
   }
+  // "Все репетиторы в Ростове-на-Дону", "All tutors in Leeds": a directory of the trade (it10 12-25)
+  for (const m of text.matchAll(/(?<![\p{L}])(?:все|all)\s+([\p{L}-]+)/giu)) {
+    if (/(?:ы|и|s)$/i.test(m[1]) && trade.includes(stem(m[1]))) return true
+  }
   return false
 }
 

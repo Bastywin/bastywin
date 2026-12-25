@@ -385,5 +385,7 @@ describe('a cake shop\'s channel is a baker\'s rival (it9 12-25: «Elza.ekler | 
     const elza = 'Elza.ekler | торт Тула @eelzaekler 453 Subscribers Кондитерская Эльза Эклер Свадебные торты с ВАУ-эффектом Десерты, которые становятся частью праздника. Связаться со мной @elzaekler'
     expect(rivalText(elza, ['торт', 'капке', 'выпеч'])).toBe(true)
     expect(rivalText('ПОДСЛУШАНО ТУЛА Городское сообщество. По рекламе: @KseniaShilova', ['торт', 'капке', 'выпеч'])).toBe(false)
+    // a directory of the trade's own people (it10 12-25)
+    expect(rivalText('Все репетиторы в Ростове-на-Дону /Ростов-на-Дону', ['репет', 'англи'])).toBe(true)
   })
 })

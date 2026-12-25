@@ -1356,13 +1356,16 @@ export class FindRunner {
    */
   private async sameName(run: Run, name: string, location: string, facts?: Lead['facts']): Promise<Lead | undefined> {
     // (an itinerary named with its times is one flight at two near prices: see sameFare)
-    const n = firmName(name)
+    // a list page's "(Natl)" or "(used)" after the name is the same car (it10 12-25: a craigslist 2025 RAV4 Hybrid
+    // at $16,950 from the search page and from its ad, two lines)
+    const bare = (s: string) => firmName(s.replace(/\s*\([^)]{1,20}\)\s*/g, ' ').trim())
+    const n = bare(name)
     if (n.length < 4) return undefined
     const town = townKey(location)
     const route = run.profile!.areas.length >= 2 && isRoute(run.brief.description)
     const price = run.profile!.resultKind === 'offer' ? priceOf(facts)?.price : undefined
     for (const l of await this.deps.store.leads(this.runId)) {
-      if (firmName(l.name) !== n) continue
+      if (bare(l.name) !== n) continue
       const lp = price === undefined ? undefined : priceOf(l.facts)?.price
       if (price !== undefined && lp !== undefined && lp !== price && !sameFare(name, price, lp) && !sameUnit(facts, l.facts)) continue
       if (route) return l

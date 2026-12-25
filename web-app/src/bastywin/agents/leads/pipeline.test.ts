@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { authority, firmWords, otherCountry, resumePage, groupShown, homePage, jobAd, notFound, opensPage, plausibleName, sameWords, sectionOfSite } from './pipeline'
+import { authority, firmWords, foreignGroup, otherCountry, resumePage, groupShown, homePage, jobAd, notFound, opensPage, plausibleName, sameWords, sectionOfSite } from './pipeline'
 
 describe('a name that says the model found none (it7 12-25: a lead "N/A" from nhs.uk\'s common cold page)', () => {
   it('is no name', () => {
@@ -106,5 +106,14 @@ describe('a résumé and another country are no partners (it9 12-25)', () => {
     expect(otherCountry('Headingley, North Leeds', ['Leeds, UK'])).toBe(false)
     expect(otherCountry('Leeds, England', ['Leeds, UK'])).toBe(false)
     expect(otherCountry('Denver, CO', ['Denver'])).toBe(false)
+  })
+})
+
+describe('a group in another country is no local group (it10 12-25: Seattle and onliner.by among Perm groups)', () => {
+  it('by a US state, another country or a post-Soviet site', () => {
+    expect(foreignGroup('Сиэтл | Обьявления | Работа | Жилье | Услуги | Seattle WA', 'https://www.facebook.com/groups/955277433592055', ['Пермь'], true)).toBe(true)
+    expect(foreignGroup('Одежда. Обувь. Аксессуары. Стиль - Форум onliner.by', 'https://forum.onliner.by/viewforum.php?f=518', ['Пермь'], true)).toBe(true)
+    expect(foreignGroup('Подслушано Мотовилиха', 'https://t.me/motoviliha25', ['Пермь'], true)).toBe(false)
+    expect(foreignGroup('Leeds Community Forum', 'https://www.facebook.com/groups/227414028829172/', ['Leeds, UK'], false)).toBe(false)
   })
 })

@@ -5,7 +5,7 @@ import type { Prompt } from '../leads/prompts'
 import type { Hit } from '../leads/types'
 import { FindRunner, GOOD_FIT, lookupQuery, offerName, shopsNotRead, townKey, sameFare, retailHost, productName, dayCell, cellInRange, askedDays, weekdaysRuleOut, sameUnit, originLabel, otherTrade, askedDayPrice } from './pipeline'
 import { placeOf } from '../leads/pipeline'
-import { aboutPlan, asPlan, marketOf, namedMarkets, otherMarket, doubtfulNo, focusText, isDateCond, isRoute, isPreference, latinNames, priceNumber, priceOf, seedQueries, wantsToBuy, allowedOnly } from './prompts'
+import { aboutPlan, asPlan, firmMust, marketOf, namedMarkets, otherMarket, doubtfulNo, focusText, isDateCond, isRoute, isPreference, latinNames, priceNumber, priceOf, seedQueries, wantsToBuy, allowedOnly } from './prompts'
 import { nextDaily, parseAt } from './schedule'
 import { durationText, isTaskRequest, taskContext, taskHint, taskMessage, taskOf, taskReply } from '../../tasks'
 import { templateById, templatesFor } from '../../taskTemplates'
@@ -787,5 +787,15 @@ describe('a sentence that prices the asked day (it10 12-25: «На 10 январ
     expect(askedDayPrice('Рейс 28 декабря Пн, цена 1 194 ₽.', jan10)).toBeUndefined()
     expect(askedDayPrice('С 28 декабря по 10 января от 1 194 ₽.', jan10)).toBeUndefined()
     expect(askedDayPrice('На 10 января мест нет.', jan10)).toBeUndefined()
+  })
+})
+
+describe('a firm search keeps the request\'s own "that …" ask (it10 12-25: no condition, seven firms "met every condition")', () => {
+  it('takes the clause when the plan gave none', () => {
+    const d = 'Keep looking for suppliers of cold-pressed olive oil in Spain that export in bulk to the US'
+    expect(firmMust('business', [], d)).toEqual(['export in bulk to the US'])
+    expect(firmMust('business', ['export to US'], d)).toEqual(['export to US'])
+    expect(firmMust('offer', [], d)).toEqual([])
+    expect(firmMust('business', [], 'Найди поставщиков сыра в Казани, которые работают с ресторанами')).toEqual(['работают с ресторанами'])
   })
 })

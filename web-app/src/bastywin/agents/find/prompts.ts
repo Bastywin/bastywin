@@ -302,6 +302,18 @@ export function genericKind(k: string): boolean {
   return GENERIC_KIND.test(k.trim())
 }
 
+/**
+ * A firm search's condition from the request's own "that …" clause when the plan gave none (it10 12-25: "suppliers
+ * of cold-pressed olive oil in Spain that export in bulk to the US" came with no condition, and seven firms "met
+ * every condition" with no word of the US). A request's ask is never lost to the small model's plan.
+ */
+export function firmMust(rk: unknown, must: string[], description: string): string[] {
+  if (rk !== 'business' || must.length) return must
+  const m = description.match(/(?<![\p{L}])(?:that|who|which|которые|который|которая|что)\s+((?:[\p{L}\d'’-]+\s*){2,9})/iu)
+  const clause = m?.[1].replace(/\s+/g, ' ').trim().replace(/[.,;:!?]+$/, '')
+  return clause ? [clause] : must
+}
+
 export function asPlan(x: unknown, brief: Brief): Profile {
   const o = (x ?? {}) as Record<string, unknown>
   const kinds = list(o.kinds, 5).filter((k) => !genericKind(k))
@@ -337,7 +349,7 @@ export function asPlan(x: unknown, brief: Brief): Profile {
     // page that does not repeat it (the task test set: Pobeda's own Moscow-Kazan page was "not Москва, Казань")
     // a wish ranks results instead ("подешевле"); a brand the request names stays ("Bosch")
     // a price limit and dates are checked by code (conditions.ts); the dates are one range, not two dates
-    must: kindOnly(rk === 'offer' ? '' : item, offerMust(rk === 'offer' ? item : '', conds.slice(0, 6), brief.description, places), brief.description, places),
+    must: firmMust(rk, kindOnly(rk === 'offer' ? '' : item, offerMust(rk === 'offer' ? item : '', conds.slice(0, 6), brief.description, places), brief.description, places), brief.description),
     fields: list(o.fields, 4),
     resultKind: rk === 'business' || rk === 'person' || rk === 'offer' ? rk : 'any',
     ...(Object.keys(checks).length ? { checks } : {}),

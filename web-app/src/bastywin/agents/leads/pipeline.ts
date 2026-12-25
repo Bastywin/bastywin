@@ -181,6 +181,23 @@ const COUNTRIES: Array<[RegExp, string]> = [
 const countryOf = (s: string) => COUNTRIES.find(([re]) => re.test(s))?.[1]
 
 /**
+ * A group in another country than a local search's: a US state after a town ("Seattle WA"), another country named,
+ * or, for a Russian request, a site of another post-Soviet country (onliner.by, .kz, .ua).
+ */
+export function foreignGroup(title: string, url: string, areas: string[], ru: boolean): boolean {
+  const ours = [...areas, ru ? 'Россия' : ''].filter(Boolean)
+  if (otherCountry(title.replace(/\s*[|•·]\s*/g, ', '), ours)) return true
+  if (/(?<![\p{L}])[A-Z][a-z]+,?\s+(?:WA|NY|CA|TX|FL|IL|OR|NJ|MA|PA|GA|AZ|CO|NC|OH|MI|VA|MN|NV)(?![\p{L}])/u.test(title) && !ours.some((a) => countryOf(a) === 'us')) return true
+  let host = ''
+  try {
+    host = new URL(url).hostname
+  } catch {
+    // no address
+  }
+  return ru && /\.(?:by|kz|ua|uz|kg|md|am|ge|az|lv|lt|ee)$/i.test(host)
+}
+
+/**
  * A place in another country than the search's, both named (it9 12-25 handyman: an HOA manager in "Mountain Brk, AL",
  * near Leeds, Alabama, was a partner of a handyman in Leeds, UK).
  */
@@ -1342,6 +1359,12 @@ export class LeadRunner {
       ? `r/${sub[1]}`
       : c.title.replace(/\s*[|\-–—]\s*(Facebook|Reddit|LinkedIn|Telegram|Meetup|VK|ВКонтакте)\b.*$/i, '').replace(/^Reddit - Dive into anything$/i, '').trim() || c.title
     const inArea = this.namesArea(run, `${c.title} ${c.snippet} ${c.url}`)
+    // a local service's group in another country, where its area is not named (it10 12-25: «Сиэтл | Объявления |
+    // Seattle WA» and onliner.by's clothes forum among an atelier's Perm groups)
+    if (local && !inArea && foreignGroup(c.title, c.url, run.profile!.areas, /[А-Яа-яЁё]/.test(run.brief.description))) {
+      await this.log('info', `skipped group ${c.title.slice(0, 60)}: in another country`)
+      return
+    }
     // a group of another district of the town ranks below the town's own and the district's (it7 12-25)
     const elsewhere = local ? otherDistrict(c.title, districtOf(run.brief.description, run.profile!.areas[0] ?? '')) : undefined
     // an authority's channel posts its own news: listed, below the residents' own groups (it8 12-25: @admkir63 first)
