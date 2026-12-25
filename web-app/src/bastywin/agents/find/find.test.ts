@@ -3,7 +3,7 @@ import { MemoryStore } from '../leads/memoryStore'
 import { looksLikeList, newRun, urlKey, type Deps } from '../leads/pipeline'
 import type { Prompt } from '../leads/prompts'
 import type { Hit } from '../leads/types'
-import { FindRunner, GOOD_FIT, lookupQuery, offerName, shopsNotRead, townKey, sameFare, retailHost, productName } from './pipeline'
+import { FindRunner, GOOD_FIT, lookupQuery, offerName, shopsNotRead, townKey, sameFare, retailHost, productName, dayCell, cellInRange } from './pipeline'
 import { placeOf } from '../leads/pipeline'
 import { aboutPlan, asPlan, marketOf, namedMarkets, otherMarket, doubtfulNo, focusText, isDateCond, isRoute, isPreference, latinNames, priceNumber, priceOf, seedQueries, wantsToBuy, allowedOnly } from './prompts'
 import { nextDaily, parseAt } from './schedule'
@@ -725,5 +725,16 @@ describe('a shop\'s product is no firm (it6 12-24: an Amazon bottle and "Olive O
     expect(productName('Aceites de las Heras, S. L. U')).toBe(false)
     expect(productName('Grupo Migasa')).toBe(false)
     expect(productName('Bodega 1898')).toBe(false)
+  })
+})
+
+describe('a fare calendar\'s cell (it9 12-25: booking.com "Sun 25" at €103 as a ticket)', () => {
+  it('reads the day of a weekday-and-number cell and judges it against days in one month', () => {
+    expect(dayCell('Sun 25')).toBe(25)
+    expect(dayCell('Сб, 26')).toBe(26)
+    expect(dayCell('Sunday flight 25 Dec')).toBeUndefined()
+    expect(cellInRange(25, { from: '12-27', to: '12-28' })).toBe(false)
+    expect(cellInRange(27, { from: '12-27', to: '12-28' })).toBe(true)
+    expect(cellInRange(2, { from: '12-30', to: '01-03' })).toBe(true)
   })
 })

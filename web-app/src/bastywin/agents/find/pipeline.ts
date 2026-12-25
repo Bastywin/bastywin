@@ -94,6 +94,19 @@ export function lookupQuery(name: string, thing: string | undefined, location: s
  * An offer listed under its poster's name ("mfreeze", "Иван П.": no number, one or two words) is named by the first
  * sentence of its note, when that names the thing. A train or a model ("Ласточка 752") keeps its name.
  */
+/** A fare calendar's cell: a weekday and a day number only ("Sun 25", "Сб, 26"); its day. */
+export function dayCell(name: string): number | undefined {
+  const m = name.trim().match(/^(?:mon|tue|wed|thu|fri|sat|sun|пн|вт|ср|чт|пт|сб|вс)[a-zа-я]*\.?,?\s+(\d{1,2})$/iu)
+  return m ? Number(m[1]) : undefined
+}
+
+/** A calendar cell's day against days asked within one month; across two months it is not judged. */
+export function cellInRange(day: number, r: { from: string; to: string }): boolean {
+  const [fm, fd] = r.from.split('-').map(Number)
+  const [tm, td] = r.to.split('-').map(Number)
+  return fm !== tm || (day >= fd && day <= td)
+}
+
 export function offerName(name: string, note: string, p: Profile): string {
   if (p.resultKind !== 'offer' || aboutPlan(name, p) || /\d/.test(name) || name.trim().split(/\s+/).length > 2) return name
   const first = note
@@ -1001,7 +1014,10 @@ export class FindRunner {
       if (this.genericName(p, name0)) continue
       // a forum's list names the poster ("mfreeze": "Велосипед Scott Voltage YZ1 Disc 2005. Цена 7000"): an offer is
       // named by what it sells (it6 12-24)
-      const name = offerName(name0, e.note ?? '', p)
+      // a fare calendar's cell ("Sun 25" at €103 on booking.com's Tivat - Milan page; it9 12-25): named by the page's
+      // route, its day read against the days asked
+      const cellDay = p.resultKind === 'offer' ? dayCell(name0) : undefined
+      const name = cellDay !== undefined ? `${(page?.title || c.title).split(/\s[|–—-]\s/)[0].trim()} — ${name0}` : offerName(name0, e.note ?? '', p)
       // a part or an accessory named after the thing ("Toyota RAV4 floor mat")
       if (p.resultKind === 'offer' && partName(name, run.brief.description)) {
         offTopic++
@@ -1050,6 +1066,9 @@ export class FindRunner {
         // a size or a year the page itself is about counts for its entries ("посудомоечные машины 45 см")
         return a === 'no' && doubtfulNo(m, /\d/.test(m) ? `${about} ${pageAbout}` : about, p.resultKind === 'business') ? 'unknown' : a
       })
+      if (cellDay !== undefined && checks?.dates && !cellInRange(cellDay, checks.dates)) {
+        for (let i = 0; i < must.length; i++) if (isDateCond(must[i])) said[i] = 'no'
+      }
       const fails = must.filter((_, i) => said[i] === 'no')
       const otherDate = !back && this.otherDate(run, fails, about)
       if (fails.length && !otherDate) {
