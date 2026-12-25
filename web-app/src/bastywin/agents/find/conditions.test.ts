@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { serviceOffer, pickupNear, checkDates, checkNamed, partName, echoes, unechoed, checkPrice, checkTrip, checkYear, codeVerdict, datesIn, isTripCond, namedTokens, priceLimit, requestChecks, requestDates, requestTrip, routeInUrl, withChecks, yearMin, requestSpecs, checkSpec, requestAudience, checkAudience, requestState, checkState, isStateCond, headingSays, requestQuantity, checkQuantity, requestDuration, checkDuration, durationsIn, requestMode, checkMode, isModeCond, requestNear, checkNear, requestBack, isBack, backChecks, dateEvidence, otherCabin } from './conditions'
+import { serviceOffer, pickupNear, checkDates, checkNamed, partName, echoes, unechoed, checkPrice, checkTrip, checkYear, codeVerdict, datesIn, isTripCond, namedTokens, priceLimit, requestChecks, requestDates, requestTrip, routeInUrl, withChecks, yearMin, requestSpecs, checkSpec, requestAudience, checkAudience, requestState, checkState, isStateCond, headingSays, requestQuantity, checkQuantity, requestDuration, checkDuration, durationsIn, requestMode, checkMode, isModeCond, requestNear, checkNear, requestBack, isBack, backChecks, dateEvidence, otherCabin, siblingKind } from './conditions'
 import { asPlan, isDateCond, offerMust, requestQuery, seedQueries, specificItem } from './prompts'
 
 const OWNER = 'Find me tickets from Dubrovnik or Tivat on days December 26th through December 30th to any European city that are under 100 euro.'
@@ -727,5 +727,24 @@ describe('a dearer cabin than asked (it8 12-25: a business-class route page as a
     expect(otherCabin('Business class JFK to MIA $815', 'Business class flight New York to Miami on January 10')).toBe(false)
     expect(otherCabin('Аэрофлот SU 1278 бизнес-класс 25 000 ₽', 'Билет Москва — Казань 10 января')).toBe(true)
     expect(otherCabin('Аэрофлот SU 1278 эконом 6 735 ₽', 'Билет Москва — Казань 10 января')).toBe(false)
+  })
+})
+
+describe('what a bike list sells beside bikes (it9 12-25: a battery and a Segway among adult bikes)', () => {
+  it('a thing made for the asked one is an accessory', () => {
+    const req = 'Ищу велосипед очень дёшево: взрослый, можно б/у, в Нижнем Новгороде, до 7000 рублей.'
+    expect(partName('Аккумулятор для велосипеда ALX072-01', req)).toBe('Аккумулятор')
+    expect(partName('Детское кресло для велосипеда', req)).toBe('Детское кресло')
+    expect(partName('Велосипед для взрослых Stels', req)).toBeUndefined()
+    expect(partName('Lock for a bike, D-lock', 'cheap adult bike in Manchester')).toBe('Lock')
+    expect(partName('Bike for adults, 26 inch', 'cheap adult bike in Manchester')).toBeUndefined()
+  })
+  it('another kind in the page\'s heading is not the thing', () => {
+    const heading = 'Велосипеды и самокаты — купить б/у в Нижнем Новгороде'
+    expect(siblingKind('Электросамокат Segway-Ninebot KickScooter Max G2', 'велосипед', heading)).toBe('самок')
+    expect(siblingKind('Велосипед горный Hot Wolf', 'велосипед', heading)).toBeUndefined()
+    expect(siblingKind('Электровелосипед Kugoo V3 pro', 'велосипед', heading)).toBeUndefined()
+    expect(siblingKind('Stels Navigator 600', 'велосипед', heading)).toBeUndefined()
+    expect(siblingKind('Электросамокат Kugoo', 'велосипед', 'Самокаты Нижний Новгород')).toBeUndefined()
   })
 })

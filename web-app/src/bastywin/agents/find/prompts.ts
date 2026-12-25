@@ -747,6 +747,8 @@ export function priceOf(facts: Array<{ label: string; value: string }> | undefin
   // a limit is no price: "до 200 евро" is the request written back (it8 12-25, "Trip.com — до 200 евро")
   if (!value || /^\s*(?:до|не\s+(?:дороже|более|больше)|up\s+to|under|below|less\s+than|max(?:imum)?|no\s+more\s+than)\s/iu.test(value)) return undefined
   const price = priceNumber(value)
+  // a bare small number is a rating or a score, not a price ("3.00" in a shop directory's price field; it9 12-25)
+  if (price < 10 && !/[\p{L}$€£₽¥₹₴₸₺]/u.test(value)) return undefined
   return Number.isFinite(price) && price > 0 ? { value, price } : undefined
 }
 

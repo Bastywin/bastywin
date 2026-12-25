@@ -20,7 +20,7 @@ import { redditAge } from '../leads/clients'
 import type { Candidate, Contact, Hit, Lead, Profile, Run, RunEvent } from '../leads/types'
 import { aboutPlan, anglesPrompt, asPlan, doubtfulNo, focusText, isRoute, isDateCond, isRu, otherMarket, offerMust, planWords, wantsToBuy, listPrompt, moneyIn, readFacts, placeQueries, planPrompt, priceOf, resultPrompt, seedQueries, summaryPrompt, triagePrompt, withPrice } from './prompts'
 import { nextDaily } from './schedule'
-import { GROUND_FACT, backChecks, otherCabin, serviceOffer, pickupNear, checkNear, isUsed, checkAudience, checkDates, checkPrice, checkTrip, codeChecked, codeVerdict, echoes, isBack, isPriceCond, partName, routeInUrl, unechoed, type Checks, type Verdict } from './conditions'
+import { GROUND_FACT, backChecks, otherCabin, serviceOffer, siblingKind, pickupNear, checkNear, isUsed, checkAudience, checkDates, checkPrice, checkTrip, codeChecked, codeVerdict, echoes, isBack, isPriceCond, partName, routeInUrl, unechoed, type Checks, type Verdict } from './conditions'
 import { blockPage, botPageQuery, queryKey, uselessQuery } from './queries'
 import { firmsDigest, oddPrice, offerDigest } from './digest'
 import { entryLink } from './links'
@@ -996,6 +996,12 @@ export class FindRunner {
       // a part or an accessory named after the thing ("Toyota RAV4 floor mat")
       if (p.resultKind === 'offer' && partName(name, run.brief.description)) {
         offTopic++
+        continue
+      }
+      // another kind the page sells beside the asked one ("Велосипеды и самокаты": an e-scooter is no bike)
+      const sibling = p.resultKind === 'offer' && p.item ? siblingKind(name, p.item, `${c.title} ${page?.title ?? ''}`) : undefined
+      if (sibling) {
+        await this.log('info', `skipped ${name} (listed on ${domainOf(c.url)}): another kind of thing (${sibling}…), not ${p.item}`)
         continue
       }
       // checked like a page of its own: a condition it fails drops it (and the search for it)

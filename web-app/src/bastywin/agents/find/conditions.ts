@@ -623,7 +623,19 @@ function tailPart(name: string): string | undefined {
   return last
 }
 
+// "Аккумулятор для велосипеда", "Lock for bike": a thing made for the asked one (it9 12-25: a battery among adult bikes)
+function forPart(name: string, request: string): string | undefined {
+  const m = name.match(/^([\p{L}-]+(?:\s+[\p{L}-]+)?)\s+(?:для|for(?:\s+(?:a|an|the|your))?)\s+([\p{L}-]+)/iu)
+  if (!m) return undefined
+  const low = request.toLowerCase().replace(/ё/g, 'е')
+  const stem = (w: string) => w.toLowerCase().replace(/ё/g, 'е').slice(0, Math.max(4, Math.min(5, w.length - 1)))
+  const first = m[1].split(/\s+/)[0]
+  return low.includes(stem(m[2])) && !low.includes(stem(first)) ? m[1] : undefined
+}
+
 export function partName(name: string, request: string): string | undefined {
+  const forThing = forPart(name, request)
+  if (forThing) return forThing
   const head = componentHead(name) ?? tailPart(name)
   const same = (t: string) => t.toLowerCase().replace(/tire/g, 'tyre')
   if (head && !same(request).includes(same(head).replace(/[^\p{L}]/gu, '').slice(0, 4))) return head
@@ -1399,6 +1411,24 @@ export function unechoed(note: string, conds: string[], checks?: Checks): string
 const CABIN = /(?<![\p{L}])(?:business|first|premium)[\s-]+(?:class|cabin|economy)(?![\p{L}])|(?<![\p{L}])(?:бизнес|комфорт|первый)[\s-]*класс\p{L}*|(?<![\p{L}])бизнес(?:-|\s)?класс\p{L}*/iu
 export function otherCabin(text: string, request: string): boolean {
   return CABIN.test(text) && !CABIN.test(request) && !/(?<![\p{L}])(?:business|first class|бизнес)(?![\p{L}])/iu.test(request)
+}
+
+/**
+ * Another kind of thing a list page sells beside the asked one, by its heading ("Велосипеды и самокаты"): an entry
+ * named after that kind and not the asked one is not the thing (it9 12-25: a Segway e-scooter among adult bikes).
+ */
+export function siblingKind(name: string, item: string, heading: string): string | undefined {
+  const stem = (w: string) => w.toLowerCase().replace(/ё/g, 'е').slice(0, 5)
+  const own = stem(item.split(/\s+/)[0] ?? '')
+  if (own.length < 4) return undefined
+  const low = name.toLowerCase().replace(/ё/g, 'е')
+  if (low.includes(own)) return undefined
+  const kinds = new Set<string>()
+  for (const m of heading.toLowerCase().replace(/ё/g, 'е').matchAll(/(\p{L}{4,})\s*(?:,|и|and|&|\/)\s*(\p{L}{4,})/gu)) {
+    if (stem(m[1]) !== own && stem(m[2]) !== own) continue
+    for (const w of [m[1], m[2]]) if (stem(w) !== own) kinds.add(stem(w))
+  }
+  return [...kinds].find((k) => low.includes(k))
 }
 
 const STATE_COND = /^(?:б\/у|бу|б\.у\.|used|new|brand new|pre-?owned|second-?hand|refurbished|нов\p{L}*|подержанн\p{L}*|восстановленн\p{L}*)$/iu
