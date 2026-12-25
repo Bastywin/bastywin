@@ -219,6 +219,8 @@ describe('conditions the code checks (owner 12-24: his ticket task kept 1 result
     expect(partName('Huffy Rock Creek 26 inch Mountain Bike - 56301P7 (Blue)', bike)).toBeUndefined()
     expect(partName('Adult mountain bike with lights', bike)).toBeUndefined()
     expect(partName('Michelin Alpin 6 205/55 R16 winter tyres', 'winter tires 205/55 R16 near Denver')).toBeUndefined()
+    expect(partName('Шины новые 28 дюймов', 'Ищу велосипед очень дёшево: взрослый, можно б/у')).toBeTruthy()
+    expect(partName('Шины зимние 205/55 R16 Nordman', 'Нужны зимние шины 205/55 R16')).toBeUndefined()
     expect(partName('Seat covers for RAV4', 'seat covers for a Toyota RAV4')).toBeUndefined()
     // a route in airport or city codes (it3: aviasales' Kazan → Moscow page kept for Moscow → Kazan)
     const mk = { from: ['Москва'], to: ['Казань'] }
@@ -300,11 +302,17 @@ describe('who the thing is for (it5 12-24: an adult bike search kept a 20" child
   const BIKE = 'Ищу велосипед очень дёшево: взрослый, можно б/у, в Нижнем Новгороде, до 7000 рублей. Поищи для меня в течение недели.'
   it('reads it off the request and checks the offer\'s own words', () => {
     const a = requestAudience(BIKE)!
-    expect(a).toEqual({ cond: 'взрослый', who: 'adult' })
+    expect(a).toEqual({ cond: 'взрослый', who: 'adult', wheels: true })
     expect(checkAudience(a, 'Велосипед детский Stels Pilot 20"')).toBe('no')
     expect(checkAudience(a, 'Велосипед подростковый 24')).toBe('no')
     expect(checkAudience(a, 'Велосипед складной взрослый')).toBe('yes')
     expect(checkAudience(a, 'Велосипед городской Stels Navigator')).toBe('unknown')
+    // a child's wheels, not a frame size (it8 12-25)
+    const bike = requestAudience('Ищу велосипед очень дёшево: взрослый, можно б/у')!
+    expect(checkAudience(bike, 'NovaTrack Prime 16" 5 000 ₽')).toBe('no')
+    expect(checkAudience(bike, 'Stels Navigator 500, рама 16", колёса 26"')).toBe('unknown')
+    expect(checkAudience(bike, 'Велосипед складной 20 дюймов')).toBe('unknown')
+    expect(checkAudience(requestAudience('an adult dishwasher')!, 'Bosch 16 in')).toBe('unknown')
     expect(requestAudience('Нужен самокат для ребёнка 7 лет')).toMatchObject({ who: 'child' })
     expect(requestAudience('Нужны зимние шины 205/55 R16')).toBeUndefined()
     const checks = requestChecks(BIKE, ['до 7000 рублей'], 'велосипед', ['Нижний Новгород'], (w) => w === 'б/у')

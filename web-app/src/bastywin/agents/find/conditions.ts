@@ -21,7 +21,7 @@ export type Named = { cond: string; tokens: string[] }
 /** A size the request asks for: a tyre size ("205/55 R16" = [205, 55, 16]) or a number with its unit ("шириной 45 см"). */
 export type Spec = { cond: string; unit: string; values: number[]; dim?: string }
 /** Who the thing is for, when the request says it: "взрослый велосипед" is no children's bike. */
-export type Audience = { cond: string; who: 'adult' | 'child' }
+export type Audience = { cond: string; who: 'adult' | 'child'; wheels?: boolean }
 /** New or used, when the request asks for one of them only ("куплю б/у iPhone", "a brand new RAV4"). */
 export type State = { want: 'used' | 'new' }
 export type Quantity = { cond: string; n: number }
@@ -595,7 +595,7 @@ const PART =
 // a component named first: "Цепь KMC X9 9ск 106 зв", "8 Pcs Disc Brake Pads for Mountain Bike" (it8 12-25: both the
 // cheapest "bikes"); "Велосипед с дисковыми тормозами" names the bike first
 const COMPONENT =
-  /^(?:цеп[ьи]|кассет\p{L}*|звезд\p{L}*|втулк\p{L}*|тормоз\p{L}*|колодк\p{L}*|переключател\p{L}*|манетк\p{L}*|шатун\p{L}*|педал\p{L}*|руль|рул[яи]|вилк\p{L}*|обод\p{L}*|спиц\p{L}*|покрышк\p{L}*|седл\p{L}*|рам[аыу]|грипс\p{L}*|трос\p{L}*|chains?|cassettes?|sprockets?|hubs?|brakes?|brake|pads?|derailleurs?|shifters?|cranks?(?:sets?)?|pedals?|handlebars?|forks?|rims?|spokes?|tyres?|tires?|inner|tubes?|saddles?|frames?|grips?|cables?|disc|rotors?|bottom|wheelsets?)$/iu
+  /^(?:цеп[ьи]|кассет\p{L}*|звезд\p{L}*|втулк\p{L}*|тормоз\p{L}*|колодк\p{L}*|переключател\p{L}*|манетк\p{L}*|шатун\p{L}*|педал\p{L}*|руль|рул[яи]|вилк\p{L}*|обод\p{L}*|спиц\p{L}*|покрышк\p{L}*|седл\p{L}*|рам[аыу]|грипс\p{L}*|трос\p{L}*|шин[аыу]?|покрышк\p{L}*|камер[аыу]?|колес[аоу]?|колёс[аоу]?|багажник\p{L}*|крыл[оья]\p{L}*|фонар\p{L}*|насос\p{L}*|замок|замк[иа]|шлем\p{L}*|подножк\p{L}*|звонок|корзин\p{L}*|перчатк\p{L}*|chains?|cassettes?|sprockets?|hubs?|brakes?|brake|pads?|derailleurs?|shifters?|cranks?(?:sets?)?|pedals?|handlebars?|forks?|rims?|spokes?|tyres?|tires?|inner|tubes?|saddles?|frames?|grips?|cables?|disc|rotors?|bottom|wheelsets?)$/iu
 function componentHead(name: string): string | undefined {
   const words = name
     .replace(/^\s*(?:\d+\s*(?:pcs|pc|шт\.?|x)?|(?:a\s+)?(?:pair|set)\s+of|комплект|набор|пара)\s+/i, '')
@@ -756,9 +756,17 @@ const ADULT_ASK = /(?<![\p{L}])(?:взросл\p{L}*|для\s+взросл\p{L}*
 export function requestAudience(description: string): Audience | undefined {
   const a = description.match(ADULT_ASK)
   const c = description.match(CHILD)
-  if (a && !c) return { cond: a[0], who: 'adult' }
-  if (c && !a) return { cond: c[0], who: 'child' }
+  const wheels = BIKE.test(description) ? { wheels: true } : {}
+  if (a && !c) return { cond: a[0], who: 'adult', ...wheels }
+  if (c && !a) return { cond: c[0], who: 'child', ...wheels }
   return undefined
+}
+
+const BIKE = /(?<![\p{L}])(?:велосипед\p{L}*|велик\p{L}*|bikes?|bicycles?|cycles?)(?![\p{L}])/iu
+// a bike's wheels of 12-18 inches are a child's ("Шины новые 28 дюймов" is not one; a frame of 16" is an adult's size)
+const KID_WHEEL = /(?<![\p{N}.,])(?:12|14|16|18)\s*(?:"|″|''|-?дюйм\p{L}*|-?inch(?:es)?|in(?![\p{L}]))/giu
+function kidWheels(text: string): boolean {
+  return [...text.matchAll(KID_WHEEL)].some((m) => !/(?:рам\p{L}*|frame|размер|size)\s*:?\s*$/iu.test(text.slice(Math.max(0, (m.index ?? 0) - 12), m.index)))
 }
 
 /**
@@ -766,8 +774,9 @@ export function requestAudience(description: string): Audience | undefined {
  * audience only = no; naming this one = yes; neither = unknown (most adult bikes never say "adult").
  */
 export function checkAudience(a: Audience, text: string): Verdict {
-  const child = CHILD.test(text)
   const adult = ADULT.test(text)
+  // NovaTrack Prime 16" listed as an adult bike (it8 12-25)
+  const child = CHILD.test(text) || Boolean(a.wheels && !adult && kidWheels(text))
   if (a.who === 'adult') return adult ? 'yes' : child ? 'no' : 'unknown'
   return child ? 'yes' : adult ? 'no' : 'unknown'
 }
