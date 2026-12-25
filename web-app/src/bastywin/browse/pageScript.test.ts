@@ -23,6 +23,20 @@ beforeEach(() => {
 })
 
 describe('page script', () => {
+  it('a listing card link keeps its heading first and 280 characters (Gumtree cards wrap title + description)', () => {
+    const desc = 'Ladies Reebok Paris Brand bicycle , suit someone 5ft 6 and above approx, 17 inch Aluminium frame with front suspension forks, 26 inch Alloy wheels'
+    document.body.innerHTML += `<a data-q="search-result-anchor" href="/p/city-bikes/cheap-ladies/15117263"><article><div>1/</div><div>9</div>
+      <h2 data-q="tile-title">Cheap Ladies, city/commuter bike in used but fully working condition</h2>
+      <p data-q="tile-description">${desc}</p><div>£45</div><div>Manchester</div></article></a>`
+    const s = run<Snapshot>(pageCall('snapshot'))
+    const card = s.links.find((l) => l.href.endsWith('/p/city-bikes/cheap-ladies/15117263'))!
+    expect(card.text.startsWith('Cheap Ladies, city/commuter bike in used but fully working condition | ')).toBe(true)
+    expect(card.text).toContain('Ladies Reebok Paris Brand bicycle')
+    expect(card.text.length).toBeLessThanOrEqual(280)
+    const short = s.links.find((l) => l.href.endsWith('/repetitor/p/LarkinAV/'))!
+    expect(short.text).toBe('Андрей Викторович Ларькин')
+  })
+
   it('snapshots what a person sees: text, links, fields with labels and options, buttons', () => {
     const s = run<Snapshot>(pageCall('snapshot'))
     expect(s.title).toBe('Find a tutor')

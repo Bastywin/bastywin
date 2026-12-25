@@ -149,7 +149,13 @@ export function bwPage(cmd: PageCmd, arg?: any): string {
       const key = href + '|' + text
       if (seenLink.has(key)) continue
       seenLink.add(key)
-      links.push({ id: idOf(a), text: text.slice(0, 140), href })
+      // (12-25, rixtrema-42 it11 en-bike-week) a listing card's link wraps the whole card - "1/ | 9 | <title> |
+      // <description> | £45 | Manchester" on Gumtree: its heading goes first and the card keeps 280 characters, so the
+      // title and the words of the description a row may be named by survive the cut (ownLinks reads up to 280)
+      const head = a.querySelector('h1, h2, h3, h4, [data-q$="title"], [itemprop="name"]')
+      const title = head ? textOf(head) : ''
+      if (title && text.length > 140) text = title + ' | ' + text.replace(title, '').replace(/^[\s|]+/, '')
+      links.push({ id: idOf(a), text: text.slice(0, title ? 280 : 140), href })
       if (links.length >= maxLinks) break
     }
     const fields: any[] = []
