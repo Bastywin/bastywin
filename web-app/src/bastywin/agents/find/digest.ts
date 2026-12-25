@@ -67,8 +67,8 @@ export function offerDigest(
   // shortest first, apart from the offers (it6 12-24)
   const dates = p.checks?.dates?.text
   const longest = (l: Lead) => Math.max(0, ...durationsIn(`${l.name} ${l.what} ${(l.facts ?? []).map((f) => f.value).join(' ')}`)) || Infinity
-  const ways = p.checks?.trip
-    ? results.filter((l) => !priceOf(l.facts) && !l.differs?.length && (!dates || (l.meets ?? []).includes(dates))).sort((a, b) => longest(a) - longest(b))
+  const ways = p.checks?.trip && dates
+    ? results.filter((l) => !priceOf(l.facts) && !l.differs?.length && (l.meets ?? []).includes(dates)).sort((a, b) => longest(a) - longest(b))
     : []
   const unsure = results
     .filter((l) => (l.fit < o.good || odd.has(l)) && !l.differs?.length && !ways.includes(l))

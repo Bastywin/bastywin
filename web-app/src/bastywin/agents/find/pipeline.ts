@@ -951,7 +951,7 @@ export class FindRunner {
       // a way to make the trip on the asked days, from a schedule that shows no fares (exa.ai's itineraries, an
       // airport's departures board): kept to show how the trip can be made, below the priced offers (it6 12-24: ten
       // Dubrovnik-Milan itineraries on December 26-28, four under five hours, were dropped for want of a price)
-      const onDays = !p.checks?.dates || must.some((m, i) => isDateCond(m) && said[i] === 'yes')
+      const onDays = Boolean(p.checks?.dates) && must.some((m, i) => isDateCond(m) && said[i] === 'yes')
       const way = Boolean(trip) && p.resultKind === 'offer' && onDays && (checkTrip(trip!, about) === 'yes' || checkTrip(trip!, pageAbout) === 'yes')
       // an offer needs its price: a directory of firms with ratings lists no offers
       const isOffer = p.resultKind !== 'offer' || Boolean(priceOf(facts) ?? moneyIn(note)) || way
