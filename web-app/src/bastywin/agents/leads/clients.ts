@@ -136,9 +136,32 @@ export function districtOf(description: string, area = ''): string | undefined {
   // the plan's area "Пермь, Мотовилиха": a part of the town that the request itself names ("в Мотовилихе"; it7 12-25,
   // no group of the district was searched), not a region, a state or a country
   const part = area.split(',')[1]?.trim() ?? ''
-  if (!/^[A-ZА-ЯЁ][\p{L}-]+(?:\s[A-ZА-ЯЁ][\p{L}-]+)?$/u.test(part) || /^[A-Z]{2}$/.test(part) || REGION_WORD.test(part) || US_STATE.test(part) || isCountry(part)) return undefined
   const low = (x: string) => x.toLowerCase().replace(/ё/g, 'е')
+  if (!/^[A-ZА-ЯЁ][\p{L}-]+(?:\s[A-ZА-ЯЁ][\p{L}-]+)?$/u.test(part) || /^[A-Z]{2}$/.test(part) || REGION_WORD.test(part) || US_STATE.test(part) || isCountry(part))
+    return partAfterTown(description, area.split(',')[0].trim())
   return low(description).includes(low(part).slice(0, Math.max(4, part.length - 2))) ? part : undefined
+}
+
+/**
+ * A part of the town the request names right after it, when the plan kept the town alone ("в Перми, в Мотовилихе"
+ * with the plan's area "Пермь": it8 12-25, again no group of the district searched): in its own form, guessed from
+ * the case («Мотовилихе» -> «Мотовилиха», «Сормове» -> «Сормово», «Марьине» -> «Марьино»).
+ */
+function partAfterTown(description: string, town: string): string | undefined {
+  if (town.length < 3) return undefined
+  // the town as the request writes it, in any case: its first word's start, then as many words as it has
+  const words = town.split(/\s+/)
+  const stem = words[0].toLowerCase().replace(/ё/g, 'е').slice(0, Math.max(3, Math.min(4, words[0].length - 1)))
+  const at = description.toLowerCase().replace(/ё/g, 'е').search(new RegExp(`(?<![\\p{L}])${stem.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'u'))
+  if (at < 0) return undefined
+  const m = description.slice(at).match(new RegExp(`^(?:[\\p{L}-]+\\s+){${words.length - 1}}[\\p{L}-]+[,\\s]+(?:в|во|на)\\s+([А-ЯЁ][а-яё-]{3,}(?:\\s[А-ЯЁ][а-яё-]+)?)`, 'u'))
+  // a region is no part of the town ("в Казани, в Татарстане", "в Чувашии", "в Подмосковье")
+  if (!m || REGION_WORD.test(m[1]) || isCountry(m[1]) || /(?:стан[еа]?|ии|ье)$/.test(m[1]) || /^(?:Подмосков|Ленобласт|Кубан|Крым|Урал|Сибир|Поволж|Приморь|Забайкаль)/.test(m[1])) return undefined
+  const w = m[1]
+  if (/[а-яё]ой$/.test(w)) return w.replace(/ой$/, 'ая')
+  if (/(?:ов|ев|ёв|ин|ын)е$/.test(w)) return w.replace(/е$/, 'о')
+  if (/е$/.test(w)) return w.replace(/е$/, 'а')
+  return w
 }
 const REGION_WORD = /(?<![\p{L}])(?:област|кра[йя]|республик|округ|region|county|province|oblast|state)/iu
 const US_STATE =

@@ -60,6 +60,15 @@ describe('a list of businesses like ours', () => {
     const firm = { sellerKinds: ['retirement consulting'] } as unknown as Profile
     expect(listOfRivals('Top retirement consultants in Chicago', firm)).toBe(false)
   })
+
+  it('a business directory page that names the trade lists rivals (it8 12-25: yell.ru "ТОП ателье Перми")', () => {
+    const atelier = { offer: 'ремонт и пошив одежды', sellerKinds: ['ателье по ремонту одежды'], rivalNames: ['швейная мастерская'], buyerKind: 'person', areas: ['Пермь'], segments: ['жители Мотовилихи'] } as unknown as Profile
+    const ask = 'У меня ателье по ремонту одежды в Перми, в Мотовилихе.'
+    expect(listOfRivals('ТОП-20 ателье Перми — рейтинг', atelier, 'https://www.yell.ru/perm/top/atele/', ask)).toBe(true)
+    // not a directory: a page may still be about something else that names the trade
+    expect(listOfRivals('ТОП-20 ателье Перми — рейтинг', atelier, 'https://vk.com/wall-1_2', ask)).toBe(false)
+    expect(listOfRivals('Управляющие компании Перми', atelier, 'https://www.yell.ru/perm/top/uk/', ask)).toBe(false)
+  })
 })
 
 describe('one forum thread', () => {

@@ -323,3 +323,15 @@ describe('kindergartens send a school tutor no one (it7 12-25: 19 kindergartens 
   })
 })
 
+describe('a district the request names after its town (it8 12-25: plan area "Пермь" only)', () => {
+  it('reads it off the request in its own form', async () => {
+    const { districtOf } = await import('./clients')
+    const atelier = 'У меня ателье по ремонту одежды в Перми, в Мотовилихе. Хочу найти клиентов в своём районе'
+    expect(districtOf(atelier, 'Пермь')).toBe('Мотовилиха')
+    expect(districtOf('Я мастер маникюра в Нижнем Новгороде, в Сормове', 'Нижний Новгород')).toBe('Сормово')
+    expect(districtOf('Репетитор в Москве, в Марьине', 'Москва')).toBe('Марьино')
+    expect(districtOf('Пекарня в Туле, на Пролетарской', 'Тула')).toBe('Пролетарская')
+    expect(districtOf('Я репетитор по английскому для детей в Ростове-на-Дону. Хочу найти клиентов', 'Ростов-на-Дону')).toBeUndefined()
+    expect(districtOf('Клининг в Казани, в Татарстане', 'Казань')).toBeUndefined()
+  })
+})

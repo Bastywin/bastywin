@@ -404,9 +404,14 @@ export function placeOf(location: string | undefined): string {
 }
 
 /** A list page titled for the seller's own kind, for a business that serves private people (its profile names rivals). */
-export function listOfRivals(title: string, profile: Profile): boolean {
+export function listOfRivals(title: string, profile: Profile, url = '', description = ''): boolean {
   if (!profile.rivalNames) return false
-  return competitorText(title, profile.sellerKinds) || competitorText(title, profile.rivalNames) || titleOfTrade(title, profile)
+  if (competitorText(title, profile.sellerKinds) || competitorText(title, profile.rivalNames) || titleOfTrade(title, profile)) return true
+  // a business directory's page that names the trade at all ("ТОП ателье Перми" on yell.ru): its entries are rivals
+  // (it8 12-25: four of its ateliers looked up across 20 directory pages, the district's groups never searched)
+  if (!url || !servesPrivatePeople(profile) || !DIRECTORY.test(domainOf(url))) return false
+  const have = new Set(title.split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3).map((w) => w.toLowerCase().replace(/ё/g, 'е').slice(0, 5)))
+  return tradeStems(profile, description).some((s) => have.has(s))
 }
 
 /** "Parametric Portfolio Associates, LLC" and "parametric portfolio associates" are one firm. */
@@ -880,7 +885,7 @@ export class LeadRunner {
     if (!batch.length) return false
     // a list whose search title already names businesses like ours ("Маникюр в Самаре — 2ГИС") is not opened: it3
     // 12-24 opened 23 such directories in one run (a site window each) to skip them after reading
-    const rivals = batch.filter((c) => c.kind === 'list' && listOfRivals(c.title, run.profile!))
+    const rivals = batch.filter((c) => c.kind === 'list' && listOfRivals(c.title, run.profile!, c.url, run.brief.description))
     for (const c of rivals) await this.log('info', `skipped ${c.url}: a list of businesses like ours`)
     batch.splice(0, batch.length, ...batch.filter((c) => !rivals.includes(c)))
     if (!batch.length) return true
@@ -1325,7 +1330,7 @@ export class LeadRunner {
     // for a business that serves private people, a list of businesses like it ("Лучшие салоны красоты Казани") lists
     // its rivals, not its clients (12-23 test: the salon's asks brought ten such lists and their names were looked up
     // one by one). Only then: a firm that sells to firms may name its buyers' kind among its own.
-    if (listOfRivals(`${c.title} ${page.title}`, run.profile!)) {
+    if (listOfRivals(`${c.title} ${page.title}`, run.profile!, c.url, run.brief.description)) {
       await this.log('info', `skipped ${c.url}: a list of businesses like ours`)
       return
     }
