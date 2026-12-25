@@ -1,6 +1,7 @@
 import { shortName } from '../../sales/taskMessages'
 import { partnerNote } from './clients'
-import { servesPrivatePeople } from './places'
+import { asksGroupsOnly, servesPrivatePeople } from './places'
+import { boardsLine } from './boards'
 import type { Lead, Run } from './types'
 
 /**
@@ -50,5 +51,8 @@ export function leadsDigest(run: Run, leads: Lead[], ru: boolean): string {
   // channel's news, not its chat's questions: tried on Krasnodar's channels 12-24)
   if (forPeople && !people.length && groups.length)
     lines.push(ru ? 'Люди спрашивают внутри этих чатов и групп: вступите в них и отвечайте на вопросы.' : 'People ask inside these groups and chats: join them and answer the questions.')
+  // the order boards of the trade, named from what the app knows (not when only groups were asked for)
+  const boards = forPeople && run.profile && !asksGroupsOnly(run.brief.description) ? boardsLine(run.brief.description, run.profile.areas, ru) : ''
+  if (boards) lines.push(boards)
   return lines.join('\n')
 }
