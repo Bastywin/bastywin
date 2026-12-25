@@ -305,3 +305,11 @@ asked currency, bicycle = bike, helmet = accessory), a113532.
 | ru-atelier-district-posts | FAIL | 14 Perm-wide groups (prm301, permyaky59, Подслушано Пермь, барахолки, мамы), one atelier as a company, 12 posts | still no Мотовилиха group searched (the plan kept "Пермь" alone); yell.ru's "top ateliers" list mined and 4 rival ateliers looked up across ~20 directory pages | f19e693 (district read after the town; a directory page of the trade is a rivals list) |
 | ru-tutor-parent-posts | PASS with notes | 16 Rostov groups: МамаЧат, mamy_rostova, Подслушано, school40rostov, school6_rostov, Школа № 43, Городской родительский комитет; 12 posts | kindergartens (Фея, № 288) as partners of a tutor for school pupils; a "подготовка к школе" group (a rival) among parents' groups; VK groups at 44 (VK asked for a human check) | 5219e4c (preschool partners only when small children are asked) |
 
+
+### batch 4 (local services: cleaning, nails, bakery, handyman)
+| case | verdict | what it gave | why not a top agent's answer | fix |
+|---|---|---|---|---|
+| ru-cleaning-messages | PASS with notes | 14 Kazan groups, 10 estate agencies as partners, 5 posts + 5 messages | one letter addressed to hr@abdev.ru; gendered «я обратил» / «я видела» although the sender writes «у нас» (flagged, not rewritten in 2 rounds); post checks asked for the words "небол, клини, компа, челов" | fe421c8 (no offers to hr@/noreply@; 3 rewrite rounds; business words are no trade words) |
+| ru-nails-clients | PASS with notes | 15 Samara groups, fitness/yoga studios as partners; no drafts (none asked) | admkir63, the district administration's channel, ranked first among residents' groups | open |
+| ru-bakery-messages | PASS with notes | 7 Tula groups, 9 wedding/party agencies as partners, 1 post + 9 messages | several drafts kept flagged problems (no question at the end, «я увидел», «вы упомянули»); a tour operator among the partners | fe421c8 (3 rewrite rounds) |
+| en-handyman-messages | FAIL | 8 leads: letting agents, property managers, private landlords' names from Unipol; one group (Leeds Rentals) | the model's profile made a handyman for homeowners a B2B service: letting agents labelled "people looking", landlords looked up by name, no residents' groups | 3896cd6 (the request's own "I'm a…" trade wins over the profile; firm names are businesses) |
