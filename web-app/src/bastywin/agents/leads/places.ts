@@ -349,8 +349,12 @@ export function servesPrivatePeople(profile: Profile): boolean {
  * those who send such a business clients. Rivals, job titles and vague wishes are left out; the person still sees and
  * can change it all before the search starts.
  */
-export function privatePeopleProfile(profile: Profile, ru: boolean, groupsOnly = false): Profile {
-  const usable = (s: string) => !competitorText(s, profile.sellerKinds) && !staffSegment(s)
+export function privatePeopleProfile(profile: Profile, ru: boolean, description = ''): Profile {
+  const groupsOnly = asksGroupsOnly(description)
+  // a school pupils' service: kindergartens send it no one, the added partner kinds included (it9 12-25: 9
+  // kindergartens were partners of a tutor for grades 5-11 and adults after cleanProfile had dropped them)
+  const preschoolOff = SCHOOL_AGE.test(description) && !PRESCHOOL.test(description)
+  const usable = (s: string) => !competitorText(s, profile.sellerKinds) && !staffSegment(s) && !(preschoolOff && PRESCHOOL.test(s))
   const asking = profile.segments.filter((s) => usable(s) && NEED.test(s) && !ORG_SEGMENT.test(s))
   const orgs = profile.segments.filter((s) => usable(s) && ORG_SEGMENT.test(s) && !PEOPLE_SEGMENT.test(s))
   const want = (profile.offer || profile.sellerKinds?.[0] || '').replace(/[.。]+$/, '').trim().slice(0, 70)
@@ -361,7 +365,7 @@ export function privatePeopleProfile(profile: Profile, ru: boolean, groupsOnly =
   const gather = profile.segments.filter((s) => usable(s) && !people.includes(s) && /сообществ|групп|чат|форум|паблик|communit|groups?|chats?|forums?/iu.test(s))
   const segments = groupsOnly
     ? [...new Set([...people, ...gather])].slice(0, 8)
-    : [...new Set([...people, ...orgs.slice(0, 3), ...partnerSegments(ru, health, tradeText(profile))])].slice(0, 8)
+    : [...new Set([...people, ...orgs.slice(0, 3), ...partnerSegments(ru, health, tradeText(profile)).filter(usable)])].slice(0, 8)
   // people ask for the kind of place ("посоветуйте салон красоты Казань"), not for "уход за лицом": it leads the asks
   const kind = profile.sellerKinds?.[0]?.trim()
   const keywords = kind ? [kind, ...profile.keywords.filter((k) => k.toLowerCase() !== kind.toLowerCase())] : profile.keywords

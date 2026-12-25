@@ -89,6 +89,9 @@ describe('one numbered school written three ways (it9 12-25: three partners for 
     expect(same('Школа № 61', 'Школа № 16')).toBe(false)
     expect(same('Детский сад 17 Солнышко', 'Детский сад 17 Ромашка')).toBe(false)
     expect(same('Гимназия № 5', 'Школа № 5')).toBe(false)
+    // a legal form written out is its short form (it9 12-25: ТСЖ «Вертикаль» twice)
+    expect(same('Товарищество собственников жилья «Вертикаль»', 'ТСЖ "Вертикаль"')).toBe(true)
+    expect(same('ООО «Управляющая компания Авангард»', 'ООО УК АВАНГАРД')).toBe(true)
   })
 })
 

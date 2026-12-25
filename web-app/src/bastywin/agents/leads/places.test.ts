@@ -189,10 +189,15 @@ describe('groups asked for, no partners (it9 12-25: an atelier\'s district group
     const ask2 = 'Я репетитор по английскому для детей в Ростове-на-Дону. Хочу найти клиентов через местные группы: найди группы ВКонтакте и чаты в Telegram для родителей школьников и напиши пост для каждой, без навязчивой рекламы.'
     expect(cleanProfile(tutor, { ...brief, description: ask2 }).segments).toEqual(['клиенты, ищущие занятия английским для школьников', 'родительские сообщества района'])
     // the businesses added for a private-people trade are left out too
-    const people = privatePeopleProfile({ ...tutor, segments: ['клиенты, ищущие занятия английским для школьников', 'родительские сообщества района'] }, true, asksGroupsOnly(ask2))
+    expect(asksGroupsOnly(ask2)).toBe(true)
+    const people = privatePeopleProfile({ ...tutor, segments: ['клиенты, ищущие занятия английским для школьников', 'родительские сообщества района'] }, true, ask2)
     expect(people.segments).toEqual(['клиенты, ищущие занятия английским для школьников', 'родительские сообщества района'])
     expect(people.roles).toEqual([])
-    expect(privatePeopleProfile(tutor, true, false).segments.length).toBeGreaterThan(2)
+    expect(privatePeopleProfile(tutor, true, '').segments.length).toBeGreaterThan(2)
+    // a tutor of school pupils: the added partner kinds carry no kindergartens (it9 12-25)
+    const pupils = privatePeopleProfile(tutor, true, 'Я репетитор по английскому в Краснодаре: школьники 5–11 классов и взрослые. Нужны новые ученики — найди клиентов.')
+    expect(pupils.segments.some((s) => /детск\S* сад/i.test(s))).toBe(false)
+    expect(privatePeopleProfile(tutor, true, 'Английский для малышей и школьников в Краснодаре').segments.length).toBeGreaterThan(1)
     // partners asked too: they stay
     expect(cleanProfile(atelier, { ...brief, description: `${ask} И найди партнёров, которые могут присылать клиентов.` }).segments).toContain('свадебные салоны')
   })

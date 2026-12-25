@@ -987,7 +987,16 @@ export class FindRunner {
             const same = (x: Lead) =>
               x.name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/^(?:unnamed|untitled|no name|без названия|безымянн\p{L}*)\s+/u, '')
             const price = priceOf(ok.facts)?.price
-            if (price !== undefined && (await t.leads(ok.runId)).some((x) => x.key !== ok.key && same(x) === same(ok) && priceOf(x.facts)?.price === price)) return
+            const all = await t.leads(ok.runId)
+            if (price !== undefined && all.some((x) => x.key !== ok.key && same(x) === same(ok) && priceOf(x.facts)?.price === price)) return
+            // one flight by its times at a near price under another address is that flight seen again: the row
+            // found before takes today's price (it9 12-25 en-flight-watch: Frontier EWR→MIA 06:03–13:38 at 109 €
+            // "found on an earlier day" and at 110 € "NEW", two lines)
+            const twin = price === undefined ? undefined : all.find((x) => x.key !== ok.key && same(x) === same(ok) && priceOf(x.facts) !== undefined && sameFare(ok.name, price, priceOf(x.facts)!.price))
+            if (twin) {
+              const moved = priceOf(twin.facts)!.price !== price
+              return t.putLead({ ...ok, key: twin.key, foundAt: twin.foundAt, history: moved ? [...(twin.history ?? []), { at: twin.seenAt ?? twin.foundAt, facts: twin.facts! }].slice(-14) : twin.history })
+            }
             return t.putLead(ok)
           }
         const v = Reflect.get(t, k, r)

@@ -53,6 +53,16 @@ describe('a site window\'s fares meet the same checks (it2 12-24: US–Dubrovnik
           ],
           runId: run.id,
         })
+        // one flight by its times seen again at a near price under another address takes that price (it9 12-25)
+        await s.putLead({
+          ...lead('e2', 'Ryanair: DBV→STN 10:05–12:00', 'kiwi.com · one way', '38 €'),
+          url: 'https://www.kiwi.com/en/search/results/dubrovnik-croatia/anywhere/2026-12-27/no-return?sortBy=duration',
+          facts: [
+            { label: 'price', value: '38 €' },
+            { label: 'flight', value: 'DBV→STN 27.12 10:05–12:00, 2h 55m' },
+          ],
+          runId: run.id,
+        })
       },
       end: async () => undefined,
     }
@@ -91,6 +101,9 @@ describe('a site window\'s fares meet the same checks (it2 12-24: US–Dubrovnik
     expect(by('d')?.differs).toEqual(['December 26–30'])
     expect(by('e')?.fit).toBeGreaterThanOrEqual(GOOD_FIT)
     expect(by('b2')).toBeUndefined()
+    expect(by('e2')).toBeUndefined()
+    expect(by('e')?.facts?.find((f) => f.label === 'price')?.value).toBe('38 €')
+    expect(by('e')?.history?.[0]?.facts.find((f) => f.label === 'price')?.value).toBe('37 €')
     expect(store.events.some((e) => e.text.includes('over the price limit ($660)'))).toBe(true)
   })
 })

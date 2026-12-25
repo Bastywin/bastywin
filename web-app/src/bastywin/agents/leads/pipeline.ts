@@ -2,7 +2,7 @@ import { contactsIn, domainOf, mergeContacts, rankEmails } from './contacts'
 import { leadsDigest } from './digest'
 import { blockPage, botPageQuery, queryKey, topicKey } from '../find/queries'
 import { anglesPrompt, buyerOptions, leadPrompt, listPrompt, groupTriagePrompt, placeQueries, postsPrompt, postTriagePrompt, profilePrompt, seedQueries, triagePrompt, type Prompt } from './prompts'
-import { asksGroupsOnly, citiesOf, cleanProfile, competitorText, healthBusiness, knownCity, namesPlace, onlyRivals, partnerRoles, partnerSegments, peopleSegment, peopleTrade, partnerName, privatePeopleProfile, searchPlaces, servesPrivatePeople, tradeText, vendorLead } from './places'
+import { citiesOf, cleanProfile, competitorText, healthBusiness, knownCity, namesPlace, onlyRivals, partnerRoles, partnerSegments, peopleSegment, peopleTrade, partnerName, privatePeopleProfile, searchPlaces, servesPrivatePeople, tradeText, vendorLead } from './places'
 import type { Candidate, Contact, Hit, HitKind, Lead, LeadKind, Profile, Query, Run, RunEvent } from './types'
 import { advertises, asksForTrade, communityGroup, districtOf, institutionChannel, redditAge, officialChannel, shopGroup, otherDistrict, partnerNote, rivalText, titleOfTrade, tradeStems, postAge } from './clients'
 
@@ -476,15 +476,25 @@ export function firmName(name: string): string {
 }
 
 // legal and official forms, a lone letter ("г." for a town) and the like, in Latin letters
-const FIRM_FORMS = /^(?:[a-z]|ooo|oao|zao|pao|ao|ip|mkp|mup|mbou|mou|gbou|madou|mbdou|mdou|chou|ano|nko|mo|llc|ltd|limited|inc|plc|corp|co|gmbh|company|kompaniya|agentstvo|an)$/
+const FIRM_FORMS = /^(?:[a-z]|ooo|oao|zao|pao|ao|ip|mkp|mup|mbou|mou|gbou|madou|mbdou|mdou|chou|ano|nko|mo|tszh|tsn|zhsk|uk|llc|ltd|limited|inc|plc|corp|co|gmbh|company|kompaniya|agentstvo|an)$/
 
 /**
  * A firm's name as words in Latin letters, so one firm matches however a page writes it: without legal forms, the
  * place, quotes, or what follows a dash, bar or comma ("OK event, ивент-агентство Самара" -> ok event).
  */
+// a legal form written out in full is its short form ("Товарищество собственников жилья «Вертикаль»" is "ТСЖ
+// «Вертикаль»"; it9 12-25: both were partners of a handyman)
+const LONG_FORMS: Array<[RegExp, string]> = [
+  [/товарищество\s+собственников\s+жиль\p{L}*/giu, 'ТСЖ'],
+  [/товарищество\s+собственников\s+недвижимост\p{L}*/giu, 'ТСН'],
+  [/жилищно[-\s]строительн\p{L}*\s+кооператив\p{L}*/giu, 'ЖСК'],
+  [/управляющ\p{L}*\s+компани\p{L}*/giu, 'УК'],
+  [/общество\s+с\s+ограниченной\s+ответственностью/giu, 'ООО'],
+]
 export function firmWords(name: string, places: string[] = []): string[] {
   const stems = new Set(places.flatMap(placeStems))
-  return latin(name.split(/\s+[-–—|•·]\s+|,\s+/)[0])
+  const short = LONG_FORMS.reduce((s, [re, to]) => s.replace(re, to), name)
+  return latin(short.split(/\s+[-–—|•·]\s+|,\s+/)[0])
     .split(/[^a-z0-9]+/)
     .filter((w) => w && !FIRM_FORMS.test(w) && !(w.length >= 4 && stems.has(w.slice(0, 5))))
 }
@@ -677,7 +687,7 @@ export class LeadRunner {
     if (servesPrivatePeople(profile)) {
       // private people are found where they ask (forums, groups); those who send clients are businesses to reach
       await this.log('info', 'a business that serves private people: looking for people who ask for it and those who send it clients')
-      profile = privatePeopleProfile(profile, ru, asksGroupsOnly(run.brief.description))
+      profile = privatePeopleProfile(profile, ru, run.brief.description)
     }
     if (!profile.segments.length) throw new Error('the model gave no buyer segments')
     if (!profile.areas.length && run.brief.area) profile.areas = [run.brief.area]
