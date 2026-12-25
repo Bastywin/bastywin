@@ -172,6 +172,56 @@ export function productName(name: string): boolean {
   return /(?<![\p{L}\p{N}])\d+(?:[.,]\d+)?\s*(?:ml|cl|l|lt|ltr|liters?|litres?|oz|fl\.?\s?oz|g|gr|kg|lbs?|pcs|pack|мл|л|кг|г|гр|шт)(?![\p{L}])|(?<![\p{L}])(?:tin|bottle|jar|can)s?(?![\p{L}])\s*$/iu.test(name)
 }
 
+/**
+ * One unit seen twice: a used car's mileage, a VIN, a serial number, written the same on two rows (it9 12-25
+ * en-used-rav4: "2019 Toyota RAV4 Limited, 40,387 mi" at $11,499 on one town's page of a site and $13,450 on
+ * another's, two "fits"). Three digits at least, so "1 owner" is no identity.
+ */
+const UNIT_FACT = /mileage|odometer|miles|kilometers|пробег|vin|serial|imei|серийн/i
+export function sameUnit(a?: Lead['facts'], b?: Lead['facts']): boolean {
+  const ids = (f?: Lead['facts']) =>
+    (f ?? [])
+      .filter((x) => UNIT_FACT.test(x.label) && (x.value.match(/\d/g)?.length ?? 0) >= 3)
+      .map((x) => `${x.label.toLowerCase().trim()}=${x.value.replace(/[^\p{L}\p{N}]+/gu, '').toLowerCase()}`)
+  const theirs = ids(b)
+  return ids(a).some((x) => theirs.includes(x))
+}
+
+/**
+ * A geographical indication (a PDO, a PGI, a DOP) names a region's product, never a firm that sells it (it9 12-25
+ * en-olive-oil-suppliers: "Aceite Campo de Calatrava PDO" and seven more denominations "met" export to the US).
+ */
+export function originLabel(name: string, what: string): boolean {
+  return (
+    /(?<![\p{L}])(?:PDO|PGI|DOP|IGP|AOP|AOC|DOCG)(?![\p{L}])/u.test(name) ||
+    /^\s*(?:protected (?:designation|denomination|geographical indication)|denominaci[oó]n de origen|indicaci[oó]n geogr[aá]fica protegida|appellation d'origine)/iu.test(what)
+  )
+}
+
+// a firm's role, not its trade: what a supplier, a maker or a shop of anything is called
+const ROLE_WORD = /^(?:suppl|expor|impor|produ|manuf|maker|whole|distr|vendo|compa|firm|facto|brand|trade|selle|shop|store|deale|bulk|поста|произ|оптов|дистр|завод|фабри|компа|магаз|прода|экспо|импор)/i
+// a sentence about what a page did not say is no description of the firm
+const NOT_SAID = /no (?:specific )?information|not (?:provided|specified|mentioned|stated|given)|(?<![\p{L}])n\/a(?![\p{L}])|full ranking|no se menciona|не (?:указан|упомина)|нет (?:данных|информации)/iu
+
+/**
+ * A firm that describes another trade: its own words (four at least, in the item's alphabet) name none of the
+ * item's (it9 12-25 en-olive-oil-suppliers: a truffle grower, a sunflower-oil packer, a fruit-and-vegetable farm and a
+ * cosmetics wholesaler among olive-oil suppliers, the farm second of all). Lowered, not dropped: a page may say less.
+ */
+export function otherTrade(item: string, name: string, about: string): boolean {
+  const stems = (item.match(/\p{L}{4,}/gu) ?? []).filter((w) => !ROLE_WORD.test(w)).map((w) => w.toLowerCase().replace(/ё/g, 'е').slice(0, 4))
+  if (!stems.length) return false
+  const said = about
+    .split(/(?<=[.!?])\s+/)
+    .filter((s) => !NOT_SAID.test(s))
+    .join(' ')
+  if ((said.match(/\p{L}{3,}/gu) ?? []).length < 4) return false
+  const cyr = (s: string) => /[а-яё]/i.test(s)
+  if (cyr(item) !== cyr(said)) return false
+  const own = `${name} ${said}`.toLowerCase().replace(/ё/g, 'е')
+  return !stems.some((s) => own.includes(s))
+}
+
 export function sameFare(name: string, a: number, b: number): boolean {
   if (!/\d{1,2}:\d{2}\s*(?:[–—-]|→)\s*\d{1,2}:\d{2}/.test(name)) return false
   return Math.abs(a - b) <= Math.max(1, Math.min(a, b) * 0.03)
@@ -1175,6 +1225,14 @@ export class FindRunner {
       await this.log('info', `skipped ${r.name}: a product in a shop, not a business`)
       return
     }
+    if (run.profile!.resultKind === 'business' && originLabel(r.name, r.what ?? '')) {
+      await this.log('info', `skipped ${r.name}: a protected origin name, not a business`)
+      return
+    }
+    if (run.profile!.resultKind === 'business' && run.profile!.item && otherTrade(run.profile!.item, r.name, `${r.what ?? ''} ${r.why ?? ''}`)) {
+      await this.log('info', `${r.name}: its own words name another trade than ${run.profile!.item}, kept lower`)
+      r = { ...r, fit: Math.max(0, r.fit - 20) }
+    }
     if (run.profile!.resultKind === 'offer') {
       const service = serviceOffer(r.name, r.what ?? '', priceOf(r.facts)?.value ?? '', run.brief.description)
       if (service) {
@@ -1266,7 +1324,7 @@ export class FindRunner {
     for (const l of await this.deps.store.leads(this.runId)) {
       if (firmName(l.name) !== n) continue
       const lp = price === undefined ? undefined : priceOf(l.facts)?.price
-      if (price !== undefined && lp !== undefined && lp !== price && !sameFare(name, price, lp)) continue
+      if (price !== undefined && lp !== undefined && lp !== price && !sameFare(name, price, lp) && !sameUnit(facts, l.facts)) continue
       if (route) return l
       const lt = townKey(l.location)
       if (!town || !lt || lt === town) return l

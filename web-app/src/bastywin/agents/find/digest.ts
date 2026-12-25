@@ -27,6 +27,26 @@ export function oddPrice(l: Lead, all: Lead[]): boolean {
 }
 
 /**
+ * A price far under what the run's other offers in the same money cost: under 0.6 of their median, four others at
+ * least (it9 12-25 en-used-rav4: "2024 Toyota RAV4 XLE — $9,000" first of the fits among 2019-2023 ones at
+ * $11,000-21,000: a tile's figure read as its price, a damaged car or a bait). Shown with a word to check it, after
+ * the believable ones. Not for trips: a cheap fare is real.
+ */
+export function farBelow(l: Lead, all: Lead[]): boolean {
+  const p = priceOf(l.facts)
+  if (!p) return false
+  const cur = money(p.value)
+  const others = all
+    .filter((o) => o !== l && o.key !== l.key)
+    .map((o) => priceOf(o.facts))
+    .filter((o): o is { value: string; price: number } => Boolean(o) && money(o!.value) === cur)
+    .map((o) => o.price)
+    .sort((a, b) => a - b)
+  if (others.length < 4) return false
+  return p.price < others[Math.floor(others.length / 2)] * 0.6
+}
+
+/**
  * What the offer says of itself, for a line whose facts are empty ("Ryanair flight — $39" said nothing of where or
  * when; its description had "departing Mon, Aug 3 from Dubrovnik to Rome, returning Mon, Aug 31"; it3): the model's
  * own verdicts and remarks cut off.
@@ -100,7 +120,13 @@ export function offerDigest(
   }
   const main = [...tally.entries()].sort((a, b) => b[1] - a[1])[0]?.[0]
   const apart = (l: Lead) => (main && priceOf(l.facts) && money(priceOf(l.facts)!.value) !== main ? 1 : 0)
-  const good = results.filter((l) => l.fit >= o.good && !l.differs?.length && !odd.has(l)).sort((a, b) => apart(a) - apart(b) || cost(a) - cost(b) || b.fit - a.fit)
+  // (a fare is left alone: a row with a departure or a time on the way)
+  const timedRow = (l: Lead) => (l.facts ?? []).some((f) => /depart|arriv|flight|duration|вылет|прил[её]т|отправ|в пути/i.test(f.label))
+  const low = new Set(p.checks?.trip ? [] : results.filter((l) => !odd.has(l) && !timedRow(l) && farBelow(l, results)))
+  const doubt = (l: Lead) => (low.has(l) ? 1 : 0)
+  const good = results
+    .filter((l) => l.fit >= o.good && !l.differs?.length && !odd.has(l))
+    .sort((a, b) => apart(a) - apart(b) || doubt(a) - doubt(b) || cost(a) - cost(b) || b.fit - a.fit)
   // "meets every condition" is said only of what the page confirms (it7 12-25: listings "not confirmed: adult bike" were
   // listed under it); the rest that look good follow apart
   const fits = good.filter((l) => !l.unknown?.length)
@@ -169,6 +195,11 @@ export function offerDigest(
         ? ' · время вылета и прилёта не сходится со временем в пути — проверьте на странице'
         : ' · the times shown do not match the time on the way, check the page'
       : ''
+    const cheap = low.has(l)
+      ? ru
+        ? ' · намного дешевле остальных — проверьте на странице: ошибка в цене, повреждение или обман'
+        : ' · far cheaper than the others, check the page: a misread price, damage or a bait'
+      : ''
     const note = odd.has(l)
       ? ru
         ? ' · цена не похожа на настоящую — проверьте на странице'
@@ -182,7 +213,7 @@ export function offerDigest(
           ? ` · не подтверждено: ${l.unknown.join(', ')}`
           : ` · not confirmed: ${l.unknown.join(', ')}`
         : ''
-    return `${i + 1}. ${l.name.trim()} — ${price}${nameless}${clash}${was && was !== price ? (ru ? ` (было ${was})` : ` (was ${was})`) : ''}${facts.length ? ` · ${facts.join(' · ')}` : ''}${note}${fresh} — ${shownUrl(l.url)}`
+    return `${i + 1}. ${l.name.trim()} — ${price}${nameless}${clash}${was && was !== price ? (ru ? ` (было ${was})` : ` (was ${was})`) : ''}${facts.length ? ` · ${facts.join(' · ')}` : ''}${cheap}${note}${fresh} — ${shownUrl(l.url)}`
   }
   // a way of the trip that costs no less than another in the same money and takes far longer (a quarter and two hours
   // more): no one would pick it, so it is counted, not listed (it8 12-25 en-flight-watch: 150-161 € fares of 13-19 h
@@ -319,7 +350,9 @@ export function firmsDigest(p: Profile, results: Lead[], o: { ru: boolean; good:
   const must = (p.must ?? []).join(', ')
   const ok = results.filter((l) => !l.differs?.length)
   const fits = ok.filter((l) => l.fit >= o.good && !l.unknown?.length)
-  const likely = ok.filter((l) => !fits.includes(l)).sort((a, b) => b.fit - a.fit || (a.unknown?.length ?? 0) - (b.unknown?.length ?? 0))
+  // one that meets everything but scored low (no contact on its page) before one with a condition still open (it9
+  // 12-25: "ACEITES DEL SUR COOSUR: shipments to the United States" at 54 was not shown, a fruit farm at 72 was)
+  const likely = ok.filter((l) => !fits.includes(l)).sort((a, b) => (a.unknown?.length ?? 0) - (b.unknown?.length ?? 0) || b.fit - a.fit)
   const line = (l: Lead, i: number) => {
     const facts = (l.facts ?? [])
       .filter((f) => f.value && !BARE.test(f.value.trim()) && !/price|cost|цен|стоим/i.test(f.label))

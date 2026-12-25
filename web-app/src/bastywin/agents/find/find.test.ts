@@ -3,7 +3,7 @@ import { MemoryStore } from '../leads/memoryStore'
 import { looksLikeList, newRun, urlKey, type Deps } from '../leads/pipeline'
 import type { Prompt } from '../leads/prompts'
 import type { Hit } from '../leads/types'
-import { FindRunner, GOOD_FIT, lookupQuery, offerName, shopsNotRead, townKey, sameFare, retailHost, productName, dayCell, cellInRange, askedDays, weekdaysRuleOut } from './pipeline'
+import { FindRunner, GOOD_FIT, lookupQuery, offerName, shopsNotRead, townKey, sameFare, retailHost, productName, dayCell, cellInRange, askedDays, weekdaysRuleOut, sameUnit, originLabel, otherTrade } from './pipeline'
 import { placeOf } from '../leads/pipeline'
 import { aboutPlan, asPlan, marketOf, namedMarkets, otherMarket, doubtfulNo, focusText, isDateCond, isRoute, isPreference, latinNames, priceNumber, priceOf, seedQueries, wantsToBuy, allowedOnly } from './prompts'
 import { nextDaily, parseAt } from './schedule'
@@ -752,5 +752,30 @@ describe('a schedule row\'s weekdays against the asked days (a1 runsOn; it9 12-2
     expect(weekdaysRuleOut('Аэрофлот SU 1276 ежедневно', sunday)).toBe(false)
     expect(weekdaysRuleOut('Победа DP 6843 SVO 07:05 → KZN', sunday)).toBe(false)
     expect(weekdaysRuleOut('Икар EO 63 10 января, вс', sunday)).toBe(false)
+  })
+})
+
+describe('one car on two pages, labels and other trades (it9 12-25)', () => {
+  it('a mileage written the same is one unit, whatever the price', () => {
+    const a = [{ label: 'price', value: '$11,499' }, { label: 'mileage', value: '40,387 mi' }]
+    const b = [{ label: 'price', value: '$13,450' }, { label: 'Mileage', value: '40387 mi' }]
+    expect(sameUnit(a, b)).toBe(true)
+    expect(sameUnit(a, [{ label: 'mileage', value: '41,781 mi' }])).toBe(false)
+    expect(sameUnit([{ label: 'owners', value: '1' }], [{ label: 'owners', value: '1' }])).toBe(false)
+  })
+  it('a protected origin name is no firm', () => {
+    expect(originLabel('Aceite Campo de Calatrava PDO', 'Protected Denomination of Origin (PDO)')).toBe(true)
+    expect(originLabel('Aceite de Jaén', 'Protected Designation of Origin (PGI)')).toBe(true)
+    expect(originLabel('Almazara De Bornos SL', 'In their oil mill, they produce PDO Extra Virgin Olive Oil')).toBe(false)
+  })
+  it('a firm that describes another trade', () => {
+    const item = 'supplier of olive oil'
+    expect(otherTrade(item, 'TRUFASA', 'Specializes in the production and marketing of black truffles. Plantations are located in Castellón.')).toBe(true)
+    expect(otherTrade(item, 'AXIS INNOVATE CONNECT THRIVE SL', 'Specialized in the production, packaging, and marketing of refined sunflower oil fortified with vitamin A.')).toBe(true)
+    expect(otherTrade(item, 'Olinexo Alcaraz', 'Largest distributor of Organic Extra Virgin Olive Oil (EVOO) in Castilla-La Mancha.')).toBe(false)
+    expect(otherTrade(item, 'Aceites Padilla', 'Productores de aceite de oliva virgen extra en Jaén desde 1950.')).toBe(false)
+    // a page that said nothing, or too little, is not another trade
+    expect(otherTrade(item, 'Almazaras de la Subbética S.L.', 'Full Ranking for 2019. No specific information on price, quality, export experience, or contact information is given.')).toBe(false)
+    expect(otherTrade(item, 'Aceites Abril', 'N/A')).toBe(false)
   })
 })

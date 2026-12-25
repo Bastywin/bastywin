@@ -399,3 +399,29 @@ describe('a link without its tracking parts (it9 12-25: a 1 400-character market
     expect(shownUrl('https://фотостори.fun/истории?id=1')).toBe('https://фотостори.fun/истории?id=1')
   })
 })
+
+describe('a price far under the rest (it9 12-25: a 2024 RAV4 XLE at $9,000 first among $11,000-21,000 ones)', () => {
+  it('is noted and listed after the believable ones; a trip\'s cheap fare is not', () => {
+    const car = (name: string, price: string) => lead(name, price, 64, `https://cars.example/${encodeURIComponent(name)}`, { facts: [{ label: 'price', value: price }], meets: ['under $22,000'] })
+    const cars = [car('2024 Toyota RAV4 XLE', '$9,000'), car('2019 RAV4 LE', '$15,999'), car('2020 RAV4 XLE', '$20,790'), car('2022 RAV4 LE', '$19,950'), car('2023 RAV4 XLE Premium', '$17,950')]
+    const text = offerDigest({ must: ['under $22,000'] } as Profile, cars, { ru: false, good: 60, queries: 3, pages: 9 })
+    const lines = text.split('\n')
+    expect(lines[1]).toContain('2019 RAV4 LE')
+    expect(lines.find((l) => l.includes('$9,000'))).toContain('far cheaper than the others')
+    expect(lines.findIndex((l) => l.includes('$9,000'))).toBeGreaterThan(lines.findIndex((l) => l.includes('$20,790')))
+    const trip = offerDigest({ must: ['under 100 euro'], checks: requestChecks('a flight Dubrovnik - London under 100 euro on December 26', ['under 100 euro']) } as Profile, [
+      lead('Ryanair DBV → STN', '€19', 70, 'https://r.example/1'), lead('BA DBV → LGW', '€80', 70, 'https://r.example/2'), lead('easyJet DBV → LGN', '€70', 70, 'https://r.example/3'),
+      lead('Jet2 DBV → LBA', '€75', 70, 'https://r.example/4'), lead('Wizz DBV → LTN', '€90', 70, 'https://r.example/5'),
+    ], { ru: false, good: 60, queries: 3, pages: 9 })
+    expect(trip).not.toContain('far cheaper')
+  })
+})
+
+describe('firms: one that meets everything before one still to confirm (it9 12-25: COOSUR shipping to the US at 54 hidden)', () => {
+  it('orders the likely ones by what is left to confirm', () => {
+    const firm = (name: string, fit: number, unknown: string[]) => lead(name, '', fit, `https://${name.toLowerCase().replace(/\W+/g, '')}.example`, { facts: [], unknown, meets: unknown.length ? [] : ['export to US'] })
+    const text = firmsDigest({ must: ['export to US'] } as Profile, [firm('Caparros', 72, ['export to US']), firm('COOSUR', 54, []), firm('Coreysa', 59, ['export to US'])], { ru: false, good: 60, queries: 3, pages: 9 })
+    const lines = text.split('\n')
+    expect(lines[2]).toContain('COOSUR')
+  })
+})
