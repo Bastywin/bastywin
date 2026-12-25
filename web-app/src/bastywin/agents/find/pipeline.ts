@@ -108,6 +108,11 @@ export function shopsNotRead(line: string): string[] {
  * 06:03–16:18") and prices within 3% are one flight sold twice (it6 12-24: Kiwi listed it at 113 € and 114 €, and the
  * answer gave it two lines). Fares without times, or further apart, are two offers (two Delta fares, two classes).
  */
+/** A whole round trip in one row: its facts give the way back beside the way there, its price is for both. */
+export function wholeTrip(l: Pick<Lead, 'facts'>): boolean {
+  return (l.facts ?? []).some((f) => /^(?:back|return|inbound|обратно|назад)$/i.test(f.label.trim()) && Boolean(f.value))
+}
+
 /** A marketplace or retail chain: what it lists are products, never the firms a business search looks for. */
 export function retailHost(url: string): boolean {
   return /(?:^|\/\/|\.)(?:amazon|ebay|walmart|etsy|aliexpress|target|bestbuy|costco|ozon|wildberries)\.[a-z.]+(?:\/|$)|market\.yandex\./i.test(url)
@@ -820,7 +825,8 @@ export class FindRunner {
       // a return trip's fare home: the trip the other way, on the days of the return
       // (a row that names no place: the results page's address names the search, kiwi.com/.../milan-italy/dubrovnik-...)
       const rowTexts = [own, l.name, facts, coded]
-      const back = isBack(c, rowTexts) || (Boolean(c.trip) && rowTexts.every((t) => checkTrip(c.trip!, t) !== 'yes') && isBack(c, [where]))
+      // a whole round trip (a 'back' fact beside the 'flight' one, the price for both) is no way back: a1's Kiwi rows
+      const back = !wholeTrip(l) && (isBack(c, rowTexts) || (Boolean(c.trip) && rowTexts.every((t) => checkTrip(c.trip!, t) !== 'yes') && isBack(c, [where])))
       const cx = back ? backChecks(c)! : c
       const leg = back ? { leg: 'back' as const } : {}
       if (cx.trip && [own, l.name, facts, coded].some((t) => checkTrip(cx.trip!, t) === 'no')) return 'another route'

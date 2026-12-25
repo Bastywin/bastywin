@@ -195,6 +195,16 @@ describe('a site window\'s fares home on a return trip (it7 12-25: a round trip 
         await s.putLead({ ...fare('out', 'Air Serbia: DBV→MXP', 'DBV→MXP Sun 27 Dec 15:05, 4h 45m', '€105'), runId: run.id })
         await s.putLead({ ...fare('back', 'Ryanair: BGY→DBV', 'BGY→DBV Thu 31 Dec 10:05, 1h 50m', '€60'), runId: run.id })
         await s.putLead({ ...fare('late', 'Ryanair: BGY→DBV', 'BGY→DBV Tue 5 Jan 10:05, 1h 50m', '€30'), runId: run.id })
+        // a1's Kiwi round trip: both legs in one row, the price for both
+        await s.putLead({
+          ...fare('whole', 'Wizz / Wizz: DBV→MXP 07:00–08:30, MXP→DBV 19:10–20:40', 'kiwi.com · round trip', '€150'),
+          facts: [
+            { label: 'price', value: '€150' },
+            { label: 'flight', value: 'DBV→MXP 27.12 07:00–08:30, 1h 30m' },
+            { label: 'back', value: 'MXP→DBV 31.12 19:10–20:40, 1h 30m' },
+          ],
+          runId: run.id,
+        })
       },
       end: async () => undefined,
     }
@@ -228,6 +238,8 @@ describe('a site window\'s fares home on a return trip (it7 12-25: a round trip 
     expect(leads.find((l) => l.key === 'out')?.leg).toBeUndefined()
     expect(leads.find((l) => l.key === 'back')?.leg).toBe('back')
     expect(leads.find((l) => l.key === 'late')).toBeUndefined()
+    expect(leads.find((l) => l.key === 'whole')?.leg).toBeUndefined()
+    expect(leads.find((l) => l.key === 'whole')!.fit).toBeGreaterThanOrEqual(GOOD_FIT)
     expect(done.summary).toContain('Cheapest there and back')
   })
 })

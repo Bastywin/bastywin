@@ -187,10 +187,13 @@ export function offerDigest(
     const bGood = backs.filter((l) => l.fit >= o.good && !l.differs?.length && !bOdd.has(l) && priceOf(l.facts)).sort((a, b) => cost(a) - cost(b))
     const bWays = dates ? backs.filter((l) => !priceOf(l.facts) && !l.differs?.length && (l.meets ?? []).includes(dates)).sort((a, b) => longest(a) - longest(b)) : []
     out.push(ru ? `Обратно (${home.text}):` : `Back (${home.text}):`)
+    // whole round trips (both ways in one price) are among the offers above
+    const wholes = good.filter((l) => (l.facts ?? []).some((f) => /^(?:back|return|inbound|обратно|назад)$/i.test(f.label.trim()) && Boolean(f.value)))
     if (bGood.length) out.push(...bGood.slice(0, 5).map(line))
+    else if (wholes.length) out.push(ru ? 'Туда и обратно одним билетом — в списке выше, цена за всю поездку.' : 'Round trips (both ways, one price) are in the list above.')
     else if (bWays.length) out.push(...bWays.slice(0, 3).map((l, i) => `${i + 1}. ${l.name.trim()}${l.what ? ` · ${ownWords(l.what, l.name) || l.what.slice(0, 120)}` : ''} — ${l.url}`))
     else out.push(ru ? 'Обратных билетов на эти дни не нашлось — проверьте у перевозчиков.' : 'No fare home was found for these days; check with the airlines.')
-    const there = good.find((l) => priceOf(l.facts))
+    const there = good.find((l) => priceOf(l.facts) && !wholes.includes(l))
     if (there && bGood[0]) {
       const total = moneyTotal([priceOf(there.facts)!.value, priceOf(bGood[0].facts)!.value], p.checks.price?.cur)
       if (total) {
