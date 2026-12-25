@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { anywhereIn, departureResults, flightResults, transportOf, tripFlights, tripOf } from './trips'
+import { anywhereIn, departureResults, flightResults, kiwiAddress, transportOf, tripFlights, tripOf } from './trips'
 import { countryOfSlug, kiwiDestinationsExtract, planSearches, type FlightResult } from './recipes/kiwi'
 import { FixtureEngine, fixtureClock } from './__tests__/fixtureEngine'
 import { Trace } from './trace'
@@ -59,6 +59,27 @@ describe('a trip in any task: the route and date go into the sites', () => {
     expect(c).toMatchObject({ toKind: 'country', toEn: { country: 'Italy' } })
     // no model answer: the plan's start, anywhere
     expect(await tripOf('билеты из Тивата куда угодно 26 декабря', ['Тиват'], today)).toMatchObject({ from: 'Тиват', toKind: 'anywhere' })
+  })
+
+  it('a trip without English names still goes to Kiwi when Kiwi knows the places, the way back included (it7 12-25)', async () => {
+    // the model named the places but gave no English city: Kiwi was never opened ("kiwi.com: 0 fares kept" in 1 ms)
+    const ask = await tripOf('tickets from Dubrovnik to Milan, out Dec 27, back Dec 31, under 200 € total', [], today, async () => ({ from: [{ name: 'Dubrovnik' }], to: { name: 'Milan', kind: 'place' } }))
+    expect(ask).toMatchObject({ from: 'Dubrovnik', to: 'Milan', back: '2026-12-31' })
+    expect(ask!.fromEn).toBeUndefined()
+    const engine = new FixtureEngine([])
+    const deps: BrowseDeps = { engine, trace: new Trace(), interactive: false, routes: { first: async () => 'direct', afterTor: async () => false }, ...fixtureClock() }
+    const r = await tripFlights(deps, ask!)
+    expect(r.result?.trip).toMatchObject({ from: [{ slug: 'dubrovnik-croatia' }], to: [{ slug: 'milan-italy' }], back: '2026-12-31' })
+    const urls = planSearches(r.result!.trip).map((s) => s.url)
+    expect(urls).toEqual(expect.arrayContaining([
+      expect.stringContaining('/search/results/dubrovnik-croatia/milan-italy/2026-12-27/2026-12-31'),
+      expect.stringContaining('/search/results/milan-italy/dubrovnik-croatia/2026-12-31/no-return'),
+      expect.stringContaining('/search/results/milan-italy/tivat-montenegro/2026-12-31/no-return'),
+    ]))
+    expect(kiwiAddress('Милан')?.slug).toBe('milan-italy')
+    // a place Kiwi does not know and no English name: not searched, and said
+    const odd = await tripFlights(deps, { ...ask!, to: 'Zzyzx' })
+    expect(odd).toEqual({ results: [], note: 'not searched: no Kiwi address for "Zzyzx"' })
   })
 
   it('Kiwi\'s destination grid: each destination with its price is one result, the region\'s countries and the budget only', async () => {

@@ -331,9 +331,21 @@ function days(a: string, b: string | undefined, max: number): string[] {
 }
 
 /** Flights for the trip on Kiwi: any two places (addresses from the English names), or a region / "anywhere". */
+/**
+ * The Kiwi address of a place: from the model's English name, or (it7 12-25 tickets-dbv-milan: the model gave no English
+ * name, Kiwi was never opened and the round trip got no fares) from the request's own word when Kiwi knows that place
+ * ("Dubrovnik", «Милан»). An unknown place without an English name gets no address: a made-up one opens an empty page.
+ */
+export function kiwiAddress(name?: string, en?: { city: string; country: string }) {
+  if (en?.city) return kiwiPlace(en.city, en.country)
+  const p = name?.trim() ? kiwiPlace(name.trim()) : undefined
+  return p?.codes.length ? p : undefined
+}
+
 export async function tripFlights(deps: BrowseDeps, ask: TripAsk, currency?: string): Promise<{ results: Kept[]; result?: FlightResult; note?: string }> {
-  if (!ask.fromEn) return { results: [] }
-  const from = [kiwiPlace(ask.fromEn.city, ask.fromEn.country), ...(ask.fromMore ?? []).map((x) => kiwiPlace(x.city, x.country))]
+  const start = kiwiAddress(ask.from, ask.fromEn)
+  if (!start) return { results: [], note: `not searched: no Kiwi address for "${ask.from}"` }
+  const from = [start, ...(ask.fromMore ?? []).map((x) => kiwiPlace(x.city, x.country))]
   const cur = (currency ?? ask.currency ?? 'eur').toLowerCase()
   if (ask.toKind === 'anywhere' || ask.toKind === 'country') {
     const country = ask.toKind === 'country' && ask.toEn?.country ? countrySlug(ask.toEn.country) : undefined
@@ -345,10 +357,11 @@ export async function tripFlights(deps: BrowseDeps, ask: TripAsk, currency?: str
     const note = `${r.destinations.length} destinations${r.dropped.region ? `, ${r.dropped.region} outside ${country ?? ask.region}` : ''}${r.dropped.price ? `, ${r.dropped.price} over ${ask.maxPrice}` : ''}${r.blocked.length ? `; blocked: ${r.blocked[0]}` : ''}`
     return { results: anywhereResults(r.destinations, country ?? ask.region, ask.lang), note }
   }
-  if (!ask.toEn) return { results: [] }
+  const dest = kiwiAddress(ask.to, ask.toEn)
+  if (!dest) return { results: [], note: `not searched: no Kiwi address for "${ask.to}"` }
   const trip: Trip = {
     from,
-    to: [kiwiPlace(ask.toEn.city, ask.toEn.country)],
+    to: [dest],
     out: ask.out,
     back: ask.back,
     flexOut: ask.flexOut,
