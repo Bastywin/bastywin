@@ -84,6 +84,11 @@ describe('a purchase is answered with prices and links, by code (owner 12-24: co
     expect(text).toContain('Through a nearby airport')
     expect(text).toMatch(/135 € · TGD→BGY.* · Podgorica \(TGD\): about 1 h 30 min by car or bus to Tivat — https:\/\/www\.kiwi\.com/)
     expect(text).not.toContain('Closest, but')
+    // a1's Russian label
+    const ruRow = { ...row, facts: [...row.facts!.slice(0, 3), { label: 'наземный путь', value: 'Подгорица (TGD): около 1,5 ч до Тивата (80 км)' }] }
+    const ruText = offerDigest(tp, [ruRow], { ru: true, good: 60, queries: 3, pages: 9 })
+    expect(ruText).toContain('Через ближний аэропорт')
+    expect(ruText).toContain('Подгорица (TGD): около 1,5 ч до Тивата')
   })
 
   it('a price no one would ask for the thing is not a match (it3: "$500 Inc. dealer fees" for a 2025 RAV4)', () => {
