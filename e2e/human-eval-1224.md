@@ -421,3 +421,11 @@ asked currency, bicycle = bike, helmet = accessory), a113532.
 | ru-buy-dishwasher | PASS | 22 Bosch 45 cm from 40 703 ₽ (WB SPV2IKX10E), each its own card link | — | — |
 | ru-bike-week | PASS with notes | 9 meeting everything: Fuhsi 3 900 ₽ (komissionki), WB Stels 4 350 ₽, Stels 230 5 000 ₽ in Nizhny (vkupiprodai); no transistors or puppies | the Stels 230 ad twice («Велосипед стелс 230…» and «стелс 230…»); a Kugoo e-bike at 5 000 ₽ among bikes | 065af89 (a name with a word more is one ad) |
 | en-bike-week | PASS with notes | 27 under £80 in Manchester: KS road bike £40, 2 bicycles £40 (Salford), Ladies Reebok Paris £45 (Egerton) | "Ladies Reebok Paris" £45 twice (Manchester and Egerton); names cut by the model ("s cycling road bike"); list rows still carry the search page's link | 065af89 (sameName by the asked town); a1 30a2f80 is in, rows still without ad links: to check |
+
+### batch 2 (tickets)
+| case | verdict | what it gave | why not a top agent's answer | fix |
+|---|---|---|---|---|
+| ru-tickets-dbv-milan | PASS with notes | "nothing meets every condition"; via Tirana: Ryanair TIA→MXP 27.12 + Wizz MXP→TGD 31.12 for 55 € both ways, "with the road ≈ 6 h 5 min — over 5 h"; no false "times do not match" note now | three Prosecco bottles (€2.55–11, finespiritscy, wine-searcher) as "closest": a lookup of an entry named "Treviso" found wine | 58eae8c (a fare row names a fare; trip lookups name a place or a carrier) |
+| en-tickets-dbv-milan | PASS with notes | Tirana round trips 55/64/68 € with the road; exa itineraries OU 669 + FR 6000 (3h 5m), Air Serbia via BEG 4h 45m on Dec 27; booking.com Tivat–Milan €103 on Dec 27 as "may fit" | the booking.com €103 row links the Tivat–London page | — |
+| en-owner-tickets-dbv-tiv-dec | PASS | 13 Kiwi fares on the asked days: Dubrovnik → Dublin 42 €, → London 46 €, Tivat → Belgrade 55 € | — | — |
+| ru-tickets-watch | PASS with notes | Победа DP 6843 on 10 January 13:55, 1 694 ₽ (beru-bilet), aviascane/avia-jd fares of other days apart (was FAIL) | a schedule note «…но не для 10 января» shown as a way to travel on January 10 | 58eae8c (a denied day fails the date) |
