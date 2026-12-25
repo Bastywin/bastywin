@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { jobAd, notFound, plausibleName, sectionOfSite } from './pipeline'
+import { jobAd, notFound, opensPage, plausibleName, sectionOfSite } from './pipeline'
 
 describe('a name that says the model found none (it7 12-25: a lead "N/A" from nhs.uk\'s common cold page)', () => {
   it('is no name', () => {
@@ -33,6 +33,16 @@ describe('a missing page and a portal\'s section are no business (it7 12-25: wed
     expect(sectionOfSite('Event-tula.ru', 'http://www.event-tula.ru/')).toBe(false)
     expect(sectionOfSite('Праздничное агентство "Семья"', 'https://tula.artist.ru/Agentstvo_Semya/')).toBe(false)
     expect(sectionOfSite('svadba-v-samare.ru', 'https://svadba-v-samare.ru/contacts/')).toBe(false)
+  })
+})
+
+describe('a public VK community is opened, a profile behind a login is not (it7 12-25)', () => {
+  it('by kind and address', () => {
+    expect(opensPage({ url: 'https://vk.com/podslushanokirovskiiraion163', kind: 'group' })).toBe(true)
+    expect(opensPage({ url: 'https://vk.com/id12345', kind: 'group' })).toBe(false)
+    expect(opensPage({ url: 'https://vk.com/ivan_petrov', kind: 'person' })).toBe(false)
+    expect(opensPage({ url: 'https://www.facebook.com/groups/172159110235878', kind: 'group' })).toBe(false)
+    expect(opensPage({ url: 'https://t.me/mamy_samary', kind: 'group' })).toBe(true)
   })
 })
 

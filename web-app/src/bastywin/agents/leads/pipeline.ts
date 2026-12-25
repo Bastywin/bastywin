@@ -342,6 +342,15 @@ export function looksLikeSeller(hit: Hit, sellerWords: string[]): boolean {
 /** Profile pages behind a login: read from the search snippet, never fetched. */
 export const SNIPPET_ONLY = /(?:^|\.)(?:linkedin\.com|facebook\.com|instagram\.com|x\.com|twitter\.com|vk\.com|ok\.ru)$/
 
+/**
+ * Whether a candidate's page is opened: not a profile behind a login, but a public VK community is (its name, about
+ * and members show without one; it7 12-25: Кировский район groups never opened ranked below city-wide chats).
+ */
+export function opensPage(c: Pick<Candidate, 'url' | 'kind'>): boolean {
+  const d = domainOf(c.url)
+  return !SNIPPET_ONLY.test(d) || (c.kind === 'group' && /(?:^|\.)vk\.(?:com|ru)$/.test(d) && !/\/(?:id\d+|wall-?\d+_\d+)$/.test(c.url))
+}
+
 export function urlKey(url: string): string {
   try {
     // a link copied out of a page's HTML keeps its "&amp;" (it6 12-24: one drom list read twice, once that way)
@@ -851,7 +860,7 @@ export class LeadRunner {
     for (const c of rivals) await this.log('info', `skipped ${c.url}: a list of businesses like ours`)
     batch.splice(0, batch.length, ...batch.filter((c) => !rivals.includes(c)))
     if (!batch.length) return true
-    const pages = await Promise.all(batch.map((c) => (SNIPPET_ONLY.test(domainOf(c.url)) ? Promise.resolve(undefined) : this.readPage(c.url))))
+    const pages = await Promise.all(batch.map((c) => (opensPage(c) ? this.readPage(c.url) : Promise.resolve(undefined))))
     for (let i = 0; i < batch.length; i++) {
       const c = batch[i]
       if (c.kind === 'list') await this.mineList(run, c, pages[i])
