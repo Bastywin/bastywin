@@ -21,3 +21,18 @@ describe("a list entry gets its own page from the page's links (it3: craigslist 
     expect(entryLink(undefined, '2025 Toyota RAV4 Hybrid LE AWD', '$16,950', list)).toBeUndefined()
   })
 })
+
+describe('a card named by its description: the one with its price and place (it11 12-25, Gumtree)', () => {
+  it('falls back to price and town, and only to one card', () => {
+    const list = 'https://www.gumtree.com/for-sale/sports-leisure-travel/bicycles/uk/manchester/srpsearch+bikes'
+    const links = [
+      { url: 'https://www.gumtree.com/p/city-bikes/cheap-ladies-city-commuter-bike/15117263', text: '1/ 9 Cheap Ladies, city/commuter bike in used but fully working condition Collection only £45 Egerton, Manchester' },
+      { url: 'https://www.gumtree.com/p/road-bikes/ks-cycling-road-bike/15110001', text: 'KS cycling road bike £40 Whalley Range, Manchester' },
+      { url: 'https://www.gumtree.com/p/bmx/mongoose/15110002', text: 'Mongoose BMX £60 Broadheath, Manchester' },
+    ]
+    expect(entryLink(links, 'Ladies Reebok Paris Brand bicycle', '£45', list, 'Egerton')).toContain('/15117263')
+    expect(entryLink(links, 'Mountain Bike', '£50', list, 'Old Trafford, Manchester')).toBeUndefined()
+    const twice = [...links, { url: 'https://www.gumtree.com/p/x/y/15119999', text: 'Hybrid £45 Egerton, Manchester' }]
+    expect(entryLink(twice, 'Ladies Reebok Paris Brand bicycle', '£45', list, 'Egerton')).toBeUndefined()
+  })
+})

@@ -474,17 +474,40 @@ pub fn site_links(html: &str, base: &reqwest::Url) -> Vec<PageLink> {
             let had = &out[i].text;
             if !text.is_empty() && !had.to_lowercase().contains(&text.to_lowercase()) {
                 let joined = if had.is_empty() { text } else { format!("{had} {text}") };
-                out[i].text = joined.chars().take(160).collect();
+                out[i].text = joined.chars().take(280).collect();
             }
             continue;
         }
-        if out.len() >= 80 {
+        if out.len() >= 400 {
             continue;
         }
         seen.insert(key(&link), out.len());
-        out.push(PageLink { url: link.to_string(), text: text.chars().take(80).collect() });
+        // a card's whole text: its title, then the description, price and place the list's entry may be named by
+        // (it11 12-25, Gumtree: "Ladies Reebok Paris Brand bicycle" is in the description, past 80 characters)
+        out.push(PageLink { url: link.to_string(), text: text.chars().take(200).collect() });
     }
-    out
+    keep_items_first(out, 80)
+}
+
+/// Past `max` links, a list's entries before its menu: the links that read most like an entry are kept - many words, a
+/// number (a price), a page deep in the site - and returned in the page's order (it11 12-25: Gumtree's 29 ads came after
+/// about 200 menu links, many of them deep category pages, and the list's rows kept the search page as their link).
+fn keep_items_first(links: Vec<PageLink>, max: usize) -> Vec<PageLink> {
+    if links.len() <= max {
+        return links;
+    }
+    let score = |l: &PageLink| {
+        let deep = reqwest::Url::parse(&l.url).ok().and_then(|u| u.path_segments().map(|s| s.filter(|x| !x.is_empty()).count())).unwrap_or(0) > 2;
+        let words = l.text.split_whitespace().count().min(10);
+        let number = if l.text.chars().any(|c| c.is_ascii_digit()) { 5 } else { 0 };
+        words + number + if deep { 3 } else { 0 }
+    };
+    let mut order: Vec<(usize, usize)> = links.iter().enumerate().map(|(i, l)| (score(l), i)).collect();
+    order.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+    let mut kept: Vec<usize> = order.into_iter().take(max).map(|(_, i)| i).collect();
+    kept.sort_unstable();
+    let mut links: Vec<Option<PageLink>> = links.into_iter().map(Some).collect();
+    kept.into_iter().filter_map(|i| links[i].take()).collect()
 }
 
 /// The text a person would read on the page: no scripts, styles or markup.
@@ -893,6 +916,28 @@ mod tests {
         let links = site_links(html, &base);
         let got: Vec<(&str, &str)> = links.iter().map(|l| (l.url.as_str(), l.text.as_str())).collect();
         assert_eq!(got, vec![("https://www.rioja.com/about-us", "About us"), ("https://rioja.com/menu", "Menu Menu again")]);
+    }
+
+    #[test]
+    fn a_lists_cards_come_before_its_menu() {
+        let base = reqwest::Url::parse("https://www.gumtree.com/for-sale/bicycles/uk/manchester").unwrap();
+        let mut html = String::new();
+        for i in 0..200 {
+            // a mega-menu: deep category pages with one or two words each
+            html.push_str(&format!(r#"<a href="/for-sale/sports-leisure/cat{i}">Bicycles</a>"#));
+        }
+        for i in 0..10 {
+            html.push_str(&format!(
+                r#"<a href="/p/city-bikes/cheap-bike-{i}/1511726{i}"><article><h2>Cheap Ladies, city/commuter bike in used but fully working condition</h2><p>Ladies Reebok Paris Brand bicycle, suit someone 5ft 6</p><span>£45</span><span>Egerton, Manchester</span></article></a>"#
+            ));
+        }
+        let links = site_links(&html, &base);
+        assert_eq!(links.len(), 80);
+        assert_eq!(links.iter().filter(|l| l.url.contains("/p/city-bikes/")).count(), 10);
+        let card = links.iter().find(|l| l.url.contains("/p/city-bikes/")).unwrap();
+        assert!(card.text.contains("Reebok") && card.text.contains("£45"), "{}", card.text);
+        // the menu that stays keeps the page's order
+        assert!(links[0].url.ends_with("/for-sale/sports-leisure/cat0"));
     }
 
     #[test]

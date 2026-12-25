@@ -1234,7 +1234,7 @@ export class FindRunner {
         const meets = must.filter((_, i) => said[i] === 'yes')
         const inPlace = this.inPlace(run, `${location} ${note}`)
         // its own page among the list's links (a listing, a product card), else the list
-        const own = entryLink(page?.links, name, priceOf(facts)?.value, c.url)
+        const own = entryLink(page?.links, name, priceOf(facts)?.value, c.url, location)
         await this.keep(run, own ? { ...c, url: own } : c, {
           // one name, town and price is one entry however a page writes the place ("Москва — Казань", "Москва, Казань")
           key: `list:${firmName(name)}|${route || trip ? (back ? 'back' : 'route') : townKey(location)}|${priceOf(facts)?.price ?? ''}`,

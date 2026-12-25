@@ -18,7 +18,7 @@ const words = (s: string) =>
  * its link, and a VIN report's "comparable listings" with the report's own address. A top agent hands over the
  * listing itself. A name that two links fit equally well gets none: a wrong item's link is worse than the list's.
  */
-export function entryLink(links: PageLink[] | undefined, name: string, price: string | undefined, listUrl: string): string | undefined {
+export function entryLink(links: PageLink[] | undefined, name: string, price: string | undefined, listUrl: string, place = ''): string | undefined {
   if (!links?.length) return undefined
   const want = [...new Set(words(name))]
   if (want.length < 2) return undefined
@@ -37,7 +37,29 @@ export function entryLink(links: PageLink[] | undefined, name: string, price: st
     })
     .filter((s) => s.cover >= 0.8)
     .sort((a, b) => b.score - a.score)
-  if (!scored.length) return undefined
+  if (!scored.length) return byPriceAndPlace(links, digits, place, list)
   if (scored[1] && scored[1].score === scored[0].score && urlKey(scored[1].url) !== urlKey(scored[0].url)) return undefined
   return scored[0].url
+}
+
+/**
+ * The one card on the list with the entry's price and place, when the entry is named by its description and not its
+ * title (it11 12-25, Gumtree: "Ladies Reebok Paris Brand bicycle" £45 is the description of the card titled "Cheap
+ * Ladies, city/commuter bike…", which links /p/city-bikes/…/15117263). Two such cards give none.
+ */
+function byPriceAndPlace(links: PageLink[], digits: string, place: string, list: string): string | undefined {
+  const town = words(place.split(',')[0] ?? '')[0] ?? ''
+  if (digits.length < 2 || town.length < 3) return undefined
+  const hits = new Set(
+    links
+      .filter((l) => l.url && urlKey(l.url) !== list)
+      .filter((l) => {
+        const nums: string[] = l.text.replace(/(\d)[,.\u00a0\u202f ](?=\d{3}(?!\d))/g, '$1').match(/\d+/g) ?? []
+        return nums.includes(digits) && words(l.text).includes(town)
+      })
+      .map((l) => urlKey(l.url))
+  )
+  if (hits.size !== 1) return undefined
+  const key = [...hits][0]
+  return links.find((l) => urlKey(l.url) === key)?.url
 }
