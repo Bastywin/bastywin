@@ -268,3 +268,13 @@ asked currency, bicycle = bike, helmet = accessory), a113532.
 | ru-nails-clients | PASS with notes | 18 Samara groups incl. Подслушано Кировский район ×2 and «Кировский район Вконтакте»; wedding/event agencies as partners | the district's VK groups at fit 44 below city-wide Telegram chats (VK never opened); admkir63 is the district administration's channel | 909c8f4 (public VK communities opened) |
 | ru-bakery-messages | PASS with notes | Tula groups (Подслушано, Мамы и дети, Сообщество мам), party/event agencies as partners with 7 messages | wedhub's 404 page and big-book-relax.ru's /svadebnye-agentstva/ catalogue kept as partners; one message «Вы упомянули…»; gendered «Обратил внимание… я сам» flagged | ea9b4ef (404 page and portal section are no firm) |
 | en-handyman-messages | FAIL | Leeds mums groups; letting agents/property managers as partners; "Flat Pack Assembler" first as a customer; 5 Reddit "people looking" | Flat Pack Assembler is a rival; 4 of 5 Reddit people asked about short-let rooms; the 5th thread is from 2023; "hireful" is a job ad with job boards' mailboxes | f62fbe5 (trade from "I'm a…", no job ads), ea9b4ef (asks for the trade; Reddit id → year) |
+
+### batch 5 (handyman orders, tutor students, used phone, flight watch)
+| case | verdict | what it gave | why not a top agent's answer | fix |
+|---|---|---|---|---|
+| ru-handyman-orders | PASS with notes | Voronezh groups (Подслушано ×2, Мамы, Шабашка, барахолки); УК, ТСЖ and estate agencies as partners | a state housing inspectorate and a УК directory (Регоператоры.ру) as partners; info@holme.ru and support@cian.ru as firms' mail; a pet-adoption group | 5219e4c (authorities), f62fbe5 (directory mailboxes) |
+| ru-tutor-students | PASS with notes | 26 Krasnodar groups: school chats (school31_krd, maoy_sosh43), Подслушано, мама-чаты | 19 kindergartens as partners of a tutor for grades 5–11 and adults | 5219e4c (preschool partners only when small children are asked) |
+| ru-used-phone | PASS with notes | 8 iPhone 13 128 GB from 20 988 ₽ (WB "Восстановленный") | refurbished shop offers, no private ads: Avito, Ozon, DNS refused (named) | — (Avito refuses; never bypassed) |
+| en-flight-watch | PASS with notes | Kiwi Jan 10 EWR/LGA/JFK→MIA from 105 € | the same itinerary at 105/106 € twice; 18–27 h connections ranked by price; no nonstop shown (Kiwi read sorted by price only) | 46ba356, 834195d; nonstops: asked a1 (Kiwi recipe) |
+
+### it7 by hand: 6 PASS/PASS with notes of 20 in batches 1-3 (2 of 12), all 8 in batches 4-5 pass or pass with notes except en-handyman-messages. Fixes for it8 are listed above; it8 (dbe1820 + a1 bastywin-browse HEAD, plugin rebuilt) started 03:12 UTC.
