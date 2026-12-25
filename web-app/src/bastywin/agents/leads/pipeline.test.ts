@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { authority, groupShown, jobAd, notFound, opensPage, plausibleName, sectionOfSite } from './pipeline'
+import { authority, groupShown, homePage, jobAd, notFound, opensPage, plausibleName, sectionOfSite } from './pipeline'
 
 describe('a name that says the model found none (it7 12-25: a lead "N/A" from nhs.uk\'s common cold page)', () => {
   it('is no name', () => {
@@ -68,3 +68,13 @@ describe('an authority is no partner (it7 12-25: a state housing inspectorate as
   })
 })
 
+describe('a firm\'s home page is no person looking (it8 12-25: Maximumtest under "ищут")', () => {
+  it('knows a site\'s front door from a post, a profile or a listing', () => {
+    expect(homePage('https://maximumtest.ru/')).toBe(true)
+    expect(homePage('https://maximumtest.ru')).toBe(true)
+    expect(homePage('https://www.example.co.uk/index.html?utm=1')).toBe(true)
+    expect(homePage('https://www.reddit.com/r/Leeds/comments/17hjv35/recommended_handyman/')).toBe(false)
+    expect(homePage('https://vk.com/wall-123_456')).toBe(false)
+    expect(homePage('https://yandex.com/maps/org/academic_british_centre/108811824146/')).toBe(false)
+  })
+})

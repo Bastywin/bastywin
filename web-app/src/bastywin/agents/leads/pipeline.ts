@@ -409,6 +409,11 @@ export function placeOf(location: string | undefined): string {
  * A name that is a firm's by its form ("AMALIDA Properties Ltd", "Smart Group", "Greenhill Roofing", "ООО «Уют»"): a
  * business, whatever segment it was found for (it8 12-25: letting agents and a roofer listed as "people looking").
  */
+/** A site's home page: a firm's own front door, never where a person asks for something. */
+export function homePage(url: string): boolean {
+  return /^https?:\/\/[^/]+\/?(?:index\.\w+)?(?:[?#].*)?$/i.test(url.trim())
+}
+
 export function firmLike(name: string): boolean {
   return /(?<![\p{L}])(?:ltd|limited|llc|l\.l\.c\.|inc|plc|gmbh|properties|property|group|management|roofing|lettings|estates?|agents?|agency|company|services|solutions|homes|ооо|оао|зао|пао|ип|агентство|компания|группа компаний)(?![\p{L}])/iu.test(name)
 }
@@ -1099,6 +1104,12 @@ export class LeadRunner {
     }
     // a business that serves private people: an organisation is a partner that may send clients, below the clients
     const partner = privateClients && !peopleSegment(segment)
+    // the people who look for the service are people: a firm's own page found for them is a business teaching or doing
+    // the same, or none of theirs (it8 12-25 tutor: Maximumtest's home page under "ищут", a language school as a client)
+    if (privateClients && !partner && !snippetOnly && (answer.kind === 'business' || firmLike(answer.name!) || homePage(c.url))) {
+      await this.log('info', `skipped ${c.url}: a business, not one of the people who look (${(answer.what ?? answer.name ?? '').slice(0, 60)})`)
+      return
+    }
     // an authority is no partner of a local service (it7 12-25: a state housing inspectorate for a handyman)
     if (partner && authority(answer.name!, c.url)) {
       await this.log('info', `skipped ${c.url}: an authority, not a partner (${answer.name!.slice(0, 60)})`)
