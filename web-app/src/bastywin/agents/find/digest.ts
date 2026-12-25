@@ -1,5 +1,5 @@
 import type { Lead, Profile } from '../leads/types'
-import { priceOf } from './prompts'
+import { isDateCond, priceOf } from './prompts'
 import { durationsIn } from './conditions'
 
 const money = (v: string) => (/€|eur/i.test(v) ? 'eur' : /£|gbp/i.test(v) ? 'gbp' : /₽|руб|rub/i.test(v) ? 'rub' : /\$|usd/i.test(v) ? 'usd' : '')
@@ -62,7 +62,8 @@ export function offerDigest(
   const cost = (l: Lead) => priceOf(l.facts)?.price ?? Infinity
   const odd = new Set(results.filter((l) => oddPrice(l, results)))
   const fits = results.filter((l) => l.fit >= o.good && !l.differs?.length && !odd.has(l)).sort((a, b) => cost(a) - cost(b) || b.fit - a.fit)
-  const other = results.filter((l) => l.differs?.length && priceOf(l.facts) && !odd.has(l)).sort((a, b) => cost(a) - cost(b))
+  // fares of the trip on other days; an offer that differs otherwise (another place, a train) is no answer at all
+  const other = results.filter((l) => l.differs?.length && l.differs.every(isDateCond) && priceOf(l.facts) && !odd.has(l)).sort((a, b) => cost(a) - cost(b))
   // a trip's ways on the asked days with no fare on the page (a schedule's itineraries): how the trip can be made,
   // shortest first, apart from the offers (it6 12-24)
   const dates = p.checks?.dates?.text
@@ -87,7 +88,18 @@ export function offerDigest(
       if (own) facts.push(own)
     }
     const was = l.history?.length ? priceOf(l.history[l.history.length - 1].facts)?.value : undefined
-    const fresh = o.since !== undefined && l.foundAt >= o.since ? (ru ? ' · НОВОЕ' : ' · NEW') : ''
+    const fresh =
+      o.since === undefined
+        ? ''
+        : l.foundAt >= o.since
+          ? ru
+            ? ' · НОВОЕ'
+            : ' · NEW'
+          : (l.seenAt ?? l.foundAt) < o.since
+            ? ru
+              ? ' · найдено раньше, сегодня не перепроверено'
+              : ' · found on an earlier day, not rechecked today'
+            : ''
     const note = odd.has(l)
       ? ru
         ? ' · цена не похожа на настоящую — проверьте на странице'

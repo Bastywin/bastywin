@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkDates, checkNamed, partName, echoes, unechoed, checkPrice, checkTrip, checkYear, codeVerdict, datesIn, isTripCond, namedTokens, priceLimit, requestChecks, requestDates, requestTrip, routeInUrl, withChecks, yearMin, requestSpecs, checkSpec, requestAudience, checkAudience, requestState, checkState, isStateCond, headingSays, requestQuantity, checkQuantity, requestDuration, checkDuration, durationsIn } from './conditions'
+import { checkDates, checkNamed, partName, echoes, unechoed, checkPrice, checkTrip, checkYear, codeVerdict, datesIn, isTripCond, namedTokens, priceLimit, requestChecks, requestDates, requestTrip, routeInUrl, withChecks, yearMin, requestSpecs, checkSpec, requestAudience, checkAudience, requestState, checkState, isStateCond, headingSays, requestQuantity, checkQuantity, requestDuration, checkDuration, durationsIn, requestMode, checkMode, isModeCond, requestNear, checkNear } from './conditions'
 import { asPlan, isDateCond, offerMust, requestQuery, seedQueries, specificItem } from './prompts'
 
 const OWNER = 'Find me tickets from Dubrovnik or Tivat on days December 26th through December 30th to any European city that are under 100 euro.'
@@ -469,5 +469,81 @@ describe('the wrong way with no end named (it6 12-24: "Helsinki HEL Dubrovnik DB
     expect(checkTrip(any, 'Ryanair: STN→DBV 10:05')).toBe('no')
     expect(checkTrip(any, 'Ryanair: DBV→STN 10:05–12:00')).toBe('yes')
     expect(checkTrip(any, 'Ryanair flights from Dubrovnik (DBV) to Helsinki Vantaa (HEL)')).toBe('yes')
+  })
+})
+
+describe('how the trip is made (it6 12-24: a train with a плацкарт fare among the fits of a plane ticket)', () => {
+  const plane = 'Нужно купить билет на самолёт Москва — Казань на 10 января, в одну сторону'
+  it('reads the one way a request names', () => {
+    expect(requestMode(plane)).toEqual({ cond: 'самолётом', want: 'air' })
+    expect(requestMode('One-way flight from New York to Miami on January 10')).toEqual({ cond: 'by plane', want: 'air' })
+    expect(requestMode('Билет на поезд из Москвы в Казань')?.want).toBe('rail')
+    // none named, or two: no check
+    expect(requestMode('Find tickets from Dubrovnik or Tivat to Milan')).toBeUndefined()
+    expect(requestMode('самолёт или поезд из Москвы в Казань')).toBeUndefined()
+    // a trip ("поездка") is no train
+    expect(requestMode('Поездка из Москвы в Казань на самолёте')?.want).toBe('air')
+  })
+  it('a schedule row is judged by the words it runs together', () => {
+    const air = { cond: 'самолётом', want: 'air' as const }
+    expect(checkMode(air, 'rasp.yandex.ru: DP 6843 Москва — КазаньПобедаBoeing 737-800 Шереметьево1 Казань1 ч 40 мин')).toBe('yes')
+    expect(checkMode(air, 'rasp.yandex.ru: SU 1282 Москва — КазаньАэрофлот Шереметьево1 Казань1 ч 35 минэкономот')).toBe('yes')
+    expect(checkMode(air, 'rasp.yandex.ru: 130Х Москва — КазаньЭРДЦ1 Казанский вокзал1 Казань-Пасс. 7 минплацкарт: 1900 ₽')).toBe('no')
+    expect(checkMode(air, 'rasp.yandex.ru: Москва — КазаньТранспортный Мир Центральный автовокзал Казань')).toBe('no')
+    expect(checkMode(air, 'rasp.yandex.ru: Москва — КазаньТК АКМА Автостанция Котельники Казань14 ч 30 мин')).toBe('no')
+    expect(checkMode(air, 'Победа MOW → KZN 1 694 ₽')).toBe('unknown')
+    expect(checkMode({ cond: 'by plane', want: 'air' }, 'Frecciarossa FR 9525 Milano Centrale')).toBe('no')
+    expect(checkMode({ cond: 'поездом', want: 'rail' }, 'Авиабилеты Москва — Казань, Аэрофлот')).toBe('no')
+  })
+  it('the condition is written once, by code, and the plan\'s own words for it go', () => {
+    const m = { cond: 'самолётом', want: 'air' as const }
+    expect(isModeCond('авиабилет', m)).toBe(true)
+    expect(isModeCond('на самолёте', m)).toBe(true)
+    expect(isModeCond('тип поездки: в одну сторону', m)).toBe(false)
+    const checks = requestChecks(plane, ['самолёт', 'тип поездки: в одну сторону', '10 января'])
+    expect(checks.mode?.want).toBe('air')
+    expect(checks.named ?? []).toEqual([])
+    expect(withChecks(['самолёт', 'тип поездки: в одну сторону', '10 января'], checks, isDateCond)).toEqual(['самолётом', 'тип поездки: в одну сторону', '10 января'])
+    expect(codeVerdict('самолётом', checks, isDateCond, ['', ''], [], '130Х Москва — Казань Казанский вокзал плацкарт')).toBe('no')
+    expect(codeVerdict('самолётом', checks, isDateCond, ['', ''], [], 'Победа 1 694 ₽')).toBeUndefined()
+  })
+})
+
+describe('where the offer is (it6 12-24: RAV4s in CA, TX, FL and OH under "Meet every condition" of a car near Denver)', () => {
+  const near = requestNear('near Denver')!
+  it('reads the place and its state', () => {
+    expect(near).toMatchObject({ cond: 'near Denver', place: 'Denver', states: ['CO'] })
+    expect(requestNear('в Москве')?.place).toBe('Москве')
+    expect(requestNear('в Нижнем Новгороде')?.metro).toBeDefined()
+    expect(requestNear('near Boulder, CO')?.states).toEqual(['CO'])
+    expect(requestNear('in January')).toBeUndefined()
+    expect(requestNear('в одну сторону')).toBeUndefined()
+    expect(requestNear('used Toyota RAV4')).toBeUndefined()
+  })
+  it('another state or another metro area is no; the place is yes; a town it does not know is unknown', () => {
+    expect(checkNear(near, '2021 Toyota RAV4 Selma, CA')).toBe('no')
+    expect(checkNear(near, '2020 Toyota RAV4 Wichita Falls, TX')).toBe('no')
+    expect(checkNear(near, '2020 Toyota RAV4 LE North Coast Mitsubishi West Cleveland')).toBe('no')
+    expect(checkNear(near, '2019 Toyota RAV4 LE Denver, CO')).toBe('yes')
+    expect(checkNear(near, '4301 MORRISON RD DENVER CO 80219')).toBe('yes')
+    expect(checkNear(near, '2025 RAV4 Aurora, CO')).toBe('yes')
+    expect(checkNear(near, '2021 Toyota RAV4 Longmont, CO')).toBe('unknown')
+    expect(checkNear(near, '2019 Toyota RAV4 LE Montrose Chrysler Jeep Dodge Ram')).toBe('unknown')
+    expect(checkNear(near, 'Denver, PA')).toBe('no')
+    const msk = requestNear('в Москве')!
+    expect(checkNear(msk, 'iPhone 13 128 ГБ, Москва, м. Сокол')).toBe('yes')
+    expect(checkNear(msk, 'iPhone 13 128 ГБ, Санкт-Петербург')).toBe('no')
+    expect(checkNear(msk, 'iPhone 13 128 ГБ, Казанский вокзал')).toBe('unknown')
+    const nn = requestNear('в Нижнем Новгороде')!
+    expect(checkNear(nn, 'Велосипед Stels, Нижний Новгород, Сормовский р-н')).toBe('yes')
+  })
+  it('is checked by code, and an offer that does not show it is no good result', () => {
+    const checks = requestChecks('Find me a used Toyota RAV4, 2019 or newer, under $22,000 near Denver', ['used Toyota RAV4', 'used', '2019 or newer', 'under $22,000', 'near Denver'], 'Toyota RAV4')
+    expect(checks.near?.cond).toBe('near Denver')
+    expect((checks.named ?? []).map((n) => n.cond)).not.toContain('near Denver')
+    expect(codeVerdict('near Denver', checks, isDateCond, ['price: $18,609; location: Selma, CA', ''], [], '2021 Toyota RAV4')).toBe('no')
+    expect(codeVerdict('near Denver', checks, isDateCond, ['location: Longmont, CO', ''], [], '2021 Toyota RAV4')).toBe('unknown')
+    // a trip's places are its ends: no "near" check
+    expect(requestChecks('flight from New York to Miami', ['in Miami']).near).toBeUndefined()
   })
 })

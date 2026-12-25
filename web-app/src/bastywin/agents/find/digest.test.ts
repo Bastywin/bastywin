@@ -134,3 +134,26 @@ describe("a trip's ways on the asked days with no fare (it6 12-24: exa.ai's Dubr
     expect(text).not.toContain('Ways to make')
   })
 })
+
+describe('a daily answer keeps the good offers of earlier days (it6 12-24: a CAPTCHA on day 2, and "nothing fits")', () => {
+  it('marks an offer not seen again today, and a new one as new', () => {
+    const since = 1000
+    const text = offerDigest(
+      { must: ['10 января'] } as Profile,
+      [
+        lead('DP 6843 Москва — Казань', '1 694 ₽', 80, 'https://travel.example/dp', { foundAt: 10, seenAt: 20 }),
+        lead('SU 1282 Москва — Казань', '4 537 ₽', 72, 'https://travel.example/su', { foundAt: 1200, seenAt: 1200 }),
+      ],
+      { ru: true, good: 60, since, queries: 5, pages: 9 }
+    )
+    expect(text).toContain('DP 6843 Москва — Казань — 1 694 ₽')
+    expect(text).toMatch(/DP 6843.*найдено раньше, сегодня не перепроверено/)
+    expect(text).toMatch(/SU 1282.*НОВОЕ/)
+  })
+  it('an offer that differs on its place is no "price for other dates"', () => {
+    const car = { must: ['used Toyota RAV4', 'near Denver'] } as Profile
+    const text = offerDigest(car, [lead('2021 Toyota RAV4', '$18,609', 64, 'https://cargurus.example/1', { differs: ['near Denver'] })], { ru: false, good: 60, queries: 5, pages: 9 })
+    expect(text).not.toContain('Prices for other dates')
+    expect(text).not.toContain('cargurus')
+  })
+})

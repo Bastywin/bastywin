@@ -25,7 +25,9 @@ export type Audience = { cond: string; who: 'adult' | 'child' }
 export type State = { want: 'used' | 'new' }
 export type Quantity = { cond: string; n: number }
 export type Duration = { cond: string; max: number }
-export type Checks = { price?: PriceLimit; dates?: DateRange; trip?: Trip; yearMin?: number; named?: Named[]; specs?: Spec[]; audience?: Audience; state?: State; quantity?: Quantity; duration?: Duration }
+export type Mode = { cond: string; want: 'air' | 'rail' | 'bus' }
+export type Near = { cond: string; place: string; metro?: number; states?: string[] }
+export type Checks = { price?: PriceLimit; dates?: DateRange; trip?: Trip; yearMin?: number; named?: Named[]; specs?: Spec[]; audience?: Audience; state?: State; quantity?: Quantity; duration?: Duration; mode?: Mode; near?: Near }
 export type Verdict = 'yes' | 'no' | 'unknown'
 
 const MONTHS: Array<[number, RegExp]> = [
@@ -776,6 +778,203 @@ export function checkDuration(d: Duration, text: string): Verdict {
   return Math.max(...all) <= d.max ? 'yes' : 'no'
 }
 
+// how the trip is made: asked for in the request ("билет на самолёт", "a train from"), and said by an offer
+const AIR_ASK = /(?<![\p{L}])(?:самол[её]т\p{L}*|авиа\p{L}*|перел[её]т\p{L}*|(?:по|до|у|вы|при)?лет(?:еть|ать)\p{L}*|flights?|fly|flying|planes?|airfares?|airlines?)(?![\p{L}])/iu
+const RAIL_ASK = /(?<![\p{L}])(?:поезд(?!к)\p{L}*|ж\/д|жд|электричк\p{L}*|сапсан\p{L}*|ласточк\p{L}*|trains?|rail\p{L}*)(?![\p{L}])/iu
+const BUS_ASK = /(?<![\p{L}])(?:автобус\p{L}*|bus(?:es)?)(?![\p{L}])/iu
+const AIR_SAYS =
+  /(?<![\p{L}])(?:самол[её]т\p{L}*|авиа\p{L}*|аэропорт\p{L}*|аэрофлот\p{L}*|boeing|airbus|суперджет\p{L}*|superjet|sukhoi|сухой|embraer|bombardier|flights?|airlines?|airways|airports?|planes?|шереметьев\p{L}*|домодедов\p{L}*|внуков\p{L}*|пулков\p{L}*)(?![\p{L}])/iu
+// a flight number ("DP 6843", "SU-1282", "U6 263"); a train's is digits and a letter ("130Х")
+const FLIGHT_NO = /(?<![\p{L}\p{N}])(?:[A-Z]{2}|[A-Z]\d|\d[A-Z])\s?-?\d{3,4}(?![\p{N}])/u
+// a schedule's rows run words together ("минплацкарт", "КазаньАэрофлот"): the words no other one contains are found inside
+const RAIL_SAYS =
+  /(?:плацкарт|купейн|(?<![\p{L}])(?:поезд(?!к)\p{L}*|вокзал\p{L}*|купе|ж\/д|ржд|эрдц|фпк|электричк\p{L}*|ласточк\p{L}*|сапсан\p{L}*|trains?|rail\p{L}*|amtrak|trenitalia|frecciarossa|sncf|eurostar)(?![\p{L}]))/iu
+const BUS_SAYS = /(?:автовокзал|автостанци|(?<![\p{L}])(?:автобус\p{L}*|bus(?:es)?|coach(?:es)?|flixbus|greyhound|blablacar|блаблакар)(?![\p{L}]))/iu
+const SEA_SAYS = /(?<![\p{L}])(?:паром\p{L}*|ferry|ferries|катамаран\p{L}*)(?![\p{L}])/iu
+const MODE_TEXT: Record<Mode['want'], [string, string]> = { air: ['самолётом', 'by plane'], rail: ['поездом', 'by train'], bus: ['автобусом', 'by bus'] }
+
+/** How the trip is to be made, when the request names one way only ("билет на самолёт Москва — Казань"). */
+export function requestMode(description: string): Mode | undefined {
+  const asked = (['air', 'rail', 'bus'] as const).filter((w) => ({ air: AIR_ASK, rail: RAIL_ASK, bus: BUS_ASK })[w].test(description))
+  if (asked.length !== 1) return undefined
+  const [ru, en] = MODE_TEXT[asked[0]]
+  return { cond: /[А-Яа-яЁё]/.test(description) ? ru : en, want: asked[0] }
+}
+
+/** A condition that only says how to travel ("самолётом", "авиабилет", "by plane", "flight"). */
+export function isModeCond(cond: string, m: Mode): boolean {
+  if (cond === m.cond) return true
+  const rest = cond.replace(/(?:^|\s)(?:на|by|a|an|the|only|только|тип транспорта|transport|способ)\s*:?/giu, ' ').trim()
+  const ask = { air: AIR_ASK, rail: RAIL_ASK, bus: BUS_ASK }[m.want]
+  return Boolean(rest) && rest.split(/\s+/).length <= 2 && ask.test(rest)
+}
+
+/**
+ * An offer against the way the request travels, by its own words (it6 12-24: a train with a "плацкарт" fare was kept
+ * among the fits of "билет на самолёт Москва — Казань", off a schedule that lists trains and buses too). The asked way
+ * named is a yes; only another way named (a station, a berth, a bus terminal) a no; none named unknown.
+ */
+export function checkMode(m: Mode, text: string): Verdict {
+  const rail = RAIL_SAYS.test(text)
+  const bus = BUS_SAYS.test(text)
+  const sea = SEA_SAYS.test(text)
+  const air = AIR_SAYS.test(text) || (!rail && !bus && !sea && FLIGHT_NO.test(text))
+  if ({ air, rail, bus }[m.want]) return 'yes'
+  return air || rail || bus || sea ? 'no' : 'unknown'
+}
+
+// the metro areas code can tell apart: their core cities, as written in English and Russian, and their US states
+// (an area across states has them all). A city whose name is also a word, a brand or a person's (Lincoln, Phoenix,
+// Austin, Columbus, Washington) is left out: a dealer's name proves nothing.
+const METROS: Array<{ names: string[]; states?: string[] }> = [
+  { names: ['New York', 'Brooklyn', 'Bronx', 'Newark', 'Jersey City'], states: ['NY', 'NJ', 'CT'] },
+  { names: ['Los Angeles', 'Long Beach', 'Anaheim', 'Santa Ana', 'San Bernardino'], states: ['CA'] },
+  { names: ['Chicago', 'Naperville', 'Joliet'], states: ['IL', 'IN', 'WI'] },
+  { names: ['Dallas', 'Fort Worth', 'Arlington, TX', 'Plano'], states: ['TX'] },
+  { names: ['Houston'], states: ['TX'] },
+  { names: ['San Antonio'], states: ['TX'] },
+  { names: ['El Paso'], states: ['TX', 'NM'] },
+  { names: ['Philadelphia'], states: ['PA', 'NJ', 'DE'] },
+  { names: ['Pittsburgh'], states: ['PA'] },
+  { names: ['Miami', 'Fort Lauderdale', 'Hialeah'], states: ['FL'] },
+  { names: ['Tampa', 'St. Petersburg, FL', 'Clearwater'], states: ['FL'] },
+  { names: ['Orlando'], states: ['FL'] },
+  { names: ['Jacksonville'], states: ['FL'] },
+  { names: ['Tallahassee'], states: ['FL'] },
+  { names: ['Atlanta'], states: ['GA'] },
+  { names: ['Boston', 'Cambridge, MA'], states: ['MA', 'NH', 'RI'] },
+  { names: ['Detroit'], states: ['MI'] },
+  { names: ['Seattle', 'Tacoma', 'Bellevue, WA'], states: ['WA'] },
+  { names: ['Spokane'], states: ['WA', 'ID'] },
+  { names: ['Minneapolis', 'St. Paul', 'Saint Paul'], states: ['MN', 'WI'] },
+  { names: ['San Diego'], states: ['CA'] },
+  { names: ['San Francisco', 'Oakland', 'San Jose', 'Fremont'], states: ['CA'] },
+  { names: ['Sacramento'], states: ['CA'] },
+  { names: ['Fresno'], states: ['CA'] },
+  { names: ['Denver', 'Aurora, CO', 'Lakewood, CO', 'Boulder'], states: ['CO'] },
+  { names: ['Colorado Springs'], states: ['CO'] },
+  { names: ['Baltimore'], states: ['MD'] },
+  { names: ['St. Louis', 'Saint Louis'], states: ['MO', 'IL'] },
+  { names: ['Kansas City'], states: ['MO', 'KS'] },
+  { names: ['Wichita'], states: ['KS'] },
+  { names: ['Charlotte, NC'], states: ['NC', 'SC'] },
+  { names: ['Raleigh'], states: ['NC'] },
+  { names: ['Nashville'], states: ['TN'] },
+  { names: ['Memphis'], states: ['TN', 'MS', 'AR'] },
+  { names: ['Las Vegas'], states: ['NV'] },
+  { names: ['Salt Lake City'], states: ['UT'] },
+  { names: ['Albuquerque'], states: ['NM'] },
+  { names: ['Tucson'], states: ['AZ'] },
+  { names: ['Cleveland'], states: ['OH'] },
+  { names: ['Cincinnati'], states: ['OH', 'KY', 'IN'] },
+  { names: ['Indianapolis'], states: ['IN'] },
+  { names: ['Milwaukee'], states: ['WI'] },
+  { names: ['Louisville'], states: ['KY', 'IN'] },
+  { names: ['New Orleans'], states: ['LA'] },
+  { names: ['Oklahoma City'], states: ['OK'] },
+  { names: ['Tulsa'], states: ['OK'] },
+  { names: ['Omaha'], states: ['NE', 'IA'] },
+  { names: ['Des Moines'], states: ['IA'] },
+  { names: ['Buffalo, NY'], states: ['NY'] },
+  { names: ['Honolulu'], states: ['HI'] },
+  { names: ['Anchorage'], states: ['AK'] },
+  { names: ['Boise'], states: ['ID'] },
+  { names: ['London'] },
+  { names: ['Manchester', 'Salford', 'Stockport'] },
+  { names: ['Birmingham, UK', 'Wolverhampton', 'Coventry'] },
+  { names: ['Liverpool'] },
+  { names: ['Leeds', 'Bradford'] },
+  { names: ['Glasgow'] },
+  { names: ['Edinburgh'] },
+  { names: ['Bristol'] },
+  { names: ['Sheffield'] },
+  { names: ['Москва', 'Moscow', 'Химки', 'Мытищи', 'Балашиха', 'Люберцы', 'Красногорск', 'Одинцово', 'Подольск', 'Зеленоград', 'Королёв'] },
+  { names: ['Санкт-Петербург', 'Saint Petersburg', 'St. Petersburg, Russia', 'Петербург', 'СПб', 'Питер'] },
+  { names: ['Новосибирск', 'Novosibirsk'] },
+  { names: ['Екатеринбург', 'Yekaterinburg'] },
+  { names: ['Казань', 'Kazan'] },
+  { names: ['Нижний Новгород', 'Nizhny Novgorod'] },
+  { names: ['Челябинск'] },
+  { names: ['Самара', 'Тольятти'] },
+  { names: ['Омск'] },
+  { names: ['Ростов-на-Дону'] },
+  { names: ['Уфа'] },
+  { names: ['Красноярск'] },
+  { names: ['Воронеж'] },
+  { names: ['Пермь'] },
+  { names: ['Волгоград'] },
+  { names: ['Краснодар'] },
+  { names: ['Саратов'] },
+  { names: ['Тюмень'] },
+  { names: ['Минск', 'Minsk'] },
+]
+const US_STATES = 'AL|AK|AZ|AR|CA|CO|CT|DE|DC|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY'
+// "Selma, CA", "DENVER CO 80219": a US state written as an address writes it
+const STATE_AT = new RegExp(`(?:,\\s*(${US_STATES})(?![\\p{L}])|(?<![\\p{L}])(${US_STATES})\\s+\\d{5}(?![\\p{N}]))`, 'gu')
+const NEAR_COND =
+  /^(?:near|around|close to|in|in the|located in|within\s+\d+\s*(?:miles?|mi|km)\s+of|рядом с|около|возле|недалеко от|в|во|по)\s+([A-ZА-ЯЁ][\p{L}.'-]*(?:[ -][A-ZА-ЯЁ][\p{L}.'-]*){0,2})(?:,\s*([A-Z]{2}))?(?:\s+(?:area|metro|и области|и пригород\p{L}*))?$/u
+const NOT_NEAR = new RegExp(`^(?:${MONTH_WORD})$`, 'iu')
+
+const nameRes = new Map<string, RegExp>()
+/**
+ * A city's name as a pattern for its written forms: the whole name, a Russian word's endings free ("Москве", "Нижнем
+ * Новгороде", "Перми" for Москва, Нижний Новгород, Пермь; not "Казанский", which is another place's word).
+ */
+function nameRe(name: string): RegExp {
+  let re = nameRes.get(name)
+  if (!re) {
+    const words = name
+      .toLowerCase()
+      .split(/[\s-]+/)
+      .filter(Boolean)
+      .map((w) => {
+        const stem = /[а-яё]/.test(w) && w.length > 2 ? w.replace(/[аяоеиыуюьйё]{1,2}$/u, '') : w
+        return `${stem.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\p{L}{0,3}`
+      })
+    re = new RegExp(`(?<![\\p{L}])${words.join('[\\s.-]+')}(?![\\p{L}])`, 'u')
+    nameRes.set(name, re)
+  }
+  return re
+}
+
+/** A metro area's city named in a text; a ", XX" part of the name is its state, to be written too ("Aurora, CO"). */
+function metroAt(low: string, name: string): boolean {
+  const [city, state] = name.split(/,\s*/)
+  if (!nameRe(city).test(low)) return false
+  return !state || !/^[A-Z]{2}$/.test(state) || new RegExp(`(?<![\\p{L}])${state.toLowerCase()}(?![\\p{L}])`, 'u').test(low)
+}
+
+/** A plan's condition that the offer is in or near a place ("near Denver", "в Москве"). */
+export function requestNear(cond: string): Near | undefined {
+  const m = cond.trim().match(NEAR_COND)
+  if (!m || NOT_NEAR.test(m[1]) || NOT_PLACE.test(m[1])) return undefined
+  const low = m[1].toLowerCase()
+  const metro = METROS.find((g) => g.names.some((n) => metroAt(low, n)))
+  const states = m[2] && new RegExp(`^(?:${US_STATES})$`).test(m[2]) ? [m[2]] : metro?.states
+  return { cond, place: m[1], ...(metro ? { metro: METROS.indexOf(metro) } : {}), ...(states ? { states } : {}) }
+}
+
+/**
+ * An offer against the place the plan asks it to be in, by its location and own words (it6 12-24: eight RAV4s in CA,
+ * TX, FL, VT, PA and OH were listed under "Meet every condition" of a car near Denver, the place left to the model).
+ * The place named is a yes. A US state outside the place's, or another metro area's city, is a no. Else unknown:
+ * a town code does not know (Longmont, Montrose) may be near or far.
+ */
+export function checkNear(n: Near, text: string): Verdict {
+  const states = [...text.matchAll(STATE_AT)].map((m) => m[1] ?? m[2])
+  if (n.states && states.length && !states.some((s) => n.states!.includes(s))) return 'no'
+  const low = text.toLowerCase()
+  if (placeAt(low, n.place) >= 0) return 'yes'
+  if (n.metro === undefined) return 'unknown'
+  const own = METROS[n.metro]
+  if (own.names.some((name) => metroAt(low, name))) return 'yes'
+  const other = METROS.find((g, i) => i !== n.metro && g.names.some((name) => metroAt(low, name)))
+  // another area's city, unless the text writes a state of the place's that is not that city's (a town of the same
+  // name in the place's state)
+  if (other && !states.some((s) => n.states?.includes(s) && !other.states?.includes(s))) return 'no'
+  return 'unknown'
+}
+
 /** A list's heading that names this size and no other of its unit ("шины 205/55 R16", "Bosch 45 см", not "45 и 60 см"). */
 export function headingSays(spec: Spec, heading: string): boolean {
   if (spec.unit === 'tyre') {
@@ -798,6 +997,9 @@ export function requestChecks(description: string, must: string[], item = '', pl
   const state = requestState(description, allowed)
   const quantity = requestQuantity(description)
   const duration = requestDuration(description)
+  const mode = trip ? requestMode(description) : undefined
+  // the place the plan asks the offer to be in ("near Denver"); a trip's places are its ends, checked apart
+  const near = trip ? undefined : must.map(requestNear).find(Boolean)
   const named = [item, ...must]
     .filter(
       (m) =>
@@ -807,7 +1009,9 @@ export function requestChecks(description: string, must: string[], item = '', pl
         !isYearCond(m, year) &&
         !specs.some((sp) => specCovers(sp, m)) &&
         !(quantity && isQtyCond(m, quantity)) &&
-        !(duration && isDurationCond(m, duration))
+        !(duration && isDurationCond(m, duration)) &&
+        !(mode && isModeCond(m, mode)) &&
+        m !== near?.cond
     )
     .map((cond) => ({ cond, tokens: namedTokens(cond, description, places) }))
     .filter((n) => n.tokens.length)
@@ -822,6 +1026,8 @@ export function requestChecks(description: string, must: string[], item = '', pl
     ...(state ? { state } : {}),
     ...(quantity ? { quantity } : {}),
     ...(duration ? { duration } : {}),
+    ...(mode ? { mode } : {}),
+    ...(near ? { near } : {}),
   }
 }
 
@@ -847,6 +1053,7 @@ export function withChecks(must: string[], checks: Checks, isDate: (c: string) =
       !specs.some((sp) => specCovers(sp, m)) &&
       !(checks.quantity && isQtyCond(m, checks.quantity)) &&
       !(checks.duration && isDurationCond(m, checks.duration)) &&
+      !(checks.mode && isModeCond(m, checks.mode)) &&
       (isPriceCond(m) || !samePrice(m, checks.price))
   )
   const price = checks.price && !rest.some(isPriceCond) ? [priceText(checks.price, /[А-Яа-яЁё]/.test(must.join(' ')))] : []
@@ -858,7 +1065,8 @@ export function withChecks(must: string[], checks: Checks, isDate: (c: string) =
   const state = checks.state && !rest.some(isStateCond) ? [checks.state.want === 'used' ? (ru ? 'б/у' : 'used') : ru ? 'новый' : 'new'] : []
   const quantity = checks.quantity ? [checks.quantity.cond] : []
   const duration = checks.duration ? [checks.duration.cond] : []
-  return [...specs.map((sp) => sp.cond), ...quantity, ...audience, ...state, ...rest, ...price, ...duration, ...(checks.dates ? [checks.dates.text] : [])].slice(0, 6)
+  const mode = checks.mode ? [checks.mode.cond] : []
+  return [...specs.map((sp) => sp.cond), ...quantity, ...mode, ...audience, ...state, ...rest, ...price, ...duration, ...(checks.dates ? [checks.dates.text] : [])].slice(0, 6)
 }
 
 function priceText(p: PriceLimit, ru: boolean): string {
@@ -902,6 +1110,13 @@ export function codeVerdict(
   }
   // how long the trip takes: the times the offer and its facts give, never the model's word
   if (checks.duration && isDurationCond(cond, checks.duration)) return checkDuration(checks.duration, `${own} ${dateTexts[0] ?? ''}`)
+  // how the trip is made: a station, a berth or a bus terminal named is no flight; nothing named leaves the model's word
+  if (checks.mode && isModeCond(cond, checks.mode)) {
+    const v = checkMode(checks.mode, `${own} ${dateTexts[0] ?? ''}`)
+    return v === 'unknown' ? undefined : v
+  }
+  // where it is: its location and own words, never the model's word ("near Denver" for a car in Selma, CA)
+  if (checks.near && cond === checks.near.cond) return checkNear(checks.near, `${own} ${dateTexts[0] ?? ''} ${dateTexts[1] ?? ''}`)
   // how many in one go: the offer's own words and facts, else a list headed with the count; never the model's word
   if (checks.quantity && isQtyCond(cond, checks.quantity)) {
     const v = checkQuantity(checks.quantity, `${own} ${dateTexts[0] ?? ''}`)
@@ -963,7 +1178,8 @@ export function codeChecked(cond: string, checks: Checks | undefined, isDate: (c
       (checks.dates && isDate(cond)) ||
       (checks.yearMin && isYearCond(cond, checks.yearMin)) ||
       checks.specs?.some((sp) => sp.cond === cond) ||
-      checks.named?.some((n) => n.cond === cond)
+      checks.named?.some((n) => n.cond === cond) ||
+      checks.near?.cond === cond
   )
 }
 

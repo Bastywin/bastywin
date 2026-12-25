@@ -373,8 +373,15 @@ export class FindRunner {
     const since = run.schedule?.sessionStart ?? 0
     // a daily run sums up what it saw today
     const today = run.schedule ? all.filter((l) => (l.seenAt ?? l.foundAt) >= since) : all
+    // a purchase's good offers from earlier days stay in the day's answer, marked so, when today did not see them again
+    // (it6 12-24: rasp.yandex showed a CAPTCHA on day 2 and the report said nothing fits, although day 1 had found a
+    // Pobeda fare at 1 694 ₽)
+    const before =
+      run.schedule && today.length && run.profile?.resultKind === 'offer'
+        ? all.filter((l) => (l.seenAt ?? l.foundAt) < since && l.fit >= GOOD_FIT && !l.differs?.length)
+        : []
     // a day that saw nothing again still reports (the best found so far, and that nothing new came up)
-    const results = (today.length ? today : all).sort((a, b) => b.fit - a.fit).slice(0, FIND_LIMITS.summaryOf)
+    const results = (today.length ? [...today, ...before] : all).sort((a, b) => b.fit - a.fit).slice(0, FIND_LIMITS.summaryOf)
     if (!run.profile) return undefined
     if (!results.length) {
       // nothing kept: say so plainly, with what was asked and how much was searched (a top agent never goes silent)
