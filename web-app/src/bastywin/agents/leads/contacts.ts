@@ -131,5 +131,10 @@ export function domainOf(url: string): string {
 /** E-mails on the business's own domain first: those reach the business, not its web designer. */
 export function rankEmails(list: Contact[], domain: string): Contact[] {
   const own = (c: Contact) => (c.type === 'email' && domain && c.value.endsWith('@' + domain) ? 0 : 1)
-  return [...list].sort((a, b) => own(a) - own(b))
+  // a mailbox for job seekers or robots is the last one to write to (it8 12-25: a cleaning offer went to hr@abdev.ru)
+  const aside = (c: Contact) => (c.type === 'email' && NOT_FOR_OFFERS.test(c.value) ? 2 : 0)
+  return [...list].sort((a, b) => aside(a) - aside(b) || own(a) - own(b))
 }
+/** A mailbox one may send an offer to: not one for job seekers, robots or the press. */
+export const forOffers = (c: Contact) => !(c.type === 'email' && NOT_FOR_OFFERS.test(c.value))
+const NOT_FOR_OFFERS = /^(?:hr|jobs?|careers?|resumes?|cv|vacanc[a-z]*|rabota|kadry|personal|recruit[a-z]*|hiring|talents?|no-?reply|do-?not-?reply|mailer-daemon|postmaster|abuse|privacy|gdpr|dpo|legal|press|media)@/i

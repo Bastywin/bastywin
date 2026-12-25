@@ -64,7 +64,9 @@ function tradeWords(sender: string): string[] {
     ),
   ]
 }
-const TRADE_STOP = new Set(['котор', 'чтобы', 'хочу', 'нужно', 'очень', 'всего', 'можно', 'через', 'местн', 'групп', 'клиен', 'наход', 'which', 'would', 'their', 'there', 'about', 'local', 'group', 'clien', 'find', 'with', 'from', 'that', 'this', 'для', 'мене', 'меня'])
+// words about the business, not its trade: "небольшая клининговая компания, три человека" asked a post to open with
+// "небол, клини, компа, челов" (it8 12-25)
+const TRADE_STOP = new Set(['котор', 'чтобы', 'хочу', 'нужно', 'очень', 'всего', 'можно', 'через', 'местн', 'групп', 'клиен', 'наход', 'which', 'would', 'their', 'there', 'about', 'local', 'group', 'clien', 'find', 'with', 'from', 'that', 'this', 'для', 'мене', 'меня', 'небол', 'больш', 'компа', 'челов', 'фирма', 'фирмы', 'коман', 'работ', 'своих', 'своей', 'свою', 'наша', 'нашей', 'заказ', 'small', 'compa', 'peopl', 'three', 'busin', 'team'])
 
 const GREETING_TITLE = /^(?:добро пожаловать|привет|здравствуйте|всем привет|welcome|hello|hi\b|greetings)/i
 const GENDERED = /(?<![\p{L}])(?:буду\s+рад[аы]?|рад[аы]?\s+(?:помочь|познаком)|я\s+(?:готов[аы]?|рад[аы]?)|готов[аы]?\s+помочь)(?![\p{L}])/iu

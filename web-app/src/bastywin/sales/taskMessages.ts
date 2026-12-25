@@ -4,6 +4,7 @@ import type { Lead, Run } from '../agents/leads/types'
 import type { SalesCard, WriteSettings } from './types'
 import { channelFor, checkDraft, languageOf, rewritePrompt, writePrompt } from './writer'
 import { communityGroup } from '../agents/leads/clients'
+import { forOffers } from '../agents/leads/contacts'
 import { REPLY_WORDS, checkPost, contactLine, inventedNames, postPrompt } from './posts'
 
 export { checkPost, contactLine, inventedNames, postPrompt } from './posts'
@@ -117,7 +118,9 @@ const invented = (problems: string[]) => problems.some((x) => x.startsWith('inve
 async function draft(deps: TaskWriterDeps, prompt: Prompt, check: (d: Written) => string[]): Promise<{ d: Written; problems: string[] } | null | undefined> {
   let best = asWritten(await deps.llm(prompt).catch(() => deps.llm({ ...prompt, maxTokens: prompt.maxTokens + 300 })))
   let problems = check(best)
-  for (let i = 0; i < 2 && problems.length; i++) {
+  // three rounds: it8 12-25 left 9 of 20 letters with a problem the writer was told of (no question at the end,
+  // "я увидел" for a sender whose gender is not known, "вы упомянули")
+  for (let i = 0; i < 3 && problems.length; i++) {
     const again = asWritten(await deps.llm(rewritePrompt(prompt, best, problems)))
     const left = check(again)
     if (again.body && (left.length <= problems.length || (invented(problems) && !invented(left)))) {
@@ -203,7 +206,9 @@ async function letter(deps: TaskWriterDeps, run: Run, lead: Lead, page: string):
         : 'that they recommend the sender to their own clients who need it (after a sale, a move, a renovation), or try it once themselves'
       : undefined,
   }
-  const channel = channelFor(lead, 'auto') ?? 'message'
+  // an offer never goes to hr@ or noreply@, even when it is the firm's only address (it8 12-25: hr@abdev.ru)
+  const usable = lead.contacts.filter(forOffers)
+  const channel = channelFor({ ...lead, contacts: usable }, 'auto') ?? 'message'
   const settings: WriteSettings = {
     channel: 'auto',
     count: 1,
@@ -226,8 +231,8 @@ async function letter(deps: TaskWriterDeps, run: Run, lead: Lead, page: string):
   }
   const r = await draft(deps, prompt, check)
   if (!r) return r === null ? null : undefined
-  const email = lead.contacts.find((c) => c.type === 'email')?.value
-  const other = lead.contacts.find((c) => ['phone', 'whatsapp', 'telegram', 'vk', 'instagram', 'facebook'].includes(c.type))?.value
+  const email = usable.find((c) => c.type === 'email')?.value
+  const other = usable.find((c) => ['phone', 'whatsapp', 'telegram', 'vk', 'instagram', 'facebook'].includes(c.type))?.value
   return {
     channel,
     to: channel === 'email' && email ? email : other ?? email ?? lead.url,

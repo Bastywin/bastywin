@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { contactsIn, emails, mergeContacts, phones, rankEmails, socials } from './contacts'
+import { contactsIn, emails, forOffers, mergeContacts, phones, rankEmails, socials } from './contacts'
 import { leadsCsv } from './csv'
 import { MemoryStore } from './memoryStore'
 import { LeadRunner, LIMITS, firmLike, isPost, listOfRivals, newRun, postKey, PERSON_WORDS, sellerPage, topAskers, urlKey, type Deps } from './pipeline'
@@ -33,6 +33,13 @@ describe('contacts from page text', () => {
     const merged = mergeContacts(a, contactsIn('info@acme.com webdesigner@agency.io', 'p', 'page'))
     expect(merged.find((c) => c.value === 'info@acme.com')?.confidence).toBe('page')
     expect(rankEmails(merged.reverse(), 'acme.com')[0].value).toBe('info@acme.com')
+  })
+
+  it('puts mailboxes for job seekers and robots last, and never offers to them (it8 12-25: hr@abdev.ru)', () => {
+    const list = contactsIn('hr@abdev.ru noreply@abdev.ru info@abdev.ru', 'p', 'page')
+    expect(rankEmails(list, 'abdev.ru').map((c) => c.value)).toEqual(['info@abdev.ru', 'hr@abdev.ru', 'noreply@abdev.ru'])
+    expect(list.filter(forOffers).map((c) => c.value)).toEqual(['info@abdev.ru'])
+    expect(forOffers({ ...list[0], value: 'hrustalev@abdev.ru' })).toBe(true)
   })
 })
 
