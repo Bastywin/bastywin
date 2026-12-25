@@ -69,6 +69,8 @@ function tradeWords(sender: string): string[] {
 const TRADE_STOP = new Set(['котор', 'чтобы', 'хочу', 'нужно', 'очень', 'всего', 'можно', 'через', 'местн', 'групп', 'клиен', 'наход', 'which', 'would', 'their', 'there', 'about', 'local', 'group', 'clien', 'find', 'with', 'from', 'that', 'this', 'для', 'мене', 'меня', 'небол', 'больш', 'компа', 'челов', 'фирма', 'фирмы', 'коман', 'работ', 'своих', 'своей', 'свою', 'наша', 'нашей', 'заказ', 'small', 'compa', 'peopl', 'three', 'busin', 'team'])
 
 const GREETING_TITLE = /^(?:добро пожаловать|привет|здравствуйте|всем привет|welcome|hello|hi\b|greetings)/i
+// a sender who writes as a team ("у нас небольшая компания", "we")
+export const WE = /(?<![\p{L}])(?:у нас|мы|наша|наш|нашей|our|we)(?![\p{L}])/iu
 export const GENDERED = /(?<![\p{L}])(?:буду\s+рад[аы]?|рад[аы]?\s+(?:помочь|познаком)|я\s+(?:готов[аы]?|рад[аы]?)|готов[аы]?\s+помочь)(?![\p{L}])/iu
 export const GENDER_GIVEN = /(?<![\p{L}])(?:рад|рада|готов|готова|работал[а]?|сделал[а]?|сама|сам|мастерица|швея|няня|мама|папа)(?![\p{L}])/iu
 
@@ -83,11 +85,18 @@ export function postPrompt(sender: string, group: Lead, language: string): Promp
       "to the group's members (neighbours, parents, residents of the area). It must be welcome there, not an ad.\n" +
       "- Start with one practical tip these members can use, about the sender's own trade (what ABOUT THE SENDER does), " +
       'never about weather, heating, colds or holidays.\n' +
-      '- Then who the sender is and what they offer, in one or two sentences, only from ABOUT THE SENDER.\n' +
+      '- Then who the sender is and what they offer, in one or two sentences, said once, only from ABOUT THE SENDER.\n' +
       '- Do not write how to reach the sender: the app adds that line.\n' +
       '- Never invent a name, a business name, an address, a price or an offer that ABOUT THE SENDER does not give.\n' +
       '- It is a post to everyone, not a reply: never "you mentioned", "вы упомянули", "вы писали"; never address one person.\n' +
-      (ru ? "- The sender's gender is not known: never «рад/рада», «готов/готова»; write «с удовольствием помогу», «пишите».\n" : '') +
+      // a team speaks as «мы» (it10 12-25 Kazan cleaning, three people: «Я представляю…», «помогу»)
+      (WE.test(sender)
+        ? ru
+          ? '- The sender is a team: write «мы», «поможем», «пишите нам», never «я» or «помогу».\n'
+          : '- The sender is a team: write "we", never "I".\n'
+        : ru
+          ? "- The sender's gender is not known: never «рад/рада», «готов/готова»; write «с удовольствием помогу», «пишите».\n"
+          : '') +
       `- 50-110 words, plain and friendly, no exclamation marks, no hashtags. Write in ${language}.\n` +
       '- title: 3-8 words naming the tip or the offer, never a greeting or "welcome".',
     user:

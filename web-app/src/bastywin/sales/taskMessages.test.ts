@@ -3,7 +3,7 @@ import { MemoryStore } from '../agents/leads/memoryStore'
 import { newRun } from '../agents/leads/pipeline'
 import type { Prompt } from '../agents/leads/prompts'
 import type { Lead } from '../agents/leads/types'
-import { askedWriting, checkLetter, teamVoice, writeTaskMessages } from './taskMessages'
+import { askedWriting, checkLetter, teamVoice, voiceNote, writeTaskMessages } from './taskMessages'
 import { offerTwice } from './posts'
 
 describe('messages a task asks for', () => {
@@ -292,5 +292,14 @@ describe('a partner letter asks the right way, gives no advice, says no gender (
     expect(checkLetter(ready, sender, true, true, offer).join(' ')).toMatch(/gender/)
     const good = 'Здравствуйте. Вижу, что вы устраиваете детские праздники в Туле. Пеку торты и капкейки на заказ к дням рождения.\n\nПорекомендуете меня своим клиентам, когда им понадобится торт?'
     expect(checkLetter(good, sender, true, true, offer)).toEqual([])
+  })
+})
+
+describe('the sender\'s voice is said before writing (it10 12-25: «обратила», «я готов» kept after three rounds)', () => {
+  it('a team, one person of unknown gender, a given gender', () => {
+    expect(voiceNote('У нас небольшая клининговая компания в Казани, три человека', true)).toMatch(/команда/)
+    expect(voiceNote('Пеку торты и капкейки дома в Туле', true)).toMatch(/без рода/)
+    expect(voiceNote('Я мама двоих детей, шью на заказ', true)).toBe('')
+    expect(voiceNote("I'm a handyman in Leeds", false)).toBe('')
   })
 })

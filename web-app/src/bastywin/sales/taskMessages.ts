@@ -5,7 +5,7 @@ import type { SalesCard, WriteSettings } from './types'
 import { channelFor, checkDraft, languageOf, rewritePrompt, writePrompt } from './writer'
 import { communityGroup } from '../agents/leads/clients'
 import { forOffers } from '../agents/leads/contacts'
-import { GENDERED, GENDER_GIVEN, OFFER_STOP, REPLY_WORDS, checkPost, contactLine, inventedNames, offerTwice, postPrompt } from './posts'
+import { GENDERED, GENDER_GIVEN, OFFER_STOP, WE, REPLY_WORDS, checkPost, contactLine, inventedNames, offerTwice, postPrompt } from './posts'
 
 export { checkPost, contactLine, inventedNames, postPrompt } from './posts'
 
@@ -168,7 +168,6 @@ export function shortName(name: string): string {
   return n || name
 }
 
-const WE = /(?<![\p{L}])(?:у нас|мы|наша|наш|нашей|our|we)(?![\p{L}])/iu
 const I_SAID = /(?<![\p{L}])(?:я\s+(?:сам[аи]?|\p{L}+л[аи]?|занимаюсь|работаю|предлагаю|могу)|мо[яй]\s+компани\p{L}*)(?![\p{L}])/iu
 const I_PAST = /(?<![\p{L}])я\s+(?:\p{L}{2,}л[а]?|сам[а]?)(?![\p{L}])/iu
 // the same with «я» left out, as a sentence opens ("Обратила внимание…", "Видел, что вы…"; it8 12-25 bakery: neither was
@@ -236,6 +235,22 @@ const BACKWARD_ASK =
 const ADVICE =
   /(?<![\p{L}])(?:(?:вам\s+)?стоит\s+подумать|советую\s+вам|рекомендую\s+вам|если\s+вы\s+сможете\s+показать|вы\s+могли\s+бы\s+предложить\s+(?:им|своим|вашим)|you\s+(?:should|might\s+want\s+to)\s+consider|you\s+could\s+offer\s+your)(?![\p{L}])/iu
 
+/**
+ * A partner letter in four short parts, as a top agent writes one (it10 12-25 Tula bakery: 3 of 7 letters lectured the
+ * organizer on her own work, asked whether the sender should recommend *them*, or never named a cake).
+ */
+const PARTNER_PLAN_RU =
+  'Получатель — возможный партнёр. Письмо из четырёх частей, по одной-две фразы: 1) что вы увидели на их странице; 2) что делает отправитель — одной фразой и только один раз; 3) когда их клиентам это нужно (праздник, свадьба, переезд, ремонт); 4) просьба одним вопросом: порекомендуют ли они отправителя своим клиентам или попробуют один раз сами. Не советуйте им, как вести их дело, и не предлагайте рекомендовать их.'
+const PARTNER_PLAN_EN =
+  'The recipient may be a partner. Four short parts, one or two sentences each: 1) what you saw on their page; 2) what the sender does, in one sentence, said once; 3) when their clients need it (an event, a move, a renovation); 4) the ask, one question: would they recommend the sender to their clients, or try it once themselves. Never advise them on their own business, never offer to recommend them.'
+
+/** How the sender speaks: a team as «мы»; one person of unknown gender in words that do not show it. */
+export function voiceNote(sender: string, ru: boolean): string {
+  if (WE.test(sender)) return ru ? 'Отправитель — команда: пишите «мы», «поможем», никогда «я».' : 'The sender is a team: write "we", never "I".'
+  if (!ru || GENDER_GIVEN.test(sender)) return ''
+  return 'Пол отправителя не указан: пишите в настоящем времени без рода — «вижу», «пеку», «с удовольствием помогу»; никогда «обратил(а)», «готов(а)», «рад(а)», «сам(а)».'
+}
+
 /** A letter to a business or a person: for a partner, why it gains and a plain ask (it4: no ask, roles mixed up). */
 async function letter(deps: TaskWriterDeps, run: Run, lead: Lead, page: string): Promise<Lead['message'] | null> {
   const language = languageOf(run.brief.description)
@@ -259,11 +274,12 @@ async function letter(deps: TaskWriterDeps, run: Run, lead: Lead, page: string):
     count: 1,
     kinds: [],
     language,
-    note: ru
-      ? 'ABOUT THE SENDER описывает отправителя, а не получателя. Имя отправителя и название его компании не указаны: не придумывайте их, в конце оставьте только {{signature}}.' +
-        (partner ? ' Получатель — возможный партнёр: скажите, чем это выгодно ему и его клиентам, и о чём конкретно вы просите.' : '')
-      : 'ABOUT THE SENDER is the sender, not the recipient. The sender\'s name and business name are not given: write none, end with {{signature}} only.' +
-        (partner ? ' The recipient may be a partner: say why it helps them and their clients, and what exactly you ask.' : ''),
+    note: (ru
+      ? ['ABOUT THE SENDER описывает отправителя, а не получателя. Имя отправителя и название его компании не указаны: не придумывайте их, в конце оставьте только {{signature}}.', voiceNote(sender, true), partner ? PARTNER_PLAN_RU : '']
+      : ["ABOUT THE SENDER is the sender, not the recipient. The sender's name and business name are not given: write none, end with {{signature}} only.", voiceNote(sender, false), partner ? PARTNER_PLAN_EN : '']
+    )
+      .filter(Boolean)
+      .join(' '),
   }
   // "Здравствуйте, Этажи | Недвижимость" (it6 12-24): the recipient by its own name, not its page's title
   const to = { ...lead, name: shortName(lead.name) }
