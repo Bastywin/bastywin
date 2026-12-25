@@ -600,6 +600,22 @@ export function partName(name: string, request: string): string | undefined {
   return request.toLowerCase().includes(stem) ? undefined : m[0]
 }
 
+/**
+ * A service around the thing, priced as the service: «Шиномонтаж AT шин: 300 ₽», "Offers 'Шиномонтаж 500 ₽'" among
+ * winter tyres (it8 12-25: three tyre-fitting places "close" to a set of tyres at 300-750 ₽ "each"). The name starts
+ * with the service, or the words just before the price name it; a request that asks for that service keeps it.
+ */
+const SERVICE = /(?<![\p{L}])(шиномонтаж\p{L}*|монтаж\p{L}*|балансировк\p{L}*|ремонт\p{L}*|установк\p{L}*|обслуживани\p{L}*|хранени\p{L}*|прокат\p{L}*|аренд\p{L}*|(?:tyre|tire)\s+fitting|fitting|repairs?|installation|servicing|storage|rental|hire)(?![\p{L}])/iu
+export function serviceOffer(name: string, what: string, price: string, request: string): string | undefined {
+  const head = name.trim().split(/\s+/).slice(0, 2).join(' ')
+  const num = price.match(/\d[\d\s.,]*\d|\d/)?.[0] ?? ''
+  const at = num ? what.indexOf(num) : -1
+  const m = head.match(SERVICE) ?? (at > 0 ? what.slice(Math.max(0, at - 40), at).match(SERVICE) : null)
+  if (!m) return undefined
+  const stem = m[1].toLowerCase().slice(0, 5)
+  return request.toLowerCase().includes(stem) ? undefined : m[1]
+}
+
 const UNITS: Array<[string, string]> = [
   ['cm', 'см|cm|сантиметр\\p{L}*'],
   ['mm', 'мм|mm|миллиметр\\p{L}*'],
@@ -719,7 +735,7 @@ export function checkAudience(a: Audience, text: string): Verdict {
   return child ? 'yes' : adult ? 'no' : 'unknown'
 }
 
-const USED = /(?<![\p{L}])(?:б\s?\/\s?у|б\.у\.|подержан\p{L}*|с пробегом|бывш\p{L}*\s+в\s+употреблении|used|pre-?owned|second-?hand|refurbished|восстановлен\p{L}*|как нов\p{L}*|like new|в (?:отличном|хорошем|идеальном) состоянии)(?![\p{L}])/iu
+const USED = /(?<![\p{L}])(?:б\s?\/\s?у|б\.у\.|бу|подержан\p{L}*|с пробегом|бывш\p{L}*\s+в\s+употреблении|used|pre-?owned|second-?hand|refurbished|восстановлен\p{L}*|как нов\p{L}*|like new|в (?:отличном|хорошем|идеальном) состоянии)(?![\p{L}])/iu
 const NEW = /(?<![\p{L}])(?:нов(?:ый|ая|ое|ые|ую|ого)(?!\s+год)|brand[- ]new|new in box|sealed|запечатан\p{L}*|в упаковке)(?![\p{L}])|[(:]\s*new(?![\p{L}])/iu
 const USED_ASK = /(?<![\p{L}])(?:б\s?\/\s?у|подержан\p{L}*|с пробегом|used|pre-?owned|second-?hand)(?![\p{L}])/iu
 const NEW_ASK = /(?<![\p{L}])(?:нов(?:ый|ая|ое|ые|ую)(?!\s+год)|brand[- ]new)(?![\p{L}])/iu

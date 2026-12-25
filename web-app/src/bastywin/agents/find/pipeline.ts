@@ -19,7 +19,7 @@ import { searchPlaces } from '../leads/places'
 import type { Candidate, Contact, Hit, Lead, Profile, Run, RunEvent } from '../leads/types'
 import { aboutPlan, anglesPrompt, asPlan, doubtfulNo, focusText, isRoute, isDateCond, isRu, otherMarket, offerMust, planWords, wantsToBuy, listPrompt, moneyIn, readFacts, placeQueries, planPrompt, priceOf, resultPrompt, seedQueries, summaryPrompt, triagePrompt, withPrice } from './prompts'
 import { nextDaily } from './schedule'
-import { backChecks, checkAudience, checkDates, checkPrice, checkTrip, codeChecked, codeVerdict, echoes, isBack, isPriceCond, partName, routeInUrl, unechoed, type Checks } from './conditions'
+import { backChecks, serviceOffer, checkAudience, checkDates, checkPrice, checkTrip, codeChecked, codeVerdict, echoes, isBack, isPriceCond, partName, routeInUrl, unechoed, type Checks } from './conditions'
 import { blockPage, botPageQuery, queryKey, uselessQuery } from './queries'
 import { firmsDigest, oddPrice, offerDigest } from './digest'
 import { entryLink } from './links'
@@ -1074,6 +1074,11 @@ export class FindRunner {
       return
     }
     if (run.profile!.resultKind === 'offer') {
+      const service = serviceOffer(r.name, r.what ?? '', priceOf(r.facts)?.value ?? '', run.brief.description)
+      if (service) {
+        await this.log('info', `skipped ${r.name}: a service (${service}), not the thing`)
+        return
+      }
       const abroad = otherMarket(run.brief.description, run.profile!.areas, c.url, priceOf(r.facts)?.value ?? '', r.location)
       if (abroad) {
         await this.log('info', `skipped ${r.name}: a shop in another country (${abroad})`)

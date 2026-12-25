@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkDates, checkNamed, partName, echoes, unechoed, checkPrice, checkTrip, checkYear, codeVerdict, datesIn, isTripCond, namedTokens, priceLimit, requestChecks, requestDates, requestTrip, routeInUrl, withChecks, yearMin, requestSpecs, checkSpec, requestAudience, checkAudience, requestState, checkState, isStateCond, headingSays, requestQuantity, checkQuantity, requestDuration, checkDuration, durationsIn, requestMode, checkMode, isModeCond, requestNear, checkNear, requestBack, isBack, backChecks, dateEvidence } from './conditions'
+import { serviceOffer, checkDates, checkNamed, partName, echoes, unechoed, checkPrice, checkTrip, checkYear, codeVerdict, datesIn, isTripCond, namedTokens, priceLimit, requestChecks, requestDates, requestTrip, routeInUrl, withChecks, yearMin, requestSpecs, checkSpec, requestAudience, checkAudience, requestState, checkState, isStateCond, headingSays, requestQuantity, checkQuantity, requestDuration, checkDuration, durationsIn, requestMode, checkMode, isModeCond, requestNear, checkNear, requestBack, isBack, backChecks, dateEvidence } from './conditions'
 import { asPlan, isDateCond, offerMust, requestQuery, seedQueries, specificItem } from './prompts'
 
 const OWNER = 'Find me tickets from Dubrovnik or Tivat on days December 26th through December 30th to any European city that are under 100 euro.'
@@ -636,3 +636,19 @@ describe('a country is a market, not a name (it7 12-25: Spanish olive-oil produc
     expect(namedTokens('Bosch dealer in the UK', 'Find a Bosch dealer in the UK')).toEqual(['Bosch'])
   })
 })
+
+describe('a service around the thing is not the thing (it8 12-25: шиномонтаж at 300 ₽ "close" to a set of winter tyres)', () => {
+  const ask = 'Нужны зимние шины 205/55 R16, комплект из 4 штук, можно б/у, в Новосибирске. Где дешевле всего?'
+  it('by its name or the words before its price', () => {
+    expect(serviceOffer('Катки54', 'Шиномонтаж AT шин: 300 ₽, Шиномонтаж мото дисков: 1000 ₽', '300 ₽', ask)).toBeTruthy()
+    expect(serviceOffer('Kolesa Darom', "Rating 4.6, 223 ratings. Offers 'Шиномонтаж 500 ₽' and special offer for winter tires", '500 ₽', ask)).toBeTruthy()
+    expect(serviceOffer('Шиномонтаж на Ленина', 'круглосуточно', '400 ₽', ask)).toBeTruthy()
+    expect(serviceOffer('зимние шины 205/55 R16 Dunlop Ice Touch', 'износ протектора 30%, 4 000 ₽', '4 000,00 ₽', ask)).toBeUndefined()
+    expect(serviceOffer('Bosch SPV2IKX10E', 'Встраиваемая, установка за 1 500 ₽', '40 490 ₽', 'посудомоечная машина Bosch 45 см')).toBeUndefined()
+    expect(serviceOffer('Шиномонтаж Колесо', 'от 300 ₽', '300 ₽', 'шиномонтаж в Новосибирске недорого')).toBeUndefined()
+  })
+  it('reads "БУ" written without a slash as used', () => {
+    expect(checkState({ cond: 'б/у', want: 'used' }, 'Nordman 5 205 55 R16 шины зимние шипованные БУ КОМПЛЕКТ 4ШТ')).toBe('yes')
+  })
+})
+
