@@ -295,12 +295,14 @@ export function isPost(url: string): boolean {
 export const DIRECTORY = /(?:^|\.)(?:yelp\.[a-z.]+|tripadvisor\.[a-z.]+|opentable\.com|yellowpages\.[a-z.]+|bbb\.org|angi\.com|thumbtack\.com|houzz\.com|foursquare\.com|eater\.com|timeout\.com|zomato\.com|booking\.com|expedia\.com|hotels\.com|indeed\.com|glassdoor\.com|bidnetdirect\.com|2gis\.ru|zoon\.ru|yell\.ru|spravker\.ru|rubrikator\.org|orgpage\.ru|list-org\.com)$/
 
 /** A name the model made up from the profile instead of reading it: too long, a sentence, or not on the page. */
-export function plausibleName(name: string, text: string): boolean {
+export function plausibleName(name: string, text: string, offer = false): boolean {
   const n = name.trim()
-  if (n.length < 2 || n.length > 70 || n.split(/\s+/).length > 9) return false
+  // an offer's name is its title, commas and all ("iPhone 13, 128 gb , Чёрный цвет"; it8 12-25: two Youla ads in
+  // Moscow were dropped by the comma rule meant for a list of names)
+  if (n.length < 2 || n.length > (offer ? 140 : 70) || n.split(/\s+/).length > (offer ? 18 : 9)) return false
   // "N/A", "unknown", "не указано": the model's word that it found none (it7 12-25: a lead named "N/A" from nhs.uk)
   if (NO_PLACE.test(n.replace(/\.$/, ''))) return false
-  if (/[,;]\s.*[,;]\s/.test(n)) return false
+  if (!offer && /[,;]\s.*[,;]\s/.test(n)) return false
   const words = n.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3)
   const low = text.toLowerCase()
   return words.length === 0 || words.some((w) => low.includes(w))

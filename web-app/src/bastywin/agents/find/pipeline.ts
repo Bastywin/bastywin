@@ -694,7 +694,10 @@ export class FindRunner {
       await this.log('info', `skipped ${c.url}: ${!answer || type < 1 ? 'not what we look for' : 'not a single one'}`)
       return
     }
-    if (!plausibleName(answer.name, `${c.title} ${c.url} ${text}`)) return
+    if (!plausibleName(answer.name, `${c.title} ${c.url} ${text}`, p.resultKind === 'offer')) {
+      await this.log('info', `skipped ${c.url}: "${answer.name.trim().slice(0, 80)}" is not a name on the page`)
+      return
+    }
     if (this.genericName(p, answer.name)) {
       await this.log('info', `skipped ${c.url}: names only what we look for ("${answer.name.trim()}")`)
       return
@@ -749,7 +752,10 @@ export class FindRunner {
       60 - Math.min(16, (type - 1) * 4) + meets.length * 8 + (inPlace ? 10 : 0) + (reach ? 8 : 0) + facts.filter((f) => f.value).length * 2 -
         (otherDate ? 12 : 0)
     )
-    if (fit < FIND_LIMITS.minFit) return
+    if (fit < FIND_LIMITS.minFit) {
+      await this.log('info', `skipped ${answer.name.trim().slice(0, 60)}: a weak match (${fit})`)
+      return
+    }
     await this.keep(run, c, {
       key,
       name: answer.name.trim(),
@@ -976,7 +982,7 @@ export class FindRunner {
     for (const e of entries) {
       const name0 = e.name?.trim() ?? ''
       if (!name0 || places.has(name0.toLowerCase()) || (host.length > 3 && name0.toLowerCase() === host)) continue
-      if (!plausibleName(name0, text)) continue
+      if (!plausibleName(name0, text, p.resultKind === 'offer')) continue
       // "math tutor" is what we look for, not one of them (a directory's own search page)
       if (this.genericName(p, name0)) continue
       // a forum's list names the poster ("mfreeze": "Велосипед Scott Voltage YZ1 Disc 2005. Цена 7000"): an offer is

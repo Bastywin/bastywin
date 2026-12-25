@@ -5,6 +5,10 @@ describe('a name that says the model found none (it7 12-25: a lead "N/A" from nh
   it('is no name', () => {
     expect(plausibleName('N/A', 'Common cold - NHS. N/A')).toBe(false)
     expect(plausibleName('Unknown', 'Unknown')).toBe(false)
+    // an offer's title keeps its commas (it8 12-25: Youla ads dropped)
+    const ad = 'iPhone 13, 128 gb , Чёрный цвет – купить в Щербинке, цена 23 000 руб.'
+    expect(plausibleName('iPhone 13, 128 gb , Чёрный цвет', ad)).toBe(false)
+    expect(plausibleName('iPhone 13, 128 gb , Чёрный цвет', ad, true)).toBe(true)
     expect(plausibleName('не указано', 'не указано')).toBe(false)
     expect(plausibleName('Origin Oliva', 'Origin Oliva, olive oil exporter')).toBe(true)
   })
