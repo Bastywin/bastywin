@@ -277,4 +277,4 @@ asked currency, bicycle = bike, helmet = accessory), a113532.
 | ru-used-phone | PASS with notes | 8 iPhone 13 128 GB from 20 988 ₽ (WB "Восстановленный") | refurbished shop offers, no private ads: Avito, Ozon, DNS refused (named) | — (Avito refuses; never bypassed) |
 | en-flight-watch | PASS with notes | Kiwi Jan 10 EWR/LGA/JFK→MIA from 105 € | the same itinerary at 105/106 € twice; 18–27 h connections ranked by price; no nonstop shown (Kiwi read sorted by price only) | 46ba356, 834195d; nonstops: asked a1 (Kiwi recipe) |
 
-### it7 by hand: 6 PASS/PASS with notes of 20 in batches 1-3 (2 of 12), all 8 in batches 4-5 pass or pass with notes except en-handyman-messages. Fixes for it8 are listed above; it8 (dbe1820 + a1 bastywin-browse HEAD, plugin rebuilt) started 03:12 UTC.
+### it7 by hand: 10 of 20 PASS or PASS with notes (batch 1: 2/4, batch 2 tickets: 0/4, batch 3: 1/4, batch 4: 3/4, batch 5: 4/4). Fixes for it8 are listed above; it8 (dbe1820 + a1 bastywin-browse HEAD, plugin rebuilt) started 03:12 UTC; 5219e4c waits for it9.
