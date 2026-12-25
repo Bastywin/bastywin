@@ -2,7 +2,8 @@ import type { Lead, Profile } from '../leads/types'
 import { isDateCond, priceOf } from './prompts'
 import { GROUND_FACT, durationsIn, moneyTotal } from './conditions'
 
-const money = (v: string) => (/€|eur/i.test(v) ? 'eur' : /£|gbp/i.test(v) ? 'gbp' : /₽|руб|rub/i.test(v) ? 'rub' : /\$|usd/i.test(v) ? 'usd' : '')
+const money = (v: string) =>
+  /€|eur/i.test(v) ? 'eur' : /£|gbp/i.test(v) ? 'gbp' : /₽|руб|rub/i.test(v) ? 'rub' : /\$|usd/i.test(v) ? 'usd' : /₹|inr|rs\.?\s*\d/i.test(v) ? 'inr' : /₺|tl\b|try\b/i.test(v) ? 'try' : /zł|pln/i.test(v) ? 'pln' : /₴|грн|uah/i.test(v) ? 'uah' : ''
 
 /**
  * A price no one would ask for this thing: under a twentieth of what the run's other offers of it cost, in the same
@@ -71,13 +72,22 @@ export function offerDigest(
   const single = (l: Lead) => Boolean(q && (l.unknown ?? []).includes(q.cond) && priceOf(l.facts))
   const cost = (l: Lead) => (priceOf(l.facts)?.price ?? Infinity) * (single(l) ? q!.n : 1)
   const odd = new Set(results.filter((l) => oddPrice(l, results)))
-  const good = results.filter((l) => l.fit >= o.good && !l.differs?.length && !odd.has(l)).sort((a, b) => cost(a) - cost(b) || b.fit - a.fit)
+  // the money most offers are in; a price in other money, or in none named, is not compared with them and comes after
+  // (it8 12-25 en-flight-watch: "20452" and "₹20452" from an Indian site among euro fares)
+  const tally = new Map<string, number>()
+  for (const l of results) {
+    const m = money(priceOf(l.facts)?.value ?? '')
+    if (m) tally.set(m, (tally.get(m) ?? 0) + 1)
+  }
+  const main = [...tally.entries()].sort((a, b) => b[1] - a[1])[0]?.[0]
+  const apart = (l: Lead) => (main && priceOf(l.facts) && money(priceOf(l.facts)!.value) !== main ? 1 : 0)
+  const good = results.filter((l) => l.fit >= o.good && !l.differs?.length && !odd.has(l)).sort((a, b) => apart(a) - apart(b) || cost(a) - cost(b) || b.fit - a.fit)
   // "meets every condition" is said only of what the page confirms (it7 12-25: listings "not confirmed: adult bike" were
   // listed under it); the rest that look good follow apart
   const fits = good.filter((l) => !l.unknown?.length)
   const probable = good.filter((l) => l.unknown?.length)
   // fares of the trip on other days; an offer that differs otherwise (another place, a train) is no answer at all
-  const other = results.filter((l) => l.differs?.length && l.differs.every(isDateCond) && priceOf(l.facts) && !odd.has(l)).sort((a, b) => cost(a) - cost(b))
+  const other = results.filter((l) => l.differs?.length && l.differs.every(isDateCond) && priceOf(l.facts) && !odd.has(l)).sort((a, b) => apart(a) - apart(b) || cost(a) - cost(b))
   // a trip's ways on the asked days with no fare on the page (a schedule's itineraries): how the trip can be made,
   // shortest first, apart from the offers (it6 12-24)
   const dates = p.checks?.dates?.text
@@ -95,7 +105,7 @@ export function offerDigest(
   const unsure = results
     .filter((l) => (l.fit < o.good || odd.has(l)) && !l.differs?.length && !ways.includes(l) && !nearby.includes(l))
     .filter((l) => !siteOnly(l) && (!p.checks?.price || priceOf(l.facts)))
-    .sort((a, b) => b.fit - a.fit || cost(a) - cost(b))
+    .sort((a, b) => apart(a) - apart(b) || b.fit - a.fit || cost(a) - cost(b))
   const line = (l: Lead, i: number) => {
     // a page's markup around the money ("15 000*₽*") is no part of the price (it6 12-24, drom.ru)
     const shown = priceOf(l.facts)?.value?.replace(/[*_]+/g, '').replace(/\s{2,}/g, ' ').trim()
@@ -131,6 +141,7 @@ export function offerDigest(
               ? ' · найдено раньше, сегодня не перепроверено'
               : ' · found on an earlier day, not rechecked today'
             : ''
+    const nameless = shown && main && !money(shown) ? (ru ? ' (валюта не указана)' : ' (currency not shown)') : ''
     const note = odd.has(l)
       ? ru
         ? ' · цена не похожа на настоящую — проверьте на странице'
@@ -144,7 +155,7 @@ export function offerDigest(
           ? ` · не подтверждено: ${l.unknown.join(', ')}`
           : ` · not confirmed: ${l.unknown.join(', ')}`
         : ''
-    return `${i + 1}. ${l.name.trim()} — ${price}${was && was !== price ? (ru ? ` (было ${was})` : ` (was ${was})`) : ''}${facts.length ? ` · ${facts.join(' · ')}` : ''}${note}${fresh} — ${l.url}`
+    return `${i + 1}. ${l.name.trim()} — ${price}${nameless}${was && was !== price ? (ru ? ` (было ${was})` : ` (was ${was})`) : ''}${facts.length ? ` · ${facts.join(' · ')}` : ''}${note}${fresh} — ${l.url}`
   }
   // a way of the trip that costs no less than another in the same money and takes far longer (a quarter and two hours
   // more): no one would pick it, so it is counted, not listed (it8 12-25 en-flight-watch: 150-161 € fares of 13-19 h

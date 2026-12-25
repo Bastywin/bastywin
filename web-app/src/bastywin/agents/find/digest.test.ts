@@ -266,6 +266,17 @@ describe('the quickest trip and the close ones (it6 12-24: 18-27 h connections r
     const train = offerDigest(trip, [fare('Поезд 001', '2 000 ₽', '8h'), fare('Поезд 333', '2 500 ₽', '30h')], { ru: true, good: 60, queries: 3, pages: 9 })
     expect(train).toContain('Ещё 1: каждый не дешевле одного из вариантов выше и намного дольше в пути (2 500 ₽, 30 ч).')
   })
+  it('a price in other money or none named comes after the rest (it8 12-25: rupees among euro fares)', () => {
+    const text = offerDigest(
+      trip,
+      [fare('Delta JFK→MIA 07:00–10:20', '20452', '3h 20m'), fare('Delta JFK→MIA 08:00–11:20', '₹20452', '3h 20m'), fare('Frontier EWR→MIA 06:03–09:10', '107 €', '3h 7m'), fare('American LGA→MIA 07:00–10:12', '189 €', '3h 12m')],
+      { ru: false, good: 60, queries: 3, pages: 9 }
+    )
+    expect(text).toMatch(/^1\. Frontier EWR→MIA 06:03–09:10 — 107 €/m)
+    expect(text).toMatch(/^2\. American LGA→MIA 07:00–10:12 — 189 €/m)
+    expect(text).toContain('— 20452 (currency not shown)')
+    expect(text).toContain('— ₹20452 · ')
+  })
   it('no quickest line when a shown one is already the quickest', () => {
     const text = offerDigest(trip, [fare('Frontier EWR→MIA 06:03–09:10', '107 €', '3h 7m'), fare('American LGA→MIA 07:00–10:12', '189 €', '3h 12m')], { ru: false, good: 60, queries: 3, pages: 9 })
     expect(text).not.toContain('Quickest')
