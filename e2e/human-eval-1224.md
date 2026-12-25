@@ -376,3 +376,5 @@ asked currency, bicycle = bike, helmet = accessory), a113532.
 | ru-buy-dishwasher | PASS | 21 Bosch 45 cm machines from 40 703 ₽ (WB SPV2IKX10E), then 42 076 / 44 832 ₽ | kazan.1000v1.ru «50 778 р.» shown as "currency not shown" | 1f38ced |
 | ru-bike-week | PASS with notes | Nizhny used bikes: Stels 230 5 000 ₽ (vkupiprodai), Rush Hour 27.5 6 700 ₽, BMX 6 900 ₽; WB Stels 4 350 ₽ (was FAIL: ratings as prices) | a listing of transistors (ГТ703, КТ602Б) at 100 ₽ under "may fit" | — |
 | en-bike-week | PASS with notes | 12 Gumtree Manchester bikes £40–60 (KS road bike, Apollo Transfer £58.50 in Egerton) | four links are Gumtree search pages, not the ads; a 2021 Specialized Pitch Expert at £50 not flagged as unlikely | — |
+
+> Owner 12-25 10:44 CET: no release until the gains level off. Plateau = two rounds in a row at 17/20 or better that differ by at most one case, every remaining FAIL down to the small model's limits rather than a general code bug. Then ask for the release OK.
