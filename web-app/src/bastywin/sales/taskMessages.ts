@@ -5,7 +5,7 @@ import type { SalesCard, WriteSettings } from './types'
 import { channelFor, checkDraft, languageOf, rewritePrompt, writePrompt } from './writer'
 import { communityGroup } from '../agents/leads/clients'
 import { forOffers } from '../agents/leads/contacts'
-import { REPLY_WORDS, checkPost, contactLine, inventedNames, postPrompt } from './posts'
+import { GENDERED, GENDER_GIVEN, OFFER_STOP, REPLY_WORDS, checkPost, contactLine, inventedNames, offerTwice, postPrompt } from './posts'
 
 export { checkPost, contactLine, inventedNames, postPrompt } from './posts'
 
@@ -152,7 +152,7 @@ async function inquiry(deps: TaskWriterDeps, run: Run, lead: Lead, page: string)
 async function post(deps: TaskWriterDeps, run: Run, lead: Lead): Promise<Lead['message'] | null> {
   const language = languageOf(run.brief.description)
   const sender = senderText(run.brief.description)
-  const r = await draft(deps, postPrompt(sender, lead, language), (d) => checkPost(d, sender, lead))
+  const r = await draft(deps, postPrompt(sender, lead, language), (d) => [...checkPost(d, sender, lead, run.profile?.offer ?? ''), ...teamVoice(d.body, sender)])
   if (!r) return r === null ? null : undefined
   const ru = language === 'Russian' || language === 'Ukrainian'
   const body = `${r.d.body.trim()}\n\n${contactLine(sender, ru)}`
@@ -182,8 +182,6 @@ const ASK = /рекоменд|посовет|передав|переда[тд]|�
  * speaking as «я увидел», «я сам»; a sender of unknown gender in the past tense; "вы упомянули" as if answering; a
  * partner letter ending on "как вы обычно работаете" with no ask.
  */
-// words of an offer that say nothing of what is sold ("услуги", "на заказ", "small … services")
-const OFFER_STOP = /^(?:услуг|servi|заказ|профе|small|local|indiv|качес|оказа|предо|provi|offer|предл|компа|compa|част|private)/i
 
 /**
  * The letter says what the sender sells: one of the offer's own words is in it (it9 12-25 bakery: a letter to a
@@ -196,19 +194,47 @@ export function namesOffer(body: string, offer: string): boolean {
   return stems.some((s) => text.includes(s))
 }
 
+/**
+ * A team's post in one person's voice (it10 12-25 Kazan cleaning, three people: «Я представляю небольшую клининговую
+ * компанию», «С удовольствием помогу»): letters were held to «мы», posts were not.
+ */
+export function teamVoice(body: string, sender: string): string[] {
+  if (!WE.test(sender)) return []
+  return I_SAID.test(body) || I_BARE.test(body) || /(?<![\p{L}])(?:я\s+представляю|помогу|сделаю|приеду|отвечу|подскажу)(?![\p{L}])/iu.test(body)
+    ? ['the sender is a team («у нас», «мы»): write «мы» and «поможем», never «я», «помогу» or «моя компания»']
+    : []
+}
+
 export function checkLetter(body: string, sender: string, partner: boolean, ru: boolean, offer = ''): string[] {
   const problems: string[] = []
   const text = body.replace(/\{\{signature\}\}/g, '')
   if (offer && !namesOffer(text, offer)) problems.push(`it never says what the sender offers (${offer.replace(/[.。]+$/, '').slice(0, 60)}): say it in one plain sentence`)
+  const twice = offer ? offerTwice(text, offer) : undefined
+  if (twice) problems.push(`it says what the sender offers twice («${twice.slice(0, 80)}»): say it once, in one sentence`)
   if (WE.test(sender) && (I_SAID.test(text) || (ru && I_BARE.test(text)))) problems.push('the sender is a team («у нас», «мы»): write «мы», never «я» or «моя компания»')
   else if (ru && !WE.test(sender) && (I_PAST.test(text) || I_BARE.test(text))) problems.push("it shows the sender's gender («я увидел», «я сам»), which is not known: write «вижу», «обратили внимание»")
   if (REPLY_WORDS.test(text)) problems.push('it reads like a reply: they wrote nothing to the sender, never "вы упомянули", "you mentioned"')
+  // «я готов помочь», «буду рад» for a sender of unknown gender (it10 12-25 bakery: «я готов помочь»; posts were held
+  // to it, letters were not)
+  if (ru && !WE.test(sender) && !GENDER_GIVEN.test(sender) && GENDERED.test(text) && !problems.some((x) => /gender/.test(x)))
+    problems.push("it shows the sender's gender («я готов», «буду рад»), which is not known: write «с удовольствием помогу», «пишите»")
   if (partner) {
     const end = text.trim().split(/\n\s*\n/).filter((x) => x.trim().length > 25).pop() ?? ''
     if (!ASK.test(end)) problems.push('it ends without the ask: close with one plain question, whether they would recommend the sender to their clients or try it once')
+    else if (BACKWARD_ASK.test(text)) problems.push('the ask is the wrong way round: ask whether they would recommend the sender to their clients, not whether the sender should recommend them')
+    if (ADVICE.test(text)) problems.push('it advises them how to run their own business: say what the sender offers and why it helps their clients, then ask')
   }
   return problems
 }
+
+// «чтобы я порекомендовал Квесторию своим знакомым», «рекомендуете мне свои услуги» (it10 12-25 bakery): the partner's
+// ask turned around
+const BACKWARD_ASK =
+  /(?<![\p{L}])(?:чтобы\s+я\s+(?:\p{L}+\s+){0,2}?(?:по)?рекомендовал\p{L}*|(?:по)?рекомендуете\s+мне\s+свои|me\s+to\s+recommend\s+you|I\s+(?:could|can|will)\s+recommend\s+you)(?![\p{L}])/iu
+// «возможно, стоит подумать о том, чтобы предложить…», «если вы сможете показать, как ваша работа помогает…» (it10
+// 12-25 bakery): advice to a partner about its own trade, no offer
+const ADVICE =
+  /(?<![\p{L}])(?:(?:вам\s+)?стоит\s+подумать|советую\s+вам|рекомендую\s+вам|если\s+вы\s+сможете\s+показать|вы\s+могли\s+бы\s+предложить\s+(?:им|своим|вашим)|you\s+(?:should|might\s+want\s+to)\s+consider|you\s+could\s+offer\s+your)(?![\p{L}])/iu
 
 /** A letter to a business or a person: for a partner, why it gains and a plain ask (it4: no ask, roles mixed up). */
 async function letter(deps: TaskWriterDeps, run: Run, lead: Lead, page: string): Promise<Lead['message'] | null> {

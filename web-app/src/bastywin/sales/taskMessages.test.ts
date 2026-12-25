@@ -3,7 +3,8 @@ import { MemoryStore } from '../agents/leads/memoryStore'
 import { newRun } from '../agents/leads/pipeline'
 import type { Prompt } from '../agents/leads/prompts'
 import type { Lead } from '../agents/leads/types'
-import { askedWriting, writeTaskMessages } from './taskMessages'
+import { askedWriting, checkLetter, teamVoice, writeTaskMessages } from './taskMessages'
+import { offerTwice } from './posts'
 
 describe('messages a task asks for', () => {
   it('knows when messages or posts are asked for, and how many', () => {
@@ -256,5 +257,40 @@ describe('a letter says what is sold, and «Имя, обратил вниман�
     const p = checkLetter(wedisson, sender, true, true, 'Выпечка тортов и капкейков на заказ.').join(' | ')
     expect(p).toContain('never says what the sender offers')
     expect(checkLetter('Сергей, обратил внимание, что у вас ресторан. Я пеку торты на заказ. Порекомендуете ли вы меня гостям?', sender, true, true).join(' | ')).toContain("sender's gender")
+  })
+})
+
+describe('the offer said once, a team as «мы» (it10 12-25: Kazan cleaning posts, Leeds handyman letters)', () => {
+  const CLEAN = 'Услуги профессиональной уборки квартир, после ремонта и мойки окон.'
+  it('flags the offer named twice in other words', () => {
+    const post =
+      'При подготовке к уборке после ремонта важно сначала убрать строительный мусор. Мы занимаемся генеральной и послестроительной уборкой квартир, а также мойкой окон.\n\nЯ представляю небольшую клининговую компанию в Казани. У нас три человека, которые специализируются на генеральной уборке, уборке после ремонта и мойке окон.'
+    expect(offerTwice(post, CLEAN)).toMatch(/специализируются/)
+    const letter =
+      'Hi Furniture Village,\nI help clients in Leeds with flat-pack furniture and small home repairs.\nIf you ever have a client who needs that kind of support, I can be a resource for them. I do small home repairs and assembly services.\nWould you be open to me being recommended to your clients?'
+    expect(checkLetter(letter, "I'm a handyman in Leeds", true, false, 'Small home repairs and assembly services.').join(' ')).toMatch(/offers twice/)
+    expect(offerTwice('Мы делаем генеральную уборку квартир и моем окна. Пишите, ответим быстро.', CLEAN)).toBeUndefined()
+  })
+  it('a team writes «мы»', () => {
+    const sender = 'У нас небольшая клининговая компания в Казани, три человека'
+    expect(teamVoice('Я представляю небольшую клининговую компанию в Казани.', sender)).toHaveLength(1)
+    expect(teamVoice('С удовольствием помогу с любыми вопросами.', sender)).toHaveLength(1)
+    expect(teamVoice('Мы небольшая клининговая компания. С удовольствием поможем.', sender)).toHaveLength(0)
+    expect(teamVoice('С удовольствием помогу.', 'Пеку торты дома в Туле')).toHaveLength(0)
+  })
+})
+
+describe('a partner letter asks the right way, gives no advice, says no gender (it10 12-25 Tula bakery)', () => {
+  const sender = 'Пеку торты и капкейки дома в Туле, на заказ к дням рождения и праздникам'
+  const offer = 'Выпечка тортов и капкейков на заказ'
+  it('flags each', () => {
+    const backward = 'Здравствуйте. Вижу ваши сценарии для детских дней рождения. Пеку торты и капкейки на заказ.\n\nВы бы хотели, чтобы я порекомендовал Квесторию своим знакомым?'
+    expect(checkLetter(backward, sender, true, true, offer).join(' ')).toMatch(/wrong way round/)
+    const advice = 'Здравствуйте. Пеку торты на заказ. Возможно, стоит подумать о том, чтобы предложить готовые концепции для корпоративов.\n\nПорекомендуете меня своим клиентам?'
+    expect(checkLetter(advice, sender, true, true, offer).join(' ')).toMatch(/advises them/)
+    const ready = 'Здравствуйте. Пеку торты и капкейки на заказ, я готов помочь вашим клиентам.\n\nПорекомендуете меня своим клиентам?'
+    expect(checkLetter(ready, sender, true, true, offer).join(' ')).toMatch(/gender/)
+    const good = 'Здравствуйте. Вижу, что вы устраиваете детские праздники в Туле. Пеку торты и капкейки на заказ к дням рождения.\n\nПорекомендуете меня своим клиентам, когда им понадобится торт?'
+    expect(checkLetter(good, sender, true, true, offer)).toEqual([])
   })
 })

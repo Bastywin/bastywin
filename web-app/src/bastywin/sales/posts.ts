@@ -69,8 +69,8 @@ function tradeWords(sender: string): string[] {
 const TRADE_STOP = new Set(['котор', 'чтобы', 'хочу', 'нужно', 'очень', 'всего', 'можно', 'через', 'местн', 'групп', 'клиен', 'наход', 'which', 'would', 'their', 'there', 'about', 'local', 'group', 'clien', 'find', 'with', 'from', 'that', 'this', 'для', 'мене', 'меня', 'небол', 'больш', 'компа', 'челов', 'фирма', 'фирмы', 'коман', 'работ', 'своих', 'своей', 'свою', 'наша', 'нашей', 'заказ', 'small', 'compa', 'peopl', 'three', 'busin', 'team'])
 
 const GREETING_TITLE = /^(?:добро пожаловать|привет|здравствуйте|всем привет|welcome|hello|hi\b|greetings)/i
-const GENDERED = /(?<![\p{L}])(?:буду\s+рад[аы]?|рад[аы]?\s+(?:помочь|познаком)|я\s+(?:готов[аы]?|рад[аы]?)|готов[аы]?\s+помочь)(?![\p{L}])/iu
-const GENDER_GIVEN = /(?<![\p{L}])(?:рад|рада|готов|готова|работал[а]?|сделал[а]?|сама|сам|мастерица|швея|няня|мама|папа)(?![\p{L}])/iu
+export const GENDERED = /(?<![\p{L}])(?:буду\s+рад[аы]?|рад[аы]?\s+(?:помочь|познаком)|я\s+(?:готов[аы]?|рад[аы]?)|готов[аы]?\s+помочь)(?![\p{L}])/iu
+export const GENDER_GIVEN = /(?<![\p{L}])(?:рад|рада|готов|готова|работал[а]?|сделал[а]?|сама|сам|мастерица|швея|няня|мама|папа)(?![\p{L}])/iu
 
 /** A post for a local group, to its members: one useful line from the trade, who the sender is; facts from the request only. */
 export function postPrompt(sender: string, group: Lead, language: string): Prompt {
@@ -100,7 +100,7 @@ export function postPrompt(sender: string, group: Lead, language: string): Promp
 }
 
 /** What is wrong with a group post, in words the model can act on. */
-export function checkPost(d: { title: string; body: string }, sender: string, group: Lead): string[] {
+export function checkPost(d: { title: string; body: string }, sender: string, group: Lead, offer = ''): string[] {
   const problems: string[] = []
   const words = d.body.split(/\s+/).filter(Boolean).length
   if (words < 40) problems.push(`too short (${words} words): 50-110 words`)
@@ -110,6 +110,8 @@ export function checkPost(d: { title: string; body: string }, sender: string, gr
   // it9 12-25 ru-tutor-parent-posts: «Я помогаю детям осваивать английский в игровой и понятной форме.» twice in one post
   const again = repeated(d.body)
   if (again) problems.push(`says the same thing twice («${again.slice(0, 80)}»): say it once`)
+  const twice = again ? undefined : offerTwice(d.body, offer)
+  if (twice) problems.push(`says what the sender offers twice («${twice.slice(0, 80)}»): say it once, in one sentence`)
   const names = inventedNames(`${d.title}\n${d.body}`, `${sender}\n${group.name}\n${group.location ?? ''}`)
   if (names.length) problems.push(`invents names the sender did not give (${names.join(', ')}): leave every name out`)
   // it6 12-24: every post opened with a heating, colds or holiday tip
@@ -131,6 +133,30 @@ export function checkPost(d: { title: string; body: string }, sender: string, gr
  * Two sentences that say one thing: the shorter's words (two at least, 4+ letters, by their first five letters) are
  * two thirds in the other ("Моя работа — это выпечка на заказ." after "Я занимаюсь выпечкой на заказ."; it8 12-25).
  */
+// words of an offer that say nothing of what is sold ("услуги", "на заказ", "small … services")
+export const OFFER_STOP = /^(?:услуг|servi|заказ|профе|small|local|indiv|качес|оказа|предо|provi|offer|предл|компа|compa|част|private)/i
+
+/**
+ * The offer said twice: two sentences that each name most of what the sender sells, in other words each time (it10
+ * 12-25: «Мы занимаемся генеральной … уборкой квартир, а также мойкой окон» and «…специализируются на генеральной
+ * уборке, уборке после ремонта и мойке окон» in one post; "I help … with flat-pack furniture and small home repairs"
+ * and "I do small home repairs and assembly services" in one letter). The second is returned.
+ */
+export function offerTwice(body: string, offer: string): string | undefined {
+  const stems = [...new Set((offer.toLowerCase().replace(/ё/g, 'е').match(/\p{L}{4,}/gu) ?? []).filter((w) => !OFFER_STOP.test(w)).map((w) => w.slice(0, 4)))]
+  if (stems.length < 3) return undefined
+  // more than half: a tip about the trade names some of its words too («уборка после ремонта»)
+  const need = Math.max(2, Math.ceil(stems.length * 0.6))
+  const naming = body
+    .split(/(?<=[.!?…])\s+|\n+/)
+    .map((x) => x.trim())
+    .filter((s) => {
+      const words = (s.toLowerCase().replace(/ё/g, 'е').match(/\p{L}{4,}/gu) ?? []).map((w) => w.slice(0, 4))
+      return stems.filter((x) => words.includes(x)).length >= need
+    })
+  return naming.length >= 2 ? naming[1] : undefined
+}
+
 export function repeated(body: string): string | undefined {
   const stems = (x: string) => new Set((x.toLowerCase().replace(/ё/g, 'е').match(/\p{L}{4,}/gu) ?? []).filter((w) => !SAME_STOP.has(w.slice(0, 5))).map((w) => w.slice(0, 5)))
   const sentences = body.split(/(?<=[.!?…])\s+|\n+/).map((x) => x.trim()).filter(Boolean)
