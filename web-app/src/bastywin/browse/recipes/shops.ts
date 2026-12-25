@@ -596,13 +596,23 @@ export function cleanLink(url: string): string {
   }
 }
 
+// (it8 ru-winter-tyres: a Wildberries card "Nordman ... БУ КОМПЛЕКТ 4ШТ" was labelled «новое» from the shop's default)
+// a title that says the thing is used wins over the shop's default and over a reader's fixed "new"; "не б/у" does not
+// count, and English "used" only as a condition ("can be used with" is not one).
+const USED_RU = /(?<!\p{L})(?<!(?:не|без)\s)(?:б\s*[/.\\]\s*у\.?|бу|с пробегом|подержанн\p{L}*|бывш\p{L}* в (?:употреблении|использовании)|как нов\p{L}*)(?!\p{L})/iu
+const USED_EN =
+  /(?<!\p{L})(?<!(?:not|be|is|are|was|were|been|being|commonly|widely|often|mostly|most|never)\s)(?:used|pre-?owned|second[- ]hand|like new)(?!\p{L})(?!\s+(?:for|with|in|on|by|to|as|at)\b)/iu
+export function titleSaysUsed(title: string): boolean {
+  return USED_RU.test(title) || USED_EN.test(title)
+}
+
 export function toListings(raw: RawListing[], shop: Shop): Listing[] {
   return raw.map((r) => {
     const p = r.priceText ? parsePrice(r.priceText, shop.currency) : undefined
     const s = r.shippingText ? (r.shippingText === '0' ? { value: 0 } : parsePrice(r.shippingText, shop.currency)) : undefined
     // refurbished is neither new nor plainly used: the title says it, no label added
     const refurb = /восстановлен|refurb|renewed|überholt|odnowion|ricondizionat|reacondicionad/i.test(`${r.title} ${r.condition}`)
-    const cond = refurb ? undefined : /^(new|brand new|neu|nowy|nowe|нов)/i.test(r.condition) ? 'new' : r.condition ? 'used' : shop.kind === 'new' ? 'new' : undefined
+    const cond = refurb ? undefined : titleSaysUsed(r.title) ? 'used' : /^(new|brand new|neu|nowy|nowe|нов)/i.test(r.condition) ? 'new' : r.condition ? 'used' : shop.kind === 'new' ? 'new' : undefined
     return {
       site: shop.host,
       title: r.title,

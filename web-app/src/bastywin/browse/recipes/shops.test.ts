@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { askedCurrency, buyAnswer, childWheel, cleanLink, kidsOne, dnsExtract, kufarExtract, listingsExtract, readShop, notTheThing, parsePrice, refusal, searchShops, softWordsOf, sortOut, toListings, wordsOf, type BuyQuery } from './shops'
+import { askedCurrency, buyAnswer, childWheel, cleanLink, kidsOne, dnsExtract, kufarExtract, listingsExtract, readShop, notTheThing, parsePrice, refusal, searchShops, softWordsOf, sortOut, titleSaysUsed, toListings, wordsOf, type BuyQuery } from './shops'
 import { SHOPS, shopsFor } from './shops.data'
 import { homeCountry, shopCountry } from '../intent'
 import { FixtureEngine, fixtureClock } from '../__tests__/fixtureEngine'
@@ -421,5 +421,23 @@ describe('a British purchase (it7 12-25 en-bike-week: «an adult bike, used is f
     expect(notTheThing(r('Велосипедный шлем'), ru)).toMatch(/accessory/)
     expect(notTheThing(r('Велосипед Stels 26, фонарь в подарок'), ru)).toBeUndefined()
     expect(notTheThing(r('Велик горный Forward'), ru)).toBeUndefined()
+  })
+})
+
+describe('a title that says used', () => {
+  it('wins over the shop default and a fixed "new" (it8 ru-winter-tyres, WB "БУ КОМПЛЕКТ 4ШТ")', () => {
+    const raw = (title: string, condition = '') => ({ title, priceText: '12 000 ₽', shippingText: '', link: 'https://x/1', condition, location: '', date: '', seller: '' })
+    const wb = { ...shop('dns'), kind: 'new' as const }
+    const [a, b, c, d] = toListings([raw('Шины Nordman 7 205/55 R16 БУ КОМПЛЕКТ 4ШТ'), raw('Шины Nordman 7 205/55 R16 комплект'), raw('Шины Nordman 205/55 R16 б/у', 'new'), raw('Резина с пробегом один сезон')], wb)
+    expect([a.condition, b.condition, c.condition, d.condition]).toEqual(['used', 'new', 'used', 'used'])
+  })
+  it('does not count denials or "used" as a verb', () => {
+    expect(titleSaysUsed('Шины новые, не б/у, 205/55 R16')).toBe(false)
+    expect(titleSaysUsed('Charger can be used with iPhone 15')).toBe(false)
+    expect(titleSaysUsed('Cable used for fast charging')).toBe(false)
+    expect(titleSaysUsed('Bubble wrap бумага')).toBe(false)
+    expect(titleSaysUsed('iPhone 13 128GB - Used - Good')).toBe(true)
+    expect(titleSaysUsed('Pre-owned Trek bike')).toBe(true)
+    expect(titleSaysUsed('Велосипед Stels, б.у., как новый')).toBe(true)
   })
 })
