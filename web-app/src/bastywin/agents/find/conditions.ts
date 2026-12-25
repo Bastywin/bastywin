@@ -1140,13 +1140,18 @@ export function requestChecks(description: string, must: string[], item = '', pl
         !samePrice(m, price) &&
         !datesIn(m).length &&
         !isYearCond(m, year) &&
-        !specs.some((sp) => specCovers(sp, m)) &&
         !(quantity && isQtyCond(m, quantity)) &&
         !(duration && isDurationCond(m, duration)) &&
         !(mode && isModeCond(m, mode)) &&
         m !== near?.cond
     )
-    .map((cond) => ({ cond, tokens: namedTokens(cond, description, places) }))
+    // a size and a make in one condition ("посудомоечная машина Bosch 45 см"): the make is still checked, the size
+    // by its own check (it8 12-25: Korting, Haier and Candy machines "met" it on the model's word)
+    .map((cond) => {
+      const sized = specs.filter((sp) => specCovers(sp, cond))
+      const tokens = namedTokens(cond, description, places).filter((t) => !sized.some((sp) => flat(sp.cond).includes(flat(t))))
+      return { cond, tokens: sized.length && tokens.some((t) => /\d/.test(t)) ? [] : tokens }
+    })
     .filter((n) => n.tokens.length)
   return {
     ...(price ? { price } : {}),

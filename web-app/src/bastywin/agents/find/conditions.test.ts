@@ -258,6 +258,16 @@ describe('sizes the request asks for (it5 12-24: "шириной 45 см" lost, 
     expect(requestSpecs('комплект из 4 штук, 10 л.с., до 7000 ₽')).toEqual([])
   })
 
+  it('checks the make of a condition that also says the size (it8 12-25: Korting "met" «посудомоечная машина Bosch 45 см»)', () => {
+    const must = ['посудомоечная машина Bosch 45 см', 'шириной 45 см']
+    const checks = requestChecks(DISH, must, 'посудомоечная машина Bosch 45 см', ['Казань'])
+    expect(checks.named?.find((n) => n.cond === must[0])?.tokens).toEqual(['Bosch'])
+    expect(codeVerdict(must[0], checks, () => false, ['', ''], ['', ''], 'Korting KDI 60460 SD Встраиваемая посудомоечная машина')).toBe('no')
+    expect(codeVerdict(must[0], checks, () => false, ['', ''], ['', ''], 'BOSCH/Встраиваемая посудомоечная машина узкая 45 см, SPV2IKX10E')).toBe('yes')
+    // a tyre size alone is still only the size's
+    expect(requestChecks(TYRES, ['205/55 R16']).named).toBeUndefined()
+  })
+
   it('checks an offer by the size it shows, of the same dimension', () => {
     const [w45] = requestSpecs(DISH)
     expect(checkSpec(w45, 'Bosch SPV2HKX39E, 45 см, 9 комплектов')).toBe('yes')
