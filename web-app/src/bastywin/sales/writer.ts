@@ -22,7 +22,7 @@ const obj = (properties: Record<string, unknown>): JsonSchema => ({
 })
 
 /** A thread or a post one can answer in public (it7 12-25: a building firm taken for a person got a "reply" by phone). */
-const THREAD = /reddit\.com\/r\/[^/]+\/comments\/|\/(?:threads?|topics?|comments?|discussions?|questions?|t)\/|forum|vk\.com\/wall|t\.me\/(?:s\/)?[^/]+\/\d+|showthread|viewtopic/i
+const THREAD = /reddit\.com\/r\/[^/]+\/comments\/|facebook\.com\/groups\/[^/]+\/(?:posts|permalink)\/|\/(?:threads?|topics?|comments?|discussions?|questions?|t)\/|forum|vk\.com\/wall|t\.me\/(?:s\/)?[^/]+\/\d+|showthread|viewtopic/i
 
 /** The channel for a lead: groups get a post, people in a thread a reply, LinkedIn profiles a note, businesses an e-mail. */
 export function channelFor(lead: Lead, pref: WriteSettings['channel'] = 'auto'): Channel | undefined {
@@ -31,8 +31,10 @@ export function channelFor(lead: Lead, pref: WriteSettings['channel'] = 'auto'):
       ? 'post'
       : /linkedin\.com\/in\//.test(lead.url)
         ? 'linkedin'
-        : lead.kind === 'person' && (THREAD.test(lead.url) || !lead.contacts.length)
+        : lead.kind === 'person' && THREAD.test(lead.url)
           ? 'reply'
+          // a person on a directory's page or their own site, no contact found: a message through the page, never a
+          // public "reply" (it8 12-25: a wedding tour operator's ruspravochnik page got a reply)
           : lead.kind === 'person' && !lead.contacts.some((c) => c.type === 'email')
             ? 'message'
           : lead.contacts.some((c) => c.type === 'email')

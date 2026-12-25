@@ -180,6 +180,8 @@ describe('a person not on a thread, a business written to as if it wrote (it7 12
     expect(channelFor(lead({ kind: 'person', url: 'https://www.citystroy-kazan.ru/', contacts: [{ type: 'phone', value: '+78432537424', source: '', confidence: 'page' }] }))).toBe('message')
     expect(channelFor(lead({ kind: 'person', url: 'https://www.reddit.com/r/Leeds/comments/17hjv35/recommended_handyman/', contacts: [] }))).toBe('reply')
     expect(channelFor(lead({ kind: 'person', url: 'https://example.com/me' }))).toBe('email')
+    expect(channelFor(lead({ kind: 'person', url: 'https://tula.ruspravochnik.com/company/vserossiyskiy-turoperator', contacts: [] }))).toBe('message')
+    expect(channelFor(lead({ kind: 'person', url: 'https://www.facebook.com/groups/leedsmums/posts/123456/', contacts: [] }))).toBe('reply')
   })
   it('asks to rewrite "вы упомянули" to a business', () => {
     const d = { subject: 'уборка после ремонта', title: '', body: 'Здравствуйте. Вы упомянули, что у вас гарантия 24 месяца на работы. Мы убираем квартиры после ремонта. Подойдёт ли вам?', hook: 'гарантия 24 месяца' }
