@@ -800,3 +800,15 @@ describe('clock times that are not the row\'s flight (a1 12-25: "9:40 Внуко
     expect(clockClash('MXP→TGD 31.12 20:40–22:25, 1h 45m · DBV→MXP 27.12 09:10–16:55, 2h 05m')).toBe(true)
   })
 })
+
+describe('a route a link names in words (it11 12-25: "Tivat to Milan €103" on the Tivat–London page)', () => {
+  it('reads "x-to-y" slugs, not the site section', () => {
+    const url = 'https://www.booking.com/flights/route/city-to-city/me-tivat-to-gb-london.html?aid=304142'
+    expect(routeInUrl(url)).toBe('Tivat→London')
+    const tm = requestTrip('Find tickets from Dubrovnik or Tivat to Milan on December 27')!
+    expect(checkTrip(tm, routeInUrl(url))).toBe('no')
+    const ny = requestTrip('One-way flight from New York to Miami on January 10')!
+    expect(checkTrip(ny, routeInUrl('https://mistakefares.co/new-york-to-miami-flights-ewr/'))).not.toBe('no')
+    expect(routeInUrl('https://www.booking.com/flights/route/city-to-city/')).toBe('')
+  })
+})

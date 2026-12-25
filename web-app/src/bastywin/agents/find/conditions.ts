@@ -474,6 +474,14 @@ export function routeInUrl(url: string): string {
     if (one) return `${one[1].toUpperCase()}→${one[2].toUpperCase()}`
     if (/^[a-z]{3}$/i.test(segs[i]) && /^[a-z]{3}$/i.test(segs[i + 1] ?? '')) return `${segs[i].toUpperCase()}→${segs[i + 1].toUpperCase()}`
   }
+  // or in words: booking.com's "/me-tivat-to-gb-london.html", "/new-york-to-miami-flights" (it11 12-25: a "Tivat to
+  // Milan €103" row linked the Tivat–London page); "city-to-city" is the site's own section, no route
+  const name = (x: string) => x.split('-').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')
+  for (const seg of [...segs].reverse()) {
+    const m = seg.replace(/\.html?$/i, '').match(/^(?:[a-z]{2}-)?([a-z]+(?:-[a-z]+){0,2}?)-to-(?:[a-z]{2}-)?([a-z]+(?:-[a-z]+){0,2})$/i)
+    if (!m || m[1].toLowerCase() === m[2].toLowerCase() || /^(?:city|country|airport|region|anywhere|everywhere)$/i.test(m[1]) || /^(?:city|country|airport|region|anywhere|everywhere)$/i.test(m[2])) continue
+    return `${name(m[1])}→${name(m[2])}`
+  }
   return ''
 }
 
