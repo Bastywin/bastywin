@@ -2,8 +2,9 @@ import type { Lead, Profile } from '../leads/types'
 import { isDateCond, priceOf } from './prompts'
 import { GROUND_FACT, clockClash, durationsIn, moneyTotal } from './conditions'
 
+// «50 778 р.» is roubles (it10 12-25: shown as "currency not shown")
 const money = (v: string) =>
-  /€|eur/i.test(v) ? 'eur' : /£|gbp/i.test(v) ? 'gbp' : /₽|руб|rub/i.test(v) ? 'rub' : /\$|usd/i.test(v) ? 'usd' : /₹|inr|rs\.?\s*\d/i.test(v) ? 'inr' : /₺|tl\b|try\b/i.test(v) ? 'try' : /zł|pln/i.test(v) ? 'pln' : /₴|грн|uah/i.test(v) ? 'uah' : ''
+  /€|eur/i.test(v) ? 'eur' : /£|gbp/i.test(v) ? 'gbp' : /₽|руб|rub|\d\s*р\.?(?![\p{L}])/iu.test(v) ? 'rub' : /\$|usd/i.test(v) ? 'usd' : /₹|inr|rs\.?\s*\d/i.test(v) ? 'inr' : /₺|tl\b|try\b/i.test(v) ? 'try' : /zł|pln/i.test(v) ? 'pln' : /₴|грн|uah/i.test(v) ? 'uah' : ''
 
 /**
  * A price no one would ask for this thing: under a twentieth of what the run's other offers of it cost, in the same
@@ -76,7 +77,7 @@ const groups = (n: number, ru: boolean) => String(Math.round(n)).replace(/\B(?=(
 
 // a link's tracking parts (an ad click's cpc, a show id), not what picks the page or the offer (it9 12-25: a
 // market.yandex.ru card link of 1 400 characters for a 3 876 ₽ tyre)
-const TRACKING = /^(?:utm_[a-z_]+|gclid|fbclid|yclid|ysclid|_openstat|srsltid|spm|mc_cid|mc_eid|cpc|cc|cpa|sponsored|sponsoredurl|show-uid|showuid|from-show-uid|ogv|resale_goods|frommarket|clid|_ga|_gl)$/i
+const TRACKING = /^(?:utm_[a-z_]+|gclid|fbclid|yclid|ysclid|_openstat|srsltid|spm|mc_cid|mc_eid|cpc|cc|cpa|sponsored|sponsoredurl|show-uid|showuid|from-show-uid|ogv|resale_goods|frommarket|clid|_ga|_gl|cpm-adv)$/i
 export function shownUrl(url: string): string {
   try {
     const u = new URL(url)

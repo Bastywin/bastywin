@@ -425,3 +425,14 @@ describe('firms: one that meets everything before one still to confirm (it9 12-2
     expect(lines[2]).toContain('COOSUR')
   })
 })
+
+describe('roubles written «р.» are roubles (it10 12-25: «50 778 р.» "currency not shown")', () => {
+  it('compares them with ₽ prices and drops the ad tag from links', () => {
+    const text = offerDigest({ must: [] } as unknown as Profile, [
+      lead('Bosch SPV2IKX10E', '40703 ₽', 70, 'https://wb.example/1', { facts: [{ label: 'price', value: '40703 ₽' }] }),
+      lead('Bosch SPS 68M62', '50 778 р.', 70, 'https://kazan.example/2', { facts: [{ label: 'price', value: '50 778 р.' }] }),
+    ], { ru: true, good: 60, queries: 1, pages: 2 })
+    expect(text).not.toContain('валюта не указана')
+    expect(shownUrl('https://market.yandex.ru/card/x/1?do-waremd5=abc&cpm-adv=1')).toBe('https://market.yandex.ru/card/x/1?do-waremd5=abc')
+  })
+})
