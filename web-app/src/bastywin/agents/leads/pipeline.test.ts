@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { jobAd, notFound, opensPage, plausibleName, sectionOfSite } from './pipeline'
+import { groupShown, jobAd, notFound, opensPage, plausibleName, sectionOfSite } from './pipeline'
 
 describe('a name that says the model found none (it7 12-25: a lead "N/A" from nhs.uk\'s common cold page)', () => {
   it('is no name', () => {
@@ -43,6 +43,15 @@ describe('a public VK community is opened, a profile behind a login is not (it7 
     expect(opensPage({ url: 'https://vk.com/ivan_petrov', kind: 'person' })).toBe(false)
     expect(opensPage({ url: 'https://www.facebook.com/groups/172159110235878', kind: 'group' })).toBe(false)
     expect(opensPage({ url: 'https://t.me/mamy_samary', kind: 'group' })).toBe(true)
+  })
+})
+
+describe('an opened group page counts when it shows the group (a1 12-25: logged-out VK serves a login wall)', () => {
+  it('by its handle or its own name', () => {
+    expect(groupShown('Самара Кировский | В сообществе "Кировский район Вконтакте" 12 тыс. участников', 'https://vk.com/kir_samara', 'Самара Кировский | В сообществе "Кировский район Вконтакте"')).toBe(true)
+    expect(groupShown('kir_samara · 12 345 участников', 'https://vk.com/kir_samara', 'Самара Кировский')).toBe(true)
+    expect(groupShown('ВКонтакте | Вход. Войдите, чтобы продолжить', 'https://vk.com/club228303014', 'Подслушано Самара Кировский район | ВКонтакте')).toBe(false)
+    expect(groupShown('Подслушано Самара Кировский район. Новости района', 'https://vk.com/club228303014', 'Подслушано Самара Кировский район | ВКонтакте')).toBe(true)
   })
 })
 

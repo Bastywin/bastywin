@@ -342,6 +342,16 @@ export function looksLikeSeller(hit: Hit, sellerWords: string[]): boolean {
 /** Profile pages behind a login: read from the search snippet, never fetched. */
 export const SNIPPET_ONLY = /(?:^|\.)(?:linkedin\.com|facebook\.com|instagram\.com|x\.com|twitter\.com|vk\.com|ok\.ru)$/
 
+/** A group's opened page shows it: its handle ("vk.com/kir_samara" -> kir_samara) or its own name (5+ letters). */
+export function groupShown(text: string, url: string, title: string): boolean {
+  const fold = (x: string) => x.toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ')
+  const t = fold(text)
+  const handle = url.match(/(?:vk\.(?:com|ru)|t\.me(?:\/s)?|facebook\.com\/groups|ok\.ru(?:\/group)?)\/([A-Za-z0-9_.-]+)/i)?.[1] ?? ''
+  if (handle && !/^(?:club|public|event)\d+$/i.test(handle) && t.includes(handle.toLowerCase())) return true
+  const name = fold(title.replace(/\s*[|\-–—]\s*(?:VK|ВКонтакте|Telegram|Facebook|OK|Одноклассники)\b.*$/i, '').split(/\s+[|—–]\s+/)[0]).trim()
+  return name.replace(/[^\p{L}\p{N}]/gu, '').length >= 5 && t.includes(name)
+}
+
 /**
  * Whether a candidate's page is opened: not a profile behind a login, but a public VK community is (its name, about
  * and members show without one; it7 12-25: Кировский район groups never opened ranked below city-wide chats).
@@ -1143,7 +1153,10 @@ export class LeadRunner {
       return
     }
     if (page) run.stats.pages++
-    const text = page ? `${page.title}\n${page.content}` : `${c.title}\n${c.snippet}`
+    // a logged-out VK visit often gets a login wall or a cut-down page that names no group: the search result then
+    // says more (a1's evidence gate counts a page only when it shows the handle or the name; 12-25)
+    const shown = page && groupShown(`${page.title}\n${page.content}`, c.url, c.title) ? page : undefined
+    const text = shown ? `${shown.title}\n${shown.content}` : `${c.title}\n${c.snippet}`
     // a studio's page, a master's channel, a forum for the trade's masters: rivals, not where clients are (ru14)
     // only for a service to private people: a B2B seller's buyers share its words (advisors' groups for plan software)
     const local = servesPrivatePeople(run.profile!) || run.profile!.buyerKind === 'person'
