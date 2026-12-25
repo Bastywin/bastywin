@@ -1,7 +1,7 @@
 import { citiesOf, isCountry, isPlace, searchPlaces } from '../leads/places'
 import type { Prompt } from '../leads/prompts'
 import type { Brief, Hit, Lead, Profile } from '../leads/types'
-import { dayText, requestChecks, requestTrip, serviceKind, withChecks } from './conditions'
+import { dayText, namedTokens, requestChecks, requestTrip, serviceKind, withChecks } from './conditions'
 
 /**
  * Long search ("Create a task" under a chat answer, owner 12-22): prompts for any kind of search, not only buyers:
@@ -101,6 +101,20 @@ export function offerMust(item: string, must: string[], description?: string, pl
     return words.filter((w) => have.has(w)).length * 2 >= words.length
   })
   return named ? must : [item, ...must].slice(0, 5)
+}
+
+/**
+ * A firm or a person is not checked for the kind it was found as: "olive oil" among the conditions of olive-oil
+ * suppliers was left "unknown" on every producer by the small model (it8 12-25: none met every condition). A
+ * condition whose words are all the item's, naming no brand, model or size, goes.
+ */
+export function kindOnly(item: string, must: string[], description: string, places: string[] = []): string[] {
+  const words = condWords(item).map(stem5)
+  if (!words.length) return must
+  return must.filter((m) => {
+    const ws = condWords(m).map(stem5)
+    return !(ws.length && ws.every((w) => words.includes(w)) && !namedTokens(m, description, places).length)
+  })
 }
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -323,7 +337,7 @@ export function asPlan(x: unknown, brief: Brief): Profile {
     // page that does not repeat it (the task test set: Pobeda's own Moscow-Kazan page was "not Москва, Казань")
     // a wish ranks results instead ("подешевле"); a brand the request names stays ("Bosch")
     // a price limit and dates are checked by code (conditions.ts); the dates are one range, not two dates
-    must: offerMust(rk === 'offer' ? item : '', conds.slice(0, 6), brief.description, places),
+    must: kindOnly(rk === 'offer' ? '' : item, offerMust(rk === 'offer' ? item : '', conds.slice(0, 6), brief.description, places), brief.description, places),
     fields: list(o.fields, 4),
     resultKind: rk === 'business' || rk === 'person' || rk === 'offer' ? rk : 'any',
     ...(Object.keys(checks).length ? { checks } : {}),

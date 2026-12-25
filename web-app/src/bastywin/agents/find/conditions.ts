@@ -265,6 +265,13 @@ export function moneyTotal(values: string[], cur?: string): { amount: number; cu
 }
 
 export function checkPrice(limit: PriceLimit, ...texts: string[]): Verdict {
+  // a range is a page of many ("Used 2019 Toyota RAV4 for Sale Near Denver — $8,999 - $40,000", it8 12-25: first of
+  // the fits under $22,000): within the limit only if its top is
+  const range = texts[0]?.match(/(\d[\d\s.,]*\d|\d)\s*(?:[$€£₽]|руб\.?|eur|usd)?\s*(?:-|–|—|to|до)\s*(?:[$€£₽]|от)?\s*(\d[\d\s.,]*\d|\d)/iu)
+  if (range) {
+    const [lo, hi] = [priceAmount(range[1]), priceAmount(range[2])]
+    if (Number.isFinite(lo) && Number.isFinite(hi) && hi > lo && lo <= limit.max && hi > limit.max) return 'unknown'
+  }
   for (const [i, t] of texts.entries()) {
     // the first text is the price fact itself: a bare number there ("25,893") is in the limit's money
     const bare = i === 0 && t && /^\s*(?:от|from)?\s*\d[\d\s.,]*\s*$/i.test(t) ? priceAmount(t.replace(/^\D+/, '')) : NaN

@@ -509,6 +509,16 @@ describe('plans a small model gives with kinds that name nothing (12-23 full run
     expect(seedQueries(tutor, { description: 'math tutor in Spain', hours: 1, maxLeads: 0 }).map((q) => q.text)).toContain('math tutor Madrid')
   })
 
+  it('a firm is not checked for the kind it was found as (it8 12-25: "olive oil" unknown on every producer)', () => {
+    const brief = { description: 'Keep looking for suppliers of cold-pressed olive oil in Spain that export in bulk to the US', hours: 1, maxLeads: 0 }
+    const p = asPlan({ item: 'olive oil supplier', kinds: ['olive oil exporter'], places: ['Spain'], must: ['cold-pressed', 'olive oil', 'export'], resultKind: 'business' }, brief)
+    expect(p.must).not.toContain('olive oil')
+    expect(p.must).toContain('cold-pressed')
+    // a brand stays a condition
+    const b = { description: 'Find suppliers of Bosch dishwashers in Kazan', hours: 1, maxLeads: 0 }
+    expect(asPlan({ item: 'Bosch dishwasher supplier', kinds: ['appliance wholesaler'], places: ['Kazan'], must: ['Bosch dishwasher'], resultKind: 'business' }, b).must).toContain('Bosch dishwasher')
+  })
+
   it('keeps a company whose page never mentions a condition, ranked lower (olive oil, 12-23)', () => {
     const page = 'Oleofanum: extra virgin olive oil from Jaén, Spain. Bulk tankers and IBCs for distributors.'
     expect(doubtfulNo('cold-pressed', page, true)).toBe(true)

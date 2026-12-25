@@ -703,3 +703,12 @@ describe('a component named first is no bike; a used thing is collected in town 
   })
 })
 
+describe('a price range is a page of many (it8 12-25: "$8,999 - $40,000" met "under $22,000")', () => {
+  it('fits only when its top does', () => {
+    const lim = priceLimit('a used Toyota RAV4 under $22,000')!
+    expect(checkPrice(lim, '$8,999 - $40,000')).toBe('unknown')
+    expect(checkPrice(lim, '$18,000 - $21,500')).toBe('yes')
+    expect(checkPrice(lim, '$18,950')).toBe('yes')
+    expect(checkPrice(lim, '$24,000 - $30,000')).toBe('no')
+  })
+})
