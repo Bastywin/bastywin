@@ -188,6 +188,11 @@ describe("a trip's ways on the asked days with no fare (it6 12-24: exa.ai's Dubr
     expect(ways.indexOf('OU 669')).toBeLessThan(ways.indexOf('JU 723'))
     expect(text).not.toContain('Closest, but')
   })
+  it('says where a way goes (it9 12-25: "OU 661 · Scheduled", Zagreb unsaid)', () => {
+    const board = lead('OU 661', '', 50, 'https://exa.ai/library/flights/board/DBV?direction=departures&date=2026-12-27', { facts: [], what: 'Scheduled', location: 'Velika Gorica (ZAG)', meets: ['December 26–27'], unknown: ['under 200 €'] })
+    const text = offerDigest(trip, [board], { ru: false, good: 60, queries: 3, pages: 9 })
+    expect(text).toContain('1. OU 661 → Velika Gorica (ZAG) · Scheduled — https://exa.ai/')
+  })
   it('a non-trip purchase has no such part', () => {
     const text = offerDigest(p, [lead('kiwi.com fare', '', 50, 'https://kiwi.example/', { facts: [] })], { ru: false, good: 60, queries: 3, pages: 9 })
     expect(text).not.toContain('Ways to make')

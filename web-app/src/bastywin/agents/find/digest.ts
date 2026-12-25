@@ -197,6 +197,11 @@ export function offerDigest(
       ? `Ещё ${worse.length}: каждый не дешевле одного из вариантов выше и намного дольше в пути (${spend}, ${time}).`
       : `${worse.length} more, each costing no less than one above and taking far longer (${spend}, ${time} on the way).`
   }
+  // a way with no fare: where it goes too (it9 12-25: "OU 661 · Scheduled" from a departures board, Zagreb unsaid)
+  const wayLine = (l: Lead, i: number) => {
+    const where = l.location?.trim() && !l.name.toLowerCase().includes(l.location.trim().toLowerCase()) ? ` → ${l.location.trim()}` : ''
+    return `${i + 1}. ${l.name.trim()}${where}${l.what ? ` · ${ownWords(l.what, l.name) || l.what.slice(0, 120)}` : ''} — ${shownUrl(l.url)}`
+  }
   const out: string[] = []
   if (fits.length) {
     const worse = fits.filter((l) => beaten(l, fits))
@@ -227,7 +232,7 @@ export function offerDigest(
   }
   if (ways.length) {
     out.push(ru ? 'Как можно добраться в эти дни (цены на странице нет — проверьте у перевозчика):' : 'Ways to make the trip on your dates (the page shows no fare; check with the airline):')
-    out.push(...ways.slice(0, 5).map((l, i) => `${i + 1}. ${l.name.trim()}${l.what ? ` · ${ownWords(l.what, l.name) || l.what.slice(0, 120)}` : ''} — ${shownUrl(l.url)}`))
+    out.push(...ways.slice(0, 5).map(wayLine))
   }
   if (nearby.length) {
     out.push(ru ? 'Через ближний аэропорт (дорогу до него считайте сами):' : 'Through a nearby airport (add the road to it):')
@@ -272,7 +277,7 @@ export function offerDigest(
     const wholes = [...good, ...nearby.slice(0, 3)].filter((l) => (l.facts ?? []).some((f) => /^(?:back|return|inbound|обратно|назад)$/i.test(f.label.trim()) && Boolean(f.value)))
     if (bGood.length) out.push(...bGood.slice(0, 5).map(line))
     else if (wholes.length) out.push(ru ? 'Туда и обратно одним билетом — в списке выше, цена за всю поездку.' : 'Round trips (both ways, one price) are in the list above.')
-    else if (bWays.length) out.push(...bWays.slice(0, 3).map((l, i) => `${i + 1}. ${l.name.trim()}${l.what ? ` · ${ownWords(l.what, l.name) || l.what.slice(0, 120)}` : ''} — ${shownUrl(l.url)}`))
+    else if (bWays.length) out.push(...bWays.slice(0, 3).map(wayLine))
     else out.push(ru ? 'Обратных билетов на эти дни не нашлось — проверьте у перевозчиков.' : 'No fare home was found for these days; check with the airlines.')
     const there = good.find((l) => priceOf(l.facts) && !wholes.includes(l))
     if (there && bGood[0]) {
