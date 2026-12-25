@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { advertises, childAudience, communityGroup, communityQueries, districtOf, otherDistrict, postAge, rivalText, titleOfTrade, tradeStems } from './clients'
+import { advertises, asksForTrade, childAudience, redditAge, communityGroup, communityQueries, districtOf, otherDistrict, postAge, rivalText, titleOfTrade, tradeStems } from './clients'
 import type { Profile } from './types'
 import { namesPlace, partnerName } from './places'
 import { seedQueries } from './prompts'
@@ -292,6 +292,25 @@ describe('the trade from "I\'m a …" and without the partners\' words (it7 12-2
     expect(rivalText('LPM Property Management residential lettings and block management', trade)).toBe(false)
     expect(tradeStems(base({ offer: 'уборка квартир', areas: ['Казань'] }), 'У нас небольшая клининговая компания в Казани, три человека: генеральная уборка квартир, мойка окон.')).toEqual(expect.arrayContaining(['клини', 'мойка']))
     expect(tradeStems(base({ offer: 'ремонт одежды', areas: ['Пермь, Мотовилиха'] }), 'У меня ателье по ремонту одежды в Перми.')).not.toContain('перми')
+  })
+})
+
+describe('a client asks for the trade, and asked lately (it7 12-25: Leeds short-let threads and a 2023 thread as a handyman\'s clients)', () => {
+  const handyEn = base({ offer: 'small home repair services', sellerKinds: ['handyman services', 'home maintenance'], areas: ['Leeds'], segments: ['people looking for small home repair services', 'short-term rental hosts'] })
+  const ask = "I'm a handyman in Leeds, UK: small repairs, flat-pack furniture assembly, fixing taps and putting up shelves."
+  it('asks for the trade', () => {
+    expect(asksForTrade('I was getting some new flooring and shelving done when our joiner had a medical emergency. Recommended handyman in the area?', handyEn, ask)).toBe(true)
+    expect(asksForTrade("I've actually sent out offers on spareroom already. Why is finding short let accommodation so hard?", handyEn, ask)).toBe(false)
+    expect(asksForTrade('Im looking for short term accommodation in Leeds for about 1 to 2 months. Private short term let suggestions', handyEn, ask)).toBe(false)
+  })
+  it('reads a Reddit thread\'s year from its id', () => {
+    const now = Date.UTC(2026, 11, 25)
+    expect(redditAge('https://www.reddit.com/r/Leeds/comments/17hjv35/recommended_handyman/', now)).toBeGreaterThanOrEqual(2)
+    expect(redditAge('https://www.reddit.com/r/Leeds/comments/w30g4o/why_is_finding/', now)).toBeGreaterThanOrEqual(4)
+    expect(redditAge('https://www.reddit.com/r/Leeds/comments/9651xh/private_short_term/', now)).toBeGreaterThanOrEqual(8)
+    // a thread from early 2025 is under two years old
+    expect(redditAge('https://www.reddit.com/r/Leeds/comments/1hr2abc/x/', now)).toBeLessThan(2)
+    expect(redditAge('https://forum.example.com/t/123', now)).toBeUndefined()
   })
 })
 

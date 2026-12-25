@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { jobAd, plausibleName } from './pipeline'
+import { jobAd, notFound, plausibleName, sectionOfSite } from './pipeline'
 
 describe('a name that says the model found none (it7 12-25: a lead "N/A" from nhs.uk\'s common cold page)', () => {
   it('is no name', () => {
@@ -18,6 +18,21 @@ describe('a job ad is no business (it7 12-25: a recruiter\'s Property Manager ad
     expect(jobAd('https://kazan.hh.ru/vacancy/123', 'Вакансия уборщица')).toBe(true)
     expect(jobAd('https://lpmproperties.co.uk/', 'LPM Property Management Leeds')).toBe(false)
     expect(jobAd('https://www.homebirdproperty.com/flexible-furnished-short-term-rentals-in-leeds', 'Short term rentals in Leeds')).toBe(false)
+  })
+})
+
+describe('a missing page and a portal\'s section are no business (it7 12-25: wedhub\'s 404 and big-book-relax.ru\'s catalogue as partners)', () => {
+  it('reads them by title and address', () => {
+    expect(notFound('Ошибка. Запрошенная страница не найдена. - Свадебный портал Wedhub')).toBe(true)
+    expect(notFound('Горько! - 404')).toBe(true)
+    expect(notFound('Page not found – Homebird')).toBe(true)
+    expect(notFound('Агентство праздников «Семья», Тула')).toBe(false)
+    expect(notFound('Ремонт квартир от 4040 ₽')).toBe(false)
+    expect(sectionOfSite('big-book-relax.ru', 'https://tula.big-book-relax.ru/svadebnye-agentstva/')).toBe(true)
+    expect(sectionOfSite('event-team.pro', 'https://event-team.pro/')).toBe(false)
+    expect(sectionOfSite('Event-tula.ru', 'http://www.event-tula.ru/')).toBe(false)
+    expect(sectionOfSite('Праздничное агентство "Семья"', 'https://tula.artist.ru/Agentstvo_Semya/')).toBe(false)
+    expect(sectionOfSite('svadba-v-samare.ru', 'https://svadba-v-samare.ru/contacts/')).toBe(false)
   })
 })
 

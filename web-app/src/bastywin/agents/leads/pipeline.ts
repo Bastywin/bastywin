@@ -4,7 +4,7 @@ import { blockPage, botPageQuery, queryKey, topicKey } from '../find/queries'
 import { anglesPrompt, buyerOptions, leadPrompt, listPrompt, groupTriagePrompt, placeQueries, postsPrompt, postTriagePrompt, profilePrompt, seedQueries, triagePrompt, type Prompt } from './prompts'
 import { citiesOf, cleanProfile, competitorText, healthBusiness, knownCity, namesPlace, onlyRivals, partnerRoles, partnerSegments, peopleSegment, partnerName, privatePeopleProfile, searchPlaces, servesPrivatePeople, tradeText, vendorLead } from './places'
 import type { Candidate, Contact, Hit, HitKind, Lead, LeadKind, Profile, Query, Run, RunEvent } from './types'
-import { advertises, communityGroup, districtOf, otherDistrict, partnerNote, rivalText, titleOfTrade, tradeStems, postAge } from './clients'
+import { advertises, asksForTrade, communityGroup, districtOf, redditAge, otherDistrict, partnerNote, rivalText, titleOfTrade, tradeStems, postAge } from './clients'
 
 /**
  * The Lead Finder's work loop, free of the app: the model, search, page reading and storage come in as `Deps`,
@@ -165,6 +165,28 @@ export function jobAd(url: string, title: string): boolean {
     // no address: the title decides
   }
   return JOB_HOST.test(host) || (JOB_PATH.test(path) && JOB_TITLE.test(title)) || /(?<![\p{L}])(?:role closed|job expired)(?![\p{L}])/iu.test(title)
+}
+
+/** A "not found" page: "404", "Страница не найдена", "Page not found". */
+export function notFound(title: string): boolean {
+  return /(?<![\d.,])404(?![\d.,])|не найден[аo]?|page not found|not found|запрошенная страница/i.test(title)
+}
+
+/** A name that is only the site's own address, for a page below its home: "big-book-relax.ru" for /svadebnye-agentstva/. */
+export function sectionOfSite(name: string, url: string): boolean {
+  let host = ''
+  let path = '/'
+  try {
+    const u = new URL(url)
+    host = u.hostname.replace(/^www\./, '').toLowerCase()
+    path = u.pathname
+  } catch {
+    return false
+  }
+  const n = name.trim().toLowerCase().replace(/^www\./, '').replace(/^https?:\/\//, '').replace(/\/$/, '')
+  const site = (h: string) => h.split('.').slice(-2).join('.')
+  const named = n === host || n === site(host) || n === site(host).split('.')[0]
+  return named && path.replace(/\/(?:index\.\w+)?$/, '').length > 1 && !/^\/(?:contacts?|about|kontakty|o-nas|контакты)\/?$/i.test(path)
 }
 
 /** "mail.opinions.ru" and "opinions.ru" are one site. */
@@ -927,6 +949,11 @@ export class LeadRunner {
       await this.log('info', `skipped ${c.url}: a job ad, not a business`)
       return
     }
+    // a page the site says is not there (it7 12-25: wedhub's 404 page became a partner with the portal's contacts)
+    if (page && notFound(page.title)) {
+      await this.log('info', `skipped ${c.url}: the page is not there (${page.title.slice(0, 60)})`)
+      return
+    }
     const hint = page ? c.kind : 'search snippet only'
     const answer = (await this.deps.llm(leadPrompt(run.profile!, c.url, text.slice(0, LIMITS.pageChars), hint))) as {
       type?: number
@@ -956,6 +983,12 @@ export class LeadRunner {
       return
     }
     const segment = options[type - 1]
+    // named only by the site, on a page deep inside it: a portal's section ("big-book-relax.ru" for its
+    // /svadebnye-agentstva/ catalogue; it7 12-25), not one business
+    if (!snippetOnly && sectionOfSite(answer.name!, c.url)) {
+      await this.log('info', `skipped ${c.url}: a section of ${domain}, not one business`)
+      return
+    }
     // its own location decides; the page's words only when it gives none (it6 12-24: a Tolyatti wedding agency's
     // Yandex page said "Самара" in its menu and passed as a Samara partner)
     const place = (answerPlace(answer.location) ?? `${answer.location ?? ''} ${text.slice(0, 1500)}`).toLowerCase()
@@ -1188,8 +1221,13 @@ export class LeadRunner {
       await this.log('info', `skipped ${asker}: an ad of the same trade, not a client`)
       return
     }
-    // asked years ago: no one to write to now
-    const age = postAge(text, asker, this.deps.now())
+    // asked about something else (a room to let, not a handyman)
+    if ((servesPrivatePeople(run.profile!) || run.profile!.buyerKind === 'person') && !asksForTrade(`${need} ${c.title} ${c.snippet}`, run.profile!, run.brief.description)) {
+      await this.log('info', `skipped ${asker}: asks for something else (${need.slice(0, 60)})`)
+      return
+    }
+    // asked years ago: no one to write to now (a Reddit thread seen only in the search: its id tells the year)
+    const age = postAge(text, asker, this.deps.now()) ?? redditAge(c.url, this.deps.now())
     if (age !== undefined && age >= 2) {
       await this.log('info', `skipped ${asker}: asked ${age} years ago`)
       return

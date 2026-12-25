@@ -206,6 +206,35 @@ export function communityQueries(ru: boolean, town: string, district?: string, a
 }
 
 /**
+ * About how many whole years ago a Reddit post was made, by its id (ids grow with time: "w30g4o" mid-2022, "17hjv35"
+ * late 2023), for a thread read only from its search snippet, which shows no date (it7 12-25: a 2023 "recommended
+ * handyman" thread as a client asking now). Approximate marks, a quarter year of slack.
+ */
+const REDDIT_MARKS: Array<[string, number]> = [['7mjw12', 2018], ['ejwv9s', 2020], ['kndt4q', 2021], ['rtbmzt', 2022], ['1000000', 2022.95], ['18v0000', 2024], ['1hq0000', 2025]]
+export function redditAge(url: string, now: number): number | undefined {
+  const m = url.match(/reddit\.com\/r\/[^/]+\/comments\/([a-z0-9]{5,8})(?:\/|$)/i)
+  if (!m) return undefined
+  const v = parseInt(m[1].toLowerCase(), 36)
+  const pts = REDDIT_MARKS.map(([id, y]) => [parseInt(id, 36), y] as const)
+  let i = pts.findIndex(([x]) => v <= x)
+  if (i <= 0) i = i === 0 ? 1 : pts.length - 1
+  const [a, ya] = pts[i - 1]
+  const [b, yb] = pts[i]
+  const year = ya + ((v - a) / (b - a)) * (yb - ya)
+  const nowYear = 1970 + now / (365.25 * 24 * 3600 * 1000)
+  return Math.max(0, Math.floor(nowYear - year - 0.25))
+}
+
+/**
+ * A local service's client asks for the trade itself: their words or the thread name one of its words (it7 12-25:
+ * four people in Leeds short-let threads kept as a handyman's clients). No trade words known: no judgement.
+ */
+export function asksForTrade(text: string, profile: Profile, description = ''): boolean {
+  const trade = tradeStems(profile, description)
+  return !trade.length || namesTrade(text, trade)
+}
+
+/**
  * How old a post is, in years, by the date written near its author's name ("12.03.2015", "March 2019", "5 лет назад",
  * "3 yr. ago"); undefined when the page shows none. Why (ru14 12-24): the handyman's "clients" were people who asked
  * on forumhouse and otvet.mail.ru years ago; a top agent writes only to people who asked recently.
