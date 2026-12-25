@@ -281,3 +281,17 @@ describe('a list titled for the seller\'s own trade (it7 12-25: jsprav\'s "Ре�
   })
 })
 
+describe('the trade from "I\'m a …" and without the partners\' words (it7 12-25: "Flat Pack Assembler" kept as a handyman\'s customer)', () => {
+  it('reads the seller\'s own sentence', () => {
+    const handyEn = base({ offer: 'small home repair services', sellerKinds: ['handyman services', 'home maintenance', 'property repair'], rivalNames: ['builders', 'developers', 'manufacturers', 'contractors'], areas: ['Leeds'], segments: ['people looking for small home repair services', 'property managers and HOAs', 'furniture and kitchen shops'] })
+    const ask = "I'm a handyman in Leeds, UK: small repairs, flat-pack furniture assembly, fixing taps and putting up shelves. Find me customers and write them short messages."
+    const trade = tradeStems(handyEn, ask)
+    expect(trade).toEqual(expect.arrayContaining(['flat', 'assem', 'shelv']))
+    expect(trade).not.toContain('furni')
+    expect(rivalText('Flat Pack Assembler Flat Pack Assembly services', trade)).toBe(true)
+    expect(rivalText('LPM Property Management residential lettings and block management', trade)).toBe(false)
+    expect(tradeStems(base({ offer: 'уборка квартир', areas: ['Казань'] }), 'У нас небольшая клининговая компания в Казани, три человека: генеральная уборка квартир, мойка окон.')).toEqual(expect.arrayContaining(['клини', 'мойка']))
+    expect(tradeStems(base({ offer: 'ремонт одежды', areas: ['Пермь, Мотовилиха'] }), 'У меня ателье по ремонту одежды в Перми.')).not.toContain('перми')
+  })
+})
+

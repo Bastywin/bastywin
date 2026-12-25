@@ -1,5 +1,5 @@
 import type { Profile } from './types'
-import { isCountry } from './places'
+import { isCountry, peopleSegment } from './places'
 
 /**
  * Who counts as a client of a business that serves private people (a manicurist, a handyman, a baker).
@@ -32,19 +32,24 @@ const GENERIC = new Set(['масте', 'специ', 'компа', 'фирма',
 export function tradeStems(profile: Profile, description = ''): string[] {
   // what it does, not whom for: "workwear for restaurants" is workwear ("restaurant" is the buyer)
   const what = (s: string) => s.split(/\s(?:for|to|для|под)\s/i)[0]
-  const own = what(description.match(/(?:^|[.!?]\s*)(?:я|мы|i|we)\s[^.!?]{3,220}/i)?.[0] ?? '')
+  // the request's own sentence: "Я мастер…", "У нас клининговая компания…", "I'm a handyman…" (it7 12-25: "I'm" was
+  // not read, so "Flat Pack Assembler" was no rival of a handyman who assembles flat-pack furniture)
+  const own = what(description.match(/(?:^|[.!?]\s*)(?:я|мы|у меня|у нас|i|we|my|our)(?:['’](?:m|re|ve))?\s[^.!?]{3,220}/i)?.[0] ?? '')
   const out = new Set<string>()
   // the offer's and the kinds' short words count too ("муж на час"); the request's own sentence only its long ones
-  const named = [what(profile.offer), ...(profile.sellerKinds ?? []), ...(profile.rivalNames ?? [])]
-  const short = named.flatMap((s) => s.split(/[^\p{L}\p{N}]+/u)).filter((w) => w.length === 3)
-  for (const w of [...named.flatMap(words), ...words(own), ...short]) {
+  const named = [what(profile.offer ?? ''), ...(profile.sellerKinds ?? [])]
+  const short = [...named, ...(profile.rivalNames ?? [])].flatMap((s) => s.split(/[^\p{L}\p{N}]+/u)).filter((w) => w.length === 3)
+  // places are no trade ("Самаре", "Перми" for Пермь), nor a partner's words ("магазины одежды" for an atelier: a
+  // clothes shop is a partner, "furniture shops" for a handyman)
+  const place = new Set((profile.areas ?? []).flatMap(words).map((w) => stem(w).slice(0, 4)))
+  const partner = new Set((profile.segments ?? []).filter((x) => !peopleSegment(x)).flatMap(words).map(stem))
+  for (const w of [...named.flatMap(words), ...words(own), ...(profile.rivalNames ?? []).flatMap(words), ...short]) {
     const s = stem(w)
     if (s.length < 3 || (s.length < 4 && !short.includes(w)) || STOP.has(s) || STOP.has(w.toLowerCase()) || GENERIC.has(s)) continue
-    // places are no trade ("Самаре", "Воронеже")
-    if ([...profile.areas].some((a) => stem(a) === s)) continue
+    if (place.has(s.slice(0, 4)) || partner.has(s)) continue
     out.add(s)
   }
-  return [...out].slice(0, 12)
+  return [...out].slice(0, 16)
 }
 
 /**

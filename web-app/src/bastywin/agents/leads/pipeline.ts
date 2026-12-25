@@ -147,6 +147,36 @@ export function answerPlace(location: string | undefined): string | undefined {
   return l.length >= 3 && knownCity(l) ? l : undefined
 }
 
+/**
+ * A job ad or a jobs board: no business to sell to (it7 12-25: "hireful", a recruiter's Property Manager ad read on
+ * five job boards, became a property manager partner with the boards' mailboxes as its e-mail).
+ */
+const JOB_HOST = /(?:^|\.)(?:hh\.ru|superjob\.ru|rabota\.ru|zarplata\.ru|trudvsem\.ru|avito\.ru\/[^/]+\/vakansii|indeed\.[a-z.]+|glassdoor\.[a-z.]+|reed\.co\.uk|totaljobs\.com|cv-library\.co\.uk|jobmove\.com|smartjobfinder\.net|learn4good\.com|hiredonline\.co\.uk|monster\.[a-z.]+|ziprecruiter\.com|simplyhired\.com)$/i
+const JOB_PATH = /\/(?:jobs?|careers?|vacanc(?:y|ies)|vakansi[iy]|vacancies|job-?listings?)(?:\/|$|-)/i
+const JOB_TITLE = /(?<![\p{L}])(?:jobs?|vacanc(?:y|ies)|hiring|salar(?:y|ies)|role closed|job expired|ваканси[яи]|зарплат\p{L}*)(?![\p{L}])/iu
+export function jobAd(url: string, title: string): boolean {
+  let host = ''
+  let path = ''
+  try {
+    const u = new URL(url)
+    host = u.hostname.replace(/^www\./, '')
+    path = u.pathname
+  } catch {
+    // no address: the title decides
+  }
+  return JOB_HOST.test(host) || (JOB_PATH.test(path) && JOB_TITLE.test(title)) || /(?<![\p{L}])(?:role closed|job expired)(?![\p{L}])/iu.test(title)
+}
+
+/** "mail.opinions.ru" and "opinions.ru" are one site. */
+function sameSite(a: string, b: string): boolean {
+  // "lpmproperties.co.uk" keeps three labels: "co.uk" is no site
+  const base = (h: string) => {
+    const ls = h.toLowerCase().replace(/^www\./, '').split('.')
+    return ls.slice(ls.length > 2 && /^(?:co|com|org|net|gov|ac|edu|ltd|plc|msk|spb)$/.test(ls[ls.length - 2]) ? -3 : -2).join('.')
+  }
+  return Boolean(a && b) && base(a) === base(b)
+}
+
 const SOCIAL_TYPES = new Set(['facebook', 'instagram', 'x', 'telegram', 'vk', 'youtube', 'tiktok', 'linkedin'])
 const LAT: Record<string, string> = { а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'e', ж: 'zh', з: 'z', и: 'i', й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'h', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'sch', ъ: '', ы: 'y', ь: '', э: 'e', ю: 'yu', я: 'ya' }
 const latin = (s: string) => [...s.toLowerCase()].map((ch) => LAT[ch] ?? ch).join('')
@@ -893,6 +923,10 @@ export class LeadRunner {
       }
       await this.save(run)
     }
+    if (jobAd(c.url, `${c.title} ${page?.title ?? ''}`)) {
+      await this.log('info', `skipped ${c.url}: a job ad, not a business`)
+      return
+    }
     const hint = page ? c.kind : 'search snippet only'
     const answer = (await this.deps.llm(leadPrompt(run.profile!, c.url, text.slice(0, LIMITS.pageChars), hint))) as {
       type?: number
@@ -963,6 +997,8 @@ export class LeadRunner {
     // as a letting agent's; it6 12-24): off the business's own site, a social page counts when its handle is its name
     const own = answer.name ?? ''
     if (!snippetOnly && !namesDomain(own, domain)) contacts = contacts.filter((x) => !SOCIAL_TYPES.has(x.type) || namesDomain(own, handleOf(x.value)))
+    // and its own mailbox (it7 12-25: info@opinions.ru written to as "Ремонт Сити Казань")
+    if (!snippetOnly && !namesDomain(own, domain)) contacts = contacts.filter((x) => x.type !== 'email' || !sameSite(x.value.split('@')[1] ?? '', domain))
     if (snippetOnly) contacts = mergeContacts(contacts, [{ type: domain.includes('linkedin') ? 'linkedin' : this.socialType(domain), value: c.url, source: c.url, confidence: 'snippet' }])
     const existing = (await this.deps.store.getLead(this.runId, key)) ?? (await this.sameFirm(run, answer.name, placeOf(answer.location)))
     if (run.profile!.buyerKind === 'person' && answer.kind !== 'person') {
@@ -1203,6 +1239,10 @@ export class LeadRunner {
     if (!page) return
     run.stats.pages++
     await this.save(run)
+    if (jobAd(c.url, `${c.title} ${page.title}`)) {
+      await this.log('info', `skipped ${c.url}: a jobs list, not businesses`)
+      return
+    }
     // for a business that serves private people, a list of businesses like it ("Лучшие салоны красоты Казани") lists
     // its rivals, not its clients (12-23 test: the salon's asks brought ten such lists and their names were looked up
     // one by one). Only then: a firm that sells to firms may name its buyers' kind among its own.

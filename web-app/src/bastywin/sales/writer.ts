@@ -3,7 +3,7 @@ import type { Lead, Profile, Run } from '../agents/leads/types'
 import type { JsonSchema, Prompt } from '../agents/leads/prompts'
 import type { Channel, Draft, DraftJob, SalesCard, WriteSettings } from './types'
 import { copiedFrom, exampleQuery, pickExamples, type LibraryHit } from './examples'
-import { checkPost, contactLine, inventedNames, postPrompt } from './posts'
+import { REPLY_WORDS, checkPost, contactLine, inventedNames, postPrompt } from './posts'
 
 /**
  * Writes one message per lead (owner 12-22): thoughtful, individual, built on what that lead wrote, never reading
@@ -21,6 +21,9 @@ const obj = (properties: Record<string, unknown>): JsonSchema => ({
   additionalProperties: false,
 })
 
+/** A thread or a post one can answer in public (it7 12-25: a building firm taken for a person got a "reply" by phone). */
+const THREAD = /reddit\.com\/r\/[^/]+\/comments\/|\/(?:threads?|topics?|comments?|discussions?|questions?|t)\/|forum|vk\.com\/wall|t\.me\/(?:s\/)?[^/]+\/\d+|showthread|viewtopic/i
+
 /** The channel for a lead: groups get a post, people in a thread a reply, LinkedIn profiles a note, businesses an e-mail. */
 export function channelFor(lead: Lead, pref: WriteSettings['channel'] = 'auto'): Channel | undefined {
   const natural: Channel =
@@ -28,8 +31,10 @@ export function channelFor(lead: Lead, pref: WriteSettings['channel'] = 'auto'):
       ? 'post'
       : /linkedin\.com\/in\//.test(lead.url)
         ? 'linkedin'
-        : lead.kind === 'person'
+        : lead.kind === 'person' && (THREAD.test(lead.url) || !lead.contacts.length)
           ? 'reply'
+          : lead.kind === 'person' && !lead.contacts.some((c) => c.type === 'email')
+            ? 'message'
           : lead.contacts.some((c) => c.type === 'email')
             ? 'email'
             : 'message'
@@ -215,6 +220,8 @@ export function checkDraft(d: { subject: string; title: string; body: string; ho
       problems.push('the opening detail is not in their text: build it on something they actually wrote')
     }
   } else if (source && !d.hook.trim()) problems.push('no hook: open with a specific detail from their text')
+  // a business wrote nothing to the sender: what its site says is "на вашем сайте", never "вы упомянули" (it7 12-25)
+  if (lead.kind === 'business' && REPLY_WORDS.test(body)) problems.push('it reads like a reply, but they wrote nothing to the sender: say what you read on their site ("на вашем сайте", "your site says")')
   if (copiedFrom(body, examples)) problems.push('it copies sentences from an example: write your own sentences from their text and the sender')
   return problems
 }
