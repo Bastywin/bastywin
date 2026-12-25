@@ -378,3 +378,11 @@ asked currency, bicycle = bike, helmet = accessory), a113532.
 | en-bike-week | PASS with notes | 12 Gumtree Manchester bikes £40–60 (KS road bike, Apollo Transfer £58.50 in Egerton) | four links are Gumtree search pages, not the ads; a 2021 Specialized Pitch Expert at £50 not flagged as unlikely | — |
 
 > Owner 12-25 10:44 CET: no release until the gains level off. Plateau = two rounds in a row at 17/20 or better that differ by at most one case, every remaining FAIL down to the small model's limits rather than a general code bug. Then ask for the release OK.
+
+### batch 2 (tickets)
+| case | verdict | what it gave | why not a top agent's answer | fix |
+|---|---|---|---|---|
+| ru-tickets-dbv-milan | PASS with notes | "nothing meets every condition"; via Tirana: Ryanair TIA→MXP 27.12 + Wizz MXP→TGD 31.12 for 54 € both ways, "with the road ≈ 6 h 5 min — over 5 h"; trabber Vueling 50 € (1 h 30 min) as closest | every Tirana round trip carried a false "times do not match" note (e00e885 compared the road to Tivat) | 1e2f71b |
+| en-tickets-dbv-milan | PASS with notes | the same Tirana round trips 55/64/68 € with the road; JU Air Serbia TIV→MXP via BEG 4h 30m as a way on Dec 27; booking.com Tivat–Milan €106 on Dec 26 as another date | the same false note | 1e2f71b |
+| en-owner-tickets-dbv-tiv-dec | PASS | 15 Kiwi fares on the asked days: Dubrovnik → Dublin 42 €, → London 46 €, Tivat → Belgrade 55 €, Dubrovnik → Split 55 € (was FAIL: getflydown February fares) | — | — |
+| ru-tickets-watch | FAIL | Победа on the route at 1 694 ₽ (aviacassy, wallex DP 6843/6841 07:05/07:30), «На 10 января цена 1 694 ₽» on avia-jd | "ничего не выполняет все условия": the 10 January fare sat in a 28 December row and stayed "not confirmed", shown at 1 194 ₽ | 1e2f71b (a sentence pricing the asked day is that day's fare) |
