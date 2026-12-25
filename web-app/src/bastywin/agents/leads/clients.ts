@@ -47,6 +47,23 @@ export function tradeStems(profile: Profile, description = ''): string[] {
   return [...out].slice(0, 12)
 }
 
+/**
+ * A title that names the seller's own trade by two words of its offer or kinds: "Ремонт одежды в Перми — адреса и
+ * телефоны" for an atelier, "Репетиторы английского в Ростове" for an English tutor (it7 12-25: jsprav's atelier lists
+ * were mined and their masters looked up by name). One shared word is not enough: "Магазины одежды" are partners.
+ */
+export function titleOfTrade(title: string, profile: Profile): boolean {
+  const placeStems = new Set((profile.areas ?? []).flatMap(words).map(stem))
+  const own = new Set(
+    [(profile.offer ?? '').split(/\s(?:for|to|для|под)\s/i)[0], ...(profile.sellerKinds ?? [])]
+      .flatMap(words)
+      .map(stem)
+      .filter((x) => x.length >= 4 && !STOP.has(x) && !GENERIC.has(x) && !placeStems.has(x))
+  )
+  const have = new Set(words(title).map(stem))
+  return [...own].filter((x) => have.has(x)).length >= 2
+}
+
 /** Says that it offers a service: a studio, a master, prices, booking, call-outs, "I do". */
 const PROVIDER =
   /студи|салон|мастер(?!-?класс)|служб|сервис|услуг|выезд|вызов|запис|прайс|цены|стоимост|портфолио|опыт работы|работаем|делаю|выполня|принимаю|предлагаю|гарантия|без посредник|муж на час|studio|salon|master|service|repair|book now|booking|appointment|call us|our team|price list|we offer|years of experience|licensed|insured/i

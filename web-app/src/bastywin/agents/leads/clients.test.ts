@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { advertises, childAudience, communityGroup, communityQueries, districtOf, otherDistrict, postAge, rivalText, tradeStems } from './clients'
+import { advertises, childAudience, communityGroup, communityQueries, districtOf, otherDistrict, postAge, rivalText, titleOfTrade, tradeStems } from './clients'
 import type { Profile } from './types'
 import { namesPlace, partnerName } from './places'
 import { seedQueries } from './prompts'
@@ -265,6 +265,19 @@ describe('a group for the trade\'s own people (it7 12-25: «английский
     const trade = ['репет', 'англи']
     expect(rivalText('Пряник | английский для учителей и репетиторов | Живой английский через сериалы', trade)).toBe(true)
     expect(rivalText('Мамы Ростова | английский для детей, кружки и секции', trade)).toBe(false)
+  })
+})
+
+describe('a list titled for the seller\'s own trade (it7 12-25: jsprav\'s "Ремонт одежды" lists mined for an atelier\'s clients)', () => {
+  it('needs two of the trade\'s words', () => {
+    const atelier = base({ offer: 'Ремонт одежды на заказ', sellerKinds: ['ателье по ремонту одежды', 'мастер по ремонту одежды'], areas: ['Пермь, Мотовилиха'] })
+    expect(titleOfTrade('Ремонт одежды в Перми — адреса и телефоны, отзывы', atelier)).toBe(true)
+    expect(titleOfTrade('Магазины одежды в Перми', atelier)).toBe(false)
+    expect(titleOfTrade('Подслушано Пермь', atelier)).toBe(false)
+    const tutor = base({ offer: 'Индивидуальные занятия по английскому языку для школьников', sellerKinds: ['репетитор английского', 'языковые курсы'], areas: ['Ростов-на-Дону'] })
+    expect(titleOfTrade('Репетиторы английского языка в Ростове-на-Дону', tutor)).toBe(true)
+    expect(titleOfTrade('Детские сады Ростова-на-Дону', tutor)).toBe(false)
+    expect(titleOfTrade('Мамы Ростова | английский для детей', tutor)).toBe(false)
   })
 })
 

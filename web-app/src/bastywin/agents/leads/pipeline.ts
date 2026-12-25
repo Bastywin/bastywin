@@ -4,7 +4,7 @@ import { blockPage, botPageQuery, queryKey, topicKey } from '../find/queries'
 import { anglesPrompt, buyerOptions, leadPrompt, listPrompt, groupTriagePrompt, placeQueries, postsPrompt, postTriagePrompt, profilePrompt, seedQueries, triagePrompt, type Prompt } from './prompts'
 import { citiesOf, cleanProfile, competitorText, healthBusiness, knownCity, namesPlace, onlyRivals, partnerRoles, partnerSegments, peopleSegment, partnerName, privatePeopleProfile, searchPlaces, servesPrivatePeople, tradeText, vendorLead } from './places'
 import type { Candidate, Contact, Hit, HitKind, Lead, LeadKind, Profile, Query, Run, RunEvent } from './types'
-import { advertises, communityGroup, districtOf, otherDistrict, partnerNote, rivalText, tradeStems, postAge } from './clients'
+import { advertises, communityGroup, districtOf, otherDistrict, partnerNote, rivalText, titleOfTrade, tradeStems, postAge } from './clients'
 
 /**
  * The Lead Finder's work loop, free of the app: the model, search, page reading and storage come in as `Deps`,
@@ -321,7 +321,7 @@ export function placeOf(location: string | undefined): string {
 /** A list page titled for the seller's own kind, for a business that serves private people (its profile names rivals). */
 export function listOfRivals(title: string, profile: Profile): boolean {
   if (!profile.rivalNames) return false
-  return competitorText(title, profile.sellerKinds) || competitorText(title, profile.rivalNames)
+  return competitorText(title, profile.sellerKinds) || competitorText(title, profile.rivalNames) || titleOfTrade(title, profile)
 }
 
 /** "Parametric Portfolio Associates, LLC" and "parametric portfolio associates" are one firm. */
