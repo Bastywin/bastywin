@@ -10,7 +10,7 @@ import type { Brief, Profile } from './types'
 
 const COUNTRIES: Array<{ names: RegExp; cities: string[] }> = [
   {
-    names: /^(the )?(united states( of america)?|usa|u\.?s\.?a?\.?|america|nationwide)$/i,
+    names: /^(the )?(united states( of america)?|usa|u\.?s\.?a?\.?|america|nationwide|сша)$/i,
     cities: [
       'New York, NY', 'Los Angeles, CA', 'Chicago, IL', 'Houston, TX', 'Phoenix, AZ', 'Philadelphia, PA', 'San Antonio, TX',
       'San Diego, CA', 'Dallas, TX', 'Austin, TX', 'Jacksonville, FL', 'San Jose, CA', 'Columbus, OH', 'Charlotte, NC',
@@ -100,6 +100,16 @@ const COUNTRIES: Array<{ names: RegExp; cities: string[] }> = [
     cities: ['Berlin', 'Paris', 'Madrid', 'Roma', 'Amsterdam', 'Wien', 'Warszawa', 'Praha', 'Brussels', 'Milano', 'Barcelona', 'München', 'Stockholm', 'Lisboa', 'Dublin', 'København', 'Hamburg', 'Lyon'],
   },
 ]
+
+/** Markets a request names that have no city list here ("export to China"). */
+const OTHER_COUNTRIES =
+  /^(?:china|japan|india|mexico|brazil|(?:south )?korea|israel|asia|africa|latin america|middle east|scandinavia|китай|япония|индия|мексика|бразилия|корея|израиль|азия|африка|латинская америка|ближний восток|скандинавия)$/i
+
+/** A country or a market ("US", "the UK", "EU", "США", "Европа"): a place, never the name of a thing or a firm. */
+export function isCountry(text: string): boolean {
+  const t = text.trim().replace(/\s+/g, ' ')
+  return Boolean(t) && (OTHER_COUNTRIES.test(t) || COUNTRIES.some((c) => c.names.test(t)))
+}
 
 /** A big city a text names ("ул. Ленина 5, Тольятти" -> Тольятти), from the countries' city lists. */
 export function knownCity(text: string): string | undefined {

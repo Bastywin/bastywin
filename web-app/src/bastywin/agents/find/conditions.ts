@@ -9,6 +9,7 @@
  */
 
 import { kiwiPlace } from '../../browse/recipes/kiwi'
+import { isCountry } from '../leads/places'
 
 export type PriceLimit = { max: number; cur: string }
 /** Month-day bounds, "MM-DD"; a range over the New Year has from > to. */
@@ -524,9 +525,18 @@ export function namedTokens(cond: string, description: string, places: string[] 
   const desc = description.replace(/^\s*\S+/, ' ')
   const ru = /[А-Яа-яЁё]/.test(description)
   const out: string[] = []
-  for (const raw of cond.split(/[\s,;()]+/)) {
-    const w = raw.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')
-    if (!w || placeWords.has(w.toLowerCase())) continue
+  const words = cond.split(/[\s,;()]+/).map((raw) => raw.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''))
+  // a country or a market is a place ("export to US", "ship to the UK"): it7 12-25, every Spanish olive-oil producer on
+  // a list failed "export to US" for not writing "US"
+  const country = new Set<number>()
+  for (let i = 0; i < words.length; i++)
+    for (let n = 4; n >= 1; n--)
+      if (i + n <= words.length && isCountry(words.slice(i, i + n).join(' '))) {
+        for (let k = i; k < i + n; k++) country.add(k)
+        break
+      }
+  for (const [i, w] of words.entries()) {
+    if (!w || country.has(i) || placeWords.has(w.toLowerCase())) continue
     const digits = /\d/.test(w) && (/\p{L}/u.test(w) || /\d[/x×]\d/.test(w) || /^\d{2,3}$/.test(w))
     const asWritten = desc.match(new RegExp(`(?<![\\p{L}\\p{N}])${w.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'iu'))?.[0]
     const capital = asWritten && (/^[A-ZА-ЯЁ]/.test(asWritten) || (ru && /^[A-Za-z]/.test(asWritten)))

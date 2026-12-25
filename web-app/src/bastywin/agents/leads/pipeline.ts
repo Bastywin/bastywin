@@ -232,6 +232,8 @@ export const DIRECTORY = /(?:^|\.)(?:yelp\.[a-z.]+|tripadvisor\.[a-z.]+|opentabl
 export function plausibleName(name: string, text: string): boolean {
   const n = name.trim()
   if (n.length < 2 || n.length > 70 || n.split(/\s+/).length > 9) return false
+  // "N/A", "unknown", "не указано": the model's word that it found none (it7 12-25: a lead named "N/A" from nhs.uk)
+  if (NO_PLACE.test(n.replace(/\.$/, ''))) return false
   if (/[,;]\s.*[,;]\s/.test(n)) return false
   const words = n.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3)
   const low = text.toLowerCase()

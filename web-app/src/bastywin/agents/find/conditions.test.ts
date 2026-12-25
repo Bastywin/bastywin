@@ -623,3 +623,16 @@ describe('a date the model wrote back or guessed is no evidence (it7 12-25: rout
     expect(codeVerdict('December 26–30', checks, isDateCond, ['price: €29.79; departs: Sat 26 Dec 06:00', 'Ryanair DBV→KRK'], [])).toBe('yes')
   })
 })
+
+describe('a country is a market, not a name (it7 12-25: Spanish olive-oil producers on lists all failed "export to US" by code)', () => {
+  const ask = 'Keep looking for suppliers of cold-pressed olive oil in Spain that export in bulk to the US'
+  it('names no country as a thing to find on the offer', () => {
+    expect(namedTokens('export to US', ask, ['Spain'])).toEqual([])
+    expect(namedTokens('ships to the U.S.', 'Olive oil suppliers that ship to the U.S.')).toEqual([])
+    expect(namedTokens('exports to the United States', 'Olive oil that exports to the United States')).toEqual([])
+    expect(namedTokens('поставки в США', 'Найди поставщиков оливкового масла с поставками в США')).toEqual([])
+    expect(requestChecks(ask, ['cold-pressed olive oil', 'export to US']).named).toBeUndefined()
+    // a thing's name stays one
+    expect(namedTokens('Bosch dealer in the UK', 'Find a Bosch dealer in the UK')).toEqual(['Bosch'])
+  })
+})
