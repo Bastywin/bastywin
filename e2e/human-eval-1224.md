@@ -297,3 +297,11 @@ asked currency, bicycle = bike, helmet = accessory), a113532.
 | en-owner-tickets-dbv-tiv-dec | PASS with notes | 7 Kiwi fares on the asked days under 100 €: Dubrovnik → Dublin 42 € (27.12), London 46 €, Split 55 €, Zagreb 82/85/99 €, Kraków 84 €, each with its Kiwi link | Kiwi's any-city search ran from Dubrovnik only (Tivat departures only from schedule pages); fares show no airline or time | asked a1 (Kiwi from each start) |
 | ru-tickets-watch | PASS with notes | 10 Jan: Победа DP 6843 07:05–08:45 1 694 ₽, Аэрофлот SU 1278 6 735 ₽, SU 1280 7 371 ₽, travel.yandex links | rasp row names run words together ("э коном от Купи") | a1 (rasp recipe text) |
 
+### batch 3 (car, suppliers, local groups)
+| case | verdict | what it gave | why not a top agent's answer | fix |
+|---|---|---|---|---|
+| en-used-rav4 | PASS with notes | 5 fits: carsforsale.com 2020 RAV4 LE $18,950 (49k mi), XLE $18,950 / $18,999, a Denver craigslist 2025 RAV4 Hybrid $16,950 | the first "fit" is cars.com's search page priced "$8,999 - $40,000"; a 2025 hybrid at $16,950 not flagged as unlikely; the three carsforsale cars share one link | fd1c3be (a price range fits only by its top) |
+| en-olive-oil-suppliers | PASS with notes | 87 Spanish producers and exporters with phones/e-mails: Tierra Callada, Aperoliva (bulk export to the USA), Aceite Artajo, Aceites Albert… | "None confirms every condition": "olive oil" itself was a condition left unknown on every producer | fd1c3be (a firm is not checked for its own kind) |
+| ru-atelier-district-posts | FAIL | 14 Perm-wide groups (prm301, permyaky59, Подслушано Пермь, барахолки, мамы), one atelier as a company, 12 posts | still no Мотовилиха group searched (the plan kept "Пермь" alone); yell.ru's "top ateliers" list mined and 4 rival ateliers looked up across ~20 directory pages | f19e693 (district read after the town; a directory page of the trade is a rivals list) |
+| ru-tutor-parent-posts | PASS with notes | 16 Rostov groups: МамаЧат, mamy_rostova, Подслушано, school40rostov, school6_rostov, Школа № 43, Городской родительский комитет; 12 posts | kindergartens (Фея, № 288) as partners of a tutor for school pupils; a "подготовка к школе" group (a rival) among parents' groups; VK groups at 44 (VK asked for a human check) | 5219e4c (preschool partners only when small children are asked) |
+
