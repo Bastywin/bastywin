@@ -3,7 +3,7 @@ import { MemoryStore } from '../leads/memoryStore'
 import { looksLikeList, newRun, urlKey, type Deps } from '../leads/pipeline'
 import type { Prompt } from '../leads/prompts'
 import type { Hit } from '../leads/types'
-import { FindRunner, GOOD_FIT, lookupQuery, offerName, shopsNotRead, townKey, sameFare, retailHost, productName, dayCell, cellInRange, askedDays, weekdaysRuleOut, sameUnit, originLabel, otherTrade } from './pipeline'
+import { FindRunner, GOOD_FIT, lookupQuery, offerName, shopsNotRead, townKey, sameFare, retailHost, productName, dayCell, cellInRange, askedDays, weekdaysRuleOut, sameUnit, originLabel, otherTrade, askedDayPrice } from './pipeline'
 import { placeOf } from '../leads/pipeline'
 import { aboutPlan, asPlan, marketOf, namedMarkets, otherMarket, doubtfulNo, focusText, isDateCond, isRoute, isPreference, latinNames, priceNumber, priceOf, seedQueries, wantsToBuy, allowedOnly } from './prompts'
 import { nextDaily, parseAt } from './schedule'
@@ -777,5 +777,15 @@ describe('one car on two pages, labels and other trades (it9 12-25)', () => {
     // a page that said nothing, or too little, is not another trade
     expect(otherTrade(item, 'Almazaras de la Subbética S.L.', 'Full Ranking for 2019. No specific information on price, quality, export experience, or contact information is given.')).toBe(false)
     expect(otherTrade(item, 'Aceites Abril', 'N/A')).toBe(false)
+  })
+})
+
+describe('a sentence that prices the asked day (it10 12-25: «На 10 января цена 1 694 ₽» in a December 28 row)', () => {
+  it('gives that day\'s price, only from a sentence of asked days', () => {
+    const jan10 = { from: '01-10', to: '01-10', text: '10 января' }
+    expect(askedDayPrice('Рейс 28 декабря Пн, без пересадок, 1 ч 50 мин, цена 1 194 ₽. На 10 января цена 1 694 ₽.', jan10)).toEqual({ price: '1 694 ₽', said: 'На 10 января цена 1 694 ₽.' })
+    expect(askedDayPrice('Рейс 28 декабря Пн, цена 1 194 ₽.', jan10)).toBeUndefined()
+    expect(askedDayPrice('С 28 декабря по 10 января от 1 194 ₽.', jan10)).toBeUndefined()
+    expect(askedDayPrice('На 10 января мест нет.', jan10)).toBeUndefined()
   })
 })

@@ -21,7 +21,7 @@ import type { Candidate, Contact, Hit, Lead, Profile, Run, RunEvent } from '../l
 import { runsOn } from '../../browse/dates'
 import { aboutPlan, anglesPrompt, asPlan, doubtfulNo, focusText, isRoute, isDateCond, isRu, otherMarket, offerMust, planWords, wantsToBuy, listPrompt, moneyIn, readFacts, placeQueries, planPrompt, priceOf, resultPrompt, seedQueries, summaryPrompt, triagePrompt, withPrice } from './prompts'
 import { nextDaily } from './schedule'
-import { GROUND_FACT, averagePrice, backChecks, dateInUrl, otherCabin, serviceOffer, siblingKind, pickupNear, checkNear, isUsed, checkAudience, checkDates, checkPrice, checkTrip, codeChecked, codeVerdict, echoes, isBack, isPriceCond, partName, routeInUrl, unechoed, type Checks, type Verdict } from './conditions'
+import { GROUND_FACT, datesIn, inRange, type DateRange, averagePrice, backChecks, dateInUrl, otherCabin, serviceOffer, siblingKind, pickupNear, checkNear, isUsed, checkAudience, checkDates, checkPrice, checkTrip, codeChecked, codeVerdict, echoes, isBack, isPriceCond, partName, routeInUrl, unechoed, type Checks, type Verdict } from './conditions'
 import { blockPage, botPageQuery, queryKey, uselessQuery } from './queries'
 import { firmsDigest, oddPrice, offerDigest } from './digest'
 import { entryLink } from './links'
@@ -220,6 +220,21 @@ export function otherTrade(item: string, name: string, about: string): boolean {
   if (cyr(item) !== cyr(said)) return false
   const own = `${name} ${said}`.toLowerCase().replace(/ё/g, 'е')
   return !stems.some((s) => own.includes(s))
+}
+
+/**
+ * The price a sentence gives for an asked day, in a row about another day: «Рейс 28 декабря … цена 1 194 ₽. На 10
+ * января цена 1 694 ₽.» (it10 12-25 ru-tickets-watch: the January 10 fare stayed "not confirmed" and the case found
+ * no fare for the day). Only a sentence whose every day is asked, with money in it.
+ */
+export function askedDayPrice(text: string, r: DateRange): { price: string; said: string } | undefined {
+  for (const seg of text.split(/;\s+|(?<=[.!?])\s+/u)) {
+    const days = datesIn(seg)
+    if (!days.length || !days.every((d) => inRange(d, r))) continue
+    const price = moneyIn(seg)
+    if (price) return { price, said: seg.trim() }
+  }
+  return undefined
 }
 
 export function sameFare(name: string, a: number, b: number): boolean {
@@ -828,6 +843,14 @@ export class FindRunner {
     const linkOther = Boolean(linkDay && checkDates(checks!.dates!, linkDay) === 'no')
     // the link's day decides only where the page said nothing; the row's own weekdays always do
     for (let i = 0; i < must.length; i++) if (isDateCond(must[i]) && (offDay || (linkOther && said[i] === 'unknown'))) said[i] = 'no'
+    // a sentence of the row that prices the asked day: that day's fare
+    const dayPrice = checks?.dates && !offDay && !linkOther ? askedDayPrice(answer.what ?? '', checks.dates) : undefined
+    if (dayPrice) {
+      for (let i = 0; i < must.length; i++) {
+        if (isDateCond(must[i])) said[i] = 'yes'
+        else if (checks?.price && isPriceCond(must[i])) said[i] = checkPrice(checks.price, dayPrice.price)
+      }
+    }
     const fails = must.filter((_, i) => said[i] === 'no')
     // a fare home on another day is no fare of the trip at all
     const otherDate = !back && this.otherDate(run, fails, `${own} ${read}`)
@@ -839,7 +862,15 @@ export class FindRunner {
     const unknown = must.filter((_, i) => said[i] === 'unknown')
     // an average over months is no fare (it9 12-25: trip.com's "based on average prices across airlines" at US$130)
     const averaged = p.resultKind === 'offer' && averagePrice(`${answer.name} ${answer.what ?? ''}`)
-    const facts = withPrice(facts0, averaged ? '' : answer.what ?? '', averaged ? '' : answer.why ?? '').filter((f) => !averaged || !/price|cost|fare|цен|стоим|тариф/i.test(f.label))
+    const facts1 = withPrice(facts0, averaged ? '' : answer.what ?? '', averaged ? '' : answer.why ?? '').filter((f) => !averaged || !/price|cost|fare|цен|стоим|тариф/i.test(f.label))
+    const priceLabel = (l: string) => /price|cost|fare|цен|стоим|тариф/i.test(l)
+    const facts = dayPrice
+      ? [
+          { label: facts1.find((f) => priceLabel(f.label))?.label ?? 'price', value: dayPrice.price },
+          { label: isRu(run.brief.description) ? 'на дату' : 'on the day', value: dayPrice.said },
+          ...facts1.filter((f) => !priceLabel(f.label)),
+        ]
+      : facts1
     const inPlace = this.inPlace(run, `${answer.location ?? ''} ${text.slice(0, 1500)} ${read}`)
     const reach = contacts.some((x) => x.type === 'email' || x.type === 'phone')
     // a purchase looks for prices: an offer page that shows none (an airline's route page, "цена не указана") is no

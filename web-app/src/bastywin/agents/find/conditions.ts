@@ -1454,15 +1454,22 @@ export function averagePrice(text: string): boolean {
  * zone): the times belong to another flight ("9:40 Внуково - 18:00 Казань, 3 ч 25 мин"; a1 12-25 on it9).
  */
 export function clockClash(text: string): boolean {
-  const m = [...text.matchAll(CLOCKS)][0]
-  const dur = Math.max(0, ...durationsIn(text))
-  if (!m || !dur) return false
-  const dep = Number(m[1]) * 60 + Number(m[2])
-  const arr = Number(m[3]) * 60 + Number(m[4])
-  const span = arr >= dep ? arr - dep : arr + 1440 - dep
-  const diff = Math.abs(span - dur)
-  const rest = diff % 60
-  return diff > 30 && rest > 3 && rest < 57
+  // each span against the time on the way written with it, up to the next clock: a round trip's two legs, a nearby
+  // airport's "about 4 h by car" are not this span's (it10 12-25: every Tirana - Milan round trip was flagged)
+  for (const m of text.matchAll(CLOCKS)) {
+    const start = m.index ?? 0
+    const after = text.slice(start + m[0].length, start + m[0].length + 60)
+    const next = after.search(/\d{1,2}[:.]\d{2}/)
+    const own = durationsIn(`${m[0]} ${next >= 0 ? after.slice(0, next) : after}`)
+    if (!own.length) continue
+    const dep = Number(m[1]) * 60 + Number(m[2])
+    const arr = Number(m[3]) * 60 + Number(m[4])
+    const span = arr >= dep ? arr - dep : arr + 1440 - dep
+    const diff = Math.abs(span - own[0])
+    const rest = diff % 60
+    if (diff > 30 && rest > 3 && rest < 57) return true
+  }
+  return false
 }
 
 const STATE_COND = /^(?:б\/у|бу|б\.у\.|used|new|brand new|pre-?owned|second-?hand|refurbished|нов\p{L}*|подержанн\p{L}*|восстановленн\p{L}*)$/iu

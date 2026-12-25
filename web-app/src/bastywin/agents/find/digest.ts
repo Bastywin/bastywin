@@ -191,7 +191,7 @@ export function offerDigest(
             : ''
     const nameless = shown && main && !money(shown) ? (ru ? ' (валюта не указана)' : ' (currency not shown)') : ''
     // times that are not this flight's (a1 12-25: "9:40 Внуково - 18:00 Казань" for a 3 h 25 m flight)
-    const clash = clockClash(`${l.name} ${l.what ?? ''} ${(l.facts ?? []).map((f) => f.value).join(' ')}`)
+    const clash = clockClash(`${l.name} ${l.what ?? ''} ${(l.facts ?? []).filter((f) => !GROUND_FACT.test(f.label)).map((f) => f.value).join(' ')}`)
       ? ru
         ? ' · время вылета и прилёта не сходится со временем в пути — проверьте на странице'
         : ' · the times shown do not match the time on the way, check the page'
