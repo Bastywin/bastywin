@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { anywhereIn, departureResults, flightResults, kiwiAddress, transportOf, tripFlights, tripOf } from './trips'
+import { anywhereIn, anywhereResults, departureResults, flightResults, kiwiAddress, startsBeside, transportOf, tripFlights, tripOf } from './trips'
 import { countryOfSlug, kiwiDestinationsExtract, planSearches, type FlightResult } from './recipes/kiwi'
 import { FixtureEngine, fixtureClock } from './__tests__/fixtureEngine'
 import { Trace } from './trace'
@@ -188,5 +188,24 @@ describe('a trip in any task: the route and date go into the sites', () => {
       ['bus.example: Острава ÚAN → Брно RegioJet 06:40–09:05', 72, { label: 'рейс', value: 'Острава ÚAN → Брно RegioJet 25.12 06:40–09:05' }],
       ['bus.example: Острава → Брно FlixBus 10:15–12:40', 70, { label: 'маршрут', value: 'Острава → Брно FlixBus 10:15–12:40' }],
     ])
+  })
+})
+
+describe('it8 trip readings (12-25)', () => {
+  it('«поездка» is a trip, not a train; Russian word edges work', () => {
+    expect(transportOf('Посмотри разные способы собрать эту поездку: Дубровник — Милан')).toBe('any')
+    expect(transportOf('поездом из Москвы в Казань')).toBe('train')
+    expect(transportOf('билеты ж/д Москва Казань')).toBe('train')
+    expect(transportOf('ближайший рейс до Милана')).toBe('flight')
+    expect(transportOf('trains from Milan to Rome')).toBe('train')
+  })
+  it('a start joined by "or" is kept even when the model leaves it out', () => {
+    expect(startsBeside('Flights from Dubrovnik or Tivat to any European city under 100 €', 'Dubrovnik')).toEqual(['Tivat'])
+    expect(startsBeside('Билеты из Дубровника или Тивата в любой город Европы', 'Дубровник')).toEqual(['Тивата'])
+    expect(startsBeside('from Dubrovnik to Milan or Rome', 'Dubrovnik')).toEqual([])
+  })
+  it('any-city rows say the time and airline when the card shows them', () => {
+    const row = anywhereResults([{ name: 'Dublin', price: 42, currency: 'EUR', date: '2026-12-27', url: 'https://www.kiwi.com/en/search/results/dubrovnik-croatia/dublin-ireland/2026-12-27/no-return', from: 'Dubrovnik', carriers: ['Ryanair'], dep: '07:05', arr: '09:40' }], 'Europe', 'en')[0]
+    expect(row.facts).toContainEqual({ label: 'flight', value: 'Dubrovnik → Dublin 27.12 07:05–09:40 · Ryanair' })
   })
 })

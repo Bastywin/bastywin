@@ -218,6 +218,9 @@ export type Trip = {
   back?: string
   /** No return was named: also one way on each day from `out` to `back` (at most 5 days in all). */
   flexOut?: boolean
+  /** Other days allowed ("27 или 28 декабря"): one way on each, paired like the rest. */
+  outAlso?: string[]
+  backAlso?: string[]
   /** Longest flight time each way, in minutes (a hard condition). */
   maxMinutes?: number
   /** Highest total price (a hard condition), in `currency`. */
@@ -262,6 +265,12 @@ export function planSearches(t: Trip): PlannedSearch[] {
       // (it7 12-25 en-flight-watch NYC -> Miami: cheapest first showed only 1-stop Frontier fares of 7-27 h, no 3 h
       // nonstop) the same day fastest first too, so the quickest flights are read beside the cheapest
       add({ url: kiwiUrl(f.slug, to.slug, t.out, undefined, 'duration', t.currency), kind: 'out', from: f.slug, to: to.slug, label: `${f.name} → ${to.name}, ${t.out}, one way, fastest first` })
+      for (const day of (t.outAlso ?? []).slice(0, 3)) {
+        add({ url: kiwiUrl(f.slug, to.slug, day, undefined, 'price', t.currency), kind: 'out', from: f.slug, to: to.slug, label: `${f.name} → ${to.name}, ${day}, one way (another day allowed)` })
+      }
+      for (const day of t.back ? (t.backAlso ?? []).slice(0, 3) : []) {
+        add({ url: kiwiUrl(to.slug, f.slug, day, undefined, 'price', t.currency), kind: 'back', from: to.slug, to: f.slug, label: `${to.name} → ${f.name}, ${day}, one way (another day allowed)` })
+      }
       for (const day of t.flexOut && t.back ? daysBetween(t.out, t.back).slice(1, 5) : []) {
         add({ url: kiwiUrl(f.slug, to.slug, day, undefined, 'price', t.currency), kind: 'out', from: f.slug, to: to.slug, label: `${f.name} → ${to.name}, ${day}, one way (any of the days asked)` })
       }
@@ -520,7 +529,7 @@ export function kiwiDestinationsExtract(doc: Document): { items: Array<{ slug: s
 }
 
 /** One destination with its lowest price found on Kiwi for one day (a region or "anywhere" search). */
-export type Destination = { slug?: string; name: string; country?: string; price: number; currency: string; date?: string; url: string; from: string; carriers: string[] }
+export type Destination = { slug?: string; name: string; country?: string; price: number; currency: string; date?: string; url: string; from: string; carriers: string[]; /** Departure and arrival time, when a result card shows them. */ dep?: string; arr?: string }
 
 export type AnywhereSearch = {
   from: KiwiPlace[]
@@ -545,7 +554,7 @@ export async function readAnywhere(deps: BrowseDeps, url: string, from: KiwiPlac
     for (const o of toOffers(cards.offers, url, 'anywhere')) {
       const leg = o.legs[0]
       if (!leg?.to) continue
-      out.push({ name: leg.to, price: o.price, currency: o.currency, date: leg.depAt?.slice(0, 10) || day, url, from: leg.from || from.name, carriers: leg.carriers })
+      out.push({ name: leg.to, price: o.price, currency: o.currency, date: leg.depAt?.slice(0, 10) || day, url, from: leg.from || from.name, carriers: leg.carriers, ...(leg.dep ? { dep: leg.dep } : {}), ...(o.legs[o.legs.length - 1]?.arr ? { arr: o.legs[o.legs.length - 1].arr } : {}) })
     }
     for (const x of links.items) {
       const digits = x.price.replace(/[^\d]/g, '')
@@ -566,8 +575,9 @@ export async function readAnywhere(deps: BrowseDeps, url: string, from: KiwiPlac
  */
 export async function searchAnywhere(deps: BrowseDeps, a: AnywhereSearch, parallel = 2): Promise<{ destinations: Destination[]; searched: string[]; blocked: string[]; dropped: { region: number; price: number } }> {
   const plan: Array<{ url: string; from: KiwiPlace; day: string }> = []
-  for (const f of a.from) {
-    for (const day of a.days.slice(0, 5)) plan.push({ url: kiwiTilesUrl(f.slug, a.to, day, a.back, a.currency), from: f, day })
+  // every start's first day before anyone's second (12-25 it8: "from Dubrovnik or Tivat" read Dubrovnik's days first)
+  for (const day of a.days.slice(0, 5)) {
+    for (const f of a.from) plan.push({ url: kiwiTilesUrl(f.slug, a.to, day, a.back, a.currency), from: f, day })
   }
   const found: Destination[] = []
   const blocked: string[] = []

@@ -42,7 +42,7 @@ function dated(day: number, month: number, year: number | undefined, today: Date
   return d
 }
 
-type Found = { at: number; date: Date }
+type Found = { at: number; date: Date; also?: Date[] }
 
 /** Every absolute date in the text, in order. */
 function absolute(text: string, today: Date): Found[] {
@@ -78,11 +78,38 @@ function absolute(text: string, today: Date): Found[] {
     const b = mo === undefined ? undefined : dated(Number(m[3]), mo, undefined, today)
     if (a && b && b > a) out.push({ at: m.index ?? 0, date: a }, { at: (m.index ?? 0) + 1, date: b })
   }
-  // the same day found by two patterns counts once
-  return out.sort((a, b) => a.at - b.at).filter((f, i, all) => all.findIndex((g) => g.date.getTime() === f.date.getTime()) === i)
+  // (12-25, it8 ru-tickets-dbv-milan: «туда 27 или 28 декабря» gave out 28, "28 декабря" alone was read) days joined by
+  // "or" are one date with others allowed: the first is the date, the rest are searched too, never read as the return
+  const skip: Array<{ from: number; to: number }> = []
+  const OR = String.raw`\s*(?:или|либо|or|/)\s*`
+  for (const m of text.matchAll(new RegExp(String.raw`(?<![\d.])(\d{1,2})(?:st|nd|rd|th)?((?:${OR}\d{1,2}(?:st|nd|rd|th)?)+)\s+(?:of\s+)?([A-Za-zА-Яа-яЁё]{3,})`, 'g'))) {
+    const mo = monthOf(m[3])
+    if (mo === undefined) continue
+    const first = dated(Number(m[1]), mo, undefined, today)
+    const rest = [...m[2].matchAll(/\d{1,2}/g)].map((x) => dated(Number(x[0]), mo, undefined, today)).filter((d): d is Date => !!d)
+    if (first && rest.length) {
+      out.push({ at: m.index ?? 0, date: first, also: rest })
+      skip.push({ from: (m.index ?? 0) + 1, to: (m.index ?? 0) + m[0].length })
+    }
+  }
+  for (const m of text.matchAll(new RegExp(String.raw`\b([A-Za-z]{3,})\.?\s+(\d{1,2})(?:st|nd|rd|th)?((?:${OR}\d{1,2}(?:st|nd|rd|th)?)+)\b`, 'g'))) {
+    const mo = monthOf(m[1])
+    if (mo === undefined) continue
+    const first = dated(Number(m[2]), mo, undefined, today)
+    const rest = [...m[3].matchAll(/\d{1,2}/g)].map((x) => dated(Number(x[0]), mo, undefined, today)).filter((d): d is Date => !!d)
+    if (first && rest.length) {
+      out.unshift({ at: m.index ?? 0, date: first, also: rest })
+      skip.push({ from: (m.index ?? 0) + 1, to: (m.index ?? 0) + m[0].length })
+    }
+  }
+  const kept = out.filter((f) => f.also || !skip.some((k) => f.at >= k.from && f.at < k.to))
+  // the same day found by two patterns counts once (the one that knows the other days allowed first)
+  return kept
+    .sort((a, b) => a.at - b.at || Number(!!b.also) - Number(!!a.also))
+    .filter((f, i, all) => all.findIndex((g) => g.date.getTime() === f.date.getTime()) === i)
 }
 
-export type TripDates = { out?: string; back?: string }
+export type TripDates = { out?: string; back?: string; /** Other days allowed ("27 или 28 декабря"). */ outAlso?: string[]; backAlso?: string[] }
 
 export function parseDates(text: string, today = new Date()): TripDates {
   const t = text.toLowerCase().replace(/ё/g, 'е')
@@ -118,5 +145,7 @@ export function parseDates(text: string, today = new Date()): TripDates {
     }
   }
   if (out && back && back < out) back = undefined
-  return { out: out ? isoDay(out) : undefined, back: back ? isoDay(back) : undefined }
+  const outAlso = (abs[0]?.date === out ? abs[0]?.also ?? [] : []).map(isoDay)
+  const backAlso = (back && abs[1]?.date === back ? abs[1]?.also ?? [] : []).map(isoDay)
+  return { out: out ? isoDay(out) : undefined, back: back ? isoDay(back) : undefined, ...(outAlso.length ? { outAlso } : {}), ...(backAlso.length ? { backAlso } : {}) }
 }

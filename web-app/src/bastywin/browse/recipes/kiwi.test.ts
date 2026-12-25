@@ -88,6 +88,12 @@ describe('Kiwi.com recipe', () => {
     expect(named.every((o) => !o.nearby)).toBe(true)
   })
 
+  it('another day allowed is searched one way too ("27 или 28 декабря")', () => {
+    const p = planSearches({ ...trip, outAlso: ['2026-12-27'], backAlso: ['2026-12-31'] })
+    expect(p.some((s) => s.kind === 'out' && s.url.includes('/2026-12-27/no-return'))).toBe(true)
+    expect(p.some((s) => s.kind === 'back' && s.url.includes('/2026-12-31/no-return'))).toBe(true)
+  })
+
   it('time and budget are hard conditions', () => {
     expect(judge([95, 100], 180, trip, 'en')).toEqual([])
     expect(judge([95, 320], 180, trip, 'en')[0]).toMatch(/5h 20m in the air/)

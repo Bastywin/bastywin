@@ -27,3 +27,15 @@ describe('dates in a request', () => {
     expect(parseDates('iPhone 15 128 GB', today)).toEqual({ out: undefined, back: undefined })
   })
 })
+
+describe('days joined by "or" (12-25, it8 ru-tickets-dbv-milan)', () => {
+  it('the first day is the date, the others are allowed too, never the return', () => {
+    expect(parseDates('Дубровник — Милан, туда 27 или 28 декабря, обратно 31 декабря', today)).toEqual({ out: '2026-12-27', outAlso: ['2026-12-28'], back: '2026-12-31' })
+    expect(parseDates('Dubrovnik to Milan, out Dec 27 or 28, back Dec 31', today)).toEqual({ out: '2026-12-27', outAlso: ['2026-12-28'], back: '2026-12-31' })
+    expect(parseDates('fly 27 or 28 December, back 30 or 31 December', today)).toEqual({ out: '2026-12-27', outAlso: ['2026-12-28'], back: '2026-12-30', backAlso: ['2026-12-31'] })
+  })
+  it('leaves ranges and single days as they were', () => {
+    expect(parseDates('26-30 декабря', today)).toEqual({ out: '2026-12-26', back: '2026-12-30' })
+    expect(parseDates('27 декабря, на 2 или 3 дня', today).out).toBe('2026-12-27')
+  })
+})
