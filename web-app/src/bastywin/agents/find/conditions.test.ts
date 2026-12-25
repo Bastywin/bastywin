@@ -396,6 +396,9 @@ describe('how many in one go (it6 12-24: every drom tyre skipped as "not a set o
     expect(checkQuantity(q, 'Michelin X-Ice North 4, в наличии: 12 шт, 7 600 ₽')).toBe('unknown')
     expect(checkQuantity(q, 'Cordiant Snow Cross 2, 5 900 ₽ за 1 шт')).toBe('unknown')
     expect(checkQuantity(q, 'Yokohama iceGuard 4 шт, в наличии 8 шт')).toBe('yes')
+    // a shop's piece and its stock are no set (it8 12-25)
+    expect(checkQuantity(q, 'Viatti Brina V-521 205/55 R16 1 шт 5 200 ₽ В корзину')).toBe('unknown')
+    expect(checkQuantity(q, 'Cordiant Winter Drive 205/55 R16, 2 шт в наличии, 4 900 ₽')).toBe('unknown')
   })
   it('code answers it, never the model; a list headed with the count lists sets', () => {
     const checks = requestChecks(TYRES, ['205/55 R16', 'комплект из 4 штук'], 'зимние шины')

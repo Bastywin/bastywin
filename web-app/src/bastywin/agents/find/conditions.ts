@@ -832,9 +832,13 @@ export function isQtyCond(cond: string, q: Quantity): boolean {
  * unknown. A shop's stock ("в наличии 12 шт") and a price per piece ("за 1 шт") say nothing of the set.
  */
 export function checkQuantity(q: Quantity, text: string): Verdict {
+  // one piece is the price of a piece or a cart's count, never a set (it8 12-25: five 205/55 R16 tyres of a Novosibirsk
+  // shop skipped as "not комплект из 4 штук"); a count followed by its stock ("2 шт в наличии") is the stock
   const counts = [...text.matchAll(new RegExp(QTY.source, 'giu'))]
     .filter((m) => !/(?:наличи\p{L}*|остал\p{L}*|склад\p{L}*|stock|available|за|per|price for)\s*:?\s*$/iu.test(text.slice(Math.max(0, (m.index ?? 0) - 16), m.index)))
+    .filter((m) => !/^[.,:]?\s*(?:в наличии|на складе|in stock|available|left|осталось)(?!\s*:?\s*\d)/iu.test(text.slice((m.index ?? 0) + m[0].length, (m.index ?? 0) + m[0].length + 18)))
     .map(qtyOf)
+    .filter((n) => n !== 1)
   if (!counts.length) return 'unknown'
   return counts.includes(q.n) ? 'yes' : 'no'
 }

@@ -87,11 +87,15 @@ const BLOCK_TITLE = /^\s*(?:ddos-guard|just a moment|attention required|access d
  * little else (it4 12-24: every 2gis.ru page came back as "DDoS-Guard" and was read as a list of businesses, its
  * "names" looked up, one a Moscow atelier). Never read, and its site is not asked again in the run.
  */
+const SIGN_IN = /^\s*(?:вход(?![\p{L}])|войти(?![\p{L}])|авторизац\p{L}*|log\s?in(?![\p{L}])|sign\s?in(?![\p{L}])|sign\s?up(?![\p{L}])|регистрац\p{L}*)/iu
 export function blockPage(page: { title?: string; content?: string } | undefined): string | undefined {
   if (!page) return undefined
   const title = (page.title ?? '').trim()
   if (BLOCK_TITLE.test(title)) return title.slice(0, 40)
   const body = (page.content ?? '').replace(/\s+/g, ' ').trim()
+  // a sign-in wall in place of the page (it8 12-25: six baza.drom.ru lists of Novosibirsk tyres came back as «Вход на
+  // сайт или регистрация» and were read in silence); never signed in for the person
+  if (SIGN_IN.test(title) && body.length < 3000) return `a sign-in page: ${title}`.slice(0, 60)
   if (body.length < 600 && BOT_PAGE.test(`${title} ${body}`)) return (BOT_PAGE.exec(`${title} ${body}`)?.[0] ?? 'a bot check').slice(0, 40)
   return undefined
 }

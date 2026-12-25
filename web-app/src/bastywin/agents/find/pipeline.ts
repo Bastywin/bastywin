@@ -916,7 +916,10 @@ export class FindRunner {
       run.stats.pages++
       await this.save(run)
     }
-    if (text.length < 200) return
+    if (text.length < 200) {
+      if (page) await this.log('info', `list ${domainOf(c.url)}: the page came back nearly empty (${text.length} characters)`)
+      return
+    }
     const coded = routeInUrl(c.url)
     // a list of another route's fares ("/routes/kzn/mow" for Moscow → Kazan): none of its entries is the trip
     const trip0 = run.profile!.resultKind === 'offer' ? run.profile!.checks?.trip : undefined
@@ -1064,9 +1067,8 @@ export class FindRunner {
     }
     await this.deps.store.pushCandidates(toRead)
     await this.addQueries(searches, run.rounds)
-    if (offTopic || otherRoute) {
-      await this.log('info', `list ${domainOf(c.url)}: ${entries.length} entries${offTopic ? `, ${offTopic} not about what we look for` : ''}${otherRoute ? `, ${otherRoute} other routes` : ''}`)
-    }
+    // every list says what it gave, so a run's log shows where its time went (it8 12-25: six drom lists read in silence)
+    await this.log('info', `list ${domainOf(c.url)}: ${entries.length} entries${offTopic ? `, ${offTopic} not about what we look for` : ''}${otherRoute ? `, ${otherRoute} other routes` : ''}${toRead.length ? `, ${toRead.length} to read` : ''}${searches.length ? `, ${searches.length} looked up` : ''}`)
   }
 
   /** A name that is only the kind of thing looked for ("репетитор по математике"), not one of them. */

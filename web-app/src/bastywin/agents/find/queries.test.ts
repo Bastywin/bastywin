@@ -98,6 +98,10 @@ describe('a block page is no page (it4: every 2gis.ru page came back as "DDoS-Gu
     expect(blockPage({ title: 'Just a moment...', content: '' })).toBeTruthy()
     expect(blockPage({ title: '2ГИС', content: 'Проверка браузера. Подождите несколько секунд, вы будете перенаправлены. DDoS-Guard' })).toBeTruthy()
     expect(blockPage({ title: 'Ателье «Нить» — ремонт одежды в Перми', content: 'Ремонт одежды, подгонка по фигуре. '.repeat(40) })).toBeUndefined()
+    // a sign-in wall in place of the list (it8 12-25: baza.drom.ru)
+    expect(blockPage({ title: 'Вход на сайт или регистрация', content: 'Все города Автомобили Шины Вход с паролем Регистрация Телефон / Логин' })).toMatch(/sign-in/)
+    expect(blockPage({ title: 'Sign in – Google Accounts', content: 'Email or phone. Forgot email?' })).toMatch(/sign-in/)
+    expect(blockPage({ title: 'Входные двери в Перми — каталог', content: 'Двери '.repeat(50) })).toBeUndefined()
     // an article about a bot check is a page
     expect(blockPage({ title: 'Cloudflare raises prices for small sites', content: 'Cloudflare said on Tuesday that its plans will cost more. '.repeat(30) })).toBeUndefined()
   })
