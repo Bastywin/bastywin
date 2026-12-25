@@ -445,12 +445,20 @@ export function firmWords(name: string, places: string[] = []): string[] {
     .filter((w) => w && !FIRM_FORMS.test(w) && !(w.length >= 4 && stems.has(w.slice(0, 5))))
 }
 
-/** One firm's words: the same, or the shorter (two words at least) begins the longer and the rest has no number ("Детский сад 1" is not "Детский сад 17"). */
+/**
+ * One firm's words: the same, or the shorter (two words at least) begins the longer and the rest has no number ("Детский
+ * сад 1" is not "Детский сад 17"), or ends it after the trade's words ("Организация детских праздников Счастье детям"
+ * and "Счастье детям" from two directories got two messages; it8 12-25).
+ */
 export function sameWords(a: string[], b: string[]): boolean {
   if (!a.length || !b.length) return false
   if (a.join(' ') === b.join(' ')) return a.join('').length >= 4
   const [s, l] = a.length < b.length ? [a, b] : [b, a]
-  return s.length >= 2 && s.every((w, i) => l[i] === w) && !l.slice(s.length).some((w) => /\d/.test(w))
+  if (s.length < 2) return false
+  if (s.every((w, i) => l[i] === w)) return !l.slice(s.length).some((w) => /\d/.test(w))
+  // the firm's own name after two words of its trade at least ("Свадебное агентство …"; one more word is a brand of its
+  // own: "Bright Home Care" is not "Home Care"), with no numbers, long enough not to be a common phrase
+  return l.length - s.length >= 2 && !l.some((w) => /\d/.test(w)) && s.join('').length >= 8 && s.every((w, i) => l[l.length - s.length + i] === w)
 }
 
 // words a place line shares with others of other towns ("Воронежская область" and "Московская область")

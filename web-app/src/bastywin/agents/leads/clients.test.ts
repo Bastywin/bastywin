@@ -201,12 +201,16 @@ describe('one firm however pages write it (it6 12-24: Stoneacre ×3, Ирина 
     expect(same('Управляющая компания «Центрального района»', 'Управляющая компания Центрального района')).toBe(true)
     expect(same('МБОУ "Школа № 3 имени Синяка Федора Васильевича"', 'МБОУ "Школа № 3"', ['Ростов-на-Дону'])).toBe(true)
     expect(same('Детский сад № 170', 'МАДОУ МО г. Краснодар "Детский сад № 170"', ['Краснодар'])).toBe(true)
+    expect(same('Организация детских праздников Счастье детям', 'Счастье детям', ['Тула'])).toBe(true)
+    expect(same('Свадебное агентство Людмилы Босовой', 'Людмилы Босовой')).toBe(true)
   })
   it('keeps apart firms that only share a start', () => {
     expect(same('Детский сад №1', 'Детский сад № 17')).toBe(false)
     expect(same('Детский сад Сказка', 'Детский сад №1')).toBe(false)
     expect(same('Подслушано Пермь', 'Подслушано Мотовилиха')).toBe(false)
     expect(same('Smart Group', 'Smart Lettings')).toBe(false)
+    expect(same('Детский сад Сказка 2', 'Сказка 2')).toBe(false)
+    expect(same('Home Care', 'Bright Home Care')).toBe(false)
     expect(same('Воронеж', 'Воронеж', ['Воронеж'])).toBe(false)
   })
   it('one town in any alphabet; regions and compass words do not make two towns one', () => {

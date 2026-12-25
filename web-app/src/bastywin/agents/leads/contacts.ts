@@ -65,6 +65,15 @@ export function emails(text: string): string[] {
 }
 
 /** Phone numbers that stand next to a phone word or start with + / 00 / tel:, normalised to digits and +. */
+// digits with the country code for countries whose numbers all have one length (or two)
+const LENGTHS: Array<[string, number[]]> = [['+380', [12]], ['+375', [12]], ['+44', [11, 12]], ['+7', [11]], ['+1', [11]]]
+function fullLength(number: string): boolean {
+  if (!number.startsWith('+')) return true
+  const n = number.replace(/\D/g, '').length
+  const rule = LENGTHS.find(([code]) => number.startsWith(code))
+  return !rule || rule[1].includes(n)
+}
+
 export function phones(text: string): string[] {
   const out = new Set<string>()
   for (const m of text.matchAll(PHONE)) {
@@ -76,6 +85,10 @@ export function phones(text: string): string[] {
     const digits = raw.replace(/^tel:/, '').replace(/[^\d+]/g, '')
     const n = digits.replace(/\D/g, '').length
     if (n < 7 || n > 15) continue
+    // a directory shows a number cut short until one clicks "show" ("+7 950 911-83-..", it8 12-25: +795091183 was
+    // written to): a country whose numbers have one length must have it, and a number followed by dots or xx is cut
+    if (!fullLength(digits.startsWith('00') ? '+' + digits.slice(2) : digits)) continue
+    if (/^[\s-]*(?:[.…*xхXХ]{2,}|…)/.test(text.slice(at + raw.length, at + raw.length + 4))) continue
     // dates, years and ranges look like numbers too
     if (/^(19|20)\d{2}[-.](19|20)?\d{2}/.test(raw.trim())) continue
     out.add(digits.startsWith('00') ? '+' + digits.slice(2) : digits)

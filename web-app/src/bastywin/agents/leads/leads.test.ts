@@ -35,6 +35,12 @@ describe('contacts from page text', () => {
     expect(rankEmails(merged.reverse(), 'acme.com')[0].value).toBe('info@acme.com')
   })
 
+  it('drops a phone number a directory cut short (it8 12-25: +795091183)', () => {
+    expect(phones('Телефон: +7 950 911-83-63, +7 950 911-83')).toEqual(['+79509118363'])
+    expect(phones('тел. +7 (4872) 52-03-.. показать')).toEqual([])
+    expect(phones('Call +44 113 496 0000 or +1 212 555 0199')).toEqual(['+441134960000', '+12125550199'])
+  })
+
   it('puts mailboxes for job seekers and robots last, and never offers to them (it8 12-25: hr@abdev.ru)', () => {
     const list = contactsIn('hr@abdev.ru noreply@abdev.ru info@abdev.ru', 'p', 'page')
     expect(rankEmails(list, 'abdev.ru').map((c) => c.value)).toEqual(['info@abdev.ru', 'hr@abdev.ru', 'noreply@abdev.ru'])
