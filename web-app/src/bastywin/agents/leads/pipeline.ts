@@ -434,7 +434,7 @@ export function firmName(name: string): string {
 }
 
 // legal and official forms, a lone letter ("г." for a town) and the like, in Latin letters
-const FIRM_FORMS = /^(?:[a-z]|ooo|oao|zao|pao|ao|ip|mkp|mup|mbou|mou|gbou|madou|mbdou|mdou|chou|ano|nko|mo|llc|ltd|limited|inc|plc|corp|co|gmbh|company|kompaniya)$/
+const FIRM_FORMS = /^(?:[a-z]|ooo|oao|zao|pao|ao|ip|mkp|mup|mbou|mou|gbou|madou|mbdou|mdou|chou|ano|nko|mo|llc|ltd|limited|inc|plc|corp|co|gmbh|company|kompaniya|agentstvo|an)$/
 
 /**
  * A firm's name as words in Latin letters, so one firm matches however a page writes it: without legal forms, the
