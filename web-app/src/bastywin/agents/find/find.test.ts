@@ -665,3 +665,14 @@ describe('it6 12-24 ru-bike-week: a forum poster as the offer, the shops not rea
     expect(shopsNotRead('shops of RU: 7 offers kept')).toEqual([])
   })
 })
+
+describe('it6 12-24 en-bike-week: US eBay bikes for Manchester', () => {
+  const bike = "I'm looking for a bicycle, really cheap: an adult bike, used is fine, in Manchester, under £80. Look for me for a week."
+  it('an English request is at home in the one country its places are in', () => {
+    expect(otherMarket(bike, ['Manchester'], 'https://www.ebay.com/itm/227674884879', '30 $', 'United States')).toBe('us')
+    expect(otherMarket(bike, ['Manchester'], 'https://www.ebay.co.uk/itm/1', '£45', 'Salford')).toBeUndefined()
+    expect(otherMarket(bike, ['Manchester'], 'https://www.gumtree.com/p/bicycles/x', '£60', 'Manchester')).toBeUndefined()
+    // a trip between two countries has no one home
+    expect(otherMarket('Flights from London to Moscow under £200', ['London', 'Moscow'], 'https://x.com', '₽9 000', 'Moscow')).toBeUndefined()
+  })
+})

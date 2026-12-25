@@ -448,3 +448,15 @@ describe('a list headed with the asked days (it6 12-24: "TIV Departures | Sat, D
     expect(codeVerdict(d, checks, isDateCond, [''], [''], 'Volotea €54', '', 'Dubrovnik to Milan Flights: €54 Seen 23 Dec')).toBe('unknown')
   })
 })
+
+describe('accessories and other things named after a bike (it6 12-24: two helmets and a unicycle as adult bikes)', () => {
+  const bike = "I'm looking for a bicycle, really cheap: an adult bike, used is fine, in Manchester, under £80."
+  it('are no bike; a request for one keeps it', () => {
+    expect(partName('NTA 8776 E-Bike & Mountain Bike Helmet for Adults Youth', bike)).toBeTruthy()
+    expect(partName('20" Unicycle Height Adjustable Balance Training Bike Exercise For Adult Teenager', bike)).toBeTruthy()
+    expect(partName('Велосипедный шлем взрослый', 'Нужен взрослый велосипед б/у')).toBeTruthy()
+    expect(partName('Adult Tricycle Bike, Steel, Black, Rear Basket, Cruiser Bar', bike)).toBeUndefined()
+    expect(partName('Huffy Rock Creek Mountain Bike 24" Unisex Purple, Adult', bike)).toBeUndefined()
+    expect(partName('Giro Fixture MIPS helmet', 'a cheap bike helmet in Manchester')).toBeUndefined()
+  })
+})

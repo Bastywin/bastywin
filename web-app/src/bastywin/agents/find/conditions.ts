@@ -534,8 +534,9 @@ const MAKE_WORDS = /^(?:certified|preowned|owned|used|new|dealer|dealership|moto
  * A part or an accessory named after the thing (it3: "2019-2024 Toyota Rav4 OEM floor mat $100", "Rack and Pinion"
  * kept as RAV4 cars): the offer's own name has a part word the request does not.
  */
+// it6 12-24 en-bike-week: two helmets and a unicycle kept as adult bikes
 const PART =
-  /(?<![\p{L}])(oem|floor\s*mats?|rack\s+and\s+pinion|bumpers?|headlights?|head\s*lamps?|tail\s*lights?|taillights?|side\s+mirrors?|grilles?|fenders?|hub\s*caps?|seat\s+covers?|roof\s+(?:rack|rails?|box)|cargo\s+(?:liner|mat|tray|cover|net)|(?:tow|trailer)\s+hitch|key\s*fob|for\s+parts|parts\s+only|parting\s+out|part\s+out|die-?cast|toy|чехл\p{L}*|чехол|коврик\p{L}*|запчаст\p{L}*|бампер\p{L}*|колпак\p{L}*|рейлинг\p{L}*|фаркоп\p{L}*|на\s+разбор|в\s+разбор\p{L}*|игрушк\p{L}*|миниатюр\p{L}*|сувенир\p{L}*|брелок\p{L}*|miniature|figurine|keychain)(?![\p{L}])|(?<![\d:])1\s?:\s?(?:[5-9]|1[0-2]|16|18|20|24|32|35|36|43|48|64|72|87)(?!\d)/iu
+  /(?<![\p{L}])(oem|floor\s*mats?|rack\s+and\s+pinion|bumpers?|headlights?|head\s*lamps?|tail\s*lights?|taillights?|side\s+mirrors?|grilles?|fenders?|hub\s*caps?|seat\s+covers?|roof\s+(?:rack|rails?|box)|cargo\s+(?:liner|mat|tray|cover|net)|(?:tow|trailer)\s+hitch|key\s*fob|for\s+parts|parts\s+only|parting\s+out|part\s+out|die-?cast|toy|чехл\p{L}*|чехол|коврик\p{L}*|запчаст\p{L}*|бампер\p{L}*|колпак\p{L}*|рейлинг\p{L}*|фаркоп\p{L}*|на\s+разбор|в\s+разбор\p{L}*|игрушк\p{L}*|миниатюр\p{L}*|сувенир\p{L}*|брелок\p{L}*|miniature|figurine|keychain|helmets?|bike\s+locks?|d-?locks?|(?:bike\s+|floor\s+)?pumps?|inner\s+tubes?|unicycles?|exercise\s+bikes?|stationary\s+bikes?|шлем\p{L}*|велозам\p{L}*|насос\p{L}*|камер[аы]\s+для|моноцикл\p{L}*|велотренаж\p{L}*)(?![\p{L}])|(?<![\d:])1\s?:\s?(?:[5-9]|1[0-2]|16|18|20|24|32|35|36|43|48|64|72|87)(?!\d)/iu
 export function partName(name: string, request: string): string | undefined {
   const m = name.match(PART)
   if (!m) return undefined

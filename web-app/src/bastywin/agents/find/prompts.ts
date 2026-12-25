@@ -781,7 +781,9 @@ export function marketOf(url: string, price: string, location: string): string |
  */
 export function otherMarket(description: string, areas: string[], url: string, price: string, location: string): string | undefined {
   const named = namedMarkets(`${description} ${areas.join(' ')}`)
-  const home = isRu(description) ? 'ru' : named.has('us') ? 'us' : undefined
+  // an English request is at home where its places are: one country named is the person's (it6 12-24: US eBay bikes
+  // in dollars kept for "in Manchester, under £80")
+  const home = isRu(description) ? 'ru' : named.has('us') ? 'us' : named.size === 1 ? [...named][0] : undefined
   if (!home) return undefined
   const m = marketOf(url, price, location)
   return m && m !== home && !named.has(m) ? m : undefined
