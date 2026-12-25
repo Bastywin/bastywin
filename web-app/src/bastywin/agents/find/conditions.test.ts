@@ -560,3 +560,12 @@ describe('bike accessories are no bike (it7 12-25: «велокомпьютер�
     expect(partName('Велосипед складной взрослый', ask)).toBeUndefined()
   })
 })
+
+describe('a place code cannot locate is left to the model (a country, an unknown town)', () => {
+  it('only its name settles it', () => {
+    const checks = requestChecks('suppliers of olive oil in Spain', ['olive oil', 'in Spain'])
+    expect(checks.near?.place).toBe('Spain')
+    expect(codeVerdict('in Spain', checks, isDateCond, ['location: Andalusia', ''], [], 'Mueloliva')).toBeUndefined()
+    expect(codeVerdict('in Spain', checks, isDateCond, ['location: Priego de Córdoba, Spain', ''], [], 'Mueloliva')).toBe('yes')
+  })
+})

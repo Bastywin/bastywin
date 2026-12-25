@@ -944,6 +944,9 @@ function metroAt(low: string, name: string): boolean {
   return !state || !/^[A-Z]{2}$/.test(state) || new RegExp(`(?<![\\p{L}])${state.toLowerCase()}(?![\\p{L}])`, 'u').test(low)
 }
 
+/** A place code can tell near from far: a metro area it knows, or a US state given. */
+const placed = (n: Near) => n.metro !== undefined || Boolean(n.states?.length)
+
 /** A plan's condition that the offer is in or near a place ("near Denver", "в Москве"). */
 export function requestNear(cond: string): Near | undefined {
   const m = cond.trim().match(NEAR_COND)
@@ -1116,7 +1119,11 @@ export function codeVerdict(
     return v === 'unknown' ? undefined : v
   }
   // where it is: its location and own words, never the model's word ("near Denver" for a car in Selma, CA)
-  if (checks.near && cond === checks.near.cond) return checkNear(checks.near, `${own} ${dateTexts[0] ?? ''} ${dateTexts[1] ?? ''}`)
+  if (checks.near && cond === checks.near.cond) {
+    const v = checkNear(checks.near, `${own} ${dateTexts[0] ?? ''} ${dateTexts[1] ?? ''}`)
+    // a place code cannot locate (a country, a town it does not know): only its name settles it, else the model's word
+    return v === 'unknown' && !placed(checks.near) ? undefined : v
+  }
   // how many in one go: the offer's own words and facts, else a list headed with the count; never the model's word
   if (checks.quantity && isQtyCond(cond, checks.quantity)) {
     const v = checkQuantity(checks.quantity, `${own} ${dateTexts[0] ?? ''}`)
@@ -1179,7 +1186,7 @@ export function codeChecked(cond: string, checks: Checks | undefined, isDate: (c
       (checks.yearMin && isYearCond(cond, checks.yearMin)) ||
       checks.specs?.some((sp) => sp.cond === cond) ||
       checks.named?.some((n) => n.cond === cond) ||
-      checks.near?.cond === cond
+      (checks.near?.cond === cond && placed(checks.near))
   )
 }
 
