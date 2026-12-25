@@ -4,7 +4,7 @@ import { blockPage, botPageQuery, queryKey, topicKey } from '../find/queries'
 import { anglesPrompt, buyerOptions, leadPrompt, listPrompt, groupTriagePrompt, placeQueries, postsPrompt, postTriagePrompt, profilePrompt, seedQueries, triagePrompt, type Prompt } from './prompts'
 import { citiesOf, cleanProfile, competitorText, healthBusiness, knownCity, namesPlace, onlyRivals, partnerRoles, partnerSegments, peopleSegment, partnerName, privatePeopleProfile, searchPlaces, servesPrivatePeople, tradeText, vendorLead } from './places'
 import type { Candidate, Contact, Hit, HitKind, Lead, LeadKind, Profile, Query, Run, RunEvent } from './types'
-import { advertises, communityGroup, partnerNote, rivalText, tradeStems, postAge } from './clients'
+import { advertises, communityGroup, districtOf, otherDistrict, partnerNote, rivalText, tradeStems, postAge } from './clients'
 
 /**
  * The Lead Finder's work loop, free of the app: the model, search, page reading and storage come in as `Deps`,
@@ -1078,16 +1078,22 @@ export class LeadRunner {
       ? `r/${sub[1]}`
       : c.title.replace(/\s*[|\-–—]\s*(Facebook|Reddit|LinkedIn|Telegram|Meetup|VK|ВКонтакте)\b.*$/i, '').replace(/^Reddit - Dive into anything$/i, '').trim() || c.title
     const inArea = this.namesArea(run, `${c.title} ${c.snippet} ${c.url}`)
-    const fit = Math.min(100, c.guess + (inArea ? 10 : 0))
+    // a group of another district of the town ranks below the town's own and the district's (it7 12-25)
+    const elsewhere = local ? otherDistrict(c.title, districtOf(run.brief.description, run.profile!.areas[0] ?? '')) : undefined
+    const fit = Math.min(100, c.guess + (inArea ? 10 : 0)) - (elsewhere ? 25 : 0)
+    // where it is, as far as it says: "Пермь, Мотовилиха" only for a group that names Мотовилиха
+    const where = run.brief.area ?? run.profile!.areas[0] ?? ''
+    const [town, part] = where.split(',').map((x) => x.trim())
+    const location = !inArea ? '' : elsewhere ? `${town}, ${elsewhere} район` : part && !namesPlace(`${c.title} ${c.snippet}`, part) ? town : where
     const lead: Lead = {
       key,
       runId: this.runId,
       kind: 'group',
       name,
       what: c.snippet.replace(/\s+/g, ' ').trim().slice(0, 200),
-      location: inArea ? (run.brief.area ?? run.profile!.areas[0] ?? '') : '',
+      location,
       fit,
-      why: [buyerOptions(run.profile!)[0] ?? '', inArea ? run.brief.area ?? '' : ''].filter(Boolean).join(' · '),
+      why: [buyerOptions(run.profile!)[0] ?? '', inArea ? run.brief.area ?? '' : '', elsewhere ? `${elsewhere} район, не ваш` : ''].filter(Boolean).join(' · '),
       url: c.url,
       contacts: [],
       people: [],

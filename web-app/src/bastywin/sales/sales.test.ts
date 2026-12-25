@@ -144,6 +144,37 @@ describe('the drafts job', () => {
   })
 })
 
+describe('a group gets a post to its members (it7 12-25: the chat\'s drafts replied to a flamingo story on the group page)', () => {
+  it('writes the post from the card, rewrites one that reads like a reply, adds how to reach the sender', async () => {
+    const store = new MemoryDraftStore()
+    const card = { description: 'Ателье по ремонту одежды в Мотовилихе, Пермь: подшить брюки, заменить молнию', sender: 'Наталья', company: 'Ателье «Иголка»', difference: 'мелкий ремонт делаем за день, работаем у остановки' }
+    const job: DraftJob = { id: 'j2', threadId: 't', runId: 'r1', createdAt: 0, status: 'writing', card, settings: { channel: 'post', count: 1, kinds: ['group'] }, signature: 'Наталья', written: 0 }
+    await store.putJob(job)
+    const group = lead({ key: 'g', kind: 'group', name: 'ПОДСЛУШАНО ПЕРМЬ', url: 'https://t.me/podsluhano_perm', contacts: [], people: [], what: 'новости Перми', excerpt: 'Волонтеры обнаружили молодого фламинго' })
+    const prompts: Prompt[] = []
+    const llm = async (p: Prompt) => {
+      prompts.push(p)
+      if (!p.user.includes('YOUR FIRST VERSION')) return { title: 'Про фламинго', body: 'Вы упомянули, что волонтеры обнаружили фламинго. Я занимаюсь ремонтом одежды в Мотовилихе и могу подшить брюки. Пишите, если нужно что-то починить, с удовольствием помогу, мелкий ремонт делаем за день.' }
+      return {
+        title: 'Как продлить жизнь брюкам',
+        body:
+          'Если брюки стали длинными, не подворачивайте их: край быстро протирается. Подшить брюки или заменить молнию проще, ' +
+          'чем кажется, и вещь прослужит ещё не один сезон. Я Наталья из ателье «Иголка» в Мотовилихе: мелкий ремонт делаем за день, ' +
+          'работаем у остановки. Если нужно что-то подшить или починить, с удовольствием помогу.',
+      }
+    }
+    await new DraftRunner({ llm, store, run: async () => ({ id: 'r1', status: 'done' }) as Run, leads: async () => [group], now: () => 5, sleep: async () => undefined }, 'j2').loop(new AbortController().signal)
+    const [d] = await store.drafts('j2')
+    expect(prompts[0].system).toContain('post for a local online group')
+    expect(prompts[0].system).not.toContain('Open with something specific from THEIR TEXT')
+    expect(prompts).toHaveLength(2)
+    expect(d).toMatchObject({ channel: 'post', to: 'https://t.me/podsluhano_perm', subject: 'Как продлить жизнь брюкам' })
+    expect(d.body).not.toMatch(/вы упомянули|фламинго/i)
+    expect(d.body).toMatch(/Пишите в личные сообщения/)
+    expect(d.problems).toBeUndefined()
+  })
+})
+
 describe('the Sales router', () => {
   it('reads the end of the chat, cards as one line, newest kept', () => {
     const text = convoText(

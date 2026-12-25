@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { advertises, childAudience, communityGroup, communityQueries, districtOf, postAge, rivalText, tradeStems } from './clients'
+import { advertises, childAudience, communityGroup, communityQueries, districtOf, otherDistrict, postAge, rivalText, tradeStems } from './clients'
 import type { Profile } from './types'
 import { namesPlace, partnerName } from './places'
 import { seedQueries } from './prompts'
@@ -235,3 +235,36 @@ describe("a children's service searches the parents' own groups first (it6 12-24
     expect(communityQueries(true, 'Самара', 'Кировский')[0]).toBe('Кировский район Самара группа')
   })
 })
+
+describe('a district named by its own name (it7 12-25: an atelier "в Мотовилихе" got only Perm-wide groups and another district\'s)', () => {
+  const ATELIER = 'У меня ателье по ремонту одежды в Перми, в Мотовилихе. Хочу найти клиентов в своём районе: найди местные группы и чаты района во ВКонтакте и Telegram.'
+  it('takes the district from the plan\'s area when the request names it', () => {
+    expect(districtOf(ATELIER, 'Пермь, Мотовилиха')).toBe('Мотовилиха')
+    expect(districtOf('a dog walker in Denver', 'Denver, CO')).toBeUndefined()
+    expect(districtOf('a dog walker in Austin, Texas', 'Austin, Texas')).toBeUndefined()
+    expect(districtOf('репетитор в Москве', 'Москва, Россия')).toBeUndefined()
+    expect(districtOf('мастер маникюра в Перми', 'Пермь, Пермский край')).toBeUndefined()
+    // the plan's own guess, not in the request
+    expect(districtOf('мастер маникюра в Перми', 'Пермь, Мотовилиха')).toBeUndefined()
+  })
+  it('searches the district by its name', () => {
+    const q = communityQueries(true, 'Пермь', 'Мотовилиха')
+    expect(q).toContain('подслушано Мотовилиха')
+    expect(q.some((x) => /Мотовилиха район/.test(x))).toBe(false)
+  })
+  it('ranks another district\'s group below', () => {
+    expect(otherDistrict('Подслушано Пермь Индустриальный район | ВСЕ ОБЪЯВЛЕНИЯ', 'Мотовилиха')).toBe('Индустриальный')
+    expect(otherDistrict('Мотовилихинский район Пермь | новости', 'Мотовилиха')).toBeUndefined()
+    expect(otherDistrict('Подслушано Пермь', 'Мотовилиха')).toBeUndefined()
+    expect(otherDistrict('Кировский район Самара', 'Кировский')).toBeUndefined()
+  })
+})
+
+describe('a group for the trade\'s own people (it7 12-25: «английский для учителей и репетиторов» for a tutor\'s clients)', () => {
+  it('is the trade\'s circle, not clients', () => {
+    const trade = ['репет', 'англи']
+    expect(rivalText('Пряник | английский для учителей и репетиторов | Живой английский через сериалы', trade)).toBe(true)
+    expect(rivalText('Мамы Ростова | английский для детей, кружки и секции', trade)).toBe(false)
+  })
+})
+

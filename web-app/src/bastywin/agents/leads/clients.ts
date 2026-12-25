@@ -1,4 +1,5 @@
 import type { Profile } from './types'
+import { isCountry } from './places'
 
 /**
  * Who counts as a client of a business that serves private people (a manicurist, a handyman, a baker).
@@ -71,7 +72,18 @@ export function rivalText(text: string, trade: string[]): boolean {
   if (!trade.length || !namesTrade(text, trade)) return false
   if (ORDERS.test(text)) return false
   if (ASKS.test(text.slice(0, 400)) && !PROVIDER.test(text.slice(0, 120))) return false
-  return PROVIDER.test(text) || GUILD.test(text)
+  return PROVIDER.test(text) || GUILD.test(text) || forTrade(text.slice(0, 200), trade)
+}
+
+/**
+ * A group for the trade's own people, by its name: "Пряник | английский для учителей и репетиторов" for an English
+ * tutor (it7 12-25), "for nail techs". Only a plural of a trade word after "для"/"for" counts.
+ */
+function forTrade(text: string, trade: string[]): boolean {
+  for (const m of text.matchAll(/(?<![\p{L}])(?:для|for)\s+((?:[\p{L}-]+\s+){0,3}[\p{L}-]+)/giu)) {
+    if (words(m[1]).some((w) => /(?:ов|ей|ев|s)$/i.test(w) && trade.includes(stem(w)))) return true
+  }
+  return false
 }
 
 /** A client who asks, not a master who advertises ("Муж на час. ВОРОНЕЖ. ... поменять сантехнику"). */
@@ -91,14 +103,35 @@ export function partnerNote(ru: boolean): string {
  * The district the request names, as people write it in group names: "в Кировском районе" -> "Кировский", "Ленинском"
  * -> "Ленинский", "Промышленном" -> "Промышленный"; "in the Highlands neighborhood" -> "Highlands".
  */
-export function districtOf(description: string): string | undefined {
+export function districtOf(description: string, area = ''): string | undefined {
   const ru = description.match(/([А-ЯЁ][а-яё]+?)(ом|ой|ем|ий|ый|ая|ом)\s+район/)
   if (ru) {
     const base = ru[1]
     return /[кгхжшщч]$/.test(base) ? `${base}ий` : `${base}ый`
   }
   const en = description.match(/\b(?:in|near)\s+(?:the\s+)?([A-Z][A-Za-z]+(?:\s[A-Z][A-Za-z]+)?)\s+(?:neighbo(?:u)?rhood|district|area)\b/)
-  return en?.[1]
+  if (en) return en[1]
+  // the plan's area "Пермь, Мотовилиха": a part of the town that the request itself names ("в Мотовилихе"; it7 12-25,
+  // no group of the district was searched), not a region, a state or a country
+  const part = area.split(',')[1]?.trim() ?? ''
+  if (!/^[A-ZА-ЯЁ][\p{L}-]+(?:\s[A-ZА-ЯЁ][\p{L}-]+)?$/u.test(part) || /^[A-Z]{2}$/.test(part) || REGION_WORD.test(part) || US_STATE.test(part) || isCountry(part)) return undefined
+  const low = (x: string) => x.toLowerCase().replace(/ё/g, 'е')
+  return low(description).includes(low(part).slice(0, Math.max(4, part.length - 2))) ? part : undefined
+}
+const REGION_WORD = /(?<![\p{L}])(?:област|кра[йя]|республик|округ|region|county|province|oblast|state)/iu
+const US_STATE =
+  /^(?:alabama|alaska|arizona|arkansas|california|colorado|connecticut|delaware|florida|georgia|hawaii|idaho|illinois|indiana|iowa|kansas|kentucky|louisiana|maine|maryland|massachusetts|michigan|minnesota|mississippi|missouri|montana|nebraska|nevada|new hampshire|new jersey|new mexico|new york|north carolina|north dakota|ohio|oklahoma|oregon|pennsylvania|rhode island|south carolina|south dakota|tennessee|texas|utah|vermont|virginia|washington|west virginia|wisconsin|wyoming|ontario|quebec|british columbia|alberta)$/i
+
+/**
+ * Another district of the town, by a group's name ("Подслушано Пермь Индустриальный район" for Мотовилиха; it7 12-25):
+ * the adjective before "район" that is not the asked district's ("Мотовилихинский" is Мотовилиха's own).
+ */
+export function otherDistrict(name: string, district: string | undefined): string | undefined {
+  if (!district) return undefined
+  const low = (x: string) => x.toLowerCase().replace(/ё/g, 'е')
+  const d = low(district).slice(0, Math.max(4, district.length - 3))
+  for (const m of name.matchAll(/([А-ЯЁ][а-яё]+(?:ий|ый|ой))\s+(?:район|р-н)/gu)) if (!low(m[1]).startsWith(d)) return m[1]
+  return undefined
 }
 
 /** Where a local service's clients gather and can be written to: the town's and district's own community groups. */
@@ -137,7 +170,12 @@ export function communityQueries(ru: boolean, town: string, district?: string, a
   return ru
     ? [
         ...parents,
-        ...(district ? [`${district} район ${town} группа`, `подслушано ${district} ${town}`, `соседи ${district} район ${town}`] : []),
+        // "Кировский район", or a district named by its own name ("Мотовилиха": «подслушано Мотовилиха»)
+        ...(!district
+          ? []
+          : /(?:ий|ый|ой)$/.test(district)
+            ? [`${district} район ${town} группа`, `подслушано ${district} ${town}`, `соседи ${district} район ${town}`]
+            : [`подслушано ${district}`, `${district} ${town} группа вконтакте`, `${district} чат telegram`]),
         `подслушано ${town}`,
         `мамы ${town} чат`,
         `барахолка ${town} вконтакте`,

@@ -3,6 +3,7 @@ import type { Lead, Profile, Run } from '../agents/leads/types'
 import type { JsonSchema, Prompt } from '../agents/leads/prompts'
 import type { Channel, Draft, DraftJob, SalesCard, WriteSettings } from './types'
 import { copiedFrom, exampleQuery, pickExamples, type LibraryHit } from './examples'
+import { checkPost, contactLine, inventedNames, postPrompt } from './posts'
 
 /**
  * Writes one message per lead (owner 12-22): thoughtful, individual, built on what that lead wrote, never reading
@@ -275,6 +276,8 @@ function asWritten(x: unknown): Written {
 export async function writeOne(deps: Pick<WriterDeps, 'llm' | 'now' | 'readSite' | 'examples'>, job: DraftJob, profile: Profile | undefined, lead: Lead, signal?: AbortSignal): Promise<Draft | undefined> {
   const channel = channelFor(lead, job.settings.channel)
   if (!channel) return undefined
+  // a group gets a post to all its members, never a reply to one post on its page (it7 12-25)
+  if (channel === 'post') return writePost(deps, job, profile, lead, signal)
   // a business is written to from its own site (About, services, news), the way a person would read it first;
   // people and groups from their own post or group page, which the search kept
   const site = lead.kind === 'business' && deps.readSite && /^https?:/.test(lead.url) ? await deps.readSite(lead.url).catch(() => undefined) : undefined
@@ -311,9 +314,62 @@ export async function writeOne(deps: Pick<WriterDeps, 'llm' | 'now' | 'readSite'
     leadKind: lead.kind,
     channel,
     to: bestAddress(lead, channel),
-    subject: channel === 'post' ? best.title : channel === 'email' ? best.subject : '',
+    subject: channel === 'email' ? best.subject : '',
     body: settleSignature(best.body, channel),
     hook: best.hook,
+    source: lead.url,
+    language,
+    createdAt: deps.now(),
+    problems: problems.length ? problems : undefined,
+  }
+}
+
+/** The card in the sender's own words, for a group post: what they offer, what is different, who they are. */
+export function cardSender(card: SalesCard, profile: Profile | undefined, note = ''): string {
+  return [card.description || profile?.offer || '', card.difference ?? '', [card.sender, card.company].filter(Boolean).join(', '), card.website ?? '', note]
+    .map((x) => x.trim().replace(/[.\s]+$/, ''))
+    .filter(Boolean)
+    .join('. ')
+}
+
+/**
+ * A group's post, as the task writer writes it (sales/posts.ts): a tip from the sender's trade, who the sender is,
+ * how to reach them; rewritten at most twice; one that still invents a name is not kept.
+ */
+async function writePost(deps: Pick<WriterDeps, 'llm' | 'now'>, job: DraftJob, profile: Profile | undefined, lead: Lead, signal?: AbortSignal): Promise<Draft | undefined> {
+  const language = languageOf(`${lead.excerpt ?? ''} ${lead.what}`, job.settings.language)
+  const sender = cardSender(job.card, profile, job.settings.note)
+  const prompt = postPrompt(sender, lead, language)
+  const check = (d: Written) => checkPost(d, sender, lead)
+  let best = asWritten(
+    await deps.llm(prompt, signal).catch((e) => {
+      if (signal?.aborted) throw e
+      return deps.llm({ ...prompt, maxTokens: prompt.maxTokens + 300 }, signal)
+    })
+  )
+  let problems = check(best)
+  for (let i = 0; i < 2 && problems.length; i++) {
+    const again = asWritten(await deps.llm(rewritePrompt(prompt, best, problems), signal))
+    const left = check(again)
+    if (again.body && left.length <= problems.length) {
+      best = again
+      problems = left
+    }
+  }
+  if (!best.body || inventedNames(`${best.title}\n${best.body}`, `${sender}\n${lead.name}\n${lead.location ?? ''}`).length) return undefined
+  const ru = language === 'Russian' || language === 'Ukrainian'
+  return {
+    id: `${job.id}|${lead.key}`,
+    jobId: job.id,
+    runId: job.runId,
+    leadKey: lead.key,
+    leadName: lead.name,
+    leadKind: lead.kind,
+    channel: 'post',
+    to: bestAddress(lead, 'post'),
+    subject: best.title,
+    body: `${best.body.trim()}\n\n${contactLine(sender, ru)}`,
+    hook: '',
     source: lead.url,
     language,
     createdAt: deps.now(),

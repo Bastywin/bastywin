@@ -368,7 +368,7 @@ export function seedQueries(profile: Profile, brief: Brief): Array<{ text: strin
   // can be written to (ru14: a home manicurist in Kirovsky district got event agencies; a top agent names these groups)
   if (servesPrivatePeople(profile) || profile.buyerKind === 'person') {
     const town = areas[0].split(',')[0].trim()
-    for (const text of communityQueries(ru, town, districtOf(brief.description), childAudience(brief.description))) out.push({ text, angle: 'group' })
+    for (const text of communityQueries(ru, town, districtOf(brief.description, areas[0]), childAudience(brief.description))) out.push({ text, angle: 'group' })
   }
   // groups where buyers gather, to post in
   for (const area of areas.slice(0, 1)) {
