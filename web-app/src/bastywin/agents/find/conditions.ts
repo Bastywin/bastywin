@@ -395,11 +395,15 @@ export function codeTrip(trip: Trip, text: string): Verdict {
   const from = new Set(trip.from.flatMap(codesOf))
   const to = new Set(trip.to.flatMap(codesOf))
   if (!from.size && !to.size) return 'unknown'
-  const re = /(?<![A-Za-z])([A-Z]{3})(?:\s*(?:→|->|–|—|-|\/|\bto\b)\s*|\d{4})([A-Z]{3})(?![A-Za-z])/g
+  // "DBV→STN", "KZN - MOW", "MOW1001KZN1", and Ryanair's "Helsinki HEL Dubrovnik DBV" (a city between the codes)
+  const re = /(?<![A-Za-z])([A-Z]{3})(?:\s*(?:→|->|–|—|-|\/|\bto\b)\s*|\d{4}|\s+(?:[A-Z][\p{L}.'-]+\s+){1,3})([A-Z]{3})(?![A-Za-z])/gu
   for (const m of text.matchAll(re)) {
     const [a, b] = [m[1], m[2]]
     if (NOT_CODE.test(a) || NOT_CODE.test(b) || a === b) continue
     if (to.has(a) && from.has(b)) return 'no'
+    // arriving at the start is the wrong way, whatever the end (it6 12-24: "Helsinki HEL Dubrovnik DBV" kept as a
+    // flight from Dubrovnik to any European city)
+    if (from.has(b) && !from.has(a)) return 'no'
     if (!from.has(a)) continue
     if (!trip.to.length || to.has(b)) return 'yes'
     if (to.size && !from.has(b)) return 'no'

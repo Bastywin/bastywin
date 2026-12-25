@@ -460,3 +460,14 @@ describe('accessories and other things named after a bike (it6 12-24: two helmet
     expect(partName('Giro Fixture MIPS helmet', 'a cheap bike helmet in Manchester')).toBeUndefined()
   })
 })
+
+describe('the wrong way with no end named (it6 12-24: "Helsinki HEL Dubrovnik DBV" for flights from Dubrovnik to any European city)', () => {
+  const any = { from: ['Dubrovnik', 'Tivat'], to: [] }
+  it('a route in codes that arrives at the start is no flight from it', () => {
+    expect(checkTrip(any, 'Helsinki HEL Dubrovnik DBV')).toBe('no')
+    expect(checkTrip(any, 'Dubrovnik DBV Helsinki HEL')).toBe('yes')
+    expect(checkTrip(any, 'Ryanair: STN→DBV 10:05')).toBe('no')
+    expect(checkTrip(any, 'Ryanair: DBV→STN 10:05–12:00')).toBe('yes')
+    expect(checkTrip(any, 'Ryanair flights from Dubrovnik (DBV) to Helsinki Vantaa (HEL)')).toBe('yes')
+  })
+})
