@@ -71,7 +71,7 @@ export function titleOfTrade(title: string, profile: Profile): boolean {
 
 /** Says that it offers a service: a studio, a master, prices, booking, call-outs, "I do". */
 const PROVIDER =
-  /студи|салон|мастер(?!-?класс)|служб|сервис|услуг|выезд|вызов|запис|прайс|цены|стоимост|портфолио|опыт работы|работаем|делаю|выполня|принимаю|предлагаю|гарантия|без посредник|муж на час|studio|salon|master|service|repair|book now|booking|appointment|call us|our team|price list|we offer|years of experience|licensed|insured/i
+  /кондитерск|пекарн|связаться со мной|студи|салон|мастер(?!-?класс)|служб|сервис|услуг|выезд|вызов|запис|прайс|цены|стоимост|портфолио|опыт работы|работаем|делаю|выполня|принимаю|предлагаю|гарантия|без посредник|муж на час|studio|salon|master|service|repair|book now|booking|appointment|call us|our team|price list|we offer|years of experience|licensed|insured/i
 /** Asks for it: a client, not a seller. */
 const ASKS =
   /ищу|ищем|нужен|нужна|нужно|нужны|посоветуйте|подскажите|порекомендуйте|кто (?:может|делает|сделает|знает)|где (?:найти|можно)|looking for|need (?:a|an|someone|help)|recommend|anyone know|who can|can anyone/i
@@ -205,8 +205,8 @@ export function institutionChannel(head: string): boolean {
 // a shop's own group: its mall and floor, its sizes, its new collection (it9 12-25: «ПЕРМЬ • 42-56 размеры • МАЛИБУ |
 // ПЛАТЬЯ … ТЦ КВАРТЕТ, 2 этаж» got an atelier's post)
 const SHOP_GROUP =
-  /(?<![\p{L}])(?:ТЦ|ТРЦ|ТРК)(?![\p{L}])\s*[«"]?\p{L}|(?<![\p{L}\d])\d{2}\s*[-–]\s*\d{2}\s*размер|размер\p{L}*\s*\d{2}\s*[-–]\s*\d{2}|нов\p{L}*\s+коллекци|в наличии|шоу-?рум|(?<![\p{L}])(?:new collection|in stock|showroom)(?![\p{L}])/iu
-/** A shop's own group, where its owner posts its goods; not a town's community, whatever it sells. */
+  /(?<![\p{L}])(?:ТЦ|ТРЦ|ТРК)(?![\p{L}])\s*[«"]?\p{L}|(?<![\p{L}\d])\d{2}\s*[-–]\s*\d{2}\s*размер|размер\p{L}*\s*\d{2}\s*[-–]\s*\d{2}|нов\p{L}*\s+коллекци|в наличии|шоу-?рум|новости компании|крупнейш\p{L}*\s+(?:агентств|компани|сет)|(?<![\p{L}])сайт:\s*\S+\.[a-zа-я]{2,}|(?<![\p{L}])(?:new collection|in stock|showroom|our company)(?![\p{L}])/iu
+/** A shop's or a company's own group or channel, where it posts its goods and news; not a town's community. */
 export function shopGroup(head: string): boolean {
   const h = head.slice(0, 300)
   return SHOP_GROUP.test(h) && !COMMUNITY.test(h)

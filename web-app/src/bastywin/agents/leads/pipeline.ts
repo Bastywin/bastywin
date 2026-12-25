@@ -154,6 +154,43 @@ export function answerPlace(location: string | undefined): string | undefined {
 const JOB_HOST = /(?:^|\.)(?:hh\.ru|superjob\.ru|rabota\.ru|zarplata\.ru|trudvsem\.ru|avito\.ru\/[^/]+\/vakansii|indeed\.[a-z.]+|glassdoor\.[a-z.]+|reed\.co\.uk|totaljobs\.com|cv-library\.co\.uk|jobmove\.com|smartjobfinder\.net|learn4good\.com|hiredonline\.co\.uk|monster\.[a-z.]+|ziprecruiter\.com|simplyhired\.com)$/i
 const JOB_PATH = /\/(?:jobs?|careers?|vacanc(?:y|ies)|vakansi[iy]|vacancies|job-?listings?)(?:\/|$|-)/i
 const JOB_TITLE = /(?<![\p{L}])(?:jobs?|vacanc(?:y|ies)|hiring|salar(?:y|ies)|role closed|job expired|ваканси[яи]|зарплат\p{L}*)(?![\p{L}])/iu
+/**
+ * A job seeker's résumé (it9 12-25 bakery: a restaurant manager's résumé on careerist.ru got a baker's offer as a
+ * partner): a person looking for work, never a client or a partner.
+ */
+export function resumePage(url: string, title: string): boolean {
+  let path = ''
+  try {
+    path = new URL(url).pathname
+  } catch {
+    // the title decides
+  }
+  return /\/(?:resumes?|cv|rezyume)(?:\/|$|-|\.)/i.test(path) || /^\s*(?:резюме|resume|résumé|cv)(?![\p{L}])/iu.test(title)
+}
+
+// a country a place line names: the UK by its parts, the US by its name or a state's code after a comma
+const COUNTRIES: Array<[RegExp, string]> = [
+  [/(?<![\p{L}])(?:uk|u\.k\.|united kingdom|england|scotland|wales|great britain|northern ireland)(?![\p{L}])/iu, 'gb'],
+  [/(?<![\p{L}])(?:usa|u\.s\.a?\.|united states|сша)(?![\p{L}])/iu, 'us'],
+  [/,\s*(?:AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY)(?:\s+\d{5})?\s*$/u, 'us'],
+  [/(?<![\p{L}])(?:canada|канада)(?![\p{L}])/iu, 'ca'],
+  [/(?<![\p{L}])(?:australia|австралия)(?![\p{L}])/iu, 'au'],
+  [/(?<![\p{L}])(?:ireland|éire|ирландия)(?![\p{L}])/iu, 'ie'],
+  [/(?<![\p{L}])(?:россия|russia|рф)(?![\p{L}])/iu, 'ru'],
+]
+const countryOf = (s: string) => COUNTRIES.find(([re]) => re.test(s))?.[1]
+
+/**
+ * A place in another country than the search's, both named (it9 12-25 handyman: an HOA manager in "Mountain Brk, AL",
+ * near Leeds, Alabama, was a partner of a handyman in Leeds, UK).
+ */
+export function otherCountry(location: string, areas: string[]): boolean {
+  const theirs = countryOf(location)
+  if (!theirs) return false
+  const ours = areas.map(countryOf).filter(Boolean)
+  return ours.length > 0 && !ours.includes(theirs)
+}
+
 export function jobAd(url: string, title: string): boolean {
   let host = ''
   let path = ''
@@ -486,8 +523,8 @@ export function sameWords(a: string[], b: string[]): boolean {
 /** Why a channel of its own (an authority's, a school's, a shop's) ranks low: others' posts are not published there. */
 export function ownChannelNote(ru: boolean, whose: 'authority' | 'school' | 'shop'): string {
   const who = ru
-    ? { authority: 'официальный канал власти', school: 'канал школы или детского сада', shop: 'группа магазина' }[whose]
-    : { authority: "an authority's own channel", school: "a school's own channel", shop: "a shop's own group" }[whose]
+    ? { authority: 'официальный канал власти', school: 'канал школы или детского сада', shop: 'канал компании или магазина' }[whose]
+    : { authority: "an authority's own channel", school: "a school's own channel", shop: "a business's own channel" }[whose]
   return ru ? `${who}: чужую рекламу там обычно не публикуют` : `${who}: sellers' posts are usually not allowed`
 }
 
@@ -1067,6 +1104,10 @@ export class LeadRunner {
       await this.log('info', `skipped ${c.url}: a job ad, not a business`)
       return
     }
+    if (resumePage(c.url, `${c.title} ${page?.title ?? ''}`)) {
+      await this.log('info', `skipped ${c.url}: a résumé of someone looking for work`)
+      return
+    }
     // a page the site says is not there (it7 12-25: wedhub's 404 page became a partner with the portal's contacts)
     if (page && notFound(page.title)) {
       await this.log('info', `skipped ${c.url}: the page is not there (${page.title.slice(0, 60)})`)
@@ -1110,7 +1151,9 @@ export class LeadRunner {
     // its own location decides; the page's words only when it gives none (it6 12-24: a Tolyatti wedding agency's
     // Yandex page said "Самара" in its menu and passed as a Samara partner)
     const place = (answerPlace(answer.location) ?? `${answer.location ?? ''} ${text.slice(0, 1500)}`).toLowerCase()
-    const inArea = [...run.profile!.areas, run.brief.area ?? ''].some((a) => a.split(',')[0].trim().length > 2 && namesPlace(place, a))
+    const inArea =
+      !otherCountry(answer.location ?? '', [...run.profile!.areas, run.brief.area ?? '']) &&
+      [...run.profile!.areas, run.brief.area ?? ''].some((a) => a.split(',')[0].trim().length > 2 && namesPlace(place, a))
     const reachable = contacts.some((x) => x.type === 'email' || x.type === 'phone')
     // the score: matches a buyer type (earlier types weigh more), in the area, reachable, a reason to call now
     const fit = Math.min(100, 55 - Math.min(15, (type - 1) * 3) + (inArea ? 20 : 0) + (reachable ? 10 : 0) + (answer.whyNow?.trim() ? 10 : 0))

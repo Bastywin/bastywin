@@ -244,3 +244,17 @@ describe('a post says each thing once, in Russian (it9 12-25)', () => {
     expect(p).toContain('«буду … помочь»')
   })
 })
+
+describe('a letter says what is sold, and «Имя, обратил внимание» shows a gender (it9 12-25 bakery)', () => {
+  it('flags a letter that never names the offer', async () => {
+    const { checkLetter, namesOffer } = await import('./taskMessages')
+    const sender = 'Пеку торты и капкейки дома в Туле, на заказ к дням рождения и праздникам.'
+    const wedisson = 'Здравствуйте, WEDISSON. Обратила внимание, что вы делаете акцент на удобстве клиента. Я сама помогаю людям составлять чек-листы для подготовки. Могу ли я прислать вам пример такого списка?'
+    expect(namesOffer(wedisson, 'Выпечка тортов и капкейков на заказ.')).toBe(false)
+    expect(namesOffer('Я пеку торты на заказ в Туле.', 'Выпечка тортов и капкейков на заказ.')).toBe(true)
+    expect(namesOffer('As a local handyman I fix taps and do small repairs.', 'Small home repair services')).toBe(true)
+    const p = checkLetter(wedisson, sender, true, true, 'Выпечка тортов и капкейков на заказ.').join(' | ')
+    expect(p).toContain('never says what the sender offers')
+    expect(checkLetter('Сергей, обратил внимание, что у вас ресторан. Я пеку торты на заказ. Порекомендуете ли вы меня гостям?', sender, true, true).join(' | ')).toContain("sender's gender")
+  })
+})

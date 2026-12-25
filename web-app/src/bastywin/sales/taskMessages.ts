@@ -174,7 +174,7 @@ const I_PAST = /(?<![\p{L}])я\s+(?:\p{L}{2,}л[а]?|сам[а]?)(?![\p{L}])/iu
 // the same with «я» left out, as a sentence opens ("Обратила внимание…", "Видел, что вы…"; it8 12-25 bakery: neither was
 // flagged), and «рад/рада»: verbs only the sender does, so a following noun is never their subject
 const I_BARE =
-  /(?:^|[.!?…]\s+|\n\s*)(?:у?видел|заметил|обратил|наш[её]л|нашла|прочитал|прочёл|прочла|посмотрел|узнал|решил|хотел|подумал|изучил|заш[её]л|зашла|наткнул)(?:а|ся|ась)?(?![\p{L}])|(?<![\p{L}])(?:буду|был[аи]?(?:\s+бы)?|очень|я)\s+рад[а]?(?![\p{L}])|(?:^|[.!?…]\s+)рад[а]?\s/iu
+  /(?:^|[.!?…]\s+|\n\s*)(?:[\p{Lu}][\p{L}-]+,\s+)?(?:у?видел|заметил|обратил|наш[её]л|нашла|прочитал|прочёл|прочла|посмотрел|узнал|решил|хотел|подумал|изучил|заш[её]л|зашла|наткнул)(?:а|ся|ась)?(?![\p{L}])|(?<![\p{L}])(?:буду|был[аи]?(?:\s+бы)?|очень|я)\s+рад[а]?(?![\p{L}])|(?:^|[.!?…]\s+)рад[а]?\s/iu
 const ASK = /рекоменд|посовет|передав|переда[тд]|оставить|визитк|партн[её]р|сотруднич|пробн|попробова|recommend|refer|pass (?:on|along)|partner|a trial|try (?:us|it)/i
 
 /**
@@ -182,9 +182,24 @@ const ASK = /рекоменд|посовет|передав|переда[тд]|�
  * speaking as «я увидел», «я сам»; a sender of unknown gender in the past tense; "вы упомянули" as if answering; a
  * partner letter ending on "как вы обычно работаете" with no ask.
  */
-export function checkLetter(body: string, sender: string, partner: boolean, ru: boolean): string[] {
+// words of an offer that say nothing of what is sold ("услуги", "на заказ", "small … services")
+const OFFER_STOP = /^(?:услуг|servi|заказ|профе|small|local|indiv|качес|оказа|предо|provi|offer|предл|компа|compa|част|private)/i
+
+/**
+ * The letter says what the sender sells: one of the offer's own words is in it (it9 12-25 bakery: a letter to a
+ * wedding agency offered "чек-листы для подготовки" and never named a cake).
+ */
+export function namesOffer(body: string, offer: string): boolean {
+  const stems = (offer.toLowerCase().replace(/ё/g, 'е').match(/\p{L}{4,}/gu) ?? []).filter((w) => !OFFER_STOP.test(w)).map((w) => w.slice(0, 4))
+  if (!stems.length) return true
+  const text = body.toLowerCase().replace(/ё/g, 'е')
+  return stems.some((s) => text.includes(s))
+}
+
+export function checkLetter(body: string, sender: string, partner: boolean, ru: boolean, offer = ''): string[] {
   const problems: string[] = []
   const text = body.replace(/\{\{signature\}\}/g, '')
+  if (offer && !namesOffer(text, offer)) problems.push(`it never says what the sender offers (${offer.replace(/[.。]+$/, '').slice(0, 60)}): say it in one plain sentence`)
   if (WE.test(sender) && (I_SAID.test(text) || (ru && I_BARE.test(text)))) problems.push('the sender is a team («у нас», «мы»): write «мы», never «я» or «моя компания»')
   else if (ru && !WE.test(sender) && (I_PAST.test(text) || I_BARE.test(text))) problems.push("it shows the sender's gender («я увидел», «я сам»), which is not known: write «вижу», «обратили внимание»")
   if (REPLY_WORDS.test(text)) problems.push('it reads like a reply: they wrote nothing to the sender, never "вы упомянули", "you mentioned"')
@@ -229,7 +244,7 @@ async function letter(deps: TaskWriterDeps, run: Run, lead: Lead, page: string):
   const prompt = writePrompt(card, run.profile, to, channel, language, settings, page)
   const known = `${run.brief.description}\n${lead.name}`
   const check = (d: Written) => {
-    const p = [...checkDraft(d, { ...to, excerpt: page }, channel, page), ...checkLetter(d.body, sender, partner, ru)]
+    const p = [...checkDraft(d, { ...to, excerpt: page }, channel, page), ...checkLetter(d.body, sender, partner, ru, run.profile?.offer ?? '')]
     const names = inventedNames(d.body, known, page)
     return names.length ? [...p, `invents names (${names.join(', ')}): the sender's name is not given, leave it out; greet by name only if their page names the person`] : p
   }

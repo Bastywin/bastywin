@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { authority, firmWords, groupShown, homePage, jobAd, notFound, opensPage, plausibleName, sameWords, sectionOfSite } from './pipeline'
+import { authority, firmWords, otherCountry, resumePage, groupShown, homePage, jobAd, notFound, opensPage, plausibleName, sameWords, sectionOfSite } from './pipeline'
 
 describe('a name that says the model found none (it7 12-25: a lead "N/A" from nhs.uk\'s common cold page)', () => {
   it('is no name', () => {
@@ -89,5 +89,19 @@ describe('one numbered school written three ways (it9 12-25: three partners for 
     expect(same('Школа № 61', 'Школа № 16')).toBe(false)
     expect(same('Детский сад 17 Солнышко', 'Детский сад 17 Ромашка')).toBe(false)
     expect(same('Гимназия № 5', 'Школа № 5')).toBe(false)
+  })
+})
+
+describe('a résumé and another country are no partners (it9 12-25)', () => {
+  it('a job seeker\'s résumé page', () => {
+    expect(resumePage('https://tula.careerist.ru/resume/zabelin-sergey-2018319.html', 'Сергей Забелин — Управляющий рестораном')).toBe(true)
+    expect(resumePage('https://hh.ru/applicant/x', 'Резюме: кондитер')).toBe(true)
+    expect(resumePage('https://wedisson.ru/', 'WEDISSON — свадебное агентство')).toBe(false)
+  })
+  it('a place in another country than the search\'s', () => {
+    expect(otherCountry('Mountain Brk, AL', ['Leeds, UK'])).toBe(true)
+    expect(otherCountry('Headingley, North Leeds', ['Leeds, UK'])).toBe(false)
+    expect(otherCountry('Leeds, England', ['Leeds, UK'])).toBe(false)
+    expect(otherCountry('Denver, CO', ['Denver'])).toBe(false)
   })
 })

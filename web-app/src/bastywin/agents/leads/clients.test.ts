@@ -376,5 +376,14 @@ describe('a shop\'s own group is no community (it9 12-25: a dress shop\'s VK gro
     expect(shopGroup('Барахолка Пермь | Объявления. Детские вещи в наличии, размеры 92-104')).toBe(false)
     expect(shopGroup('Подслушано Мотовилиха | Пермь. Новости района, ТЦ «Семья» закрыли на ремонт')).toBe(false)
     expect(shopGroup('От мамы к маме Пермь')).toBe(false)
+    expect(shopGroup('Telegram: View @kazan_etagi_com Этажи | Недвижимость | Казань 710 subscribers Крупнейшее агентство недвижимости. Новости компании и вакансии. Сайт: etagi.com')).toBe(true)
+  })
+})
+
+describe('a cake shop\'s channel is a baker\'s rival (it9 12-25: «Elza.ekler | торт Тула» got a baker\'s post)', () => {
+  it('names the trade and offers it', () => {
+    const elza = 'Elza.ekler | торт Тула @eelzaekler 453 Subscribers Кондитерская Эльза Эклер Свадебные торты с ВАУ-эффектом Десерты, которые становятся частью праздника. Связаться со мной @elzaekler'
+    expect(rivalText(elza, ['торт', 'капке', 'выпеч'])).toBe(true)
+    expect(rivalText('ПОДСЛУШАНО ТУЛА Городское сообщество. По рекламе: @KseniaShilova', ['торт', 'капке', 'выпеч'])).toBe(false)
   })
 })
