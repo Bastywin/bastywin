@@ -54,6 +54,23 @@ export function ownWords(what: string, name: string): string {
 /** A whole number with its thousands apart, as each language writes them: "15 348", "15,348". */
 const groups = (n: number, ru: boolean) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ru ? ' ' : ',')
 
+// a link's tracking parts (an ad click's cpc, a show id), not what picks the page or the offer (it9 12-25: a
+// market.yandex.ru card link of 1 400 characters for a 3 876 ₽ tyre)
+const TRACKING = /^(?:utm_[a-z_]+|gclid|fbclid|yclid|ysclid|_openstat|srsltid|spm|mc_cid|mc_eid|cpc|cc|cpa|sponsored|sponsoredurl|show-uid|showuid|from-show-uid|ogv|resale_goods|frommarket|clid|_ga|_gl)$/i
+export function shownUrl(url: string): string {
+  try {
+    const u = new URL(url)
+    const drop = [...u.searchParams.keys()].filter((k) => TRACKING.test(k))
+    // untouched when nothing is dropped: a rebuilt link spells a Cyrillic host or path in its encoded form
+    if (!drop.length) return url
+    for (const k of drop) u.searchParams.delete(k)
+    return u.toString().replace(/\?$/, '')
+  } catch {
+    return url
+  }
+}
+
+const SET_WORDS = /комплект|набор|(?<!\d)[2-9]\s*(?:шт|штук|pcs|pieces|tyres|tires)|set of|(?<![\p{L}])пар[аы]?(?![\p{L}])|\bpair\b|\b[2-9]\s*x\b/iu
 const BARE = /^(?:yes|no|true|false|unknown|n\/a|none|да|нет|неизвестно|не указано|не указан[аоы]?|-|—)$/i
 
 export function offerDigest(
@@ -69,7 +86,9 @@ export function offerDigest(
   // a price of one when the request wants a set ("комплект из 4 штук") and the offer does not say it is a set: the set
   // costs the count times it (it7 12-25: a 25 051 ₽ set of used tyres was "cheapest" beside new ones at 3 837 ₽ each)
   const q = p.checks?.quantity
-  const single = (l: Lead) => Boolean(q && (l.unknown ?? []).includes(q.cond) && priceOf(l.facts))
+  // a shop's row that does not say it is a set is one piece too (it9 12-25: tyres at 3 876 ₽ each "met" a set of 4)
+  const single = (l: Lead) =>
+    Boolean(q && priceOf(l.facts) && !(l.meets ?? []).includes(q.cond) && ((l.unknown ?? []).includes(q.cond) || !SET_WORDS.test(`${l.name} ${l.what ?? ''}`)))
   const cost = (l: Lead) => (priceOf(l.facts)?.price ?? Infinity) * (single(l) ? q!.n : 1)
   const odd = new Set(results.filter((l) => oddPrice(l, results)))
   // the money most offers are in; a price in other money, or in none named, is not compared with them and comes after
@@ -155,7 +174,7 @@ export function offerDigest(
           ? ` · не подтверждено: ${l.unknown.join(', ')}`
           : ` · not confirmed: ${l.unknown.join(', ')}`
         : ''
-    return `${i + 1}. ${l.name.trim()} — ${price}${nameless}${was && was !== price ? (ru ? ` (было ${was})` : ` (was ${was})`) : ''}${facts.length ? ` · ${facts.join(' · ')}` : ''}${note}${fresh} — ${l.url}`
+    return `${i + 1}. ${l.name.trim()} — ${price}${nameless}${was && was !== price ? (ru ? ` (было ${was})` : ` (was ${was})`) : ''}${facts.length ? ` · ${facts.join(' · ')}` : ''}${note}${fresh} — ${shownUrl(l.url)}`
   }
   // a way of the trip that costs no less than another in the same money and takes far longer (a quarter and two hours
   // more): no one would pick it, so it is counted, not listed (it8 12-25 en-flight-watch: 150-161 € fares of 13-19 h
@@ -206,7 +225,7 @@ export function offerDigest(
   }
   if (ways.length) {
     out.push(ru ? 'Как можно добраться в эти дни (цены на странице нет — проверьте у перевозчика):' : 'Ways to make the trip on your dates (the page shows no fare; check with the airline):')
-    out.push(...ways.slice(0, 5).map((l, i) => `${i + 1}. ${l.name.trim()}${l.what ? ` · ${ownWords(l.what, l.name) || l.what.slice(0, 120)}` : ''} — ${l.url}`))
+    out.push(...ways.slice(0, 5).map((l, i) => `${i + 1}. ${l.name.trim()}${l.what ? ` · ${ownWords(l.what, l.name) || l.what.slice(0, 120)}` : ''} — ${shownUrl(l.url)}`))
   }
   if (nearby.length) {
     out.push(ru ? 'Через ближний аэропорт (дорогу до него считайте сами):' : 'Through a nearby airport (add the road to it):')
@@ -238,7 +257,7 @@ export function offerDigest(
     const wholes = good.filter((l) => (l.facts ?? []).some((f) => /^(?:back|return|inbound|обратно|назад)$/i.test(f.label.trim()) && Boolean(f.value)))
     if (bGood.length) out.push(...bGood.slice(0, 5).map(line))
     else if (wholes.length) out.push(ru ? 'Туда и обратно одним билетом — в списке выше, цена за всю поездку.' : 'Round trips (both ways, one price) are in the list above.')
-    else if (bWays.length) out.push(...bWays.slice(0, 3).map((l, i) => `${i + 1}. ${l.name.trim()}${l.what ? ` · ${ownWords(l.what, l.name) || l.what.slice(0, 120)}` : ''} — ${l.url}`))
+    else if (bWays.length) out.push(...bWays.slice(0, 3).map((l, i) => `${i + 1}. ${l.name.trim()}${l.what ? ` · ${ownWords(l.what, l.name) || l.what.slice(0, 120)}` : ''} — ${shownUrl(l.url)}`))
     else out.push(ru ? 'Обратных билетов на эти дни не нашлось — проверьте у перевозчиков.' : 'No fare home was found for these days; check with the airlines.')
     const there = good.find((l) => priceOf(l.facts) && !wholes.includes(l))
     if (there && bGood[0]) {
@@ -287,7 +306,7 @@ export function firmsDigest(p: Profile, results: Lead[], o: { ru: boolean; good:
     const contact = l.contacts.find((c) => c.type === 'email') ?? l.contacts.find((c) => c.type === 'phone')
     const fresh = o.since !== undefined && l.foundAt >= o.since ? (ru ? ' · НОВОЕ' : ' · NEW') : ''
     const open = l.unknown?.length ? (ru ? ` · уточнить: ${l.unknown.join(', ')}` : ` · to confirm: ${l.unknown.join(', ')}`) : ''
-    return `${i + 1}. ${l.name.trim()}${l.location ? ` (${l.location.trim().slice(0, 50)})` : ''}${facts.length ? ` · ${facts.join(' · ')}` : ''}${contact ? ` · ${contact.value}` : ''}${open}${fresh} — ${l.url}`
+    return `${i + 1}. ${l.name.trim()}${l.location ? ` (${l.location.trim().slice(0, 50)})` : ''}${facts.length ? ` · ${facts.join(' · ')}` : ''}${contact ? ` · ${contact.value}` : ''}${open}${fresh} — ${shownUrl(l.url)}`
   }
   const out: string[] = []
   if (fits.length) {

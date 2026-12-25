@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { firmsDigest, offerDigest } from './digest'
+import { firmsDigest, offerDigest, shownUrl } from './digest'
 import { requestChecks } from './conditions'
 import type { Lead, Profile } from '../leads/types'
 
@@ -308,6 +308,19 @@ describe('a set asked for, priced one by one (it7 12-25: a 25 051 ₽ used set "
     expect(text).toContain('Возможно, подходят (страница подтверждает не всё), сначала дешёвые:')
     expect(text).toContain('MIRAGE MR-W662 205/55 R16 — 3837 ₽ за шт. · 4 шт. ≈ 15 348 ₽')
   })
+  it('a shop row that says nothing of a set is one piece (it9 12-25: tyres at 3 876 ₽ "met" a set of 4)', () => {
+    const tyres = { must: ['205/55 R16', 'комплект из 4 штук'], checks: { quantity: { cond: 'комплект из 4 штук', n: 4 } } } as unknown as Profile
+    const text = offerDigest(
+      tyres,
+      [
+        lead('Шины зимние ATTAR W01 205/55 R16 91T', '3876 ₽', 85, 'https://market.example/1', { facts: [{ label: 'цена', value: '3876 ₽' }], meets: ['205/55 R16'] }),
+        lead('Nordman 5 205/55 R16 комплект 4 шт', '14 000 ₽', 84, 'https://market.example/2', { facts: [{ label: 'цена', value: '14 000 ₽' }], meets: ['205/55 R16'] }),
+      ],
+      { ru: true, good: 60, queries: 4, pages: 64 }
+    )
+    expect(text).toMatch(/^1\. Nordman 5 205\/55 R16 комплект 4 шт — 14 000 ₽ /m)
+    expect(text).toMatch(/^2\. Шины зимние ATTAR W01 205\/55 R16 91T — 3876 ₽ за шт\. · 4 шт\. ≈ 15 504 ₽/m)
+  })
   it('"meets every condition" holds only what the page confirms', () => {
     const bike = { must: ['under £80', 'adult bike'] } as Profile
     const text = offerDigest(
@@ -346,5 +359,17 @@ describe('a return trip is answered both ways, with the whole trip\'s cost (it7 
   it('says when no fare home was found', () => {
     const text = offerDigest(trip, [lead('Air Serbia DBV → MXP', '€105', 72, 'https://fares.example/out')], { ru: false, good: 60, queries: 8, pages: 64 })
     expect(text).toContain('No fare home was found for these days')
+  })
+})
+
+describe('a link without its tracking parts (it9 12-25: a 1 400-character market.yandex.ru card link)', () => {
+  it('drops ad and show ids, keeps what picks the page and the offer', () => {
+    expect(shownUrl('https://market.yandex.ru/card/shina-attar-w01-r16-205-55-91-t/4678656413?ogV=432&do-waremd5=SfL4ZBhzM5OWIfLEf9GIjw&sponsored=1&cpc=sw8zTbAomPx&cc=CiBlMj&show-uid=1798&cpa=1&sponsoredUrl=%2FUPX')).toBe(
+      'https://market.yandex.ru/card/shina-attar-w01-r16-205-55-91-t/4678656413?do-waremd5=SfL4ZBhzM5OWIfLEf9GIjw'
+    )
+    expect(shownUrl('https://shop.example/item?id=42&utm_source=x')).toBe('https://shop.example/item?id=42')
+    expect(shownUrl('https://www.kiwi.com/en/search/results/a/b/2027-01-10/no-return?currency=eur&sortBy=price')).toBe('https://www.kiwi.com/en/search/results/a/b/2027-01-10/no-return?currency=eur&sortBy=price')
+    expect(shownUrl('not a url')).toBe('not a url')
+    expect(shownUrl('https://фотостори.fun/истории?id=1')).toBe('https://фотостори.fun/истории?id=1')
   })
 })
