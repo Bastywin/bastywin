@@ -158,6 +158,8 @@ export type Query = {
   createdAt: number
   /** Lead this query works for (contact or news search for one lead). */
   forLead?: string
+  /** A list entry's name this query looks up (the firm its pages are about). */
+  name?: string
 }
 
 export type HitKind = 'business' | 'person' | 'post' | 'group' | 'list' | 'news' | 'noise'

@@ -3,7 +3,7 @@ import { advertises, asksForTrade, childAudience, redditAge, communityGroup, com
 import type { Profile } from './types'
 import { cleanProfile, namesPlace, partnerName } from './places'
 import { seedQueries } from './prompts'
-import { answerPlace, firmWords, handleOf, isBot, namedCommunity, namesDomain, sameTown, sameWords, townInName } from './pipeline'
+import { answerPlace, entryName, firmWords, handleOf, isBot, namedCommunity, namesDomain, sameTown, sameWords, townInName } from './pipeline'
 
 const base = (p: Partial<Profile>): Profile => ({
   offer: '',
@@ -203,6 +203,12 @@ describe('one firm however pages write it (it6 12-24: Stoneacre ×3, Ирина 
     expect(same('Детский сад № 170', 'МАДОУ МО г. Краснодар "Детский сад № 170"', ['Краснодар'])).toBe(true)
     expect(same('Организация детских праздников Счастье детям', 'Счастье детям', ['Тула'])).toBe(true)
     expect(same('Свадебное агентство Людмилы Босовой', 'Людмилы Босовой')).toBe(true)
+  })
+  it('a looked-up list entry keeps its own name over the directory\'s publisher (it8 12-25: «Издательство «АВЕГА»»)', () => {
+    const head = 'ВЕРТИКАЛЬ, УПРАВЛЯЮЩАЯ КОМПАНИЯ КОММУНАЛЬНОЕ ХОЗЯЙСТВО . ЦЕНТРАЛЬНЫЙ РАЙОН . Издательство «АВЕГА» Воронеж 2026'
+    expect(entryName('Издательство «АВЕГА»', 'ВЕРТИКАЛЬ, УПРАВЛЯЮЩАЯ КОМПАНИЯ', head, ['Воронеж'])).toBe('ВЕРТИКАЛЬ, УПРАВЛЯЮЩАЯ КОМПАНИЯ')
+    expect(entryName('УК Вертикаль', 'ВЕРТИКАЛЬ, УПРАВЛЯЮЩАЯ КОМПАНИЯ', head, ['Воронеж'])).toBeUndefined()
+    expect(entryName('СтройМонтаж', 'Вертикаль', 'СтройМонтаж — ремонт подъездов в Воронеже', ['Воронеж'])).toBeUndefined()
   })
   it('keeps apart firms that only share a start', () => {
     expect(same('Детский сад №1', 'Детский сад № 17')).toBe(false)

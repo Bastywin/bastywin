@@ -446,6 +446,20 @@ export function firmWords(name: string, places: string[] = []): string[] {
 }
 
 /**
+ * The firm a looked-up list entry's page is about, when the model named another (the directory's publisher): the
+ * entry's name if the page's head (its title and first lines, where a page names what it is about) shows its words and
+ * the model's name shares none of them.
+ */
+export function entryName(said: string, entry: string, page: string, places: string[] = []): string | undefined {
+  const own = firmWords(entry, places).filter((w) => w.length >= 4)
+  if (!own.length) return undefined
+  const named = new Set(firmWords(said, places))
+  if (own.some((w) => named.has(w))) return undefined
+  const text = latin(page)
+  return own.every((w) => text.includes(w)) ? entry.trim() : undefined
+}
+
+/**
  * One firm's words: the same, or the shorter (two words at least) begins the longer and the rest has no number ("Детский
  * сад 1" is not "Детский сад 17"), or ends it after the trade's words ("Организация детских праздников Счастье детям"
  * and "Счастье детям" from two directories got two messages; it8 12-25).
@@ -668,7 +682,7 @@ export class LeadRunner {
     return done
   }
 
-  private async addQueries(list: Array<{ text: string; angle: string; forLead?: string }>, round: number): Promise<number> {
+  private async addQueries(list: Array<{ text: string; angle: string; forLead?: string; name?: string }>, round: number): Promise<number> {
     const made = await this.deps.store.queries(this.runId)
     const existing = new Set(made.map((q) => normQuery(q.text)))
     // the model's ideas: the same search reworded is made once, a topic on two boards at most
@@ -701,6 +715,7 @@ export class LeadRunner {
         leads: 0,
         createdAt: this.deps.now(),
         forLead: q.forLead,
+        ...(q.name ? { name: q.name } : {}),
       })
       added++
     }
@@ -1057,6 +1072,14 @@ export class LeadRunner {
     // the score: matches a buyer type (earlier types weigh more), in the area, reachable, a reason to call now
     const fit = Math.min(100, 55 - Math.min(15, (type - 1) * 3) + (inArea ? 20 : 0) + (reachable ? 10 : 0) + (answer.whyNow?.trim() ? 10 : 0))
     if (fit < LIMITS.minFit) return
+    // a list entry looked up by name, and the page names it: the firm is the entry, not the directory's publisher the
+    // model named (it8 12-25: «Издательство «АВЕГА»» for awega.ru's page of «ВЕРТИКАЛЬ, УПРАВЛЯЮЩАЯ КОМПАНИЯ»)
+    const entry = (await this.deps.store.queries(this.runId)).find((x) => x.text === c.query && x.angle === 'list')?.name
+    const renamed = entry ? entryName(answer.name!, entry, `${c.title}\n${text.slice(0, 600)}`, run.profile!.areas) : undefined
+    if (renamed) {
+      await this.log('info', `${c.url}: named ${answer.name!.slice(0, 40)}, the page is about ${renamed.slice(0, 40)}`)
+      answer.name = renamed
+    }
     if (!plausibleName(answer.name, `${c.title} ${c.url} ${text}`)) return
     if (looksLikeSeller({ title: `${answer.name} ${answer.what ?? ''}`, url: c.url, snippet: '' }, run.profile!.sellerWords)) return
     if (vendorLead(`${answer.name} ${answer.what ?? ''}`, run.profile!)) {
@@ -1362,7 +1385,7 @@ export class LeadRunner {
       entries?: Array<{ name: string; website: string; location: string }>
     }
     const withSite: Candidate[] = []
-    const searches: Array<{ text: string; angle: string }> = []
+    const searches: Array<{ text: string; angle: string; name?: string }> = []
     const places = new Set([...run.profile!.areas, run.brief.area ?? ''].map((a) => a.toLowerCase().split(',')[0].trim()))
     const here = new Set<string>()
     const local = servesPrivatePeople(run.profile!)
@@ -1386,14 +1409,14 @@ export class LeadRunner {
         // the list's own site, its home page ("zoon.ru" for each firm of a zoon.ru list): no site of the entry's;
         // looked up by name (it3 12-24: one list put zoon.ru in 19 times, and it was opened 20 times)
         if (domainOf(url) === domainOf(c.url) && /^https?:\/\/[^/]+\/?$/.test(url)) {
-          if (searches.length < 10) searches.push({ text: `${e.name} ${e.location ?? ''}`.trim(), angle: 'list' })
+          if (searches.length < 10) searches.push({ text: `${e.name} ${e.location ?? ''}`.trim(), angle: 'list', name: e.name })
           continue
         }
         if (here.has(urlKey(url)) || (await this.deps.store.hasSeen(this.runId, urlKey(url)))) continue
         here.add(urlKey(url))
         withSite.push({ title: e.name, url, snippet: placeOf(e.location), runId: this.runId, kind: 'business', guess: c.guess, query: c.query, engines: c.engines, fromList: true })
       } else if (searches.length < 10) {
-        searches.push({ text: `${e.name} ${e.location ?? ''}`.trim(), angle: 'list' })
+        searches.push({ text: `${e.name} ${e.location ?? ''}`.trim(), angle: 'list', name: e.name })
       }
     }
     await this.deps.store.markSeen(this.runId, withSite.map((x) => urlKey(x.url)))
