@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { MemoryStore } from '../agents/leads/memoryStore'
 import type { Lead } from '../agents/leads/types'
-import { groupHandle, numbersIn, OPENED_FIT, PageBook, SNIPPET_FIT, vouch, withEvidence } from './evidence'
+import { capFit, groupHandle, numbersIn, OPENED_FIT, PageBook, SNIPPET_FIT, vouch, withEvidence } from './evidence'
 
 const lead = (o: Partial<Lead>): Lead => ({
   key: 'tuning.example',
@@ -22,6 +22,17 @@ const lead = (o: Partial<Lead>): Lead => ({
 })
 
 describe('a result rests on what its opened page shows', () => {
+  it('a capped fit keeps the order: the better of two unopened results stays better, never above its own fit (it10 ru-atelier-district-posts)', () => {
+    expect(capFit(85, SNIPPET_FIT)).toBe(SNIPPET_FIT)
+    expect(capFit(95, SNIPPET_FIT)).toBe(SNIPPET_FIT)
+    expect(capFit(85, SNIPPET_FIT)).toBeGreaterThan(capFit(75, SNIPPET_FIT))       // district +10 vs town -10 survive
+    expect(capFit(75, SNIPPET_FIT)).toBeGreaterThan(capFit(65, SNIPPET_FIT))
+    expect(capFit(20, SNIPPET_FIT)).toBe(20)                                          // never raised
+    expect(capFit(85, OPENED_FIT)).toBe(OPENED_FIT)
+    expect(capFit(60, OPENED_FIT)).toBeLessThan(OPENED_FIT)
+    for (let f = 0; f < 100; f++) expect(capFit(f + 1, SNIPPET_FIT)).toBeGreaterThanOrEqual(capFit(f, SNIPPET_FIT))
+  })
+
   it('reads the numbers people write', () => {
     expect(numbersIn('1 299,90 р.')).toEqual([1299])
     expect(numbersIn('от 25,5 BYN до 1.250 €')).toEqual([25, 1250])
@@ -30,7 +41,8 @@ describe('a result rests on what its opened page shows', () => {
   it('only a search snippet: ranked below every opened result, and said', () => {
     const v = vouch(lead({}), new PageBook())
     expect(v.evidence).toBe('snippet')
-    expect(v.fit).toBe(SNIPPET_FIT)
+    expect(v.fit).toBe(capFit(82, SNIPPET_FIT))
+    expect(v.fit).toBeLessThanOrEqual(SNIPPET_FIT)
     expect(v.unverified?.[0]).toMatch(/^страница не открыта/)
   })
 
@@ -49,7 +61,9 @@ describe('a result rests on what its opened page shows', () => {
     book.put({ url: 'https://tuning.example/', final: 'https://tuning.example/', text: 'Настраиваем пианино с 2009 года.', via: 'window' })
     const v = vouch(lead({ facts: [{ label: 'цена', value: '45 €' }] }), book)
     expect(v.evidence).toBe('opened')
-    expect(v.fit).toBe(OPENED_FIT)
+    expect(v.fit).toBe(capFit(82, OPENED_FIT))
+    expect(v.fit).toBeLessThanOrEqual(OPENED_FIT)
+    expect(v.fit).toBeGreaterThan(capFit(82, SNIPPET_FIT))                       // an opened page still above a snippet
     expect(v.unverified).toEqual(['цена: 45 € — нет на открытой странице'])
   })
 

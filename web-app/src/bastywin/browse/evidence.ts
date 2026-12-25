@@ -12,6 +12,15 @@ export const SNIPPET_FIT = 44
 /** Below a good result (60): an opened page with no price, contact or date is not a good result. */
 export const OPENED_FIT = 59
 
+/**
+ * A fit held under a cap without losing the order (it10 12-25 ru-atelier-district-posts: logged-out VK left every
+ * district group unopened and Math.min(fit, 44) made them all 44, so the district's own groups and a Seattle group
+ * ranked alike): a fit of 85 or more reaches the cap, each 4 points less is one point less, never above the fit itself.
+ */
+export function capFit(fit: number, cap: number): number {
+  return Math.min(fit, cap, Math.round(cap - (85 - fit) / 4))
+}
+
 /** A page a task opened, as it was read (in memory only, for this run). */
 export type BookPage = { url: string; final: string; text: string; via: 'window' | 'http'; departures?: number }
 
@@ -94,9 +103,9 @@ export function vouch(lead: Lead, book: PageBook, before?: Lead): Lead {
   if (!pages.length) {
     // opened in an earlier session (or before the app restarted): what it showed then still stands
     if (before?.evidence === 'page' || before?.evidence === 'opened') {
-      return { ...lead, evidence: before.evidence, unverified: before.unverified, fit: before.evidence === 'opened' ? Math.min(lead.fit, OPENED_FIT) : lead.fit }
+      return { ...lead, evidence: before.evidence, unverified: before.unverified, fit: before.evidence === 'opened' ? capFit(lead.fit, OPENED_FIT) : lead.fit }
     }
-    return { ...lead, evidence: 'snippet', fit: Math.min(lead.fit, SNIPPET_FIT), unverified: [ru ? 'страница не открыта: только по результату поиска' : 'page not opened: only the search result'] }
+    return { ...lead, evidence: 'snippet', fit: capFit(lead.fit, SNIPPET_FIT), unverified: [ru ? 'страница не открыта: только по результату поиска' : 'page not opened: only the search result'] }
   }
   const text = pages.map((p) => p.text).join('\n')
   const low = text.toLowerCase()
@@ -125,7 +134,7 @@ export function vouch(lead: Lead, book: PageBook, before?: Lead): Lead {
   // join and post): its page showing the group's own handle or name is the evidence, as a phone is for a business
   if (lead.kind === 'group' && groupShown(lead, low)) shown++
   const evidence = shown > 0 ? 'page' : 'opened'
-  return { ...lead, evidence, unverified: unverified.length ? unverified : undefined, fit: evidence === 'opened' ? Math.min(lead.fit, OPENED_FIT) : lead.fit }
+  return { ...lead, evidence, unverified: unverified.length ? unverified : undefined, fit: evidence === 'opened' ? capFit(lead.fit, OPENED_FIT) : lead.fit }
 }
 
 /** The run's store, with every stored result marked by what its opened page shows (no pipeline change needed). */
