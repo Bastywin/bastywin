@@ -2,7 +2,7 @@ import { contactsIn, domainOf, mergeContacts, rankEmails } from './contacts'
 import { leadsDigest } from './digest'
 import { blockPage, botPageQuery, queryKey, topicKey } from '../find/queries'
 import { anglesPrompt, buyerOptions, leadPrompt, listPrompt, groupTriagePrompt, placeQueries, postsPrompt, postTriagePrompt, profilePrompt, seedQueries, triagePrompt, type Prompt } from './prompts'
-import { citiesOf, cleanProfile, competitorText, healthBusiness, knownCity, namesPlace, onlyRivals, partnerRoles, partnerSegments, peopleSegment, partnerName, privatePeopleProfile, searchPlaces, servesPrivatePeople, tradeText, vendorLead } from './places'
+import { citiesOf, cleanProfile, competitorText, healthBusiness, knownCity, namesPlace, onlyRivals, partnerRoles, partnerSegments, peopleSegment, peopleTrade, partnerName, privatePeopleProfile, searchPlaces, servesPrivatePeople, tradeText, vendorLead } from './places'
 import type { Candidate, Contact, Hit, HitKind, Lead, LeadKind, Profile, Query, Run, RunEvent } from './types'
 import { advertises, asksForTrade, communityGroup, districtOf, redditAge, otherDistrict, partnerNote, rivalText, titleOfTrade, tradeStems, postAge } from './clients'
 
@@ -403,6 +403,14 @@ export function placeOf(location: string | undefined): string {
   return NO_PLACE.test(t) ? '' : t
 }
 
+/**
+ * A name that is a firm's by its form ("AMALIDA Properties Ltd", "Smart Group", "Greenhill Roofing", "ООО «Уют»"): a
+ * business, whatever segment it was found for (it8 12-25: letting agents and a roofer listed as "people looking").
+ */
+export function firmLike(name: string): boolean {
+  return /(?<![\p{L}])(?:ltd|limited|llc|l\.l\.c\.|inc|plc|gmbh|properties|property|group|management|roofing|lettings|estates?|agents?|agency|company|services|solutions|homes|ооо|оао|зао|пао|ип|агентство|компания|группа компаний)(?![\p{L}])/iu.test(name)
+}
+
 /** A list page titled for the seller's own kind, for a business that serves private people (its profile names rivals). */
 export function listOfRivals(title: string, profile: Profile, url = '', description = ''): boolean {
   if (!profile.rivalNames) return false
@@ -557,6 +565,12 @@ export class LeadRunner {
         await this.log('info', 'the buyers came back as rivals again: looking for those who send clients to such a business')
         profile = { ...profile, segments: partnerSegments(ru, healthBusiness(profile), tradeText(profile)), roles: partnerRoles(ru, healthBusiness(profile), tradeText(profile)), buyerKind: 'both' }
       }
+    }
+    // the request's own words decide over the model's buyer kind: "I'm a handyman" serves private people
+    const trade = peopleTrade(run.brief.description)
+    if (trade && !servesPrivatePeople(profile)) {
+      await this.log('info', `the request names a trade that serves private people ("${trade}"): searched as one`)
+      profile = { ...profile, buyerKind: 'both', sellerKinds: [trade, ...(profile.sellerKinds ?? [])].slice(0, 6) }
     }
     if (servesPrivatePeople(profile)) {
       // private people are found where they ask (forums, groups); those who send clients are businesses to reach
@@ -1088,7 +1102,7 @@ export class LeadRunner {
       // (a personal profile such as linkedin.com/in/ is a decision maker: a person even when businesses buy)
       kind: /linkedin\.com\/in\//.test(c.url)
         ? 'person'
-        : run.profile!.buyerKind === 'business'
+        : run.profile!.buyerKind === 'business' || firmLike(answer.name)
           ? 'business'
           : type > run.profile!.segments.length || run.profile!.buyerKind === 'person'
             ? 'person'

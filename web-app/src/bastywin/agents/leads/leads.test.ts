@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { contactsIn, emails, mergeContacts, phones, rankEmails, socials } from './contacts'
 import { leadsCsv } from './csv'
 import { MemoryStore } from './memoryStore'
-import { LeadRunner, LIMITS, isPost, listOfRivals, newRun, postKey, PERSON_WORDS, sellerPage, topAskers, urlKey, type Deps } from './pipeline'
+import { LeadRunner, LIMITS, firmLike, isPost, listOfRivals, newRun, postKey, PERSON_WORDS, sellerPage, topAskers, urlKey, type Deps } from './pipeline'
 import type { Prompt } from './prompts'
 import type { Hit, Profile } from './types'
 import { competitorText, onlyPeopleBuyers, servesPrivatePeople, staffSegment } from './places'
@@ -403,5 +403,16 @@ describe('a link copied out of HTML is the same page (it6 12-24: one drom list r
   it('keys "&amp;" as "&"', () => {
     const plain = 'https://baza.drom.ru/wheel/tire/?condition=used&sectionHeight=55&sectionWidth=205'
     expect(urlKey(plain.replace(/&/g, '&amp;'))).toBe(urlKey(plain))
+  })
+})
+
+describe('a firm by its name (it8 12-25: letting agents listed as people looking for a handyman)', () => {
+  it('knows company forms in both alphabets, not people', () => {
+    expect(firmLike('AMALIDA Properties Ltd')).toBe(true)
+    expect(firmLike('Smart Group')).toBe(true)
+    expect(firmLike('ООО «УК Уют»')).toBe(true)
+    expect(firmLike('Sarah from Headingley')).toBe(false)
+    expect(firmLike('u/leeds_dad')).toBe(false)
+    expect(firmLike('Анна Петрова')).toBe(false)
   })
 })

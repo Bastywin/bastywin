@@ -371,6 +371,19 @@ export function privatePeopleProfile(profile: Profile, ru: boolean): Profile {
 }
 
 /** Kinds of business whose clients are private people: a salon, a clinic, a tutor, a cafe. */
+/**
+ * The trade the request's own sentence names, when it is one that serves private people ("I'm a handyman in Leeds",
+ * "Я мастер маникюра", "У нас небольшая клининговая компания"): it8 12-25, the model's profile said the handyman sells
+ * to firms and the run looked for property managers and landlords' names instead of local people and groups.
+ */
+export function peopleTrade(description: string): string | undefined {
+  const m = description.match(
+    /(?:^|[.!?]\s*)(?:i['’]m\s+an?|i\s+am\s+an?|we\s+are\s+an?|we['’]re\s+an?|я|мы|у\s+меня|у\s+нас)\s+([^.,:;!?\n]{3,60}?)(?=\s+(?:in|at|from|based|в|во|на|из)\s|[.,:;!?\n]|$)/iu
+  )
+  const trade = m?.[1]?.trim()
+  return trade && PEOPLE_KIND.test(trade) && !WHOLESALE.test(trade) ? trade : undefined
+}
+
 const PEOPLE_KIND =
   /салон|студи|клиник|стоматолог|парикмахер|барбер|маникюр|косметолог|массаж|фитнес|\bспа\b|кафе|ресторан|репетитор|автосервис|химчистк|ателье|мастер на час|сантехн|электрик|мелк\S* ремонт|бытов\S* ремонт|сборк\S* мебел|уборк|клининг|кондитер|торт|груминг|выгул|няня|\bsalon|\bspa\b|clinic|dentist|dental|studio|\bgym\b|fitness|cafe|restaurant|tutor|barber|\bnail|massage|handyman|plumb|electrician|house ?clean|\bmaids?\b|cakes?\b|dog walk|groom|nanny|tailor/i
 

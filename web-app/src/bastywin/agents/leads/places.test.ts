@@ -168,3 +168,14 @@ describe("a beauty master's partners (it6 12-24: a home manicurist got 'комп
     expect(partnerSegments(true, false, 'салон красоты')).toContain('компании: подарки и льготы сотрудникам')
   })
 })
+
+describe('the trade the request names for itself (it8 12-25: a handyman searched as a firm that sells to firms)', () => {
+  it('is read off its own sentence when it serves private people', async () => {
+    const { peopleTrade } = await import('./places')
+    expect(peopleTrade("I'm a handyman in Leeds, UK: small repairs, flat-pack furniture assembly")).toBe('handyman')
+    expect(peopleTrade('Я мастер маникюра, принимаю на дому в Самаре')).toBe('мастер маникюра')
+    expect(peopleTrade('У нас небольшая клининговая компания в Казани, три человека')).toBe('небольшая клининговая компания')
+    expect(peopleTrade('We are a wholesale supplier of nail polish in Texas')).toBeUndefined()
+    expect(peopleTrade('Find buyers for our retirement plan software')).toBeUndefined()
+  })
+})
