@@ -215,3 +215,11 @@ d2360a8, 2b02a28.
 
 Looked at and left: public Telegram previews (t.me/s/<channel>, ?q=) for people asking. Krasnodar's channels gave news, no asks;
 chats have no preview. The summary now tells the person to join the chats and answer there.
+
+### it6 batch 4 (bike, tickets)
+| case | verdict | what it gave | why not a top agent's answer | fix |
+|---|---|---|---|---|
+| en-bike-week | FAIL | 8 "fitting" bikes, all ebay.com in the US, priced in $ | Manchester: Gumtree, eBay UK, Preloved under £80; two helmets and a unicycle among the results | 1f59876 (home market from the one named country; bike accessories are parts) |
+| ru-tickets-dbv-milan | FAIL | "nothing found", kupibilet refused | exa.ai showed dated itineraries DBV→MXP/LIN/BGY on Dec 26–28 (OU 669 + FR 6000 via ZAG, 3h 05m; JU 723 + JU 418 via BEG, 4h 45m) | 2f748bc (trip ends by airport codes), ad9400d (ways without a fare) |
+| en-tickets-dbv-milan | FAIL | one "fitting" fare: Vueling US$80, 12h 25m one-way | breaks the 5-hour limit, which the plan held as a wish; "arrival in Milan" left to the model | 2f748bc (trip time code-checked, "arrival in" is a trip end) |
+| en-owner-tickets-dbv-tiv-dec | FAIL | nothing for Dec 26–30; August fares; Helsinki→Dubrovnik (wrong way) | a top agent lists the Dec 26–30 departures (exa.ai TIV/DBV boards) with fares where shown, and says where to check the rest | ad9400d (a list headed with the asked day dates its entries; ways shown) |
