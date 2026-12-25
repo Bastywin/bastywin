@@ -94,3 +94,72 @@ describe('a site window\'s fares meet the same checks (it2 12-24: US–Dubrovnik
     expect(store.events.some((e) => e.text.includes('over the price limit ($660)'))).toBe(true)
   })
 })
+
+describe('a site window\'s offers meet the market, part and code checks (it7 12-25: US eBay bikes and helmets for Manchester)', () => {
+  it('drops another country\'s shop, an accessory and a child\'s bike; keeps the adult bike at home', async () => {
+    let t = Date.UTC(2026, 11, 25, 1, 0)
+    const store = new MemoryStore()
+    const ask = "I'm looking for a bicycle, really cheap: an adult bike, used is fine, in Manchester, under £80."
+    const lead = (key: string, name: string, url: string, price: string, location: string) => ({
+      key,
+      runId: '',
+      kind: 'business' as const,
+      name,
+      what: '',
+      location,
+      fit: 80,
+      why: '',
+      url,
+      contacts: [],
+      people: [],
+      sources: [url],
+      query: 'adult bike shops',
+      engine: 'ebay',
+      foundAt: t,
+      facts: [{ label: 'price', value: price }],
+    })
+    const browse: TaskBrowse = {
+      open: async () => {
+        throw new Error('no pages here')
+      },
+      begin: async (run, s) => {
+        await s.putLead({ ...lead('us', 'Adult Bike Trek Burgandy color', 'https://www.ebay.com/itm/127376282639', '65 $', 'United States'), runId: run.id })
+        await s.putLead({ ...lead('helmet', 'Retrospec Remi Adult Bike Helmet for Men & Women', 'https://www.ebay.co.uk/itm/1', '£25', 'Manchester'), runId: run.id })
+        await s.putLead({ ...lead('kid', "Kids' bike 20 inch, boys", 'https://www.ebay.co.uk/itm/2', '£40', 'Salford'), runId: run.id })
+        await s.putLead({ ...lead('ok', 'Carrera Subway adult hybrid bike, used', 'https://www.ebay.co.uk/itm/3', '£60', 'Manchester'), runId: run.id })
+      },
+      end: async () => undefined,
+    }
+    const llm = async (p: Prompt): Promise<unknown> => {
+      if (p.system.startsWith('You plan a long web search')) {
+        return { goal: ask, item: 'adult bike', kinds: ['used bike listing'], must: ['under £80', 'adult bike'], places: ['Manchester'], fields: ['price'], languages: ['en'], resultKind: 'offer' }
+      }
+      if (p.system.startsWith('You plan web searches for a long search')) return { queries: [] }
+      if (!p.schema) return '1. Carrera £60.'
+      return {}
+    }
+    const deps: Deps = {
+      llm,
+      search: async () => [],
+      fetch: async () => {
+        throw { message: 'HTTP 404' }
+      },
+      engines: ['duckduckgo'],
+      store,
+      now: () => t,
+      sleep: async (ms) => {
+        t += ms
+      },
+      browse,
+    }
+    const run = newRun({ description: ask, hours: 0.1, maxLeads: 0, mode: 'find' }, t)
+    await store.putRun(run)
+    const r = new FindRunner(deps, run.id)
+    await r.plan()
+    await r.loop(new AbortController().signal)
+    const keys = (await store.leads(run.id)).map((l) => l.key)
+    expect(keys).toEqual(['ok'])
+    expect(store.events.some((e) => e.text.includes('a shop in another country (us)'))).toBe(true)
+    expect(store.events.some((e) => e.text.includes('a part or an accessory'))).toBe(true)
+  })
+})

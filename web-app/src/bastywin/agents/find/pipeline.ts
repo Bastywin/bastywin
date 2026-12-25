@@ -19,7 +19,7 @@ import { searchPlaces } from '../leads/places'
 import type { Candidate, Contact, Hit, Lead, Profile, Run, RunEvent } from '../leads/types'
 import { aboutPlan, anglesPrompt, asPlan, doubtfulNo, focusText, isRoute, isDateCond, isRu, otherMarket, offerMust, planWords, wantsToBuy, listPrompt, moneyIn, readFacts, placeQueries, planPrompt, priceOf, resultPrompt, seedQueries, summaryPrompt, triagePrompt, withPrice } from './prompts'
 import { nextDaily } from './schedule'
-import { checkDates, checkPrice, checkTrip, codeChecked, codeVerdict, echoes, partName, routeInUrl, unechoed } from './conditions'
+import { checkAudience, checkDates, checkPrice, checkTrip, codeChecked, codeVerdict, echoes, isPriceCond, partName, routeInUrl, unechoed } from './conditions'
 import { blockPage, botPageQuery, queryKey, uselessQuery } from './queries'
 import { firmsDigest, oddPrice, offerDigest } from './digest'
 import { entryLink } from './links'
@@ -797,6 +797,17 @@ export class FindRunner {
       }
       const price = priceOf(l.facts)?.value ?? moneyIn(own) ?? ''
       if (c.price && price && checkPrice(c.price, price) === 'no') return `over the price limit (${price})`
+      // the checks a page's own result meets (it7 12-25: a site window's US eBay bikes in dollars and two helmets were
+      // kept for "an adult bike in Manchester, under £80": the market, the part and the code conditions were never asked)
+      const abroad = otherMarket(run.brief.description, p.areas, l.url, price, l.location ?? '')
+      if (abroad) return `a shop in another country (${abroad})`
+      if (partName(l.name, run.brief.description)) return 'a part or an accessory, not the thing'
+      // who it is for, asked or not among the conditions ("an adult bike" may be the plan's item, not a condition)
+      if (c.audience && checkAudience(c.audience, `${l.name} ${own}`) === 'no') return `not ${c.audience.cond}`
+      for (const m of p.must ?? []) {
+        if (isPriceCond(m) || (c.dates && isDateCond(m))) continue
+        if (codeVerdict(m, c, isDateCond, [facts, own], [price, own], `${l.name} ${own}`) === 'no') return `not ${m}`
+      }
       const coded = routeInUrl(l.url)
       if (c.trip && [own, l.name, facts, coded].some((t) => checkTrip(c.trip!, t) === 'no')) return 'another route'
       // the row's name may be the ask written back ("kayak.com: Dubrovnik → any European city"): no evidence of a route
