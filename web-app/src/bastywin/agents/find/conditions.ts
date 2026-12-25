@@ -1392,6 +1392,15 @@ export function unechoed(note: string, conds: string[], checks?: Checks): string
   return t.replace(/\s+/g, ' ').trim()
 }
 
+/**
+ * A fare in a dearer cabin than the request asks: business or first class when it names none (it8 12-25: priceline's
+ * "business class flights from JFK to Miami" at $815 as a "may fit" one-way ticket). Its cabin when the request asks.
+ */
+const CABIN = /(?<![\p{L}])(?:business|first|premium)[\s-]+(?:class|cabin|economy)(?![\p{L}])|(?<![\p{L}])(?:бизнес|комфорт|первый)[\s-]*класс\p{L}*|(?<![\p{L}])бизнес(?:-|\s)?класс\p{L}*/iu
+export function otherCabin(text: string, request: string): boolean {
+  return CABIN.test(text) && !CABIN.test(request) && !/(?<![\p{L}])(?:business|first class|бизнес)(?![\p{L}])/iu.test(request)
+}
+
 const STATE_COND = /^(?:б\/у|бу|б\.у\.|used|new|brand new|pre-?owned|second-?hand|refurbished|нов\p{L}*|подержанн\p{L}*|восстановленн\p{L}*)$/iu
 
 /** The conditions that are the thing's own state or size, as a listing would write them of itself ("б/у", "128 ГБ"). */

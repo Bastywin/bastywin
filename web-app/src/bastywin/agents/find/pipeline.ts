@@ -20,7 +20,7 @@ import { redditAge } from '../leads/clients'
 import type { Candidate, Contact, Hit, Lead, Profile, Run, RunEvent } from '../leads/types'
 import { aboutPlan, anglesPrompt, asPlan, doubtfulNo, focusText, isRoute, isDateCond, isRu, otherMarket, offerMust, planWords, wantsToBuy, listPrompt, moneyIn, readFacts, placeQueries, planPrompt, priceOf, resultPrompt, seedQueries, summaryPrompt, triagePrompt, withPrice } from './prompts'
 import { nextDaily } from './schedule'
-import { GROUND_FACT, backChecks, serviceOffer, pickupNear, checkNear, isUsed, checkAudience, checkDates, checkPrice, checkTrip, codeChecked, codeVerdict, echoes, isBack, isPriceCond, partName, routeInUrl, unechoed, type Checks, type Verdict } from './conditions'
+import { GROUND_FACT, backChecks, otherCabin, serviceOffer, pickupNear, checkNear, isUsed, checkAudience, checkDates, checkPrice, checkTrip, codeChecked, codeVerdict, echoes, isBack, isPriceCond, partName, routeInUrl, unechoed, type Checks, type Verdict } from './conditions'
 import { blockPage, botPageQuery, queryKey, uselessQuery } from './queries'
 import { firmsDigest, oddPrice, offerDigest } from './digest'
 import { entryLink } from './links'
@@ -719,6 +719,10 @@ export class FindRunner {
       await this.log('info', `skipped ${answer.name.trim()}: another route`)
       return
     }
+    if (checks?.trip && p.resultKind === 'offer' && otherCabin(`${answer.name} ${answer.what ?? ''} ${c.url} ${page?.title ?? ''}`, run.brief.description)) {
+      await this.log('info', `skipped ${answer.name.trim()}: a dearer cabin than asked (business or first class)`)
+      return
+    }
     // the offer's own words as evidence: its name and what it is, never the model's reasons or words that only say
     // the request back ("Поиск билетов ... на 10 января" is no fare for January 10)
     const what0 = unechoed(answer.what ?? '', must, checks)
@@ -864,6 +868,7 @@ export class FindRunner {
       const cx = back ? backChecks(c)! : c
       const leg = back ? { leg: 'back' as const } : {}
       if (cx.trip && [own, l.name, facts, coded].some((t) => checkTrip(cx.trip!, t) === 'no')) return 'another route'
+      if (cx.trip && otherCabin(`${l.name} ${own} ${l.url}`, run.brief.description)) return 'a dearer cabin than asked'
       // the row's name may be the ask written back ("kayak.com: Dubrovnik → any European city"): no evidence of a route
       const route = cx.trip ? ([own, facts, where, coded].some((t) => checkTrip(cx.trip!, t) === 'yes') ? 'yes' : 'unknown') : 'yes'
       const date = cx.dates ? checkDates(cx.dates, own, facts) : 'yes'

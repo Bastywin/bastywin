@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { serviceOffer, pickupNear, checkDates, checkNamed, partName, echoes, unechoed, checkPrice, checkTrip, checkYear, codeVerdict, datesIn, isTripCond, namedTokens, priceLimit, requestChecks, requestDates, requestTrip, routeInUrl, withChecks, yearMin, requestSpecs, checkSpec, requestAudience, checkAudience, requestState, checkState, isStateCond, headingSays, requestQuantity, checkQuantity, requestDuration, checkDuration, durationsIn, requestMode, checkMode, isModeCond, requestNear, checkNear, requestBack, isBack, backChecks, dateEvidence } from './conditions'
+import { serviceOffer, pickupNear, checkDates, checkNamed, partName, echoes, unechoed, checkPrice, checkTrip, checkYear, codeVerdict, datesIn, isTripCond, namedTokens, priceLimit, requestChecks, requestDates, requestTrip, routeInUrl, withChecks, yearMin, requestSpecs, checkSpec, requestAudience, checkAudience, requestState, checkState, isStateCond, headingSays, requestQuantity, checkQuantity, requestDuration, checkDuration, durationsIn, requestMode, checkMode, isModeCond, requestNear, checkNear, requestBack, isBack, backChecks, dateEvidence, otherCabin } from './conditions'
 import { asPlan, isDateCond, offerMust, requestQuery, seedQueries, specificItem } from './prompts'
 
 const OWNER = 'Find me tickets from Dubrovnik or Tivat on days December 26th through December 30th to any European city that are under 100 euro.'
@@ -716,5 +716,16 @@ describe('a price range is a page of many (it8 12-25: "$8,999 - $40,000" met "un
     expect(checkPrice(lim, '$18,000 - $21,500')).toBe('yes')
     expect(checkPrice(lim, '$18,950')).toBe('yes')
     expect(checkPrice(lim, '$24,000 - $30,000')).toBe('no')
+  })
+})
+
+describe('a dearer cabin than asked (it8 12-25: a business-class route page as a one-way ticket)', () => {
+  it('drops business or first class when the request names no cabin, keeps it when asked', () => {
+    const req = 'One-way flight from New York to Miami on January 10'
+    expect(otherCabin('Jan 10 JFK to MIA $815 https://www.priceline.com/flight-routes/business/en-us/JFK/MIA/business-class-flights-from-new-york', req)).toBe(true)
+    expect(otherCabin('Frontier Airlines EWR→MIA 106 €', req)).toBe(false)
+    expect(otherCabin('Business class JFK to MIA $815', 'Business class flight New York to Miami on January 10')).toBe(false)
+    expect(otherCabin('Аэрофлот SU 1278 бизнес-класс 25 000 ₽', 'Билет Москва — Казань 10 января')).toBe(true)
+    expect(otherCabin('Аэрофлот SU 1278 эконом 6 735 ₽', 'Билет Москва — Казань 10 января')).toBe(false)
   })
 })
