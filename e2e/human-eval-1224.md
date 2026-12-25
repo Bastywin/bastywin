@@ -386,3 +386,11 @@ asked currency, bicycle = bike, helmet = accessory), a113532.
 | en-tickets-dbv-milan | PASS with notes | the same Tirana round trips 55/64/68 € with the road; JU Air Serbia TIV→MXP via BEG 4h 30m as a way on Dec 27; booking.com Tivat–Milan €106 on Dec 26 as another date | the same false note | 1e2f71b |
 | en-owner-tickets-dbv-tiv-dec | PASS | 15 Kiwi fares on the asked days: Dubrovnik → Dublin 42 €, → London 46 €, Tivat → Belgrade 55 €, Dubrovnik → Split 55 € (was FAIL: getflydown February fares) | — | — |
 | ru-tickets-watch | FAIL | Победа on the route at 1 694 ₽ (aviacassy, wallex DP 6843/6841 07:05/07:30), «На 10 января цена 1 694 ₽» on avia-jd | "ничего не выполняет все условия": the 10 January fare sat in a 28 December row and stayed "not confirmed", shown at 1 194 ₽ | 1e2f71b (a sentence pricing the asked day is that day's fare) |
+
+### batch 3
+| case | verdict | what it gave | why not a top agent's answer | fix |
+|---|---|---|---|---|
+| en-used-rav4 | PASS with notes | 15 fits: 2021 RAV4 XLE $11,280 (autostoday under-15000 page), Craigslist 2025 RAV4 Hybrid LE AWD $16,950 (was FAIL) | the Craigslist car twice ("(Natl)" from the search page and its ad) | 44a070d (a short "(…)" after the name is the same car) |
+| en-olive-oil-suppliers | PASS with notes | 7 firms meeting everything: Aperoliva, pons, Mueloliva, Aceites Albert, Myco Foods | the plan had no condition, so "export in bulk to the US" was never checked | 44a070d (a firm search keeps the request's "that …" clause) |
+| ru-tutor-parent-posts | PASS with notes | groups only, as asked: 23 parents' and town groups, 72 searches, no partners | «Все репетиторы в Ростове-на-Дону», «Английский язык Ростов-на-Дону» (rivals) at 44 as groups; «Кастинг Дети Модели»; a Novocherkassk group | 44a070d («Все репетиторы» is a trade directory) |
+| ru-atelier-district-posts | PASS with notes | 10+ Мотовилиха groups: TG Подслушано Мотовилиха, motovilihin, VK Подслушано/Барахолка Мотовилиха, Соседи Мотовилихинский район | onliner.by forum (Belarus) at 75, a Seattle WA Facebook group at 44, Perm-wide channels labelled "Мотовилиха" | 44a070d (a group in another country is skipped) |
