@@ -887,7 +887,9 @@ export class FindRunner {
               return
             }
             // the same offer at the same price under another address is one offer (it2: two market cards each)
-            const same = (x: Lead) => x.name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+            // "Unnamed Unisex Muddyfox Impel" is "Unisex Muddyfox Impel" at £65 too (it9 12-25)
+            const same = (x: Lead) =>
+              x.name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/^(?:unnamed|untitled|no name|без названия|безымянн\p{L}*)\s+/u, '')
             const price = priceOf(ok.facts)?.price
             if (price !== undefined && (await t.leads(ok.runId)).some((x) => x.key !== ok.key && same(x) === same(ok) && priceOf(x.facts)?.price === price)) return
             return t.putLead(ok)
