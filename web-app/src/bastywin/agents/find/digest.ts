@@ -146,15 +146,37 @@ export function offerDigest(
         : ''
     return `${i + 1}. ${l.name.trim()} — ${price}${was && was !== price ? (ru ? ` (было ${was})` : ` (was ${was})`) : ''}${facts.length ? ` · ${facts.join(' · ')}` : ''}${note}${fresh} — ${l.url}`
   }
+  // a way of the trip that costs no less than another in the same money and takes far longer (a quarter and two hours
+  // more): no one would pick it, so it is counted, not listed (it8 12-25 en-flight-watch: 150-161 € fares of 13-19 h
+  // listed under a 106 € one of 7 h 35 m). A dearer airline at about the same time stays: baggage, the carrier
+  const cur = (l: Lead) => money(priceOf(l.facts)?.value ?? '')
+  const timed = (l: Lead) => Boolean(p.checks?.trip) && longest(l) < Infinity && cost(l) < Infinity
+  const beaten = (l: Lead, pool: Lead[]) =>
+    timed(l) && pool.some((m) => m !== l && timed(m) && cur(m) === cur(l) && cost(m) <= cost(l) && longest(l) >= longest(m) * 1.25 && longest(l) - longest(m) >= 120)
+  const hours = (min: number) => (ru ? `${Math.floor(min / 60)} ч${min % 60 ? ` ${min % 60} мин` : ''}` : `${Math.floor(min / 60)}h${min % 60 ? ` ${min % 60}m` : ''}`)
+  const worseLine = (worse: Lead[]) => {
+    const prices = worse.map(cost)
+    const times = worse.map(longest)
+    const unit = (priceOf(worse[0].facts)?.value ?? '').replace(/[\d\s.,]+/g, ' ').trim()
+    const range = (a: number, b: number, f: (x: number) => string) => (a === b ? f(a) : `${f(a)}–${f(b)}`)
+    const spend = range(Math.min(...prices), Math.max(...prices), (x) => groups(x, ru)) + (unit ? ` ${unit}` : '')
+    const time = range(Math.min(...times), Math.max(...times), hours)
+    return ru
+      ? `Ещё ${worse.length}: каждый не дешевле одного из вариантов выше и намного дольше в пути (${spend}, ${time}).`
+      : `${worse.length} more, each costing no less than one above and taking far longer (${spend}, ${time} on the way).`
+  }
   const out: string[] = []
   if (fits.length) {
+    const worse = fits.filter((l) => beaten(l, fits))
+    const best = fits.filter((l) => !worse.includes(l))
     out.push(ru ? `Подходят по всем условиям${must ? ` (${must})` : ''}: ${fits.length}. Сначала самые дешёвые:` : `Meet every condition${must ? ` (${must})` : ''}: ${fits.length}. Cheapest first:`)
-    out.push(...fits.slice(0, 5).map(line))
+    out.push(...best.slice(0, 5).map(line))
+    if (worse.length) out.push(worseLine(worse))
     // a trip: the quickest fitting one too, when the cheapest five all take longer (it6 12-24 en-flight-watch: 18-27 h
     // connections ranked by price only)
     if (p.checks?.trip) {
-      const shown = fits.slice(0, 5)
-      const quick = fits.filter((l) => longest(l) < Infinity).sort((a, b) => longest(a) - longest(b) || cost(a) - cost(b))[0]
+      const shown = best.slice(0, 5)
+      const quick = best.filter((l) => longest(l) < Infinity).sort((a, b) => longest(a) - longest(b) || cost(a) - cost(b))[0]
       if (quick && !shown.includes(quick) && longest(quick) < Math.min(...shown.map(longest)))
         out.push(`${ru ? 'Быстрее всего' : 'Quickest'}: ${line(quick, 0).replace(/^1\. /, '')}`)
     }
@@ -163,7 +185,9 @@ export function offerDigest(
   }
   if (probable.length) {
     out.push(ru ? 'Возможно, подходят (страница подтверждает не всё), сначала дешёвые:' : 'May fit (the page does not confirm everything), cheapest first:')
-    out.push(...probable.slice(0, Math.max(3, 5 - fits.length)).map(line))
+    const worse = probable.filter((l) => beaten(l, [...fits, ...probable]))
+    out.push(...probable.filter((l) => !worse.includes(l)).slice(0, Math.max(3, 5 - fits.length)).map(line))
+    if (worse.length) out.push(worseLine(worse))
   }
   if (other.length) {
     out.push(ru ? 'Цены этого маршрута на другие даты:' : 'Prices for other dates:')

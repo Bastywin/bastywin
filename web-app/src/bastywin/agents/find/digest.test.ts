@@ -228,6 +228,22 @@ describe('the quickest trip and the close ones (it6 12-24: 18-27 h connections r
     const text = offerDigest(
       trip,
       [
+        fare('Frontier EWR→MIA 06:00–16:00', '100 €', '10h'),
+        fare('Frontier EWR→MIA 07:00–16:00', '110 €', '9h'),
+        fare('Frontier EWR→MIA 08:00–16:00', '120 €', '8h'),
+        fare('JetBlue JFK→MIA 09:00–16:00', '130 €', '7h'),
+        fare('Delta LGA→MIA 10:00–16:00', '140 €', '6h'),
+        fare('American LGA→MIA 07:00–10:12', '189 €', '3h 12m'),
+      ],
+      { ru: false, good: 60, queries: 3, pages: 9 }
+    )
+    expect(text).toMatch(/^Quickest: American LGA→MIA 07:00–10:12 — 189 €/m)
+    expect(text).not.toContain('more, each dearer')
+  })
+  it('counts, not lists, the ways that cost more and take longer than another (it8 12-25 en-flight-watch)', () => {
+    const text = offerDigest(
+      trip,
+      [
         fare('Frontier EWR→MIA 11:30–15:21', '157 €', '27h 51m'),
         fare('Frontier LGA→MIA 20:55–10:29', '157 €', '13h 34m'),
         fare('Frontier LGA→MIA 20:38–13:38', '159 €', '17h'),
@@ -237,7 +253,18 @@ describe('the quickest trip and the close ones (it6 12-24: 18-27 h connections r
       ],
       { ru: false, good: 60, queries: 3, pages: 9 }
     )
-    expect(text).toMatch(/^Quickest: American LGA→MIA 07:00–10:12 — 189 €/m)
+    expect(text).toMatch(/^1\. Frontier LGA→MIA 20:55–10:29 — 157 €/m)
+    expect(text).toMatch(/^2\. Frontier EWR→MIA 22:24–13:38 — 174 €/m)
+    expect(text).toMatch(/^3\. American LGA→MIA 07:00–10:12 — 189 €/m)
+    expect(text).toContain('3 more, each costing no less than one above and taking far longer (157–165 €, 17h–27h 51m on the way).')
+    expect(text).not.toContain('27h 51m, ')
+    expect(text).not.toContain('Quickest')
+    // a dearer airline at about the same time stays (baggage, the carrier)
+    const air = offerDigest(trip, [fare('Победа DP 1', '1 694 ₽', '1h 40m'), fare('Аэрофлот SU 2', '6 735 ₽', '2h 5m'), fare('Аэрофлот SU 3', '7 371 ₽', '1h 40m')], { ru: true, good: 60, queries: 3, pages: 9 })
+    expect(air).toMatch(/^3\. Аэрофлот SU 3/m)
+    expect(air).not.toContain('Ещё')
+    const train = offerDigest(trip, [fare('Поезд 001', '2 000 ₽', '8h'), fare('Поезд 333', '2 500 ₽', '30h')], { ru: true, good: 60, queries: 3, pages: 9 })
+    expect(train).toContain('Ещё 1: каждый не дешевле одного из вариантов выше и намного дольше в пути (2 500 ₽, 30 ч).')
   })
   it('no quickest line when a shown one is already the quickest', () => {
     const text = offerDigest(trip, [fare('Frontier EWR→MIA 06:03–09:10', '107 €', '3h 7m'), fare('American LGA→MIA 07:00–10:12', '189 €', '3h 12m')], { ru: false, good: 60, queries: 3, pages: 9 })
