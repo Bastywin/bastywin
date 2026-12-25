@@ -349,7 +349,7 @@ export function servesPrivatePeople(profile: Profile): boolean {
  * those who send such a business clients. Rivals, job titles and vague wishes are left out; the person still sees and
  * can change it all before the search starts.
  */
-export function privatePeopleProfile(profile: Profile, ru: boolean): Profile {
+export function privatePeopleProfile(profile: Profile, ru: boolean, groupsOnly = false): Profile {
   const usable = (s: string) => !competitorText(s, profile.sellerKinds) && !staffSegment(s)
   const asking = profile.segments.filter((s) => usable(s) && NEED.test(s) && !ORG_SEGMENT.test(s))
   const orgs = profile.segments.filter((s) => usable(s) && ORG_SEGMENT.test(s) && !PEOPLE_SEGMENT.test(s))
@@ -357,7 +357,11 @@ export function privatePeopleProfile(profile: Profile, ru: boolean): Profile {
   const generated = `${ru ? 'клиенты, ищущие' : 'people looking for'} ${want.charAt(0).toLowerCase()}${want.slice(1)}`
   const people = asking.length || !want ? asking.slice(0, 2) : [generated]
   const health = healthBusiness(profile)
-  const segments = [...new Set([...people, ...orgs.slice(0, 3), ...partnerSegments(ru, health, tradeText(profile))])].slice(0, 8)
+  // groups and chats asked for, no partners: the people and where they gather, no businesses to send clients (it9 12-25)
+  const gather = profile.segments.filter((s) => usable(s) && !people.includes(s) && /сообществ|групп|чат|форум|паблик|communit|groups?|chats?|forums?/iu.test(s))
+  const segments = groupsOnly
+    ? [...new Set([...people, ...gather])].slice(0, 8)
+    : [...new Set([...people, ...orgs.slice(0, 3), ...partnerSegments(ru, health, tradeText(profile))])].slice(0, 8)
   // people ask for the kind of place ("посоветуйте салон красоты Казань"), not for "уход за лицом": it leads the asks
   const kind = profile.sellerKinds?.[0]?.trim()
   const keywords = kind ? [kind, ...profile.keywords.filter((k) => k.toLowerCase() !== kind.toLowerCase())] : profile.keywords
@@ -367,7 +371,7 @@ export function privatePeopleProfile(profile: Profile, ru: boolean): Profile {
   // a kind the profile looks for as a partner is no rival, whatever else the model said (it4: a tutor's "школы" were
   // both a segment and a rival name, and every school list was skipped as "businesses like ours")
   const rivalNames = profile.exclude.slice(0, 8).filter((r) => !segments.some((s) => competitorText(s, [r])))
-  return { ...profile, rivalNames, segments, keywords, roles: partnerRoles(ru, health, tradeText(profile)), buyerKind: 'both' }
+  return { ...profile, rivalNames, segments, keywords, roles: groupsOnly ? [] : partnerRoles(ru, health, tradeText(profile)), buyerKind: 'both' }
 }
 
 /** Kinds of business whose clients are private people: a salon, a clinic, a tutor, a cafe. */
@@ -412,6 +416,16 @@ export function demographicSegment(s: string): boolean {
   return DEMOGRAPHIC.test(s)
 }
 
+const GROUPS_ASK =
+  /(?:найд\p{L}*|найти|подбер\p{L}*|поищи|find|look for|search for|list)\s+(?:[\p{L}-]+\s+){0,5}?(?:групп|чат|сообществ|паблик|канал|groups?|chats?|communit|forums?|channels?)/iu
+const PARTNER_ASK = /партн[её]р|сотруднич|partners?(?![\p{L}])|referr|collaborat/iu
+/** The request asks for groups and chats to post in, and no partners. */
+export function asksGroupsOnly(description: string): boolean {
+  return GROUPS_ASK.test(description) && !PARTNER_ASK.test(description)
+}
+// the people who would buy, or where they gather: what stays of a groups-only plan
+const GATHER_SEGMENT =
+  /клиент|ищущ|ищут|нуждающ|жител|сосед|родител|мам[ыа]?(?![\p{L}])|сообществ|групп|чат|форум|паблик|people|residents|neighbou?rs?|parents|families|communit|groups?|chats?|forums?|looking|need/iu
 const SCHOOL_AGE = /школьник|(?<![\p{L}])\d{1,2}\s*[–-]\s*\d{1,2}\s*класс|(?<![\p{L}])класс\p{L}*|егэ|огэ|school\s*(?:kids|children|pupils|students)|pupils|grades?\s*\d|gcse|a-levels?/iu
 const PRESCHOOL = /дошкол|детск\p{L}* сад|детсад|(?<![\p{L}])ясл|малыш|preschool|kindergarten|toddler|nurser(?:y|ies)/iu
 
@@ -422,7 +436,13 @@ export function cleanProfile(profile: Profile, brief: Brief): Profile {
   // a school pupils' service: kindergartens send it no one (it7 12-25: 19 kindergartens as partners of a tutor for
   // grades 5-11 and adults), unless the request names small children too
   const preschoolOff = SCHOOL_AGE.test(brief.description) && !PRESCHOOL.test(brief.description)
-  const notRivals = profile.segments.filter((s) => !competitorText(s, profile.sellerKinds) && !demographicSegment(s) && !(preschoolOff && PRESCHOOL.test(s)))
+  // groups and chats asked for, no partners: the businesses that could send clients are not searched (it9 12-25: an
+  // atelier asking for its district's groups had 8 of 19 searches spent on clothes shops and wedding salons, a tutor
+  // asking for parents' chats got three copies of a school as partners)
+  const groupsOnly = asksGroupsOnly(brief.description)
+  const notRivals = profile.segments.filter(
+    (s) => !competitorText(s, profile.sellerKinds) && !demographicSegment(s) && !(preschoolOff && PRESCHOOL.test(s)) && !(groupsOnly && !GATHER_SEGMENT.test(s))
+  )
   const buyer = {
     ...profile,
     areas: profile.areas.filter(isPlace),

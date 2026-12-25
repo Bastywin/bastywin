@@ -187,8 +187,14 @@ export function otherDistrict(name: string, district: string | undefined): strin
  */
 const OFFICIAL =
   /(?<![\p{L}])(?:глав[аы]\s+(?:администрации|района|города|округа|муниципал\p{L}*)|администраци[яи]\s+(?:[\p{L}.-]+\s+){0,3}?(?:район\p{L}*|город\p{L}*|округ\p{L}*|поселени\p{L}*|г\.\s*о\.|г\.)|официальн\p{L}*\s+(?:канал|групп\p{L}*|страниц\p{L}*|сообществ\p{L}*|аккаунт)\s+(?:[\p{L}.-]+\s+){0,2}?(?:администрац|мэри|правительств|департамент|министерств|дум[аы]|управ|префектур|главы)|official\s+(?:channel|page|group|account)\s+(?:of|for)\s+(?:the\s+)?(?:[\p{L}.-]+\s+){0,3}?(?:council|government|municipality|mayor|borough|county|ministry|department)|(?:city|borough|county|district|town|parish)\s+council(?:'s)?\s+official)/iu
+// a school's or kindergarten's own channel (it9 12-25: "МБОУ Школа 40 города Ростова-на-Дону" got a tutor's post);
+// a parents' chat of the school is where parents talk and stays ("Общешкольный родительский чат МБОУ СОШ №6")
+const INSTITUTION = /(?<![\p{L}])(?:МБОУ|МАОУ|ГБОУ|МКОУ|МОУ|МБДОУ|МАДОУ|ГБДОУ|ГБПОУ|ГАПОУ)(?![\p{L}])|(?:школ[аы]|гимнази[яи]|лице[йя]|детск\p{L}*\s+сад)\s*(?:№|N|#)\s*\d+/iu
+const PARENTS_CHAT =
+  /родительск\p{L}*\s+(?:чат|комитет|сообществ|групп|клуб)|(?:чат|групп\p{L}*|сообществ\p{L}*)\s+(?:для\s+)?родител|родкомитет|parents?['’]?\s+(?:chat|group|association|forum)|(?<![\p{L}])PTA(?![\p{L}])/iu
 export function officialChannel(head: string): boolean {
-  return OFFICIAL.test(head.slice(0, 500))
+  const h = head.slice(0, 500)
+  return OFFICIAL.test(h) || (INSTITUTION.test(h) && !PARENTS_CHAT.test(h))
 }
 
 /** Where a local service's clients gather and can be written to: the town's and district's own community groups. */

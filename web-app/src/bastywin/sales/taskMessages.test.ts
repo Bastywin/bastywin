@@ -232,3 +232,15 @@ describe('posts and letters say only what the person gave (it4 12-24: «ател
     expect(m.body).not.toContain('{{signature}}')
   })
 })
+
+describe('a post says each thing once, in Russian (it9 12-25)', () => {
+  it('flags a sentence said twice and «буду … помочь»', async () => {
+    const { checkPost } = await import('./taskMessages')
+    const g = { name: 'Барахолка Пермь', location: 'Пермь' } as Lead
+    const sender = 'У меня ателье по ремонту одежды в Перми, в Мотовилихе.'
+    const twice = 'При ремонте одежды полезно сначала проверить швы: так дыра не разойдётся дальше, а ремонт выйдет дешевле и аккуратнее. Я занимаюсь ремонтом одежды в ателье в Мотовилихе. Подгоняю брюки, меняю молнии, штопаю трикотаж. Я занимаюсь ремонтом одежды в ательере. Буду с удовольствием помочь с любыми вопросами по одежде.'
+    const p = checkPost({ title: 'Ремонт одежды: совет', body: twice }, sender, g).join(' | ')
+    expect(p).toContain('says the same thing twice')
+    expect(p).toContain('«буду … помочь»')
+  })
+})

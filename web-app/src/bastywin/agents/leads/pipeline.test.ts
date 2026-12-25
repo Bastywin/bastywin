@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { authority, groupShown, homePage, jobAd, notFound, opensPage, plausibleName, sectionOfSite } from './pipeline'
+import { authority, firmWords, groupShown, homePage, jobAd, notFound, opensPage, plausibleName, sameWords, sectionOfSite } from './pipeline'
 
 describe('a name that says the model found none (it7 12-25: a lead "N/A" from nhs.uk\'s common cold page)', () => {
   it('is no name', () => {
@@ -76,5 +76,18 @@ describe('a firm\'s home page is no person looking (it8 12-25: Maximumtest under
     expect(homePage('https://www.reddit.com/r/Leeds/comments/17hjv35/recommended_handyman/')).toBe(false)
     expect(homePage('https://vk.com/wall-123_456')).toBe(false)
     expect(homePage('https://yandex.com/maps/org/academic_british_centre/108811824146/')).toBe(false)
+  })
+})
+
+describe('one numbered school written three ways (it9 12-25: three partners for school No. 61)', () => {
+  it('one number, one kind, no name word the other lacks', () => {
+    const same = (a: string, b: string) => sameWords(firmWords(a, ['Ростов-на-Дону']), firmWords(b, ['Ростов-на-Дону']))
+    expect(same('Средняя школа №61', 'МБОУ "Школа № 61"')).toBe(true)
+    expect(same('Средняя общеобразовательная школа № 61', 'МБОУ "Школа № 61"')).toBe(true)
+    expect(same('МБОУ СОШ № 61', 'Средняя школа №61')).toBe(true)
+    expect(same('Школа № 61 имени Гагарина', 'Школа № 61')).toBe(true)
+    expect(same('Школа № 61', 'Школа № 16')).toBe(false)
+    expect(same('Детский сад 17 Солнышко', 'Детский сад 17 Ромашка')).toBe(false)
+    expect(same('Гимназия № 5', 'Школа № 5')).toBe(false)
   })
 })

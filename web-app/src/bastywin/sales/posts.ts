@@ -107,6 +107,9 @@ export function checkPost(d: { title: string; body: string }, sender: string, gr
   if (words > 140) problems.push(`too long (${words} words): 50-110 words`)
   if (REPLY_WORDS.test(d.body)) problems.push('it reads like a reply to someone: write a post to all the members, never "you mentioned"')
   if (/!/.test(d.body + d.title)) problems.push('has exclamation marks')
+  // it9 12-25 ru-tutor-parent-posts: «Я помогаю детям осваивать английский в игровой и понятной форме.» twice in one post
+  const again = repeated(d.body)
+  if (again) problems.push(`says the same thing twice («${again.slice(0, 80)}»): say it once`)
   const names = inventedNames(`${d.title}\n${d.body}`, `${sender}\n${group.name}\n${group.location ?? ''}`)
   if (names.length) problems.push(`invents names the sender did not give (${names.join(', ')}): leave every name out`)
   // it6 12-24: every post opened with a heating, colds or holiday tip
@@ -117,7 +120,28 @@ export function checkPost(d: { title: string; body: string }, sender: string, gr
   const openStems = new Set((opening.match(/[\p{L}-]{4,}/gu) ?? []).map((w) => w.toLowerCase().replace(/ё/g, 'е').slice(0, 5)))
   if (trade.length && !trade.some((w) => openStems.has(w))) problems.push(`the first lines are not about the sender's trade: open with a practical tip about ${trade.slice(0, 4).join(', ')}`)
   if (GREETING_TITLE.test(d.title.trim())) problems.push('the title is a greeting: name the tip or the offer')
+  // it9 12-25 ru-atelier-district-posts: «Буду с удовольствием помочь»
+  if (/(?<![\p{L}])буду\s+(?:[\p{L}]+\s+){0,2}?помочь(?![\p{L}])/iu.test(d.body)) problems.push('«буду … помочь» is not Russian: write «с удовольствием помогу»')
   if (GENDERED.test(d.body) && !GENDER_GIVEN.test(sender)) problems.push("it says the sender's gender («рад», «готов»), which is not known: write «с удовольствием помогу», «пишите»")
   if (/\[(?:имя|телефон|адрес|name|phone|address)\]/i.test(d.body)) problems.push('it writes contact details: leave them out, the app adds them')
   return problems
 }
+
+/**
+ * Two sentences that say one thing: the shorter's words (two at least, 4+ letters, by their first five letters) are
+ * two thirds in the other ("Моя работа — это выпечка на заказ." after "Я занимаюсь выпечкой на заказ."; it8 12-25).
+ */
+export function repeated(body: string): string | undefined {
+  const stems = (x: string) => new Set((x.toLowerCase().replace(/ё/g, 'е').match(/\p{L}{4,}/gu) ?? []).filter((w) => !SAME_STOP.has(w.slice(0, 5))).map((w) => w.slice(0, 5)))
+  const sentences = body.split(/(?<=[.!?…])\s+|\n+/).map((x) => x.trim()).filter(Boolean)
+  for (let i = 0; i < sentences.length; i++)
+    for (let j = i + 1; j < sentences.length; j++) {
+      const [a, b] = [stems(sentences[i]), stems(sentences[j])]
+      const [s, l] = a.size <= b.size ? [a, b] : [b, a]
+      if (s.size < 2) continue
+      const shared = [...s].filter((w) => l.has(w)).length
+      if (shared >= 2 && shared * 3 >= s.size * 2) return sentences[j]
+    }
+  return undefined
+}
+const SAME_STOP = new Set(['здрав', 'добры', 'этот', 'этом', 'этой', 'если', 'когда', 'также', 'тоже', 'может', 'могу', 'можем', 'будет', 'буду', 'очень', 'which', 'would', 'could', 'there', 'their', 'about', 'hello', 'thank', 'thanks', 'with', 'from', 'that', 'this', 'have', 'your', 'вами', 'ваши', 'ваших', 'вашим', 'вашей', 'вашег', 'быть', 'было', 'были', 'есть', 'будут', 'нужно', 'more', 'just', 'also', 'like', 'what', 'when', 'will', 'been', 'they', 'them'])

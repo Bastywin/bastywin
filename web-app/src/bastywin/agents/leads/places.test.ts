@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { brandWords, citiesOf, cleanProfile, isPlace, partnerRoles, partnerSegments, privatePeopleProfile, searchPlaces, sellerOnly, vendorLead } from './places'
+import { asksGroupsOnly, brandWords, citiesOf, cleanProfile, isPlace, partnerRoles, partnerSegments, privatePeopleProfile, searchPlaces, sellerOnly, vendorLead } from './places'
 import { placeQueries, seedQueries } from './prompts'
 import { errText, firmName } from './pipeline'
 import type { Brief, Profile } from './types'
@@ -177,5 +177,23 @@ describe('the trade the request names for itself (it8 12-25: a handyman searched
     expect(peopleTrade('У нас небольшая клининговая компания в Казани, три человека')).toBe('небольшая клининговая компания')
     expect(peopleTrade('We are a wholesale supplier of nail polish in Texas')).toBeUndefined()
     expect(peopleTrade('Find buyers for our retirement plan software')).toBeUndefined()
+  })
+})
+
+describe('groups asked for, no partners (it9 12-25: an atelier\'s district groups search spent 8 of 19 searches on shops)', () => {
+  it('keeps the clients and their groups, drops the businesses', () => {
+    const atelier = profile({ offer: 'ремонт одежды', buyerKind: 'people', segments: ['клиенты, ищущие ремонт одежды по индивидуальным заказам', 'маленькие магазины одежды', 'свадебные салоны', 'театры и танцевальные студии'], areas: ['Пермь'] })
+    const ask = 'У меня ателье по ремонту одежды в Перми, в Мотовилихе. Хочу найти клиентов в своём районе: найди местные группы и чаты района во ВКонтакте и Telegram, где можно рассказать об ателье, и напиши пост для каждой.'
+    expect(cleanProfile(atelier, { ...brief, description: ask }).segments).toEqual(['клиенты, ищущие ремонт одежды по индивидуальным заказам'])
+    const tutor = profile({ offer: 'английский', buyerKind: 'people', segments: ['клиенты, ищущие занятия английским для школьников', 'школы', 'детские сады', 'родительские сообщества района'], areas: ['Ростов-на-Дону'] })
+    const ask2 = 'Я репетитор по английскому для детей в Ростове-на-Дону. Хочу найти клиентов через местные группы: найди группы ВКонтакте и чаты в Telegram для родителей школьников и напиши пост для каждой, без навязчивой рекламы.'
+    expect(cleanProfile(tutor, { ...brief, description: ask2 }).segments).toEqual(['клиенты, ищущие занятия английским для школьников', 'родительские сообщества района'])
+    // the businesses added for a private-people trade are left out too
+    const people = privatePeopleProfile({ ...tutor, segments: ['клиенты, ищущие занятия английским для школьников', 'родительские сообщества района'] }, true, asksGroupsOnly(ask2))
+    expect(people.segments).toEqual(['клиенты, ищущие занятия английским для школьников', 'родительские сообщества района'])
+    expect(people.roles).toEqual([])
+    expect(privatePeopleProfile(tutor, true, false).segments.length).toBeGreaterThan(2)
+    // partners asked too: they stay
+    expect(cleanProfile(atelier, { ...brief, description: `${ask} И найди партнёров, которые могут присылать клиентов.` }).segments).toContain('свадебные салоны')
   })
 })

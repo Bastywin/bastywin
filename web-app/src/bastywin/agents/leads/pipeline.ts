@@ -2,7 +2,7 @@ import { contactsIn, domainOf, mergeContacts, rankEmails } from './contacts'
 import { leadsDigest } from './digest'
 import { blockPage, botPageQuery, queryKey, topicKey } from '../find/queries'
 import { anglesPrompt, buyerOptions, leadPrompt, listPrompt, groupTriagePrompt, placeQueries, postsPrompt, postTriagePrompt, profilePrompt, seedQueries, triagePrompt, type Prompt } from './prompts'
-import { citiesOf, cleanProfile, competitorText, healthBusiness, knownCity, namesPlace, onlyRivals, partnerRoles, partnerSegments, peopleSegment, peopleTrade, partnerName, privatePeopleProfile, searchPlaces, servesPrivatePeople, tradeText, vendorLead } from './places'
+import { asksGroupsOnly, citiesOf, cleanProfile, competitorText, healthBusiness, knownCity, namesPlace, onlyRivals, partnerRoles, partnerSegments, peopleSegment, peopleTrade, partnerName, privatePeopleProfile, searchPlaces, servesPrivatePeople, tradeText, vendorLead } from './places'
 import type { Candidate, Contact, Hit, HitKind, Lead, LeadKind, Profile, Query, Run, RunEvent } from './types'
 import { advertises, asksForTrade, communityGroup, districtOf, redditAge, officialChannel, otherDistrict, partnerNote, rivalText, titleOfTrade, tradeStems, postAge } from './clients'
 
@@ -473,6 +473,7 @@ export function entryName(said: string, entry: string, page: string, places: str
  */
 export function sameWords(a: string[], b: string[]): boolean {
   if (!a.length || !b.length) return false
+  if (sameInstitution(a, b)) return true
   if (a.join(' ') === b.join(' ')) return a.join('').length >= 4
   const [s, l] = a.length < b.length ? [a, b] : [b, a]
   if (s.length < 2) return false
@@ -480,6 +481,33 @@ export function sameWords(a: string[], b: string[]): boolean {
   // the firm's own name after two words of its trade at least ("Свадебное агентство …"; one more word is a brand of its
   // own: "Bright Home Care" is not "Home Care"), with no numbers, long enough not to be a common phrase
   return l.length - s.length >= 2 && !l.some((w) => /\d/.test(w)) && s.join('').length >= 8 && s.every((w, i) => l[l.length - s.length + i] === w)
+}
+
+// a numbered institution's kind, however a page writes it ("СОШ", "Средняя общеобразовательная школа", "Школа")
+const INSTITUTION_KIND: Array<[RegExp, string]> = [
+  [/^(?:shkol|sosh|oosh|nosh|school)/, 'school'],
+  [/^(?:gimnazi|gymnas)/, 'gymnasium'],
+  [/^(?:litse|lyce)/, 'lyceum'],
+  [/^(?:sad|detsad|kindergar|yasl|nurser)/, 'kindergarten'],
+]
+// what a numbered institution's official name adds ("муниципальное бюджетное общеобразовательное учреждение")
+const INSTITUTION_WORDS =
+  /^(?:srednya[a-z]*|sredn[a-z]*|obshcheobrazovatel[a-z]*|munitsipal[a-z]*|byudzhet[a-z]*|avtonomn[a-z]*|kazenn[a-z]*|gosudarstvenn[a-z]*|uchrezhdeni[a-z]*|obrazovatel[a-z]*|doshkol[a-z]*|detsk[a-z]*|nachaln[a-z]*|osnovn[a-z]*|g|goroda?|no|nomer|secondary|primary|high|public|state|number)$/
+
+/**
+ * One numbered school, gymnasium or kindergarten written three ways: one number, one kind, and no word of a name the
+ * other lacks (it9 12-25: "Средняя школа №61", "МБОУ "Школа № 61"" and "Средняя общеобразовательная школа № 61" were
+ * three partners). "Школа № 61 имени Гагарина" is "Школа № 61"; "Детский сад 17 Солнышко" is not "Детский сад 17 Ромашка".
+ */
+export function sameInstitution(a: string[], b: string[]): boolean {
+  const nums = (x: string[]) => x.filter((w) => /^\d+$/.test(w)).sort().join(',')
+  if (!nums(a) || nums(a) !== nums(b)) return false
+  const kindOf = (w: string) => INSTITUTION_KIND.find(([re]) => re.test(w))?.[1]
+  const kinds = new Set(b.map(kindOf).filter(Boolean))
+  if (!a.map(kindOf).some((k) => k && kinds.has(k))) return false
+  const rest = (x: string[]) => x.filter((w) => !/^\d+$/.test(w) && !kindOf(w) && !INSTITUTION_WORDS.test(w))
+  const [ra, rb] = [rest(a), rest(b)]
+  return ra.every((w) => rb.includes(w)) || rb.every((w) => ra.includes(w))
 }
 
 // words a place line shares with others of other towns ("Воронежская область" and "Московская область")
@@ -604,7 +632,7 @@ export class LeadRunner {
     if (servesPrivatePeople(profile)) {
       // private people are found where they ask (forums, groups); those who send clients are businesses to reach
       await this.log('info', 'a business that serves private people: looking for people who ask for it and those who send it clients')
-      profile = privatePeopleProfile(profile, ru)
+      profile = privatePeopleProfile(profile, ru, asksGroupsOnly(run.brief.description))
     }
     if (!profile.segments.length) throw new Error('the model gave no buyer segments')
     if (!profile.areas.length && run.brief.area) profile.areas = [run.brief.area]

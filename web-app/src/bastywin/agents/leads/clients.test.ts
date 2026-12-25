@@ -360,3 +360,12 @@ describe('an authority\'s own channel', () => {
     expect(officialChannel(quoted)).toBe(false)
   })
 })
+
+describe('a school\'s own channel takes no outside posts; its parents\' chat does (it9 12-25)', () => {
+  it('by the head', () => {
+    expect(officialChannel('Telegram: View @school40rostov МБОУ Школа 40 города Ростова-на-Дону 740 subscribers')).toBe(true)
+    expect(officialChannel('Школа № 43 (Ростов-на-Дону) | Уважаемые родители! 2026 | ВКонтакте')).toBe(true)
+    expect(officialChannel('Telegram: View @shkola6bstaysk Общешкольный родительский чат МБОУ СОШ №6 | Ростовская область 827 members')).toBe(false)
+    expect(officialChannel('Telegram: View @mamy_rostova Мамы / Ростов-на-Дону 1 024 members')).toBe(false)
+  })
+})

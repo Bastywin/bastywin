@@ -3,7 +3,9 @@ import type { Lead, Profile, Run } from '../agents/leads/types'
 import type { JsonSchema, Prompt } from '../agents/leads/prompts'
 import type { Channel, Draft, DraftJob, SalesCard, WriteSettings } from './types'
 import { copiedFrom, exampleQuery, pickExamples, type LibraryHit } from './examples'
-import { REPLY_WORDS, checkPost, contactLine, inventedNames, postPrompt } from './posts'
+import { REPLY_WORDS, checkPost, contactLine, inventedNames, postPrompt, repeated } from './posts'
+
+export { repeated }
 
 /**
  * Writes one message per lead (owner 12-22): thoughtful, individual, built on what that lead wrote, never reading
@@ -194,24 +196,6 @@ const BANNED: Array<[RegExp, string]> = [
 ]
 
 /** What is wrong with a message, in words the model can act on. Empty = good. */
-/**
- * Two sentences that say one thing: the shorter's words (two at least, 4+ letters, by their first five letters) are
- * two thirds in the other ("Моя работа — это выпечка на заказ." after "Я занимаюсь выпечкой на заказ."; it8 12-25).
- */
-export function repeated(body: string): string | undefined {
-  const stems = (x: string) => new Set((x.toLowerCase().replace(/ё/g, 'е').match(/\p{L}{4,}/gu) ?? []).filter((w) => !SAME_STOP.has(w.slice(0, 5))).map((w) => w.slice(0, 5)))
-  const sentences = body.split(/(?<=[.!?…])\s+|\n+/).map((x) => x.trim()).filter(Boolean)
-  for (let i = 0; i < sentences.length; i++)
-    for (let j = i + 1; j < sentences.length; j++) {
-      const [a, b] = [stems(sentences[i]), stems(sentences[j])]
-      const [s, l] = a.size <= b.size ? [a, b] : [b, a]
-      if (s.size < 2) continue
-      const shared = [...s].filter((w) => l.has(w)).length
-      if (shared >= 2 && shared * 3 >= s.size * 2) return sentences[j]
-    }
-  return undefined
-}
-const SAME_STOP = new Set(['здрав', 'добры', 'этот', 'этом', 'этой', 'если', 'когда', 'также', 'тоже', 'может', 'могу', 'можем', 'будет', 'буду', 'очень', 'which', 'would', 'could', 'there', 'their', 'about', 'hello', 'thank', 'thanks', 'with', 'from', 'that', 'this', 'have', 'your', 'вами', 'ваши', 'ваших', 'вашим', 'вашей', 'вашег', 'быть', 'было', 'были', 'есть', 'будут', 'нужно', 'more', 'just', 'also', 'like', 'what', 'when', 'will', 'been', 'they', 'them'])
 
 export function checkDraft(d: { subject: string; title: string; body: string; hook: string }, lead: Lead, channel: Channel, siteText = '', examples: string[] = []): string[] {
   const problems: string[] = []
