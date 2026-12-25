@@ -235,6 +235,27 @@ export function wordsWithin(a: string, b: string): boolean {
   return s.size >= 3 && [...s].some((w) => /\p{L}{3,}/u.test(w)) && [...s].every((w) => l.has(w))
 }
 
+// a carrier, a flight number, a clock time, an airport code pair or a ticket word: what a fare's row names
+const FARE_WORD =
+  /(?<![\p{L}])(?:рейс\p{L}*|flights?|airlines?|airways|авиа\p{L}*|билет\p{L}*|tickets?|fares?|поезд\p{L}*|trains?|автобус\p{L}*|bus|coach|ferry|паром\p{L}*|ryanair|wizz|easyjet|vueling|lufthansa|победа|аэрофлот|nordwind|smartavia|utair)(?![\p{L}])|\d{1,2}:\d{2}|→/iu
+// "DP 6843", "DP-6843", "FR6000", "TIA - MXP": capitals only ("200ml 11%" is no flight)
+const FARE_CODE = /(?<![\p{L}\d])(?:[A-Z][A-Z\d][\s-]?\d{2,4}|[A-Z]{3}\s*(?:-|–)\s*[A-Z]{3})(?![\p{L}\d])/u
+export function fareLike(text: string): boolean {
+  return FARE_WORD.test(text) || FARE_CODE.test(text)
+}
+
+/**
+ * A day the text denies: «не для 10 января», «кроме 10 января», "not for January 10" (it11 12-25 ru-tickets-watch:
+ * «Указано расписание рейсов в декабре 2026 года, но не для 10 января» passed as flying on January 10).
+ */
+export function deniedDate(text: string, r: DateRange): boolean {
+  for (const m of text.matchAll(/(?<![\p{L}])(?:не|кроме|except|not)\s+(?:(?:для|на|в|for|on)\s+)?/giu)) {
+    const after = text.slice((m.index ?? 0) + m[0].length, (m.index ?? 0) + m[0].length + 30)
+    if (datesIn(after).some((d) => inRange(d, r))) return true
+  }
+  return false
+}
+
 /** A name of codes and numbers only ("ГТ703 ГТ705 КТ602Б", "X-200 4/16"): it says nothing of what it is. */
 export function wordless(name: string): boolean {
   return !/\p{L}{3,}/u.test(name.replace(/[\p{L}]*\d[\p{L}\d]*/gu, ' '))
@@ -1167,7 +1188,10 @@ export class FindRunner {
       // nothing of what is sold (it10 12-25 ru-bike-week: «ГТ703 ГТ705 КТ602Б ГТ402 1Т910АД» at 100 ₽, transistors,
       // was a bike that "may fit"; puppies on the same page were dropped only for their price)
       const fares = Boolean(trip) || route || Boolean(p.checks?.dates)
-      const priced = p.resultKind === 'offer' && fares && Boolean(moneyIn(about) ?? priceOf(readFacts(p.fields ?? [], e.facts)))
+      // and a fare names a carrier, a time, a flight or a ticket, or a place of the trip (it11 12-25 ru-tickets-dbv-milan:
+      // Prosecco di Treviso at €2.55 from a wine shop, found by looking up "Treviso", was "closest" to the tickets)
+      const fareRow = fareLike(about) || ends.some((e) => e.some((w) => about.toLowerCase().includes(w)))
+      const priced = p.resultKind === 'offer' && fares && fareRow && Boolean(moneyIn(about) ?? priceOf(readFacts(p.fields ?? [], e.facts)))
       if ((!onTopic && !priced && !aboutPlan(about, p)) || (p.resultKind === 'offer' && !fares && wordless(name) && !aboutPlan(about, p))) {
         offTopic++
         continue
@@ -1200,7 +1224,10 @@ export class FindRunner {
         return a === 'no' && doubtfulNo(m, /\d/.test(m) ? `${about} ${pageAbout}` : about, p.resultKind === 'business') ? 'unknown' : a
       })
       const offDay = checks?.dates && weekdaysRuleOut(`${own} ${factLine(entryFacts)}`, askedDays(checks.dates, run.brief.description, this.deps.now()))
-      if ((cellDay !== undefined && checks?.dates && !cellInRange(cellDay, checks.dates)) || offDay) {
+      // «расписание в декабре, но не для 10 января»: a day the entry's own words deny (it11 12-25 ru-tickets-watch: shown
+      // as a way to travel on January 10)
+      const denied = checks?.dates && deniedDate(`${name} ${note0}`, checks.dates)
+      if ((cellDay !== undefined && checks?.dates && !cellInRange(cellDay, checks.dates)) || offDay || denied) {
         for (let i = 0; i < must.length; i++) if (isDateCond(must[i])) said[i] = 'no'
       }
       const fails = must.filter((_, i) => said[i] === 'no')
@@ -1254,7 +1281,9 @@ export class FindRunner {
         })
       }
       // looked up with what we look for: a bare "Essity" or "Bella" finds anything by that name (12-23 soak)
-      if (isOffer && !otherDate && searches.length < 6) searches.push({ text: lookupQuery(name, must[0], location), angle: 'list' })
+      // a trip's entry is looked up only when it names a place of the trip or a carrier: a bare "Treviso" found wine
+      const lookup = !trip || fareLike(name) || ends.some((e) => e.some((w) => name.toLowerCase().includes(w)))
+      if (isOffer && !otherDate && lookup && searches.length < 6) searches.push({ text: lookupQuery(name, must[0], location), angle: 'list' })
     }
     await this.deps.store.pushCandidates(toRead)
     await this.addQueries(searches, run.rounds)

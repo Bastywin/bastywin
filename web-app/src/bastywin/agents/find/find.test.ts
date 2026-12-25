@@ -3,8 +3,9 @@ import { MemoryStore } from '../leads/memoryStore'
 import { looksLikeList, newRun, urlKey, type Deps } from '../leads/pipeline'
 import type { Prompt } from '../leads/prompts'
 import type { Hit } from '../leads/types'
-import { FindRunner, GOOD_FIT, lookupQuery, offerName, shopsNotRead, townKey, sameFare, retailHost, productName, dayCell, cellInRange, askedDays, weekdaysRuleOut, sameUnit, originLabel, otherTrade, askedDayPrice, wordless, wordsWithin } from './pipeline'
+import { FindRunner, GOOD_FIT, lookupQuery, offerName, shopsNotRead, townKey, sameFare, retailHost, productName, dayCell, cellInRange, askedDays, weekdaysRuleOut, sameUnit, originLabel, otherTrade, askedDayPrice, wordless, wordsWithin, fareLike, deniedDate } from './pipeline'
 import { placeOf } from '../leads/pipeline'
+import { requestChecks } from './conditions'
 import { aboutPlan, asPlan, firmMust, marketOf, namedMarkets, otherMarket, doubtfulNo, focusText, isDateCond, isRoute, isPreference, latinNames, priceNumber, priceOf, seedQueries, wantsToBuy, allowedOnly } from './prompts'
 import { nextDaily, parseAt } from './schedule'
 import { durationText, isTaskRequest, taskContext, taskHint, taskMessage, taskOf, taskReply } from '../../tasks'
@@ -824,5 +825,22 @@ describe('a name with a word more in front is one ad (it11 12-25: «стелс 2
     expect(wordsWithin('стелс 230 алюминиевый', 'велосипед стелс 230 алюминиевый')).toBe(true)
     expect(wordsWithin('Stels 230', 'Stels Navigator 300')).toBe(false)
     expect(wordsWithin('230 26', 'стелс 230 26')).toBe(false)
+  })
+})
+
+describe('a fare names a carrier, a time or a ticket; a denied day is no day (it11 12-25: Prosecco "closest" to tickets)', () => {
+  it('fareLike', () => {
+    expect(fareLike('Canella Prosecco DOC Extra Dry 200ml 11%')).toBe(false)
+    expect(fareLike('Astoria Butterfly Prosecco Treviso Millesimato Veneto, Italy')).toBe(false)
+    expect(fareLike('Рейс DP 6843 10 января')).toBe(true)
+    expect(fareLike('DP-6843')).toBe(true)
+    expect(fareLike('Ryanair')).toBe(true)
+    expect(fareLike('TIA - MXP')).toBe(true)
+    expect(fareLike('Departs 11:44, arrives 16:27')).toBe(true)
+  })
+  it('deniedDate', () => {
+    const jan10 = requestChecks('билет на самолёт Москва — Казань на 10 января', ['10 января']).dates!
+    expect(deniedDate('Указано расписание рейсов в декабре 2026 года, но не для 10 января', jan10)).toBe(true)
+    expect(deniedDate('Летает в 10 января (в расписании указано)', jan10)).toBe(false)
   })
 })
