@@ -231,3 +231,15 @@ chats have no preview. The summary now tells the person to join the chats and an
 | en-used-rav4 | FAIL | 8 "meet every condition", in CA, TX, FL, VT, PA, OH | near Denver was left to the model; Denver, Longmont and Loveland cars were there but not first | c58aa0b ("near <city>" checked by code: another state or metro area is a no, an unknown town is not a fit) |
 | en-flight-watch | PASS with notes | Kiwi Jan 10 fares EWR/LGA/JFK→MIA with links | the same itinerary twice at 113/114 € and 157/158 €; 18–27 h connections ranked by price only | 46ba356 (one timed itinerary within 3% is one result) |
 | en-olive-oil-suppliers | FAIL | PONS, Mueloliva, Coreysa, Olinexo, Aceites Málaga and others | an Amazon search page and 500 ml bottles kept as bulk suppliers; the model's summary said nothing met every condition and put the Amazon bottle second | d43d5af (shop products skipped in firm searches; firms answered by code with contact and link) |
+
+## it7 (488965e + a1 58161ee; charset decode live), started 00:30 UTC 12-25, BW_DIRECT=1, 20 cases, par 4
+Fixes made during it7 (for it8): c58aa0b, 46ba356, d43d5af, 834195d, 122f1c7 (plugin clean() spacing, a1's find),
+f171175 (site-window offers: market, part, audience, code checks), bf4bfb6, 1b69e06, a1 8d2b02e (as 8f415e0: GB shops,
+asked currency, bicycle = bike, helmet = accessory), a113532.
+
+### batch 1
+| case | verdict | what it gave | why not a top agent's answer | fix |
+|---|---|---|---|---|
+| ru-buy-dishwasher | PASS | 8 Bosch 45 cm offers from 40 703 ₽ (SPV2IKX10E, SPV2HMX42E, SPS2HKI42E…) with WB links | all from WB (Avito, Ozon, DNS refused, named) | — |
+| en-bike-week | PASS with notes | Gumtree Manchester bikes £30-50 (Carrera Valour, Rockrider 100, KS road bike) | "Bike parts" listing first; links to the search page, not each listing; "not confirmed: adult bike" under "Meet every condition"; the site window searched ebay.com/amazon.com in $ | a113532, f171175, a1 8d2b02e; listing links likely glued card text (122f1c7) |
+| ru-winter-tyres | FAIL | one fit: used Nordman 5 set of 4, 25 051 ₽ (WB) | new 205/55 R16 tyres at 3 837-6 600 ₽ each (≈15-26 k for 4) on market.yandex were left "unconfirmed"; "205 55 16" sizes read as none | a113532 (set's cost from the price each, sizes as ads write them) |
