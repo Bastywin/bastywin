@@ -244,3 +244,11 @@ asked currency, bicycle = bike, helmet = accessory), a113532.
 | en-bike-week | PASS with notes | Gumtree Manchester bikes £30-50 (Carrera Valour, Rockrider 100, KS road bike) | "Bike parts" listing first; links to the search page, not each listing; "not confirmed: adult bike" under "Meet every condition"; the site window searched ebay.com/amazon.com in $ | a113532, f171175, a1 8d2b02e; listing links likely glued card text (122f1c7) |
 | ru-winter-tyres | FAIL | one fit: used Nordman 5 set of 4, 25 051 ₽ (WB) | new 205/55 R16 tyres at 3 837-6 600 ₽ each (≈15-26 k for 4) on market.yandex were left "unconfirmed"; "205 55 16" sizes read as none | a113532 (set's cost from the price each, sizes as ads write them) |
 | ru-bike-week | FAIL | day's answer: «Велокомпьютер» 399 ₽ first, Kugoo V3 e-bike, Stels 230 5 000 ₽ (Нижний Новгород) | WB adult bikes 3 000-6 000 ₽ found on an earlier day were dropped (WB refused that day); a bike computer as a bike | bf4bfb6 (bike accessories), a113532 (confirmed only), c58aa0b (earlier good offers kept) |
+
+### batch 2 (tickets)
+| case | verdict | what it gave | why not a top agent's answer | fix |
+|---|---|---|---|---|
+| en-tickets-dbv-milan | FAIL | trip.com "Displayed flight fare … Dec 27/28" US$112 4h 45m; ways JU 723+JU 418 via BEG, OU 384+AZ 2092 via FCO | a round trip: no fare home (Dec 31/Jan 1) and no total; fares named by the model, not by flight | 277dcd9 (return trips both ways, total against the limit) |
+| ru-tickets-dbv-milan | FAIL | nothing on Dec 27–28; Ryanair €71 / Kiwi "от $94" for January; uniticket "EasyJet U2 2938 от 4 733 ₽" undated | no way back; exa.ai's dated itineraries not found this time (kupibilet, skyscanner refused) | 277dcd9 |
+| en-owner-tickets-dbv-tiv-dec | FAIL | 2 "fits": tickets.lv DBV–Krakow "from €33", Volotea Athens "€77 (return)"; August Ryanair fares | both "met" Dec 26–30 on the model's own words ("implied by context"); no real Dec 26–30 departures | 076dd67 (model-written dates: hedged or echoed ones are no evidence) |
+| ru-tickets-watch | FAIL (partly fixed) | both days DP 6843 1 694 ₽ and SU 1282 4 537 ₽ with travel.yandex links; train 130Х 3 238 ₽ twice | a train listed for a plane ticket; rasp names run together | c58aa0b (plane vs train), 122f1c7 (clean() spacing) |
