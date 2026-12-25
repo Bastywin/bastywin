@@ -1377,12 +1377,26 @@ export function codeChecked(cond: string, checks: Checks | undefined, isDate: (c
  * 2019 or newer (No)") and any "meets criteria: ..." part (it2 12-24: a Nissan Versa passed as a RAV4 because its
  * note said "Meets criteria: used Toyota RAV4 (No)"). What is left is what the model read off the page.
  */
-export function unechoed(note: string, conds: string[]): string {
+export function unechoed(note: string, conds: string[], checks?: Checks): string {
   let t = note.replace(/(?:meets?|matches|fits|соответств\p{L}*|подходит)\s*(?:all\s+|the\s+)?(?:criteria|conditions|requirements|услови\p{L}*|критери\p{L}*)?\s*:.*$/isu, ' ')
+  const own = new Set(ownFactConds(conds, checks).map((c) => c.trim().toLowerCase()))
   for (const c of conds) {
     if (c.trim().length < 3) continue
-    t = t.replace(new RegExp(`${c.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*(?:\\((?:yes|no|unknown|да|нет)\\))?`, 'giu'), ' ')
+    const esc = c.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    // the thing's own state or size is what a listing says of itself ("Б/у, цена 14 000 ₽"; it8 12-25: three used
+    // iPhones left "not confirmed: б/у"): taken out only with the model's verdict after it
+    t = own.has(c.trim().toLowerCase())
+      ? t.replace(new RegExp(`${esc}\\s*(?:\\((?:yes|no|unknown|да|нет)\\)|:\\s*(?:yes|no|unknown|да|нет)(?![\\p{L}]))`, 'giu'), ' ')
+      : t.replace(new RegExp(`${esc}\\s*(?:\\((?:yes|no|unknown|да|нет)\\))?`, 'giu'), ' ')
   }
   return t.replace(/\s+/g, ' ').trim()
+}
+
+const STATE_COND = /^(?:б\/у|бу|б\.у\.|used|new|brand new|pre-?owned|second-?hand|refurbished|нов\p{L}*|подержанн\p{L}*|восстановленн\p{L}*)$/iu
+
+/** The conditions that are the thing's own state or size, as a listing would write them of itself ("б/у", "128 ГБ"). */
+export function ownFactConds(conds: string[], checks?: Checks): string[] {
+  const specs = new Set((checks?.specs ?? []).map((s) => s.cond.trim().toLowerCase()))
+  return conds.filter((c) => STATE_COND.test(c.trim()) || specs.has(c.trim().toLowerCase()))
 }
 

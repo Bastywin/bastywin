@@ -194,6 +194,12 @@ describe('conditions the code checks (owner 12-24: his ticket task kept 1 result
     const note = 'Private Seller. Price: $3,400. Condition: unknown. Mileage: 99,000. Meets criteria: used Toyota RAV4 (No), 2019 or newer (No), under $22,000 (Yes)'
     expect(unechoed(note, must)).toBe('Private Seller. Price: $3,400. Condition: unknown. Mileage: 99,000.')
     expect(unechoed('2021 Toyota RAV4 LE, 41k miles, used Toyota RAV4 (yes)', must)).toBe('2021 Toyota RAV4 LE, 41k miles,')
+    // the thing's own state and size stay unless a verdict follows (it8 12-25: «Б/у, цена 14 000 ₽» lost its «Б/у»)
+    const phone = ['б/у iPhone 13 128 ГБ', '128 ГБ', 'б/у', 'до 30 000 рублей']
+    const pc = requestChecks('Куплю б/у iPhone 13 на 128 ГБ в Москве, недорого, до 30 000 рублей.', phone)
+    expect(unechoed('Б/у, цена 14 000 ₽', phone, pc)).toBe('Б/у, цена 14 000 ₽')
+    expect(unechoed('iPhone 13 128 ГБ, б/у (да), до 30 000 рублей (да)', phone, pc)).toBe('iPhone 13 128 ГБ, ,')
+    expect(codeVerdict('б/у', pc, isDateCond, [unechoed('Б/у, цена 14 000 ₽', phone, pc)], [], 'iPhone 13 128gb')).toBe('yes')
     const v = codeVerdict('used Toyota RAV4', requestChecks('Find me a used Toyota RAV4, 2019 or newer, under $22,000 near Denver', must), isDateCond, [], [], `Nissan Versa ${unechoed(note, must)}`)
     expect(v).toBe('no')
     // a price fact with no money sign is in the request's money (it2: "25,893" for a $22,000 limit)

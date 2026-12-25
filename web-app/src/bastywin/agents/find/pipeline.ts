@@ -721,7 +721,7 @@ export class FindRunner {
     }
     // the offer's own words as evidence: its name and what it is, never the model's reasons or words that only say
     // the request back ("Поиск билетов ... на 10 января" is no fare for January 10)
-    const what0 = unechoed(answer.what ?? '', must)
+    const what0 = unechoed(answer.what ?? '', must, checks)
     const said0 = [answer.name, what0].filter((x) => x && !echoes(x, run.brief.description)).join(' ')
     const said = must.map((m, i) => {
       // a price and a date are read off the offer and compared by code (owner 12-24: the model said "no" to real fares)
@@ -1021,7 +1021,7 @@ export class FindRunner {
       }
       const entryFacts = readFacts(p.fields ?? [], e.facts)
       // the list entry's note as the page has it: the model's own verdicts and the request written back taken out
-      const note0 = unechoed(e.note ?? '', must)
+      const note0 = unechoed(e.note ?? '', must, checks)
       const own = [name, note0 && !echoes(note0, run.brief.description) ? note0 : '', e.location ?? ''].join(' ')
       const said = must.map((m, i) => {
         const code = codeVerdict(m, checks, isDateCond, [factLine(entryFacts), own], [priceOf(entryFacts)?.value ?? '', note0, name], `${name} ${note0}`, '', pageAbout)
