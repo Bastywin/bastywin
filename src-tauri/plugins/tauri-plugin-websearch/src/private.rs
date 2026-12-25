@@ -512,8 +512,19 @@ fn re(pattern: &'static str) -> &'static Regex {
 }
 
 /// Text of an HTML fragment: tags removed, entities decoded, white space collapsed.
+/// A fragment's text. A tag that starts a cell or a line (div, span, td, br, li, p) leaves a space: a card built as
+/// one link of cells ("Казань</div><div>Победа", rasp.yandex.ru's rows) read "КазаньПобеда" (it6 12-24). A tag that
+/// may sit inside a word (b, em, strong, a search engine's highlight) and a comment leave nothing.
 pub fn clean(fragment: &str) -> String {
-    let no_tags = re(r"(?s)<[^>]*>").replace_all(fragment, "");
+    let inline = |name: &str| {
+        matches!(name.to_ascii_lowercase().as_str(), "b" | "i" | "em" | "strong" | "u" | "s" | "mark" | "sup" | "sub" | "wbr" | "small" | "abbr" | "font")
+    };
+    let no_tags = re(r"(?s)<!--.*?-->|<(/?)([a-zA-Z][a-zA-Z0-9-]*)?[^>]*>").replace_all(fragment, |c: &regex::Captures| {
+        match c.get(2) {
+            Some(name) if !inline(name.as_str()) => " ",
+            _ => "",
+        }
+    });
     let decoded = decode_entities(&no_tags);
     re(r"\s+").replace_all(decoded.trim(), " ").into_owned()
 }
@@ -782,6 +793,17 @@ pub fn fuse(lists: Vec<Vec<SearchResult>>, count: usize) -> Vec<SearchResult> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn a_card_of_cells_reads_as_words() {
+        assert_eq!(
+            super::clean("<a href=\"/thread\"><div>DP 6843 Москва — Казань</div><div>Победа</div><span>Boeing 737-800</span><div>Шереметьево</div></a>"),
+            "DP 6843 Москва — Казань Победа Boeing 737-800 Шереметьево"
+        );
+        assert_eq!(super::clean("Ka<b>zan</b> flights"), "Kazan flights");
+        assert_eq!(super::clean("$<!-- -->49"), "$49");
+        assert_eq!(super::clean("one<br/>two"), "one two");
+    }
 
     #[test]
     fn reads_a_page_in_its_own_character_set() {
