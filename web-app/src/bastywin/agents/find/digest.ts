@@ -119,6 +119,14 @@ export function offerDigest(
   if (fits.length) {
     out.push(ru ? `Подходят по всем условиям${must ? ` (${must})` : ''}: ${fits.length}. Сначала самые дешёвые:` : `Meet every condition${must ? ` (${must})` : ''}: ${fits.length}. Cheapest first:`)
     out.push(...fits.slice(0, 5).map(line))
+    // a trip: the quickest fitting one too, when the cheapest five all take longer (it6 12-24 en-flight-watch: 18-27 h
+    // connections ranked by price only)
+    if (p.checks?.trip) {
+      const shown = fits.slice(0, 5)
+      const quick = fits.filter((l) => longest(l) < Infinity).sort((a, b) => longest(a) - longest(b) || cost(a) - cost(b))[0]
+      if (quick && !shown.includes(quick) && longest(quick) < Math.min(...shown.map(longest)))
+        out.push(`${ru ? 'Быстрее всего' : 'Quickest'}: ${line(quick, 0).replace(/^1\. /, '')}`)
+    }
   } else {
     out.push(ru ? `Ничего не выполняет все условия${must ? ` (${must})` : ''}.` : `Nothing meets every condition${must ? ` (${must})` : ''}.`)
   }
@@ -130,8 +138,18 @@ export function offerDigest(
     out.push(ru ? 'Как можно добраться в эти дни (цены на странице нет — проверьте у перевозчика):' : 'Ways to make the trip on your dates (the page shows no fare; check with the airline):')
     out.push(...ways.slice(0, 5).map((l, i) => `${i + 1}. ${l.name.trim()}${l.what ? ` · ${ownWords(l.what, l.name) || l.what.slice(0, 120)}` : ''} — ${l.url}`))
   }
-  if (!fits.length && unsure.length) {
-    out.push(ru ? 'Ближайшие, но страница не подтверждает всё:' : 'Closest, but the page does not confirm everything:')
+  // few fit: the closest ones too, with what their page does not say (it6 12-24: RAV4s in Longmont and Loveland, CO,
+  // a town code does not place, are near Denver)
+  if (fits.length < 3 && unsure.length) {
+    out.push(
+      fits.length
+        ? ru
+          ? 'Ещё близкие, но страница подтверждает не всё:'
+          : 'Also close, but the page does not confirm everything:'
+        : ru
+          ? 'Ближайшие, но страница не подтверждает всё:'
+          : 'Closest, but the page does not confirm everything:'
+    )
     out.push(...unsure.slice(0, 3).map(line))
   }
   // the sites that showed a block page are not covered: the answer says so (it5 12-24: Avito refused the visit and the

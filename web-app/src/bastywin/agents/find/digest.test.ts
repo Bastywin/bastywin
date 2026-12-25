@@ -181,3 +181,38 @@ describe('firms are answered by code (it6 12-24: the model said none met every c
     expect(lines.at(-1)).toBe('Searches: 12, pages read: 115.')
   })
 })
+
+describe('the quickest trip and the close ones (it6 12-24: 18-27 h connections ranked by price only)', () => {
+  const trip = { must: ['January 10'], checks: { trip: { from: ['New York'], to: ['Miami'] }, dates: { from: '01-10', to: '01-10', text: 'January 10' } } } as unknown as Profile
+  const fare = (name: string, price: string, dur: string, extra: Partial<Lead> = {}) =>
+    lead(name, price, 80, `https://kiwi.example/${encodeURIComponent(name)}`, { facts: [{ label: 'price', value: price }, { label: 'flight', value: `10.01, ${dur}` }], ...extra })
+  it('adds the quickest fit when the cheapest five all take longer', () => {
+    const text = offerDigest(
+      trip,
+      [
+        fare('Frontier EWR→MIA 11:30–15:21', '157 €', '27h 51m'),
+        fare('Frontier LGA→MIA 20:55–10:29', '157 €', '13h 34m'),
+        fare('Frontier LGA→MIA 20:38–13:38', '159 €', '17h'),
+        fare('JetBlue JFK→MIA 16:35–13:38', '165 €', '21h 3m'),
+        fare('Frontier EWR→MIA 22:24–13:38', '174 €', '15h 14m'),
+        fare('American LGA→MIA 07:00–10:12', '189 €', '3h 12m'),
+      ],
+      { ru: false, good: 60, queries: 3, pages: 9 }
+    )
+    expect(text).toMatch(/^Quickest: American LGA→MIA 07:00–10:12 — 189 €/m)
+  })
+  it('no quickest line when a shown one is already the quickest', () => {
+    const text = offerDigest(trip, [fare('Frontier EWR→MIA 06:03–09:10', '107 €', '3h 7m'), fare('American LGA→MIA 07:00–10:12', '189 €', '3h 12m')], { ru: false, good: 60, queries: 3, pages: 9 })
+    expect(text).not.toContain('Quickest')
+  })
+  it('with fewer than three fits, the close ones follow', () => {
+    const car = { must: ['near Denver'] } as Profile
+    const text = offerDigest(
+      car,
+      [lead('2019 Toyota RAV4 LE', '$15,999', 64, 'https://carsforsale.example/1'), lead('2021 Toyota RAV4', '$19,819', 50, 'https://cargurus.example/2', { unknown: ['near Denver'] })],
+      { ru: false, good: 60, queries: 3, pages: 9 }
+    )
+    expect(text).toContain('Also close, but the page does not confirm everything:')
+    expect(text).toContain('not confirmed: near Denver — https://cargurus.example/2')
+  })
+})
