@@ -103,6 +103,16 @@ export function shopsNotRead(line: string): string[] {
   return [...m[1].matchAll(/(?:^|;\s*)([a-z0-9-]+(?:\.[a-z0-9-]+)+)(?=:)/gi)].map((x) => x[1].toLowerCase())
 }
 
+/**
+ * One itinerary at two near prices: a name with its departure and arrival times ("Frontier Airlines: EWR→MIA
+ * 06:03–16:18") and prices within 3% are one flight sold twice (it6 12-24: Kiwi listed it at 113 € and 114 €, and the
+ * answer gave it two lines). Fares without times, or further apart, are two offers (two Delta fares, two classes).
+ */
+export function sameFare(name: string, a: number, b: number): boolean {
+  if (!/\d{1,2}:\d{2}\s*(?:[–—-]|→)\s*\d{1,2}:\d{2}/.test(name)) return false
+  return Math.abs(a - b) <= Math.max(1, Math.min(a, b) * 0.03)
+}
+
 export class FindRunner {
   private lastSearch = 0
   /** Sites whose pages came back as a block page in this run: not asked again. */
@@ -1018,8 +1028,12 @@ export class FindRunner {
     const existing = (await this.deps.store.getLead(this.runId, r.key)) ?? (await this.sameName(run, r.name, r.location, r.facts))
     const best = existing && existing.fit > r.fit ? existing : undefined
     const now = this.deps.now()
+    // one itinerary sold twice today at a near price (Kiwi's 113 € and 114 €): the cheaper stays, no price change
+    const twinPrice = existing && existing.key !== r.key ? priceOf(existing.facts)?.price : undefined
+    const cheaperKept =
+      twinPrice !== undefined && twinPrice < (priceOf(r.facts)?.price ?? 0) && (existing!.seenAt ?? existing!.foundAt) >= (run.schedule?.sessionStart ?? 0)
     // a daily task sees the same offer again: a fact that changed (a price) keeps its earlier value
-    const factsNow = (r.facts ?? []).some((f) => f.value) ? r.facts : undefined
+    const factsNow = cheaperKept ? existing!.facts : (r.facts ?? []).some((f) => f.value) ? r.facts : undefined
     const changed =
       existing?.facts && factsNow && factsNow.some((f) => f.value && existing.facts!.some((o) => o.label === f.label && o.value && o.value !== f.value))
     const history = changed ? [...(existing!.history ?? []), { at: existing!.seenAt ?? existing!.foundAt, facts: existing!.facts! }].slice(-14) : existing?.history
@@ -1068,6 +1082,7 @@ export class FindRunner {
    * (12-23 run: 21 trains of the daily Moscow-Kazan route came twice).
    */
   private async sameName(run: Run, name: string, location: string, facts?: Lead['facts']): Promise<Lead | undefined> {
+    // (an itinerary named with its times is one flight at two near prices: see sameFare)
     const n = firmName(name)
     if (n.length < 4) return undefined
     const town = townKey(location)
@@ -1076,7 +1091,7 @@ export class FindRunner {
     for (const l of await this.deps.store.leads(this.runId)) {
       if (firmName(l.name) !== n) continue
       const lp = price === undefined ? undefined : priceOf(l.facts)?.price
-      if (price !== undefined && lp !== undefined && lp !== price) continue
+      if (price !== undefined && lp !== undefined && lp !== price && !sameFare(name, price, lp)) continue
       if (route) return l
       const lt = townKey(l.location)
       if (!town || !lt || lt === town) return l

@@ -3,7 +3,7 @@ import { MemoryStore } from '../leads/memoryStore'
 import { looksLikeList, newRun, urlKey, type Deps } from '../leads/pipeline'
 import type { Prompt } from '../leads/prompts'
 import type { Hit } from '../leads/types'
-import { FindRunner, GOOD_FIT, lookupQuery, offerName, shopsNotRead, townKey } from './pipeline'
+import { FindRunner, GOOD_FIT, lookupQuery, offerName, shopsNotRead, townKey, sameFare } from './pipeline'
 import { placeOf } from '../leads/pipeline'
 import { aboutPlan, asPlan, marketOf, namedMarkets, otherMarket, doubtfulNo, focusText, isDateCond, isRoute, isPreference, latinNames, priceNumber, priceOf, seedQueries, wantsToBuy, allowedOnly } from './prompts'
 import { nextDaily, parseAt } from './schedule'
@@ -674,5 +674,15 @@ describe('it6 12-24 en-bike-week: US eBay bikes for Manchester', () => {
     expect(otherMarket(bike, ['Manchester'], 'https://www.gumtree.com/p/bicycles/x', '£60', 'Manchester')).toBeUndefined()
     // a trip between two countries has no one home
     expect(otherMarket('Flights from London to Moscow under £200', ['London', 'Moscow'], 'https://x.com', '₽9 000', 'Moscow')).toBeUndefined()
+  })
+})
+
+describe('one itinerary sold twice at a near price (it6 12-24: Kiwi\'s 113 € and 114 € Frontier EWR→MIA as two lines)', () => {
+  it('a timed itinerary within 3% is one; without times or further apart, two', () => {
+    expect(sameFare('Frontier Airlines: EWR→MIA 06:03–16:18', 113, 114)).toBe(true)
+    expect(sameFare('JetBlue Airways + Frontier Airlines: JFK→MIA 16:35–13:38', 165, 166)).toBe(true)
+    expect(sameFare('Frontier Airlines: EWR→MIA 06:03–13:38', 107, 113)).toBe(false)
+    expect(sameFare('Delta', 199, 201)).toBe(false)
+    expect(sameFare('Ласточка 752', 3100, 3150)).toBe(false)
   })
 })
