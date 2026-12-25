@@ -20,7 +20,7 @@ import { redditAge } from '../leads/clients'
 import type { Candidate, Contact, Hit, Lead, Profile, Run, RunEvent } from '../leads/types'
 import { aboutPlan, anglesPrompt, asPlan, doubtfulNo, focusText, isRoute, isDateCond, isRu, otherMarket, offerMust, planWords, wantsToBuy, listPrompt, moneyIn, readFacts, placeQueries, planPrompt, priceOf, resultPrompt, seedQueries, summaryPrompt, triagePrompt, withPrice } from './prompts'
 import { nextDaily } from './schedule'
-import { backChecks, serviceOffer, pickupNear, checkNear, checkAudience, checkDates, checkPrice, checkTrip, codeChecked, codeVerdict, echoes, isBack, isPriceCond, partName, routeInUrl, unechoed, type Checks, type Verdict } from './conditions'
+import { backChecks, serviceOffer, pickupNear, checkNear, isUsed, checkAudience, checkDates, checkPrice, checkTrip, codeChecked, codeVerdict, echoes, isBack, isPriceCond, partName, routeInUrl, unechoed, type Checks, type Verdict } from './conditions'
 import { blockPage, botPageQuery, queryKey, uselessQuery } from './queries'
 import { firmsDigest, oddPrice, offerDigest } from './digest'
 import { entryLink } from './links'
@@ -817,7 +817,8 @@ export class FindRunner {
       if (abroad) return `a shop in another country (${abroad})`
       if (partName(l.name, run.brief.description)) return 'a part or an accessory, not the thing'
       const pickup = c.trip || c.near ? undefined : pickupNear(run.brief.description, p.areas)
-      if (pickup && checkNear(pickup, `${l.name} ${l.location ?? ''}`) === 'no') return 'in another town, collected in person'
+      const near = pickup ? checkNear(pickup, `${l.name} ${l.location ?? ''}`) : undefined
+      if (near === 'no') return 'in another town, collected in person'
       // who it is for, asked or not among the conditions ("an adult bike" may be the plan's item, not a condition)
       if (c.audience && checkAudience(c.audience, `${l.name} ${own}`) === 'no') return `not ${c.audience.cond}`
       const said: Record<string, Verdict | undefined> = {}
@@ -831,6 +832,9 @@ export class FindRunner {
       const who = c.audience ? checkAudience(c.audience, `${l.name} ${own}`) : undefined
       const open = Object.keys(said).filter((m) => said[m] === 'unknown' && (codeChecked(m, c, isDateCond) || m === c.audience?.cond))
       if (c.audience && who === 'unknown' && !open.includes(c.audience.cond)) open.push(c.audience.cond)
+      // a used thing collected in person that names no town: below the ones in the place (it8 12-25: eBay's UK-wide
+      // auctions at fit 70-85 over the Marple, Bolton and Swinton bikes at 64)
+      if (pickup && near === 'unknown' && isUsed(`${l.name} ${l.what}`)) open.push(pickup.cond)
       const met = Object.keys(said).filter((m) => said[m] === 'yes')
       const marks = { meets: met, unknown: open.length ? open : undefined, ...(open.length ? { fit: Math.min(l.fit, FIND_LIMITS.minFit) } : {}) }
       const coded = routeInUrl(l.url)

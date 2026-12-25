@@ -617,6 +617,12 @@ describe('a shop in another country (12-23 run: a Bosch dishwasher in Kazan gave
     expect(otherMarket(ru, ['Казань'], 'https://www.bosch-home.com/kz/ru/product/x', '349 990,00 ₸', 'Казань')).toBe('kz')
     expect(otherMarket(ru, ['Казань'], 'https://www.teono.by/dishwasher/bosch/x', '2 743,09 р.руб.', 'Минск')).toBe('by')
     expect(otherMarket(ru, ['Казань'], 'https://market.yandex.ru/card/x', '', 'Казань')).toBeUndefined()
+    // sent from abroad through a UK shop (it8 12-25)
+    const mcr = 'an adult bike, used is fine, in Manchester, under £80'
+    expect(otherMarket(mcr, ['Manchester'], 'https://www.ebay.co.uk/itm/1', '65.86 £', 'from United States')).toBe('us')
+    expect(otherMarket(mcr, ['Manchester'], 'https://www.ebay.co.uk/itm/2', '7.89 £', 'from China')).toBe('china')
+    expect(otherMarket(mcr, ['Manchester'], 'https://www.ebay.co.uk/itm/3', '20 £', 'from United Kingdom')).toBeUndefined()
+    expect(otherMarket(mcr, ['Manchester'], 'https://www.ebay.co.uk/itm/4', '20 £', 'Collection from Eltham')).toBeUndefined()
     expect(otherMarket(ru, ['Казань'], 'https://www.avito.ru/kazan?q=x', '25 000 ₽', 'Площадь Тукая')).toBeUndefined()
     // a trip to Almaty is priced in tenge, a flat in Minsk is in Belarus
     expect(otherMarket('Билет на самолёт Москва — Алматы на 10 января', ['Москва', 'Алматы'], 'https://aviasales.kz/x', '45 000 ₸', '')).toBeUndefined()

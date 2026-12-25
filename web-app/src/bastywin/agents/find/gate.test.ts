@@ -262,6 +262,12 @@ describe('a site window\'s row leaves open what it does not say (it8 12-25: WB\'
         await s.putLead({ ...row('adult', "Men's Adult Apollo Mountain Bike", '£18', 'Manchester'), runId: run.id })
         await s.putLead({ ...row('pads', '8 Pcs Disc Brake Pads for Mountain Bike Cycling', '£7.89'), runId: run.id })
         await s.putLead({ ...row('bristol', 'Apollo Slant Adult Mountain Bike Red - Bristol', '£20', 'Bristol'), runId: run.id })
+        await s.putLead({ ...row('usa', 'Huffy Rock Creek 26 inch Adult Mountain Bike - 56301P7 (Blue)', '£68.61', 'from United States'), runId: run.id })
+        await s.putLead({ ...row('israel', 'Unisex BMX MTB Racing Adult Mountain Bike', '£22.81', 'from Israel'), runId: run.id })
+        await s.putLead({ ...row('frame', 'Carrera Hellcat 29 Large Adult Mountain bike frame', '£25.71'), runId: run.id })
+        await s.putLead({ ...row('seat', 'Bike Buddy Adult Rated Passenger Seat - For 14mm Axles', '£52.25'), runId: run.id })
+        await s.putLead({ ...row('auction', 'Used Adult Mountain Bike', '£38.21'), what: 'ebay.co.uk · used', runId: run.id })
+        await s.putLead({ ...row('marple', 'Adult Puch Alu City Bike, used', '£60', 'Marple, Manchester'), what: 'used', runId: run.id })
       },
       end: async () => undefined,
     }
@@ -289,6 +295,14 @@ describe('a site window\'s row leaves open what it does not say (it8 12-25: WB\'
     expect(by('adult')!.fit).toBeGreaterThanOrEqual(GOOD_FIT)
     expect(by('mtb')!.fit).toBeLessThan(GOOD_FIT)
     expect(by('mtb')!.unknown?.join(' ')).toMatch(/adult/)
+    // sent from abroad, a part named last, a used one with no town (it8 12-25)
+    expect(by('usa')).toBeUndefined()
+    expect(by('israel')).toBeUndefined()
+    expect(by('frame')).toBeUndefined()
+    expect(by('seat')).toBeUndefined()
+    expect(by('auction')!.fit).toBeLessThan(GOOD_FIT)
+    expect(by('auction')!.unknown?.join(' ')).toMatch(/Manchester/)
+    expect(by('marple')!.fit).toBeGreaterThanOrEqual(GOOD_FIT)
   })
 })
 

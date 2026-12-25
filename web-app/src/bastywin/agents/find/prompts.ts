@@ -1,4 +1,4 @@
-import { citiesOf, isPlace, searchPlaces } from '../leads/places'
+import { citiesOf, isCountry, isPlace, searchPlaces } from '../leads/places'
 import type { Prompt } from '../leads/prompts'
 import type { Brief, Hit, Lead, Profile } from '../leads/types'
 import { dayText, requestChecks, requestTrip, serviceKind, withChecks } from './conditions'
@@ -776,6 +776,14 @@ export function namedMarkets(text: string): Set<string> {
 
 /** The country a shop is in, by its address, the money of its price or the town it gives; undefined when not shown. */
 export function marketOf(url: string, price: string, location: string): string | undefined {
+  // sent from another country through the shop: eBay UK's "from United States", "from China" (it8 12-25: US, Israeli
+  // and Chinese listings kept as Manchester bikes by the ebay.co.uk address)
+  const from = location.match(/(?:^|[\s,])(?:ships\s+from|from|из)\s+([^,;()]+)$/i)?.[1]?.trim()
+  if (from) {
+    const named = [...namedMarkets(from)]
+    if (named.length === 1) return named[0]
+    if (isCountry(from)) return from.toLowerCase()
+  }
   try {
     const u = new URL(url)
     const tld = u.hostname.toLowerCase().split('.').pop() ?? ''

@@ -604,9 +604,22 @@ function componentHead(name: string): string | undefined {
   return words.find((w) => COMPONENT.test(w.replace(/[^\p{L}]/gu, '')))
 }
 
+// a part or accessory named last, after the thing ("Carrera Hellcat 29 Large Mountain bike frame", "Bike Buddy Adult
+// Rated Passenger Seat - For 14mm Axles": it8 12-25, both among adult bikes): the last word of the name's first part
+const TAIL_PART =
+  /^(?:frames?|seats?|saddles?|gloves?|helmets?|locks?|pumps?|lights?|racks?|bags?|stands?|mudguards?|bells?|baskets?|carriers?|trailers?|covers?|cases?|chargers?|cables?|tyres?|tires?|tubes?|pedals?|chains?|wheels?|grips?|brakes?|pads?|forks?|parts?|kits?|mounts?|holders?|bottles?|cages?)$/i
+function tailPart(name: string): string | undefined {
+  const words = name.split(/\s[-–—|]\s|,|\(/)[0].match(/\p{L}+/gu) ?? []
+  const last = words.at(-1)
+  // "bike with helmet" is a bike with something more
+  if (words.length < 2 || !last || !TAIL_PART.test(last) || /^(?:with|and|plus|incl|including|inc)$/i.test(words.at(-2)!)) return undefined
+  return last
+}
+
 export function partName(name: string, request: string): string | undefined {
-  const head = componentHead(name)
-  if (head && !request.toLowerCase().includes(head.toLowerCase().replace(/[^\p{L}]/gu, '').slice(0, 4))) return head
+  const head = componentHead(name) ?? tailPart(name)
+  const same = (t: string) => t.toLowerCase().replace(/tire/g, 'tyre')
+  if (head && !same(request).includes(same(head).replace(/[^\p{L}]/gu, '').slice(0, 4))) return head
   const m = name.match(PART)
   if (!m) return undefined
   const word = m[0].toLowerCase()
@@ -761,6 +774,8 @@ export function checkAudience(a: Audience, text: string): Verdict {
 
 const USED = /(?<![\p{L}])(?:б\s?\/\s?у|б\.у\.|бу|подержан\p{L}*|с пробегом|бывш\p{L}*\s+в\s+употреблении|used|pre-?owned|second-?hand|refurbished|восстановлен\p{L}*|как нов\p{L}*|like new|в (?:отличном|хорошем|идеальном) состоянии)(?![\p{L}])/iu
 const NEW = /(?<![\p{L}])(?:нов(?:ый|ая|ое|ые|ую|ого)(?!\s+год)|brand[- ]new|new in box|sealed|запечатан\p{L}*|в упаковке)(?![\p{L}])|[(:]\s*new(?![\p{L}])/iu
+/** A used thing by its own words ("ebay.co.uk · used", "б/у комплект"). */
+export const isUsed = (text: string) => USED.test(text)
 const USED_ASK = /(?<![\p{L}])(?:б\s?\/\s?у|подержан\p{L}*|с пробегом|used|pre-?owned|second-?hand)(?![\p{L}])/iu
 const NEW_ASK = /(?<![\p{L}])(?:нов(?:ый|ая|ое|ые|ую)(?!\s+год)|brand[- ]new)(?![\p{L}])/iu
 

@@ -212,6 +212,13 @@ describe('conditions the code checks (owner 12-24: his ticket task kept 1 result
     expect(partName('2021 Toyota RAV4 XLE AWD', rav)).toBeUndefined()
     expect(partName('Чехлы на сиденья Toyota RAV4', 'Куплю б/у Toyota RAV4')).toBeTruthy()
     expect(partName('Зимние шины 205/55 R16 на дисках', 'Нужны зимние шины 205/55 R16, комплект')).toBeUndefined()
+    // a part named last, after the thing (it8 12-25)
+    const bike = 'an adult bike, used is fine, in Manchester, under £80'
+    expect(partName('Carrera Hellcat 29 Large Mountain bike frame', bike)).toBe('frame')
+    expect(partName('Bike Buddy Adult Rated Passenger Seat - For 14mm Axles', bike)).toBe('Seat')
+    expect(partName('Huffy Rock Creek 26 inch Mountain Bike - 56301P7 (Blue)', bike)).toBeUndefined()
+    expect(partName('Adult mountain bike with lights', bike)).toBeUndefined()
+    expect(partName('Michelin Alpin 6 205/55 R16 winter tyres', 'winter tires 205/55 R16 near Denver')).toBeUndefined()
     expect(partName('Seat covers for RAV4', 'seat covers for a Toyota RAV4')).toBeUndefined()
     // a route in airport or city codes (it3: aviasales' Kazan → Moscow page kept for Moscow → Kazan)
     const mk = { from: ['Москва'], to: ['Казань'] }
