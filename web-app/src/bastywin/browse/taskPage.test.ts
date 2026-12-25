@@ -214,6 +214,18 @@ describe('a page\'s own links: one per address (it6 12-24)', () => {
     expect(links.at(-1)!.url).toBe('https://shop.by/item/79')
     expect(links.some((l) => l.url.includes('other.by'))).toBe(false)
   })
+
+  it('past 80 addresses the item-like ones go first: a list page\'s menu does not crowd out its ads (it10 en-bike-week)', () => {
+    const menu = Array.from({ length: 90 }, (_, i) => ({ href: `https://www.gumtree.com/for-sale/cat${i}`, text: `Category ${String.fromCharCode(65 + (i % 26))}` }))
+    const ads = Array.from({ length: 10 }, (_, i) => ({ href: `https://www.gumtree.com/p/bikes/road-bike-${i}/14${i}`, text: `Raleigh road bike £1${i}0` }))
+    const links = ownLinks([...menu, ...ads], 'https://www.gumtree.com/for-sale/bikes/manchester')
+    expect(links).toHaveLength(80)
+    expect(ads.every((a) => links.some((l) => l.url === a.href))).toBe(true)          // every ad kept
+    expect(links.slice(0, 70).every((l) => l.url.includes('/for-sale/cat'))).toBe(true)   // the page's order stays
+    expect(links.at(-1)!.url).toBe(ads.at(-1)!.href)
+    const few = ownLinks([...menu.slice(0, 5), ...ads.slice(0, 2)], 'https://www.gumtree.com/')
+    expect(few.map((l) => l.url)).toEqual([...menu.slice(0, 5), ...ads.slice(0, 2)].map((l) => l.href))   // under the cap: as before
+  })
 })
 
 

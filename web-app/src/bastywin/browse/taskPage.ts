@@ -429,19 +429,30 @@ export function contactLines(p: Pick<TaskPage, 'contacts' | 'address' | 'form' |
 /**
  * The page's links to its own site, one per address (it6 12-24: a shop card links its page three times - the picture
  * with no text, a badge, the name - so 80 href|text pairs covered about 26 products): the words of every link to the
- * same address are merged, and 80 addresses are kept.
+ * same address are merged, and 80 addresses are kept (item-like ones first when there are more, see below).
  */
 export function ownLinks(links: Array<{ href: string; text: string }>, final: string, max = 80): Array<{ url: string; text: string }> {
   const by = new Map<string, string[]>()
   for (const l of links) {
     if (!/^https?:/.test(l.href) || !sameHost(l.href, final)) continue
-    const words = by.get(l.href) ?? (by.size < max ? [] : undefined)
-    if (!words) continue
+    const words = by.get(l.href) ?? []
     const t = (l.text || '').trim()
     if (t && !words.some((w) => w === t || w.includes(t))) words.push(t)
     by.set(l.href, words)
   }
-  return [...by].map(([url, words]) => ({ url, text: words.join(' · ').slice(0, 280) }))
+  const all = [...by].map(([url, words]) => ({ url, text: words.join(' · ').slice(0, 280) }))
+  if (all.length <= max) return all
+  // (it10 12-25 en-bike-week: a list page's menu - one- and two-word category links - came first in the page and took
+  // all 80 places, so its ~10 ads had no link of their own and their rows kept the search page) past the cap the
+  // item-like addresses go first - 3+ words or a number in the text, or a path deeper than 2 segments - each group in
+  // the page's order, and the kept ones stay in the page's order
+  const itemLike = (l: { url: string; text: string }) => {
+    let depth = 0
+    try { depth = new URL(l.url).pathname.split('/').filter(Boolean).length } catch { /* not a URL: depth 0 */ }
+    return (l.text.match(/[\p{L}\p{N}][\p{L}\p{N}'’.-]*/gu) ?? []).length >= 3 || /\p{N}/u.test(l.text) || depth > 2
+  }
+  const keep = new Set([...all.filter(itemLike), ...all.filter((l) => !itemLike(l))].slice(0, max).map((l) => l.url))
+  return all.filter((l) => keep.has(l.url))
 }
 
 export function pageContent(p: Omit<TaskPage, 'content' | 'links'>, lang: 'en' | 'ru'): string {
