@@ -412,3 +412,12 @@ asked currency, bicycle = bike, helmet = accessory), a113532.
 | en-flight-watch | PASS | 18 fares on Jan 10: Frontier €91 (11:44–16:27), American EWR/JFK→MIA 182 € direct (3h 15m), "13 more, longer"; Delta/AA on easemytrip as "may fit"; Frontier €83–86 under other dates; no flight twice (was: Frontier 109/110 €) | — | — |
 
 ### it10 by hand: 19 of 20 PASS or PASS with notes (batch 1: 4/4, batch 2 tickets: 3/4, batch 3: 4/4, batch 4: 4/4, batch 5: 4/4); it9 16/20, it8 14/20, it7 10/20. FAIL: ru-tickets-watch (the 10 January fare inside a 28 December row; fixed 1e2f71b). it11 started 11:24 UTC 12-25 at 6857e39 + a1 bda68f9 (18 commits since 646cce3). Plateau needs it11 at 18+ with its FAILs down to the model's limits.
+
+## it11 (6857e39 + a1 bda68f9: 18 commits since it10's 646cce3), started 11:24 UTC 12-25, BW_DIRECT=1, 20 cases, par 4
+### batch 1 (shopping)
+| case | verdict | what it gave | why not a top agent's answer | fix |
+|---|---|---|---|---|
+| ru-winter-tyres | PASS with notes | 26 sets of 205/55 R16 priced each and for four: MIRAGE MR-W662 ≈ 16 500 ₽, ATTAR W01 ≈ 16 788 ₽, Белшина, Cordiant (market.yandex.ru cards) | the same tyres again under "may fit" from the category page; no used sets (Avito, drom not reached) | 24a9bfd (one offer from its card and a category page listed once) |
+| ru-buy-dishwasher | PASS | 22 Bosch 45 cm from 40 703 ₽ (WB SPV2IKX10E), each its own card link | — | — |
+| ru-bike-week | PASS with notes | 9 meeting everything: Fuhsi 3 900 ₽ (komissionki), WB Stels 4 350 ₽, Stels 230 5 000 ₽ in Nizhny (vkupiprodai); no transistors or puppies | the Stels 230 ad twice («Велосипед стелс 230…» and «стелс 230…»); a Kugoo e-bike at 5 000 ₽ among bikes | 065af89 (a name with a word more is one ad) |
+| en-bike-week | PASS with notes | 27 under £80 in Manchester: KS road bike £40, 2 bicycles £40 (Salford), Ladies Reebok Paris £45 (Egerton) | "Ladies Reebok Paris" £45 twice (Manchester and Egerton); names cut by the model ("s cycling road bike"); list rows still carry the search page's link | 065af89 (sameName by the asked town); a1 30a2f80 is in, rows still without ad links: to check |
