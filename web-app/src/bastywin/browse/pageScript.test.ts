@@ -102,3 +102,12 @@ describe('page script', () => {
     expect(decodeResult<{ a: number }>({ a: 1 })).toEqual({ a: 1 })
   })
 })
+
+describe('a clock time is never part of a word (12-25, it9 ru-tickets-watch)', () => {
+  it('cells with no space between them read apart', () => {
+    document.body.innerHTML = '<div class="row"><span>9:40</span><span>Внуково</span> - <span>18:00</span><span>Казань</span></div><p>Open 10:00am, ratio 3:1</p>'
+    const s = run<Snapshot>(pageCall('snapshot'))
+    expect(s.text).toContain('9:40 Внуково - 18:00 Казань')
+    expect(s.text).toContain('ratio 3:1')
+  })
+})

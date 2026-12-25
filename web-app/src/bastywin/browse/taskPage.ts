@@ -175,6 +175,9 @@ export function departuresExtract(doc: Document): { items: Array<{ times: string
   const NUM = String.raw`(?:\d{1,3}(?:[    .,]\d{3})+(?:\s?[.,]\d{1,2})?|\d+(?:\s?[.,]\d{1,2})?)`
   const PRICE = new RegExp(String.raw`(?:${CUR}\s?${NUM})|(?:${NUM}\s?${CUR})`)
   const TIME = /(?<![\d:])(?:[01]?\d|2[0-3]):[0-5]\d(?![\d:])/g
+  // (12-25, it9) "<b>9:40</b>Внуково": a clock time is never part of a word
+  const apart = (s: string) =>
+    s.replace(/((?<![\d:])(?:[01]?\d|2[0-3]):[0-5]\d)(?=\p{L})/gu, '$1 ').replace(/(?<=\p{L})((?:[01]?\d|2[0-3]):[0-5]\d(?![\d:]))/gu, ' $1')
   const body = doc.body
   if (!body) return { items: [] }
   // (it6 12-24) a row's words as a person reads them: its cells apart. textContent ran the cells together
@@ -192,7 +195,7 @@ export function departuresExtract(doc: Document): { items: Array<{ times: string
   const ok = (el: Element) => {
     if (/^(SCRIPT|STYLE|NOSCRIPT|SVG|SELECT|OPTION|HEAD)$/i.test(el.tagName)) return false
     // run together, "Boeing 737-800" + "07:05" read "737-80007:05" and the time was not seen
-    const t = clean(words(el))
+    const t = apart(clean(words(el)))
     return t.length >= 10 && t.length <= 700 && (t.match(TIME) || []).length >= 2 && PRICE.test(t)
   }
   const found = Array.from(body.querySelectorAll('*')).filter(ok)
@@ -204,7 +207,7 @@ export function departuresExtract(doc: Document): { items: Array<{ times: string
     .filter((el) => (counts.get(sig(el)) || 0) >= 2)
     .slice(0, 80)
     .map((el) => {
-      const t = clean(words(el))
+      const t = apart(clean(words(el)))
       const a = (el.closest('a[href]') || el.querySelector('a[href]')) as HTMLAnchorElement | null
       return { times: (t.match(TIME) || []).slice(0, 2), price: (PRICE.exec(t) || [''])[0], text: t.slice(0, 240), link: a ? a.href : '' }
     })

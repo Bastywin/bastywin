@@ -149,3 +149,47 @@ export function parseDates(text: string, today = new Date()): TripDates {
   const backAlso = (back && abs[1]?.date === back ? abs[1]?.also ?? [] : []).map(isoDay)
   return { out: out ? isoDay(out) : undefined, back: back ? isoDay(back) : undefined, ...(outAlso.length ? { outAlso } : {}), ...(backAlso.length ? { backAlso } : {}) }
 }
+
+// (12-25, it9 ru-tickets-watch: avia.tutu.ru/f/ "Икар EO 63 16:10 Шереметьево 17:45 Казань сб": the board lists "дни
+// недели, в которые авиакомпании … осуществляют полёты") the weekdays a flight or bus runs on, when a row lists them
+// and no calendar date of its own. false = it does not run that day (the day is ruled out); true = the weekday
+// matches (the date itself is still not confirmed); undefined = the row lists no weekdays, or its weekday belongs to a
+// date it shows ("24 января, вс").
+const RU_WD = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб']
+const EN_WD = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
+const RU_STEM = ['воскресен', 'понедельн', 'вторн', 'сред', 'четверг', 'пятниц', 'суббот']
+const EN_FULL = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']
+const CAL_DATE =
+  /\d{4}-\d{2}-\d{2}|(?<![\d:])\d{1,2}[./]\d{1,2}(?![\d:])|(?<!\d)\d{1,2}\s+(?:янв|фев|мар|апр|ма[йя]|июн|июл|авг|сен|окт|ноя|дек|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|(?<!\p{L})(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\p{L}*\.?\s+\d{1,2}(?!\d)/iu
+
+export function runsOn(text: string, isoDate: string): boolean | undefined {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate)
+  if (!m || !text) return undefined
+  if (CAL_DATE.test(text)) return undefined
+  const day = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))).getUTCDay()
+  if (/(?<!\p{L})(?:ежедневно|каждый день|daily|every day)(?!\p{L})/iu.test(text)) return true
+  const days = new Set<number>()
+  const tok = String.raw`(?:${RU_WD.join('|')}|${EN_WD.join('|')})`
+  // ranges first: "пн-пт", "Mon–Fri"
+  let rest = text.replace(new RegExp(String.raw`(?<!\p{L})(${tok})\.?\s*[-–—]\s*(${tok})\.?(?!\p{L})`, 'giu'), (_, a: string, b: string) => {
+    const i = (x: string) => Math.max(RU_WD.indexOf(x.toLowerCase()), EN_WD.indexOf(x.toLowerCase()))
+    for (let k = i(a), n = 0; n < 7; k = (k + 1) % 7, n++) {
+      days.add(k)
+      if (k === i(b)) break
+    }
+    return ' '
+  })
+  const ru = [...rest.matchAll(new RegExp(String.raw`(?<!\p{L})(${RU_WD.join('|')})\.?(?!\p{L})`, 'giu'))].map((x) => RU_WD.indexOf(x[1].toLowerCase()))
+  // an English abbreviation alone may be a name ("Sun Country"): only in a list of two or more
+  const en = [...rest.matchAll(new RegExp(String.raw`(?<!\p{L})(${EN_WD.join('|')})\.?(?!\p{L})`, 'giu'))].map((x) => EN_WD.indexOf(x[1].toLowerCase()))
+  for (const k of ru) days.add(k)
+  if (en.length >= 2) for (const k of en) days.add(k)
+  rest = rest.toLowerCase()
+  RU_STEM.forEach((s, k) => {
+    if (new RegExp(String.raw`(?<!\p{L})по\s+(?:\p{L}+\s+и\s+)?${s}\p{L}*ам|(?<!\p{L})${s}\p{L}*ам(?!\p{L})`, 'u').test(rest)) days.add(k)
+  })
+  EN_FULL.forEach((s, k) => {
+    if (new RegExp(String.raw`(?<!\p{L})(?:on\s+)?${s}s(?!\p{L})`, 'u').test(rest)) days.add(k)
+  })
+  return days.size ? days.has(day) : undefined
+}

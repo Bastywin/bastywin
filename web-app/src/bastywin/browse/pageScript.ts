@@ -34,7 +34,11 @@ export function bwPage(cmd: PageCmd, arg?: any): string {
   // a layout engine (real browser): sizes exist. jsdom has none, so visibility is not judged there.
   const layout = !!(body && body.getBoundingClientRect && body.getBoundingClientRect().height > 0)
   const clean = (s: any) => String(s == null ? '' : s).replace(/[​-‏⁠﻿]/g, '').replace(/\s+/g, ' ').trim()
-  const textOf = (el: any): string => clean(el ? (layout && typeof el.innerText === 'string' ? el.innerText : el.textContent) : '')
+  // (12-25, it9 ru-tickets-watch: "9:40Внуково - 18:00Казань") a time in one cell and a place in the next, with no
+  // space between the cells, read as one word: a clock time is never part of a word
+  const apart = (s: string) =>
+    s.replace(/((?<![\d:])(?:[01]?\d|2[0-3]):[0-5]\d)(?=\p{L})/gu, '$1 ').replace(/(?<=\p{L})((?:[01]?\d|2[0-3]):[0-5]\d(?![\d:]))/gu, ' $1')
+  const textOf = (el: any): string => apart(clean(el ? (layout && typeof el.innerText === 'string' ? el.innerText : el.textContent) : ''))
   const visible = (el: any): boolean => {
     if (!el || !el.isConnected) return false
     if (!layout) {

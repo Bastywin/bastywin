@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseDates } from './dates'
+import { parseDates, runsOn } from './dates'
 
 const today = new Date(2026, 11, 24)
 
@@ -37,5 +37,32 @@ describe('days joined by "or" (12-25, it8 ru-tickets-dbv-milan)', () => {
   it('leaves ranges and single days as they were', () => {
     expect(parseDates('26-30 декабря', today)).toEqual({ out: '2026-12-26', back: '2026-12-30' })
     expect(parseDates('27 декабря, на 2 или 3 дня', today).out).toBe('2026-12-27')
+  })
+})
+
+describe('weekdays a row runs on (12-25, it9 ru-tickets-watch, avia.tutu.ru/f/)', () => {
+  // 2027-01-10 is a Sunday, 2027-01-09 a Saturday, 2027-01-11 a Monday, 2027-01-12 a Tuesday
+  it('a row that flies on Saturdays only does not fly on Sunday the 10th', () => {
+    const row = 'Икар EO 63 16:10 Шереметьево 17:45 Казань сб · 1 ч 35 м в пути 3 024 ₽'
+    expect(runsOn(row, '2027-01-10')).toBe(false)
+    expect(runsOn(row, '2027-01-09')).toBe(true)
+    expect(runsOn('Сб', '2027-01-10')).toBe(false)
+  })
+  it('reads lists, ranges, "daily" and "по субботам"', () => {
+    expect(runsOn('SU 1276 08:10 Шереметьево 10:00 Казань вт , чт , сб · 1 ч 50 м', '2027-01-12')).toBe(true)
+    expect(runsOn('SU 1276 08:10 Шереметьево 10:00 Казань вт , чт , сб', '2027-01-11')).toBe(false)
+    expect(runsOn('Аэрофлот ежедневно от 4 115 ₽', '2027-01-10')).toBe(true)
+    expect(runsOn('рейсы пн-пт', '2027-01-10')).toBe(false)
+    expect(runsOn('рейсы пн-пт', '2027-01-11')).toBe(true)
+    expect(runsOn('flights Mon–Fri', '2027-01-09')).toBe(false)
+    expect(runsOn('летает по субботам', '2027-01-09')).toBe(true)
+    expect(runsOn('летает по вторникам и субботам', '2027-01-10')).toBe(false)
+    expect(runsOn('runs on Saturdays', '2027-01-10')).toBe(false)
+  })
+  it('a weekday that belongs to a date the row shows, a name, or no weekday at all: unknown', () => {
+    expect(runsOn('Рейс DP 6841 24 января, вс вылет 07:30 · Шереметьево', '2027-01-10')).toBeUndefined()
+    expect(runsOn('Sun Country SY 101 08:10', '2027-01-10')).toBeUndefined()
+    expect(runsOn('SU 1276 08:10 Шереметьево 10:00 Казань', '2027-01-10')).toBeUndefined()
+    expect(runsOn('все рейсы среднего класса', '2027-01-10')).toBeUndefined()
   })
 })
