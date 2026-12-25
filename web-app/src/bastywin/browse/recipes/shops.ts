@@ -97,6 +97,10 @@ export function listingsExtract(doc: Document, pageUrl?: string): { items: RawLi
   const COND = /^(new|brand new|used|pre-owned|open box|refurbished|excellent - refurbished|very good - refurbished|good - refurbished|for parts or not working|neu|gebraucht|neuwertig|новый|новая|новое|новые|б\/у|бу|восстановленный|nowy|nowe|używany|używane)$/i
   const DATE = /^(сегодня|вчера|today|yesterday|heute|gestern|dzisiaj|wczoraj)\b|^\d{1,2}\s(янв|фев|мар|апр|ма[йя]|июн|июл|авг|сен|окт|ноя|дек)\S*|^\d{1,2}:\d{2}$|^\d{1,2}\.\d{1,2}\.\d{2,4}$/i
   const LOC = /^located in |^from |(минск|москва|гомель|брест|гродно|витебск|могил[её]в|санкт-петербург|казань|обл\.|область|район|р-н)/i
+  // (it8, rixtrema-42: an "in Manchester, used is fine" pickup ranked rows as open when the card said "Collection in
+  // Bolton" or "Located in: Stockport") the item's town, collection place first: it is nearer than "Located in <country>"
+  const NEAR = /^(?:collection|pick[- ]?up|abholung) (?:in|from|at|only from):?\s(?!person\b)/i
+  const LOC_PREFIX = /^(?:located in|item location|collection (?:in|from|at|only from)|pick[- ]?up (?:in|from|at)|abholung in):?\s*/i
   const items: RawListing[] = []
   for (const card of chosen) {
     const leaves = Array.from(card.querySelectorAll('*'))
@@ -142,7 +146,7 @@ export function listingsExtract(doc: Document, pageUrl?: string): { items: RawLi
       shippingText: shipEl ? clean(shipEl.textContent) : freeShip ? '0' : '',
       link,
       condition: leaves.find((t) => COND.test(t)) || '',
-      location: (leaves.find((t) => LOC.test(t) && t.length <= 80) || '').replace(/^Located in /i, ''),
+      location: (leaves.find((t) => NEAR.test(t) && t.length <= 80) || leaves.find((t) => (LOC.test(t) || LOC_PREFIX.test(t)) && t.length <= 80) || '').replace(LOC_PREFIX, ''),
       date: leaves.find((t) => DATE.test(t)) || '',
       seller: '',
     })

@@ -441,3 +441,21 @@ describe('a title that says used', () => {
     expect(titleSaysUsed('Велосипед Stels, б.у., как новый')).toBe(true)
   })
 })
+
+describe('the item town on eBay cards (it8, a pickup in Manchester)', () => {
+  const card = 'Located in United States</span>'
+  const read = (html: string) => toListings(listingsExtract(new DOMParser().parseFromString(html, 'text/html'), EBAY).items, shop('ebay'))[0]
+  const raw = readFileSync(join(__dirname, '..', 'fixtures', 'ebay-airpods.html'), 'utf8')
+  it('takes "Located in: Stockport" without the label', () => {
+    expect(read(raw.replace(card, 'Located in: Stockport, United Kingdom</span>')).location).toBe('Stockport, United Kingdom')
+  })
+  it('prefers the collection town over the country', () => {
+    const html = raw.replace(card, 'Located in United Kingdom</span></div><div class="s-card__attribute-row"><span class="su-styled-text secondary large">Collection in Bolton</span>')
+    expect(read(html).location).toBe('Bolton')
+  })
+  it('keeps "from United States" and ignores "Collection in person"', () => {
+    expect(read(raw.replace(card, 'from United States</span>')).location).toBe('from United States')
+    const html = raw.replace(card, 'Located in United Kingdom</span></div><div class="s-card__attribute-row"><span class="su-styled-text secondary large">Collection in person</span>')
+    expect(read(html).location).toBe('United Kingdom')
+  })
+})
