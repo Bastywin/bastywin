@@ -135,6 +135,21 @@ describe('a trip in any task: the route and date go into the sites', () => {
     expect(transportOf('tickets Ostrava Brno')).toBe('any')
   })
 
+  it('a row from a nearby airport says which and how far by land (12-25, it8 dbv-milan)', () => {
+    const leg = (from: string, to: string) => ({ dep: '19:10', arr: '23:00', depAt: '2026-12-27T19:10', duration: '3h 50m', minutes: 230, stops: 0, via: [], from, to, carriers: ['Air Serbia'] })
+    const near = { place: 'Podgorica (TGD)', placeRu: 'Подгорица (TGD)', text: 'about 3 h by car or bus to Dubrovnik (165 km, border)', textRu: 'около 3 ч на машине или автобусе до Дубровника (165 км, граница)' }
+    const o = (from: string, to: string, price: number): FlightOffer => ({ site: 'kiwi.com', url: `https://www.kiwi.com/x/${from}`, price, currency: 'EUR', legs: [leg(from, to)], selfTransfer: false, search: 'one way' })
+    const trip = { from: [], to: [], out: '2026-12-27', back: '2026-12-31' }
+    const opt = { price: 135, currency: 'EUR', out: o('TGD', 'BGY', 80), back: o('MXP', 'TGD', 55), separate: true, openJaw: false, ground: [near.text], groundRu: [near.textRu], meets: true, misses: [], named: false, nearby: [near] }
+    const r: FlightResult = { trip, options: [opt], oneWay: [], searched: [], blocked: [], checkedAt: 0 }
+    expect(flightResults(r, 'en')[0].facts).toContainEqual({ label: 'ground', value: 'Podgorica (TGD): about 3 h by car or bus to Dubrovnik (165 km, border)' })
+    expect(flightResults(r, 'ru')[0].facts).toContainEqual({ label: 'наземный путь', value: 'Подгорица (TGD): около 3 ч на машине или автобусе до Дубровника (165 км, граница)' })
+    const named = flightResults({ ...r, options: [{ ...opt, nearby: undefined, named: true }] }, 'en')[0]
+    expect(named.facts?.some((f) => f.label === 'ground')).toBe(false)
+    const ow = flightResults({ ...r, trip: { ...trip, back: undefined }, options: [], oneWay: [{ ...o('TGD', 'BGY', 80), nearby: near }] }, 'en')[0]
+    expect(ow.facts).toContainEqual({ label: 'ground', value: 'Podgorica (TGD): about 3 h by car or bus to Dubrovnik (165 km, border)' })
+  })
+
   it('every fare and every departure is its own result, cheapest first', () => {
     const offer = (price: number, dep: string): FlightOffer => ({
       site: 'kiwi.com',

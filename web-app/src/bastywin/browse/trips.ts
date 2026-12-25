@@ -7,7 +7,7 @@ import { countrySlug, curSign, EUROPE, kiwiPlace, legMinutes, legText, searchAny
 import type { BrowseDeps } from './engine'
 import { raspCountry, raspUrl, type RaspKind, type RaspSearch, type RaspTrip } from './recipes/rasp'
 import type { Departure } from './taskPage'
-import type { FlightOffer } from './types'
+import type { FlightOffer, NearbyLeg } from './types'
 
 /**
  * A task that is a trip (a route and a date, any places): the dates go into the sites themselves (owner 12-24
@@ -184,6 +184,11 @@ async function keepOne(store: LeadStore, runId: string, k: Kept, query: string, 
   })
 }
 
+/** The ground fact of a nearby airport: label "ground" (en) / "наземный путь" (ru); "Podgorica (TGD): about 3 h ...". */
+function groundFact(n: NearbyLeg, ru: boolean): { label: string; value: string } {
+  return { label: ru ? 'наземный путь' : 'ground', value: `${ru ? n.placeRu : n.place}: ${ru ? n.textRu : n.text}` }
+}
+
 /** Kiwi's fares as results: round trips (or two one-way tickets), else one-way flights, cheapest first. */
 export function flightResults(r: FlightResult, lang: 'en' | 'ru'): Kept[] {
   const ru = lang === 'ru'
@@ -207,6 +212,9 @@ export function flightResults(r: FlightResult, lang: 'en' | 'ru'): Kept[] {
           { label: ru ? 'цена' : 'price', value: money(o.price, o.currency) },
           { label: ru ? 'туда' : 'out', value: legText(legs[0], lang) },
           ...(legs[1] ? [{ label: ru ? 'обратно' : 'back', value: legText(legs[1], lang) }] : []),
+          // (12-25, it8 en-tickets-dbv-milan: a Podgorica row did not say it was the Podgorica way) a nearby airport
+          // standing in for a named one says which and how far by land
+          ...(o.nearby ?? []).map((n) => groundFact(n, ru)),
         ],
       })
     })
@@ -227,6 +235,7 @@ export function flightResults(r: FlightResult, lang: 'en' | 'ru'): Kept[] {
         facts: [
           { label: ru ? 'цена' : 'price', value: money(o.price, o.currency) },
           { label: ru ? 'рейс' : 'flight', value: o.legs.map((l) => legText(l, lang)).join(' / ') },
+          ...(o.nearby ? [groundFact(o.nearby, ru)] : []),
         ],
       })
     })

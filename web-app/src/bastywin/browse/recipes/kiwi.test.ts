@@ -74,6 +74,20 @@ describe('Kiwi.com recipe', () => {
     expect(p.filter((s) => s.url.includes('/tivat-montenegro/milan-italy/2026-12-26/no-return')).every((s) => !s.ground)).toBe(true)
   })
 
+  it('a nearby airport carries its name and code to the trips it makes (12-25, it8 dbv-milan Podgorica row)', () => {
+    const plan = planSearches(trip)
+    const pgOut = plan.find((s) => s.kind === 'out' && s.from === 'podgorica-montenegro')!
+    const pgBack = plan.find((s) => s.kind === 'back' && s.to === 'podgorica-montenegro')!
+    expect([pgOut.ground?.place, pgOut.ground?.placeRu]).toEqual(['Podgorica (TGD)', 'Подгорица (TGD)'])
+    const out = toOffers(kiwiExtract(page('kiwi-ow-tiv-mil.html')).offers, 'https://x/out', 'out')
+    const back = toOffers(kiwiExtract(page('kiwi-ow-mil-dbv.html')).offers, 'https://x/back', 'back')
+    const opts = buildOptions([{ s: pgOut, offers: out }, { s: pgBack, offers: back }], { ...trip, maxMinutes: 24 * 60, maxPrice: 10_000 }, 'en')
+    expect(opts.length).toBeGreaterThan(0)
+    expect(opts.every((o) => o.nearby?.length === 1 && o.nearby[0].place === 'Podgorica (TGD)' && /by car or bus/.test(o.nearby[0].text))).toBe(true)
+    const named = buildOptions([{ s: plan.find((s) => s.kind === 'out' && s.from === 'tivat-montenegro')!, offers: out }, { s: plan.find((s) => s.kind === 'back' && s.to === 'dubrovnik-croatia')!, offers: back }], { ...trip, maxMinutes: 24 * 60, maxPrice: 10_000 }, 'en')
+    expect(named.every((o) => !o.nearby)).toBe(true)
+  })
+
   it('time and budget are hard conditions', () => {
     expect(judge([95, 100], 180, trip, 'en')).toEqual([])
     expect(judge([95, 320], 180, trip, 'en')[0]).toMatch(/5h 20m in the air/)

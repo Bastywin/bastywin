@@ -94,7 +94,12 @@ export type FlightOffer = {
   seatsLeft?: number
   /** Which search found it: round trip, one leg, or a ground leg plan. */
   search: string
+  /** Found from or to a nearby airport, not one the person named: which, and the ground leg to theirs. */
+  nearby?: NearbyLeg
 }
+
+/** (12-25) A nearby airport standing in for one the person named: "Podgorica (TGD)", "about 3 h by car or bus to Dubrovnik". */
+export type NearbyLeg = { place: string; placeRu: string; text: string; textRu: string }
 
 /** A tutor (or any service provider) from a catalogue. */
 export type Provider = {

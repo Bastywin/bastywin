@@ -1,5 +1,5 @@
 import { Blocked, blockedLines, withSite, type BlockedSite, type BrowseDeps } from '../engine'
-import type { FlightLeg, FlightOffer } from '../types'
+import type { FlightLeg, FlightOffer, NearbyLeg } from '../types'
 
 /**
  * Flights on Kiwi.com (owner 12-24: "check the websites, enter dates, get back to the user concrete links"). Kiwi's
@@ -227,9 +227,14 @@ export type Trip = {
   nearby?: boolean
 }
 
-export type PlannedSearch = { url: string; kind: 'round' | 'out' | 'back'; from: string; to: string; label: string; ground?: { at: 'from' | 'to'; text: string; textRu: string } }
+export type PlannedSearch = { url: string; kind: 'round' | 'out' | 'back'; from: string; to: string; label: string; ground?: { at: 'from' | 'to'; text: string; textRu: string; place: string; placeRu: string } }
 
 const nameOf = (slug: string) => KIWI_PLACES.find((p) => p.slug === slug)?.name ?? slug.split('-')[0].replace(/^\w/, (c) => c.toUpperCase())
+/** "Podgorica (TGD)" / "Подгорица (TGD)": a nearby airport as the answer names it. */
+const placeOf = (slug: string, ru = false) => {
+  const p = KIWI_PLACES.find((x) => x.slug === slug)
+  return `${(ru ? p?.ru : p?.name) ?? nameOf(slug)}${p?.codes?.length ? ` (${p.codes.join('/')})` : ''}`
+}
 
 /**
  * The searches for a trip: every origin round trip (cheapest and fastest), each leg one way (more offers per page),
@@ -281,8 +286,8 @@ export function planSearches(t: Trip): PlannedSearch[] {
     }
     for (const n of best.values()) {
       for (const to of t.to) {
-        add({ url: kiwiUrl(n.slug, to.slug, t.out, undefined, 'price', t.currency), kind: 'out', from: n.slug, to: to.slug, label: `${nameOf(n.slug)} → ${to.name}, ${t.out}, one way (nearby airport)`, ground: { at: 'from', text: n.ground, textRu: n.groundRu } })
-        if (t.back) add({ url: kiwiUrl(to.slug, n.slug, t.back, undefined, 'price', t.currency), kind: 'back', from: to.slug, to: n.slug, label: `${to.name} → ${nameOf(n.slug)}, ${t.back}, one way (nearby airport)`, ground: { at: 'to', text: n.ground, textRu: n.groundRu } })
+        add({ url: kiwiUrl(n.slug, to.slug, t.out, undefined, 'price', t.currency), kind: 'out', from: n.slug, to: to.slug, label: `${nameOf(n.slug)} → ${to.name}, ${t.out}, one way (nearby airport)`, ground: { at: 'from', text: n.ground, textRu: n.groundRu, place: placeOf(n.slug), placeRu: placeOf(n.slug, true) } })
+        if (t.back) add({ url: kiwiUrl(to.slug, n.slug, t.back, undefined, 'price', t.currency), kind: 'back', from: to.slug, to: n.slug, label: `${to.name} → ${nameOf(n.slug)}, ${t.back}, one way (nearby airport)`, ground: { at: 'to', text: n.ground, textRu: n.groundRu, place: placeOf(n.slug), placeRu: placeOf(n.slug, true) } })
       }
     }
   }
@@ -306,6 +311,8 @@ export type TripOption = {
   misses: string[]
   /** Starts and ends at airports the person named (no ground leg to a nearby airport). */
   named: boolean
+  /** (12-25) The nearby airports standing in for named ones, each once, with the ground leg. */
+  nearby?: NearbyLeg[]
 }
 
 export function legMinutes(o: FlightOffer): number {
@@ -369,7 +376,9 @@ export function buildOptions(found: Array<{ s: PlannedSearch; offers: FlightOffe
             groundRu.push(between.groundRu)
           }
         }
-        opts.push({ price, currency: a.o.currency, out: a.o, back: b.o, separate: true, openJaw, ground, groundRu, meets: !misses.length, misses, named: !a.s.ground && !b.s.ground })
+        const near = [a.s.ground, b.s.ground].filter((g): g is NonNullable<typeof g> => !!g)
+        const nearby = near.filter((g, i) => near.findIndex((x) => x.place === g.place) === i).map((g) => ({ place: g.place, placeRu: g.placeRu, text: g.text, textRu: g.textRu }))
+        opts.push({ price, currency: a.o.currency, out: a.o, back: b.o, separate: true, openJaw, ground, groundRu, meets: !misses.length, misses, named: !a.s.ground && !b.s.ground, ...(nearby.length ? { nearby } : {}) })
       }
     }
   }
@@ -442,7 +451,7 @@ export async function searchFlights(deps: BrowseDeps, t: Trip, lang: 'en' | 'ru'
   const oneWay = t.back
     ? []
     : found
-        .flatMap((f) => f.offers)
+        .flatMap((f) => (f.s.ground ? f.offers.map((o) => ({ ...o, nearby: { place: f.s.ground!.place, placeRu: f.s.ground!.placeRu, text: f.s.ground!.text, textRu: f.s.ground!.textRu } })) : f.offers))
         .sort((a, b) => a.price - b.price)
         .filter((o) => {
           const k = o.legs.map((l) => `${l.from}${l.dep}${l.to}${l.arr}`).join('|') + o.price
