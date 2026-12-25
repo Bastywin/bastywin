@@ -1261,8 +1261,10 @@ const HEDGE = /(?<![\p{L}])(?:implied|assumed|presumably|not specified|not state
  * return "€77" met "December 26–30" on such facts). A day of its own ("Sat 26 Dec 06:00") stays.
  */
 export function dateEvidence(text: string, r: DateRange): string {
+  // by sentence too: "…listed for €29.98 for Feb 5 – 8 (3 nights). This is … for the requested dates December 26–30"
+  // lost its own Feb 5 – 8 with the request written back, and passed as December 26–30 (it9 12-25)
   return text
-    .split(/;\s+/)
+    .split(/;\s+|(?<=[.!?])\s+(?=[A-ZА-ЯЁ])/u)
     .filter((seg) => {
       if (HEDGE.test(seg)) return false
       const asked = r.from !== r.to ? requestDates(seg) : undefined

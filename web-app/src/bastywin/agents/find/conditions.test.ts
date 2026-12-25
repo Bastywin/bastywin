@@ -774,3 +774,14 @@ describe('a fare\'s day by its link, and an average that is no fare (it9 12-25 M
     expect(averagePrice('Air Serbia JU 418, 27.12, 4h 45m, 189 €')).toBe(false)
   })
 })
+
+describe('an entry\'s own other date beside the request written back (it9 12-25: getflydown Feb 5 – 8 as December 26–30)', () => {
+  it('keeps the entry\'s date and drops only the echo', () => {
+    const req = 'Find me tickets from Dubrovnik or Tivat on days December 26th through December 30th to any European city that are under 100 euro.'
+    const checks = requestChecks(req, ['under 100 euro price', 'December 26–30'])
+    const name = 'Flight from Dubrovnik to Kraków is listed for €29.98 for Feb 5 – 8 (3 nights)'
+    const note = `${name}. This is under the €100 limit and for the requested dates December 26–30.`
+    expect(codeVerdict('December 26–30', checks, isDateCond, ['price: €29.98', note], [], name, '', 'Cheap flights from Dubrovnik, Sat, Dec 26, 2026')).toBe('no')
+    expect(codeVerdict('December 26–30', checks, isDateCond, ['price: €42', 'Dubrovnik → Dublin 27.12'], [], 'Dubrovnik → Dublin', '', '')).toBe('yes')
+  })
+})
