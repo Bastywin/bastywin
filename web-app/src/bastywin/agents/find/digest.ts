@@ -141,3 +141,46 @@ export function offerDigest(
   out.push(ru ? `Запросов: ${o.queries}, прочитано страниц: ${o.pages}.` : `Searches: ${o.queries}, pages read: ${o.pages}.`)
   return out.join('\n')
 }
+
+/**
+ * The answer to a search for firms (suppliers, makers, wholesalers), written by code: the ones that meet everything,
+ * then the likely ones with what is still to confirm, each with its place, what the page says, a contact and the link.
+ * Why (it6 12-24, en-olive-oil-suppliers): the model's summary said no result met every condition while PONS met all
+ * three, put an Amazon bottle second, and gave "lacks confirmation of being a supplier", a reason no page said.
+ */
+export function firmsDigest(p: Profile, results: Lead[], o: { ru: boolean; good: number; since?: number; queries: number; pages: number; blocked?: string[] }): string {
+  const ru = o.ru
+  const must = (p.must ?? []).join(', ')
+  const ok = results.filter((l) => !l.differs?.length)
+  const fits = ok.filter((l) => l.fit >= o.good && !l.unknown?.length)
+  const likely = ok.filter((l) => !fits.includes(l)).sort((a, b) => b.fit - a.fit || (a.unknown?.length ?? 0) - (b.unknown?.length ?? 0))
+  const line = (l: Lead, i: number) => {
+    const facts = (l.facts ?? [])
+      .filter((f) => f.value && !BARE.test(f.value.trim()) && !/price|cost|цен|стоим/i.test(f.label))
+      .slice(0, 2)
+      .map((f) => f.value.slice(0, 70))
+    if (!facts.length && l.what) {
+      const own = ownWords(l.what, l.name)
+      if (own) facts.push(own)
+    }
+    const contact = l.contacts.find((c) => c.type === 'email') ?? l.contacts.find((c) => c.type === 'phone')
+    const fresh = o.since !== undefined && l.foundAt >= o.since ? (ru ? ' · НОВОЕ' : ' · NEW') : ''
+    const open = l.unknown?.length ? (ru ? ` · уточнить: ${l.unknown.join(', ')}` : ` · to confirm: ${l.unknown.join(', ')}`) : ''
+    return `${i + 1}. ${l.name.trim()}${l.location ? ` (${l.location.trim().slice(0, 50)})` : ''}${facts.length ? ` · ${facts.join(' · ')}` : ''}${contact ? ` · ${contact.value}` : ''}${open}${fresh} — ${l.url}`
+  }
+  const out: string[] = []
+  if (fits.length) {
+    out.push(ru ? `Подходят по всем условиям${must ? ` (${must})` : ''}: ${fits.length}.` : `Meet every condition${must ? ` (${must})` : ''}: ${fits.length}.`)
+    out.push(...fits.slice(0, 5).map(line))
+  } else {
+    out.push(ru ? `Ни один не подтверждает все условия${must ? ` (${must})` : ''}.` : `None confirms every condition${must ? ` (${must})` : ''}.`)
+  }
+  if (likely.length && fits.length < 5) {
+    out.push(ru ? 'Похоже, подходят — уточните у них:' : 'Likely fits; confirm with them:')
+    out.push(...likely.slice(0, Math.max(3, 5 - fits.length)).map(line))
+  }
+  const blocked = [...new Set(o.blocked ?? [])].slice(0, 6)
+  if (blocked.length) out.push(ru ? `Не прочитаны (сайт не пустил): ${blocked.join(', ')}.` : `Not read (the site refused the visit): ${blocked.join(', ')}.`)
+  out.push(ru ? `Запросов: ${o.queries}, прочитано страниц: ${o.pages}.` : `Searches: ${o.queries}, pages read: ${o.pages}.`)
+  return out.join('\n')
+}

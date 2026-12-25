@@ -21,7 +21,7 @@ import { aboutPlan, anglesPrompt, asPlan, doubtfulNo, focusText, isRoute, isDate
 import { nextDaily } from './schedule'
 import { checkDates, checkPrice, checkTrip, codeChecked, codeVerdict, echoes, partName, routeInUrl, unechoed } from './conditions'
 import { blockPage, botPageQuery, queryKey, uselessQuery } from './queries'
-import { oddPrice, offerDigest } from './digest'
+import { firmsDigest, oddPrice, offerDigest } from './digest'
 import { entryLink } from './links'
 import { money, shopDigest } from '../../browse/recipes/shops'
 
@@ -108,6 +108,16 @@ export function shopsNotRead(line: string): string[] {
  * 06:03–16:18") and prices within 3% are one flight sold twice (it6 12-24: Kiwi listed it at 113 € and 114 €, and the
  * answer gave it two lines). Fares without times, or further apart, are two offers (two Delta fares, two classes).
  */
+/** A marketplace or retail chain: what it lists are products, never the firms a business search looks for. */
+export function retailHost(url: string): boolean {
+  return /(?:^|\/\/|\.)(?:amazon|ebay|walmart|etsy|aliexpress|target|bestbuy|costco|ozon|wildberries)\.[a-z.]+(?:\/|$)|market\.yandex\./i.test(url)
+}
+
+/** A product's name, not a firm's: it gives a pack size ("Olive Oil Merula 500ml", "Coupage 2,5 L", "2.5L Tin"). */
+export function productName(name: string): boolean {
+  return /(?<![\p{L}\p{N}])\d+(?:[.,]\d+)?\s*(?:ml|cl|l|lt|ltr|liters?|litres?|oz|fl\.?\s?oz|g|gr|kg|lbs?|pcs|pack|мл|л|кг|г|гр|шт)(?![\p{L}])|(?<![\p{L}])(?:tin|bottle|jar|can)s?(?![\p{L}])\s*$/iu.test(name)
+}
+
 export function sameFare(name: string, a: number, b: number): boolean {
   if (!/\d{1,2}:\d{2}\s*(?:[–—-]|→)\s*\d{1,2}:\d{2}/.test(name)) return false
   return Math.abs(a - b) <= Math.max(1, Math.min(a, b) * 0.03)
@@ -407,9 +417,11 @@ export class FindRunner {
       await this.save(fresh)
       return text
     }
-    // a purchase: the offers with their prices and links, written by code (nothing to invent)
-    if (run.profile.resultKind === 'offer') {
-      const text = offerDigest(run.profile, results, { ru: this.ru(run), good: GOOD_FIT, since: run.schedule ? since : undefined, queries: run.stats.queries, pages: run.stats.pages, blocked: [...this.blockedHosts, ...this.notRead] })
+    // a purchase: the offers with their prices and links; firms: each with its place, contact and link. Written by code
+    // (nothing to invent)
+    if (run.profile.resultKind === 'offer' || run.profile.resultKind === 'business') {
+      const o = { ru: this.ru(run), good: GOOD_FIT, since: run.schedule ? since : undefined, queries: run.stats.queries, pages: run.stats.pages, blocked: [...this.blockedHosts, ...this.notRead] }
+      const text = run.profile.resultKind === 'offer' ? offerDigest(run.profile, results, o) : firmsDigest(run.profile, results, o)
       const fresh = await this.run()
       fresh.summary = text
       if (fresh.schedule) fresh.summaries = [...(fresh.summaries ?? []), { at: this.deps.now(), text }]
@@ -1018,6 +1030,13 @@ export class FindRunner {
     c: Candidate,
     r: Pick<Lead, 'key' | 'name' | 'what' | 'location' | 'fit' | 'why' | 'contacts' | 'sources' | 'facts' | 'meets' | 'unknown' | 'differs' | 'excerpt'>
   ) {
+    // a firm is sought (a supplier, a maker): a shop's product listing is no firm (it6 12-24: an Amazon search page's
+    // "Oliva Dorado Organic Extra Virgin Olive Oil" and spanish-oil.com's "Olive Oil Merula 500ml" were kept as
+    // suppliers of bulk olive oil)
+    if (run.profile!.resultKind === 'business' && (retailHost(c.url) || productName(r.name))) {
+      await this.log('info', `skipped ${r.name}: a product in a shop, not a business`)
+      return
+    }
     if (run.profile!.resultKind === 'offer') {
       const abroad = otherMarket(run.brief.description, run.profile!.areas, c.url, priceOf(r.facts)?.value ?? '', r.location)
       if (abroad) {

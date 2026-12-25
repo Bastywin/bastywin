@@ -262,6 +262,11 @@ describe('task test set: a scripted run of each find task', () => {
         expect(w.summaryLangs.length).toBe(0)
         expect(/[а-яё]/i.test(done.summary ?? '')).toBe(s.lang === 'ru')
         expect(done.summary).toContain('https://alpha.example/')
+      } else if (planned.profile!.resultKind === 'business') {
+        // firms too: by code, each with its link
+        expect(w.summaryLangs.length).toBe(0)
+        expect(/[а-яё]/i.test(done.summary ?? '')).toBe(s.lang === 'ru')
+        expect(done.summary).toMatch(/https?:\/\//)
       } else {
         expect(w.summaryLangs.length).toBe(s.days ?? 1)
         expect(new Set(w.summaryLangs)).toEqual(new Set([s.lang]))

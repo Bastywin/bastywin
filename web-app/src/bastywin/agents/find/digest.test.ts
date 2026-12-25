@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { offerDigest } from './digest'
+import { firmsDigest, offerDigest } from './digest'
 import type { Lead, Profile } from '../leads/types'
 
 const p = { must: ['under 100 euro', 'December 26–30'] } as Profile
@@ -155,5 +155,29 @@ describe('a daily answer keeps the good offers of earlier days (it6 12-24: a CAP
     const text = offerDigest(car, [lead('2021 Toyota RAV4', '$18,609', 64, 'https://cargurus.example/1', { differs: ['near Denver'] })], { ru: false, good: 60, queries: 5, pages: 9 })
     expect(text).not.toContain('Prices for other dates')
     expect(text).not.toContain('cargurus')
+  })
+})
+
+describe('firms are answered by code (it6 12-24: the model said none met every condition while PONS met all three)', () => {
+  it('those that meet everything first, then the likely ones with what to confirm, each with a contact and link', () => {
+    const p = { must: ['cold-pressed', 'olive oil', 'export'] } as Profile
+    const firm = (name: string, fit: number, unknown: string[], extra: Partial<Lead> = {}) =>
+      lead(name, '', fit, `https://${name.toLowerCase().replace(/\W+/g, '')}.example/`, { facts: [{ label: 'quality', value: 'premium extra virgin olive oil' }], unknown, ...extra })
+    const text = firmsDigest(
+      p,
+      [
+        firm('PONS', 100, [], { contacts: [{ type: 'email', value: 'export@pons.example', source: 'page', confidence: 'high' }] }),
+        firm('Coreysa Osuna', 56, ['cold-pressed', 'export'], { location: 'Spain' }),
+        firm('Faraway Oils', 70, [], { differs: ['export'] }),
+      ],
+      { ru: false, good: 60, queries: 12, pages: 115 }
+    )
+    const lines = text.split('\n')
+    expect(lines[0]).toBe('Meet every condition (cold-pressed, olive oil, export): 1.')
+    expect(lines[1]).toBe('1. PONS · premium extra virgin olive oil · export@pons.example — https://pons.example/')
+    expect(text).toContain('Likely fits; confirm with them:')
+    expect(text).toContain('1. Coreysa Osuna (Spain) · premium extra virgin olive oil · to confirm: cold-pressed, export — https://coreysaosuna.example/')
+    expect(text).not.toContain('Faraway')
+    expect(lines.at(-1)).toBe('Searches: 12, pages read: 115.')
   })
 })

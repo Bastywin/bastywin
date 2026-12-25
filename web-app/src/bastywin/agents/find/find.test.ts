@@ -3,7 +3,7 @@ import { MemoryStore } from '../leads/memoryStore'
 import { looksLikeList, newRun, urlKey, type Deps } from '../leads/pipeline'
 import type { Prompt } from '../leads/prompts'
 import type { Hit } from '../leads/types'
-import { FindRunner, GOOD_FIT, lookupQuery, offerName, shopsNotRead, townKey, sameFare } from './pipeline'
+import { FindRunner, GOOD_FIT, lookupQuery, offerName, shopsNotRead, townKey, sameFare, retailHost, productName } from './pipeline'
 import { placeOf } from '../leads/pipeline'
 import { aboutPlan, asPlan, marketOf, namedMarkets, otherMarket, doubtfulNo, focusText, isDateCond, isRoute, isPreference, latinNames, priceNumber, priceOf, seedQueries, wantsToBuy, allowedOnly } from './prompts'
 import { nextDaily, parseAt } from './schedule'
@@ -684,5 +684,23 @@ describe('one itinerary sold twice at a near price (it6 12-24: Kiwi\'s 113 € a
     expect(sameFare('Frontier Airlines: EWR→MIA 06:03–13:38', 107, 113)).toBe(false)
     expect(sameFare('Delta', 199, 201)).toBe(false)
     expect(sameFare('Ласточка 752', 3100, 3150)).toBe(false)
+  })
+})
+
+describe('a shop\'s product is no firm (it6 12-24: an Amazon bottle and "Olive Oil Merula 500ml" kept as bulk suppliers)', () => {
+  it('tells marketplaces and pack sizes', () => {
+    expect(retailHost('https://www.amazon.com/spanish-olive-oil-spain/s?k=spanish+olive+oil')).toBe(true)
+    expect(retailHost('https://www.ebay.co.uk/itm/1')).toBe(true)
+    expect(retailHost('https://www.ozon.ru/product/1')).toBe(true)
+    expect(retailHost('https://pons1945.com')).toBe(false)
+    expect(retailHost('https://www.avito.ru/kazan/predlozheniya_uslug')).toBe(false)
+    expect(retailHost('https://www.targetoils.example/')).toBe(false)
+    expect(productName('Olive Oil Merula 500ml')).toBe(true)
+    expect(productName('Olive Oil Melgarejo Clásico Coupage 2,5 L')).toBe(true)
+    expect(productName('Artajo 8 Arróniz Organic Olive Oil 2.5L Tin')).toBe(true)
+    expect(productName('PONS')).toBe(false)
+    expect(productName('Aceites de las Heras, S. L. U')).toBe(false)
+    expect(productName('Grupo Migasa')).toBe(false)
+    expect(productName('Bodega 1898')).toBe(false)
   })
 })
