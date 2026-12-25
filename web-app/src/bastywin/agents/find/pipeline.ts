@@ -227,6 +227,14 @@ export function otherTrade(item: string, name: string, about: string): boolean {
  * января цена 1 694 ₽.» (it10 12-25 ru-tickets-watch: the January 10 fare stayed "not confirmed" and the case found
  * no fare for the day). Only a sentence whose every day is asked, with money in it.
  */
+/** The shorter name's words (three at least, one with letters) are all in the longer one. */
+export function wordsWithin(a: string, b: string): boolean {
+  const ws = (s: string) => new Set(s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 1))
+  const [x, y] = [ws(a), ws(b)]
+  const [s, l] = x.size <= y.size ? [x, y] : [y, x]
+  return s.size >= 3 && [...s].some((w) => /\p{L}{3,}/u.test(w)) && [...s].every((w) => l.has(w))
+}
+
 /** A name of codes and numbers only ("ГТ703 ГТ705 КТ602Б", "X-200 4/16"): it says nothing of what it is. */
 export function wordless(name: string): boolean {
   return !/\p{L}{3,}/u.test(name.replace(/[\p{L}]*\d[\p{L}\d]*/gu, ' '))
@@ -1373,13 +1381,21 @@ export class FindRunner {
     const town = townKey(location)
     const route = run.profile!.areas.length >= 2 && isRoute(run.brief.description)
     const price = run.profile!.resultKind === 'offer' ? priceOf(facts)?.price : undefined
+    // the asked town itself says no more than "somewhere here": "Manchester" and "Egerton" are one ad's two places
+    // (it11 12-25: "Ladies Reebok Paris Brand bicycle" £45 twice from one Gumtree page)
+    const asked = new Set([...run.profile!.areas, run.brief.area ?? ''].map(townKey).filter(Boolean))
+    // a name with a word more in front at the same price is one ad (it11 12-25: «Велосипед стелс 230 алюминиевый» and
+    // «стелс 230 алюминиевый», 5 000 ₽, one vkupiprodai link); never for fares, where the times tell flights apart
+    const fares = Boolean(run.profile!.checks?.trip) || route || /\d{1,2}:\d{2}/.test(name)
+    // a name of three words or more: "Mountain Bike" at £50 may well be two bikes
+    const specific = n.split(/\s+/).filter((w) => w.length > 1).length >= 3
     for (const l of await this.deps.store.leads(this.runId)) {
-      if (bare(l.name) !== n) continue
       const lp = price === undefined ? undefined : priceOf(l.facts)?.price
+      if (bare(l.name) !== n && (fares || !specific || price === undefined || lp !== price || !wordsWithin(bare(l.name), n))) continue
       if (price !== undefined && lp !== undefined && lp !== price && !sameFare(name, price, lp) && !sameUnit(facts, l.facts)) continue
       if (route) return l
       const lt = townKey(l.location)
-      if (!town || !lt || lt === town) return l
+      if (!town || !lt || lt === town || (specific && (asked.has(town) || asked.has(lt)))) return l
     }
     return undefined
   }
