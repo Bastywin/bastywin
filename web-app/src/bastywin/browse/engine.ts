@@ -92,6 +92,19 @@ export function blockedLines(list: BlockedSite[], lang: 'en' | 'ru'): string[] {
 /** A connection that broke on the way (not a refusal): worth one more try. */
 const TRANSIENT = /net::ERR_(?:HTTP2_PROTOCOL_ERROR|QUIC_PROTOCOL_ERROR|CONNECTION_RESET|CONNECTION_CLOSED|EMPTY_RESPONSE|NETWORK_CHANGED|SSL_PROTOCOL_ERROR)/
 
+// (12-25, rixtrema-42: baza.drom.ru sent every list to my.drom.ru/sign «Вход на сайт или регистрация») a sign-in page
+// in place of the page asked for is reported as a refusal, never read: Bastywin never signs in for the person. A sign-in
+// address the person asked for themselves is not one.
+const AUTH_URL = /\/\/(?:passport|login|auth|sso|accounts?)\.|\/(?:sign|signin|sign-in|sign_in|login|log-in|auth|authorize|passport)(?:[/?#.]|$)/i
+const AUTH_TITLE = /вход на сайт|войдите|вход или регистрация|вход и регистрация|авторизаци|^вход$|^sign in\b|^log in\b|^login\b|sign in to continue|log in to continue|^anmelden|^zaloguj/i
+export function signInWall(title: string, finalUrl: string, askedUrl: string, textLen: number): string | undefined {
+  if (AUTH_URL.test(askedUrl)) return undefined
+  if ((AUTH_URL.test(finalUrl) && textLen < 4000) || (AUTH_TITLE.test(title.trim()) && textLen < 2500)) {
+    return `the site shows a sign-in page instead of the page${title ? ` ("${title.trim().slice(0, 60)}")` : ''}; Bastywin never signs in for you`
+  }
+  return undefined
+}
+
 export class SiteWindow {
   private constructor(
     private deps: BrowseDeps,
@@ -130,7 +143,7 @@ export class SiteWindow {
           }
         } else {
           const head = opts.refused && probe.textLen < 2500 ? await win.snapshot({ maxText: 800, maxLinks: 1 }).catch(() => undefined) : undefined
-          const refused = head ? opts.refused!(head.title, head.text) : undefined
+          const refused = signInWall(probe.title, probe.url, url, probe.textLen) ?? (head ? opts.refused!(head.title, head.text) : undefined)
           if (!refused) return win
           kind = 'refused'
           if (route === 'tor' && attempt === 0) why = `${refused} (shown to Tor's address)`
