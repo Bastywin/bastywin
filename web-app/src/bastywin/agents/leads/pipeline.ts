@@ -300,6 +300,10 @@ export function groupKey(url: string): string {
   if (f) return `facebook:${f[1].toLowerCase()}`
   const t = url.match(/t\.me\/(?:s\/)?([A-Za-z0-9_]+)/i)
   if (t) return `telegram:${t[1].toLowerCase()}`
+  // one VK group however it is linked: "club212700860?to=…", "public212700860", "perm_motoviliha?from=profile"
+  // (it10 12-25 ru-nails-clients: «Подслушано Самара» twice)
+  const v = url.match(/(?:\/\/|\.)vk\.com\/(?:(?:club|public|event)(\d+)|([A-Za-z0-9_.]+))(?=[/?#]|$)/i)
+  if (v) return `vk:${v[1] ?? v[2].toLowerCase()}`
   return urlKey(url)
 }
 

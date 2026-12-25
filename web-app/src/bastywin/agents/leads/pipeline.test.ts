@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { authority, firmWords, foreignGroup, otherCountry, resumePage, groupShown, homePage, jobAd, notFound, opensPage, plausibleName, sameWords, sectionOfSite } from './pipeline'
+import { authority, firmWords, foreignGroup, groupKey, otherCountry, resumePage, groupShown, homePage, jobAd, notFound, opensPage, plausibleName, sameWords, sectionOfSite } from './pipeline'
 
 describe('a name that says the model found none (it7 12-25: a lead "N/A" from nhs.uk\'s common cold page)', () => {
   it('is no name', () => {
@@ -115,5 +115,15 @@ describe('a group in another country is no local group (it10 12-25: Seattle and 
     expect(foreignGroup('Одежда. Обувь. Аксессуары. Стиль - Форум onliner.by', 'https://forum.onliner.by/viewforum.php?f=518', ['Пермь'], true)).toBe(true)
     expect(foreignGroup('Подслушано Мотовилиха', 'https://t.me/motoviliha25', ['Пермь'], true)).toBe(false)
     expect(foreignGroup('Leeds Community Forum', 'https://www.facebook.com/groups/227414028829172/', ['Leeds, UK'], false)).toBe(false)
+  })
+})
+
+describe('one VK group however it is linked (it10 12-25: «Подслушано Самара» twice)', () => {
+  it('club/public ids and address tails', () => {
+    expect(groupKey('https://vk.com/club212700860?to=L2NsdWIyMTI3MDA4NjA%2Fd')).toBe(groupKey('https://vk.com/club212700860?to=L2NsdWIyMTI3MDA4NjA...'))
+    expect(groupKey('https://vk.com/public212700860')).toBe('vk:212700860')
+    expect(groupKey('https://vk.com/perm_motoviliha?from=profile')).toBe('vk:perm_motoviliha')
+    expect(groupKey('https://m.vk.com/Perm_Motoviliha')).toBe('vk:perm_motoviliha')
+    expect(groupKey('https://vk.com/wall-71063651_123')).not.toBe('vk:wall')
   })
 })
