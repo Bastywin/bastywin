@@ -1432,6 +1432,21 @@ export function siblingKind(name: string, item: string, heading: string): string
   return [...kinds].find((k) => low.includes(k))
 }
 
+/**
+ * The date a fare's link was searched for ("…&dt=2027-02-05", "/2026-12-27/no-return"), as "05.02.2027": a fare on a
+ * page searched for another day is a fare for that day (it9 12-25: an Air Serbia fare of 5 February was "date not
+ * confirmed" for December 27–28).
+ */
+export function dateInUrl(url: string): string | undefined {
+  const m = url.match(/(?:[?&](?:dt|date|depart\w*|outbound\w*|d1|from_?date|departure_?date|when)=|\/)(20\d{2})-(\d{2})-(\d{2})(?=[&/#]|$)/i)
+  return m ? `${m[3]}.${m[2]}.${m[1]}` : undefined
+}
+
+/** A price the page itself calls an average or an estimate, not a fare one can buy ("based on average prices"). */
+export function averagePrice(text: string): boolean {
+  return /(?<![\p{L}])(?:average|typical|estimated|indicative)\s+(?:prices?|fares?|costs?)|based on average|средн\p{L}*\s+(?:цен\p{L}*|стоимост\p{L}*)|ориентировочн\p{L}*\s+цен\p{L}*/iu.test(text)
+}
+
 const STATE_COND = /^(?:б\/у|бу|б\.у\.|used|new|brand new|pre-?owned|second-?hand|refurbished|нов\p{L}*|подержанн\p{L}*|восстановленн\p{L}*)$/iu
 
 /** The conditions that are the thing's own state or size, as a listing would write them of itself ("б/у", "128 ГБ"). */

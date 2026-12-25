@@ -20,7 +20,7 @@ import { redditAge } from '../leads/clients'
 import type { Candidate, Contact, Hit, Lead, Profile, Run, RunEvent } from '../leads/types'
 import { aboutPlan, anglesPrompt, asPlan, doubtfulNo, focusText, isRoute, isDateCond, isRu, otherMarket, offerMust, planWords, wantsToBuy, listPrompt, moneyIn, readFacts, placeQueries, planPrompt, priceOf, resultPrompt, seedQueries, summaryPrompt, triagePrompt, withPrice } from './prompts'
 import { nextDaily } from './schedule'
-import { GROUND_FACT, backChecks, otherCabin, serviceOffer, siblingKind, pickupNear, checkNear, isUsed, checkAudience, checkDates, checkPrice, checkTrip, codeChecked, codeVerdict, echoes, isBack, isPriceCond, partName, routeInUrl, unechoed, type Checks, type Verdict } from './conditions'
+import { GROUND_FACT, averagePrice, backChecks, dateInUrl, otherCabin, serviceOffer, siblingKind, pickupNear, checkNear, isUsed, checkAudience, checkDates, checkPrice, checkTrip, codeChecked, codeVerdict, echoes, isBack, isPriceCond, partName, routeInUrl, unechoed, type Checks, type Verdict } from './conditions'
 import { blockPage, botPageQuery, queryKey, uselessQuery } from './queries'
 import { firmsDigest, oddPrice, offerDigest } from './digest'
 import { entryLink } from './links'
@@ -734,6 +734,11 @@ export class FindRunner {
       const a = answer.must?.[i] ?? 'unknown'
       return a === 'no' && doubtfulNo(m, read, p.resultKind === 'business') ? 'unknown' : a
     })
+    // the page's own link was searched for another day: its fare is that day's (dt=2027-02-05)
+    const linkDay = checks?.dates ? dateInUrl(c.url) : undefined
+    if (linkDay && checkDates(checks!.dates!, linkDay) === 'no') {
+      for (let i = 0; i < must.length; i++) if (isDateCond(must[i]) && said[i] === 'unknown') said[i] = 'no'
+    }
     const fails = must.filter((_, i) => said[i] === 'no')
     // a fare home on another day is no fare of the trip at all
     const otherDate = !back && this.otherDate(run, fails, `${own} ${read}`)
@@ -743,7 +748,9 @@ export class FindRunner {
     }
     const meets = must.filter((_, i) => said[i] === 'yes')
     const unknown = must.filter((_, i) => said[i] === 'unknown')
-    const facts = withPrice(facts0, answer.what ?? '', answer.why ?? '')
+    // an average over months is no fare (it9 12-25: trip.com's "based on average prices across airlines" at US$130)
+    const averaged = p.resultKind === 'offer' && averagePrice(`${answer.name} ${answer.what ?? ''}`)
+    const facts = withPrice(facts0, averaged ? '' : answer.what ?? '', averaged ? '' : answer.why ?? '').filter((f) => !averaged || !/price|cost|fare|цен|стоим|тариф/i.test(f.label))
     const inPlace = this.inPlace(run, `${answer.location ?? ''} ${text.slice(0, 1500)} ${read}`)
     const reach = contacts.some((x) => x.type === 'email' || x.type === 'phone')
     // a purchase looks for prices: an offer page that shows none (an airline's route page, "цена не указана") is no

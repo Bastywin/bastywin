@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { serviceOffer, pickupNear, checkDates, checkNamed, partName, echoes, unechoed, checkPrice, checkTrip, checkYear, codeVerdict, datesIn, isTripCond, namedTokens, priceLimit, requestChecks, requestDates, requestTrip, routeInUrl, withChecks, yearMin, requestSpecs, checkSpec, requestAudience, checkAudience, requestState, checkState, isStateCond, headingSays, requestQuantity, checkQuantity, requestDuration, checkDuration, durationsIn, requestMode, checkMode, isModeCond, requestNear, checkNear, requestBack, isBack, backChecks, dateEvidence, otherCabin, siblingKind } from './conditions'
+import { serviceOffer, pickupNear, checkDates, checkNamed, partName, echoes, unechoed, checkPrice, checkTrip, checkYear, codeVerdict, datesIn, isTripCond, namedTokens, priceLimit, requestChecks, requestDates, requestTrip, routeInUrl, withChecks, yearMin, requestSpecs, checkSpec, requestAudience, checkAudience, requestState, checkState, isStateCond, headingSays, requestQuantity, checkQuantity, requestDuration, checkDuration, durationsIn, requestMode, checkMode, isModeCond, requestNear, checkNear, requestBack, isBack, backChecks, dateEvidence, otherCabin, siblingKind, dateInUrl, averagePrice } from './conditions'
 import { asPlan, isDateCond, offerMust, requestQuery, seedQueries, specificItem } from './prompts'
 
 const OWNER = 'Find me tickets from Dubrovnik or Tivat on days December 26th through December 30th to any European city that are under 100 euro.'
@@ -754,5 +754,23 @@ describe('hours with a decimal (it9 12-25: «около 1,5 ч» read as 5 h)', 
     expect(durationsIn('Подгорица (TGD): около 1,5 ч до Тивата (80 км)')).toEqual([90])
     expect(durationsIn('2h 05m, direct')).toEqual([125])
     expect(durationsIn('TIA→MXP 27.12 06:20–08:25, 2h 05m')).toEqual([125])
+  })
+})
+
+describe('a fare\'s day by its link, and an average that is no fare (it9 12-25 Milan)', () => {
+  it('reads the searched day off the link', () => {
+    const r = requestDates('Find tickets from Dubrovnik or Tivat to Milan, going on December 27 or 28, 2026')!
+    const feb = dateInUrl('https://flightconnect.co/go/search/flight/?sid=fc_route&o=TIV&d=MIL&dt=2027-02-05')
+    expect(feb).toBe('05.02.2027')
+    expect(checkDates(r, feb!)).toBe('no')
+    const dec = dateInUrl('https://www.kiwi.com/en/search/results/tirana-albania/milan-italy/2026-12-27/no-return?currency=eur')
+    expect(dec).toBe('27.12.2026')
+    expect(checkDates(r, dec!)).toBe('yes')
+    expect(dateInUrl('https://www.trip.com/flights/city-tiv-airport-mxp/')).toBeUndefined()
+  })
+  it('knows an average price from a fare', () => {
+    expect(averagePrice('Displayed flight fares from Tivat to Milan are based on average prices across airlines for the next 3 months')).toBe(true)
+    expect(averagePrice('Средняя цена билета Москва — Казань 5 400 ₽')).toBe(true)
+    expect(averagePrice('Air Serbia JU 418, 27.12, 4h 45m, 189 €')).toBe(false)
   })
 })
