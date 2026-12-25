@@ -110,7 +110,9 @@ export function offerDigest(
   // a trip's ways on the asked days with no fare on the page (a schedule's itineraries): how the trip can be made,
   // shortest first, apart from the offers (it6 12-24)
   const dates = p.checks?.dates?.text
-  const longest = (l: Lead) => Math.max(0, ...durationsIn(`${l.name} ${l.what} ${(l.facts ?? []).map((f) => f.value).join(' ')}`)) || Infinity
+  // the time on the way by its own facts: a nearby airport's road ("about 4 h by car") is not the flight
+  const longest = (l: Lead) =>
+    Math.max(0, ...durationsIn(`${l.name} ${l.what} ${(l.facts ?? []).filter((f) => !GROUND_FACT.test(f.label)).map((f) => f.value).join(' ')}`)) || Infinity
   const ways = p.checks?.trip && dates
     ? results.filter((l) => !priceOf(l.facts) && !l.differs?.length && (l.meets ?? []).includes(dates)).sort((a, b) => longest(a) - longest(b))
     : []
@@ -229,7 +231,19 @@ export function offerDigest(
   }
   if (nearby.length) {
     out.push(ru ? 'Через ближний аэропорт (дорогу до него считайте сами):' : 'Through a nearby airport (add the road to it):')
-    out.push(...nearby.slice(0, 3).map((l, i) => line(l, i).replace(/ — (\S+)$/, ` · ${ground(l)} — $1`)))
+    // the road and the flight against the longest trip asked (it9 12-25: Tirana's 4 h road + a 2 h flight under a
+    // 5 h limit, left for the reader to add)
+    const withRoad = (l: Lead) => {
+      const max = p.checks?.duration?.max
+      const road = Math.max(0, ...durationsIn(ground(l) ?? ''))
+      const flight = longest(l)
+      if (!max || !road || flight === Infinity) return ''
+      const total = road + flight
+      return ru
+        ? ` · туда с дорогой ≈ ${hours(total)}${total > max ? ` — больше ${hours(max)}` : ` — в пределах ${hours(max)}`}`
+        : ` · there with the road ≈ ${hours(total)}${total > max ? `, over ${hours(max)}` : `, within ${hours(max)}`}`
+    }
+    out.push(...nearby.slice(0, 3).map((l, i) => line(l, i).replace(/ — (\S+)$/, ` · ${ground(l)}${withRoad(l)} — $1`)))
   }
   // few fit: the closest ones too, with what their page does not say (it6 12-24: RAV4s in Longmont and Loveland, CO,
   // a town code does not place, are near Denver)
@@ -254,7 +268,8 @@ export function offerDigest(
     const bWays = dates ? backs.filter((l) => !priceOf(l.facts) && !l.differs?.length && (l.meets ?? []).includes(dates)).sort((a, b) => longest(a) - longest(b)) : []
     out.push(ru ? `Обратно (${home.text}):` : `Back (${home.text}):`)
     // whole round trips (both ways in one price) are among the offers above
-    const wholes = good.filter((l) => (l.facts ?? []).some((f) => /^(?:back|return|inbound|обратно|назад)$/i.test(f.label.trim()) && Boolean(f.value)))
+    // (it9 12-25: "no fare home was found" under three round trips through Tirana with their flight home)
+    const wholes = [...good, ...nearby.slice(0, 3)].filter((l) => (l.facts ?? []).some((f) => /^(?:back|return|inbound|обратно|назад)$/i.test(f.label.trim()) && Boolean(f.value)))
     if (bGood.length) out.push(...bGood.slice(0, 5).map(line))
     else if (wholes.length) out.push(ru ? 'Туда и обратно одним билетом — в списке выше, цена за всю поездку.' : 'Round trips (both ways, one price) are in the list above.')
     else if (bWays.length) out.push(...bWays.slice(0, 3).map((l, i) => `${i + 1}. ${l.name.trim()}${l.what ? ` · ${ownWords(l.what, l.name) || l.what.slice(0, 120)}` : ''} — ${shownUrl(l.url)}`))

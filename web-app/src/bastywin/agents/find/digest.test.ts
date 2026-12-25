@@ -91,6 +91,27 @@ describe('a purchase is answered with prices and links, by code (owner 12-24: co
     expect(ruText).toContain('Подгорица (TGD): около 1,5 ч до Тивата')
   })
 
+  it('adds the road to the flight against the longest trip asked, and counts the round trips\' way home (it9 12-25)', () => {
+    const tp = {
+      must: ['under 200 €', 'trip time at most 5 h', 'December 27–28'],
+      checks: requestChecks('tickets from Dubrovnik or Tivat to Milan, December 27 or 28, back December 31, under 200 € total, total trip time no more than five hours', []),
+    } as Profile
+    const row = lead('Ryanair / Wizz Air Malta: TIA→MXP 06:20–08:25, MXP→TGD 20:40–22:25', '55 €', 50, 'https://www.kiwi.com/en/search/results/tirana-albania/milan-italy/2026-12-27/no-return', {
+      facts: [
+        { label: 'price', value: '55 €' },
+        { label: 'flight', value: 'TIA→MXP 27.12 06:20–08:25, 2h 05m, direct, Ryanair' },
+        { label: 'back', value: 'MXP→TGD 31.12 20:40–22:25, 1h 45m, direct, Wizz Air Malta' },
+        { label: 'ground', value: 'Tirana (TIA): about 4 h by car or bus to Tivat (200 km, Albania–Montenegro border)' },
+      ],
+    })
+    const text = offerDigest(tp, [row], { ru: false, good: 60, queries: 3, pages: 9 })
+    expect(text).toContain('Albania–Montenegro border) · there with the road ≈ 6h 5m, over 5h — https://www.kiwi.com')
+    expect(text).toContain('Round trips (both ways, one price) are in the list above.')
+    expect(text).not.toContain('No fare home was found')
+    const near = { ...row, facts: [...row.facts!.slice(0, 3), { label: 'ground', value: 'Podgorica (TGD): about 1,5 h by car to Tivat' }] }
+    expect(offerDigest(tp, [near], { ru: false, good: 60, queries: 3, pages: 9 })).toContain('there with the road ≈ 3h 35m, within 5h')
+  })
+
   it('a price no one would ask for the thing is not a match (it3: "$500 Inc. dealer fees" for a 2025 RAV4)', () => {
     const car = { must: ['under $22,000'] } as Profile
     const cars = [

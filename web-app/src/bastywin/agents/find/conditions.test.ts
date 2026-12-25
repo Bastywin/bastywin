@@ -748,3 +748,11 @@ describe('what a bike list sells beside bikes (it9 12-25: a battery and a Segway
     expect(siblingKind('Электросамокат Kugoo', 'велосипед', 'Самокаты Нижний Новгород')).toBeUndefined()
   })
 })
+
+describe('hours with a decimal (it9 12-25: «около 1,5 ч» read as 5 h)', () => {
+  it('reads 1,5 h as an hour and a half', () => {
+    expect(durationsIn('Подгорица (TGD): около 1,5 ч до Тивата (80 км)')).toEqual([90])
+    expect(durationsIn('2h 05m, direct')).toEqual([125])
+    expect(durationsIn('TIA→MXP 27.12 06:20–08:25, 2h 05m')).toEqual([125])
+  })
+})

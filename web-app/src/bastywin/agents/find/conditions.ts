@@ -883,7 +883,8 @@ const HOURS = String.raw`(?:h|hrs?|hours?|ч|час\p{L}*)`
 const LIMIT_WORDS = String.raw`(?:no more than|not more than|at most|max(?:imum)?|under|less than|within|up to|не (?:больше|более|дольше)|не больше чем|до|максимум|меньше)`
 const DUR_ASK = new RegExp(String.raw`${LIMIT_WORDS}\s+(\d{1,2}(?:[.,]5)?|${Object.keys(NUM_WORDS).join('|')})\s*${HOURS}(?![\p{L}])`, 'iu')
 // "12h 25m", "4 hours and 30 minutes", "4 ч 30 мин", "5 часов", "3h"
-const DUR = new RegExp(String.raw`(?<![\p{L}\p{N}])(\d{1,2})\s*${HOURS}\.?(?:\s*(?:and\s+|и\s+)?(\d{1,2})\s*(?:m|min|mins|minutes?|мин\p{L}*|м)(?![\p{L}]))?`, 'giu')
+// "1,5 ч" is an hour and a half, not five hours (it9 12-25: a road "около 1,5 ч" read as 5 h)
+const DUR = new RegExp(String.raw`(?<![\p{L}\p{N}])(\d{1,2}(?:[.,]\d{1,2})?)\s*${HOURS}\.?(?:\s*(?:and\s+|и\s+)?(\d{1,2})\s*(?:m|min|mins|minutes?|мин\p{L}*|м)(?![\p{L}]))?`, 'giu')
 
 /** The longest a trip may take, as the request writes it ("total trip time no more than five hours", "не больше 5 часов"). */
 export function requestDuration(description: string): Duration | undefined {
@@ -904,7 +905,7 @@ export function isDurationCond(cond: string, d: Duration): boolean {
 
 /** The durations a text gives, in minutes ("12h 25m" -> 745). */
 export function durationsIn(text: string): number[] {
-  return [...text.matchAll(DUR)].map((m) => Number(m[1]) * 60 + Number(m[2] ?? 0)).filter((v) => v > 0)
+  return [...text.matchAll(DUR)].map((m) => Math.round(Number(m[1].replace(',', '.')) * 60) + Number(m[2] ?? 0)).filter((v) => v > 0)
 }
 
 /**
