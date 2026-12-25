@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { advertises, asksForTrade, childAudience, redditAge, communityGroup, communityQueries, districtOf, otherDistrict, postAge, rivalText, titleOfTrade, tradeStems } from './clients'
 import type { Profile } from './types'
-import { namesPlace, partnerName } from './places'
+import { cleanProfile, namesPlace, partnerName } from './places'
 import { seedQueries } from './prompts'
 import { answerPlace, firmWords, handleOf, isBot, namedCommunity, namesDomain, sameTown, sameWords, townInName } from './pipeline'
 
@@ -311,6 +311,15 @@ describe('a client asks for the trade, and asked lately (it7 12-25: Leeds short-
     // a thread from early 2025 is under two years old
     expect(redditAge('https://www.reddit.com/r/Leeds/comments/1hr2abc/x/', now)).toBeLessThan(2)
     expect(redditAge('https://forum.example.com/t/123', now)).toBeUndefined()
+  })
+})
+
+describe('kindergartens send a school tutor no one (it7 12-25: 19 kindergartens for a tutor of grades 5-11 and adults)', () => {
+  it('drops preschool partners unless small children are asked', () => {
+    const tutor = base({ offer: 'английский', segments: ['клиенты, ищущие обучение английскому языку', 'детские сады', 'школы', 'детские центры'], areas: ['Краснодар'] })
+    const ask = 'Я репетитор по английскому в Краснодаре: школьники 5–11 классов и взрослые, онлайн и у себя дома. Нужны новые ученики — найди клиентов.'
+    expect(cleanProfile(tutor, { description: ask } as never).segments).toEqual(['клиенты, ищущие обучение английскому языку', 'школы', 'детские центры'])
+    expect(cleanProfile(tutor, { description: 'Английский для малышей и школьников в Краснодаре' } as never).segments).toContain('детские сады')
   })
 })
 

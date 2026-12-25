@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { groupShown, jobAd, notFound, opensPage, plausibleName, sectionOfSite } from './pipeline'
+import { authority, groupShown, jobAd, notFound, opensPage, plausibleName, sectionOfSite } from './pipeline'
 
 describe('a name that says the model found none (it7 12-25: a lead "N/A" from nhs.uk\'s common cold page)', () => {
   it('is no name', () => {
@@ -52,6 +52,15 @@ describe('an opened group page counts when it shows the group (a1 12-25: logged-
     expect(groupShown('kir_samara · 12 345 участников', 'https://vk.com/kir_samara', 'Самара Кировский')).toBe(true)
     expect(groupShown('ВКонтакте | Вход. Войдите, чтобы продолжить', 'https://vk.com/club228303014', 'Подслушано Самара Кировский район | ВКонтакте')).toBe(false)
     expect(groupShown('Подслушано Самара Кировский район. Новости района', 'https://vk.com/club228303014', 'Подслушано Самара Кировский район | ВКонтакте')).toBe(true)
+  })
+})
+
+describe('an authority is no partner (it7 12-25: a state housing inspectorate as a handyman\'s partner)', () => {
+  it('by name or address', () => {
+    expect(authority('ГОСУДАРСТВЕННАЯ ЖИЛИЩНАЯ ИНСПЕКЦИЯ ВОРОНЕЖСКОЙ ОБЛАСТИ', 'https://gzhi.govvrn.ru/poluchit-informatsiyu')).toBe(true)
+    expect(authority('Leeds City Council housing', 'https://www.leeds.gov.uk/housing')).toBe(true)
+    expect(authority('УК «Авангард»', 'https://jkhdom.com/org/voronejskaya-oblast/voronej/3933546')).toBe(false)
+    expect(authority('МБДОУ МО г. Краснодар "Детский сад № 7"', 'http://ds7krd.gosuslugi.ru')).toBe(false)
   })
 })
 

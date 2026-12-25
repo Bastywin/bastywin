@@ -167,6 +167,20 @@ export function jobAd(url: string, title: string): boolean {
   return JOB_HOST.test(host) || (JOB_PATH.test(path) && JOB_TITLE.test(title)) || /(?<![\p{L}])(?:role closed|job expired)(?![\p{L}])/iu.test(title)
 }
 
+/** A government body by its name or address: an inspectorate, a ministry, an administration, a .gov site. */
+export function authority(name: string, url: string): boolean {
+  let host = ''
+  try {
+    host = new URL(url).hostname.toLowerCase()
+  } catch {
+    // the name decides
+  }
+  return (
+    /государственн\p{L}* (?:жилищн\p{L}* )?(?:инспекц|комитет|служб)|инспекци[яи]|министерств|администраци[яи]|департамент|прокуратур|(?<![\p{L}])(?:ministry|inspectorate|department of|city council|county council|government)(?![\p{L}])/iu.test(name) ||
+    /(?:^|\.)gov(?:\.[a-z]{2})?$|(?:^|\.)gov[a-z]{2,5}\.ru$|(?:^|\.)gov\.ru$/.test(host)
+  )
+}
+
 /** A "not found" page: "404", "Страница не найдена", "Page not found". */
 export function notFound(title: string): boolean {
   return /(?<![\d.,])404(?![\d.,])|не найден[аo]?|page not found|not found|запрошенная страница/i.test(title)
@@ -1033,6 +1047,11 @@ export class LeadRunner {
     }
     // a business that serves private people: an organisation is a partner that may send clients, below the clients
     const partner = privateClients && !peopleSegment(segment)
+    // an authority is no partner of a local service (it7 12-25: a state housing inspectorate for a handyman)
+    if (partner && authority(answer.name!, c.url)) {
+      await this.log('info', `skipped ${c.url}: an authority, not a partner (${answer.name!.slice(0, 60)})`)
+      return
+    }
     // a local service's partner in another town sends it no one (it4: wedding salons in Izhevsk and Moscow for an
     // atelier in Perm's Motovilikha district)
     if (partner && !inArea && answer.location?.trim() && run.profile!.areas.length) {

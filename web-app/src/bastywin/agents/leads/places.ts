@@ -399,11 +399,17 @@ export function demographicSegment(s: string): boolean {
   return DEMOGRAPHIC.test(s)
 }
 
+const SCHOOL_AGE = /школьник|(?<![\p{L}])\d{1,2}\s*[–-]\s*\d{1,2}\s*класс|(?<![\p{L}])класс\p{L}*|егэ|огэ|school\s*(?:kids|children|pupils|students)|pupils|grades?\s*\d|gcse|a-levels?/iu
+const PRESCHOOL = /дошкол|детск\p{L}* сад|детсад|(?<![\p{L}])ясл|малыш|preschool|kindergarten|toddler|nurser(?:y|ies)/iu
+
 export function cleanProfile(profile: Profile, brief: Brief): Profile {
   const brands = brandWords(brief, profile)
   const free = (s: string) => !brands.some((b) => s.toLowerCase().includes(b))
   // businesses like the seller are competitors; if the model named nothing else, its list stays (the person checks it)
-  const notRivals = profile.segments.filter((s) => !competitorText(s, profile.sellerKinds) && !demographicSegment(s))
+  // a school pupils' service: kindergartens send it no one (it7 12-25: 19 kindergartens as partners of a tutor for
+  // grades 5-11 and adults), unless the request names small children too
+  const preschoolOff = SCHOOL_AGE.test(brief.description) && !PRESCHOOL.test(brief.description)
+  const notRivals = profile.segments.filter((s) => !competitorText(s, profile.sellerKinds) && !demographicSegment(s) && !(preschoolOff && PRESCHOOL.test(s)))
   const buyer = {
     ...profile,
     areas: profile.areas.filter(isPlace),
