@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkDates, checkNamed, partName, echoes, unechoed, checkPrice, checkTrip, checkYear, codeVerdict, datesIn, isTripCond, namedTokens, priceLimit, requestChecks, requestDates, requestTrip, routeInUrl, withChecks, yearMin, requestSpecs, checkSpec, requestAudience, checkAudience, requestState, checkState, isStateCond, headingSays, requestQuantity, checkQuantity } from './conditions'
+import { checkDates, checkNamed, partName, echoes, unechoed, checkPrice, checkTrip, checkYear, codeVerdict, datesIn, isTripCond, namedTokens, priceLimit, requestChecks, requestDates, requestTrip, routeInUrl, withChecks, yearMin, requestSpecs, checkSpec, requestAudience, checkAudience, requestState, checkState, isStateCond, headingSays, requestQuantity, checkQuantity, requestDuration, checkDuration, durationsIn } from './conditions'
 import { asPlan, isDateCond, offerMust, requestQuery, seedQueries, specificItem } from './prompts'
 
 const OWNER = 'Find me tickets from Dubrovnik or Tivat on days December 26th through December 30th to any European city that are under 100 euro.'
@@ -395,5 +395,46 @@ describe('how many in one go (it6 12-24: every drom tyre skipped as "not a set o
     expect(checks.named?.some((n) => n.cond === 'комплект из 4 штук')).toBeFalsy()
     expect(codeVerdict('комплект из 4 штук', checks, () => false, [''], [''], 'Dunlop Winter Maxx WM02, 205/55 R16')).toBe('unknown')
     expect(codeVerdict('комплект из 4 штук', checks, () => false, [''], [''], 'Dunlop Winter Maxx WM02', '', 'Шины 205/55 R16, комплект 4 шт')).toBe('yes')
+  })
+})
+
+describe('how long the trip may take (it6 12-24: a 12h 25m fare "met every condition" of a trip of at most five hours)', () => {
+  const EN = 'Find tickets from Dubrovnik or Tivat to Milan, going on December 26 or 27, 2026, and coming back on December 30 or 31, 2026. Find me the best prices: under 200 € total, with total trip time no more than five hours.'
+  const RU = 'Найди билеты из Дубровника или Тивата в Милан: туда 26 или 27 декабря 2026, обратно 30 или 31 декабря 2026. Нужны лучшие цены: до 200 € за всё, общее время в пути не больше 5 часов.'
+  it('reads the limit in words or digits', () => {
+    expect(requestDuration(EN)).toEqual({ cond: 'trip time at most 5 h', max: 300 })
+    expect(requestDuration(RU)).toEqual({ cond: 'в пути не больше 5 ч', max: 300 })
+    expect(requestDuration('Find me tickets from Dubrovnik to any European city under 100 euro')).toBeUndefined()
+    expect(durationsIn('Vueling US$80 · 12h 25m (one-way)')).toEqual([745])
+    expect(durationsIn('Option 6 — 1 stop (ZAG), 3h 5m, Sat, Dec 26. Layover at Velika Gorica (ZAG): 55m')).toEqual([185])
+    expect(durationsIn('время в пути 4 ч 30 мин')).toEqual([270])
+  })
+  it('the longest time given decides; none given is unknown', () => {
+    const d = requestDuration(EN)!
+    expect(checkDuration(d, 'Vueling Airlines US$80 flight duration 12h 25m (one-way)')).toBe('no')
+    expect(checkDuration(d, 'Air Serbia JU 683 $105 4 hours and 30 minutes')).toBe('yes')
+    expect(checkDuration(d, 'Air Serbia JU 683 $76 55 hours and 40 minutes')).toBe('no')
+    expect(checkDuration(d, 'Volotea €84.92')).toBe('unknown')
+  })
+  it('is a condition code answers, put in place of the plan\'s wording', () => {
+    const checks = requestChecks(RU, ['цена до 200 евро', 'общее время в пути не более 5 часов', '26–27 декабря'], 'билеты', ['Дубровник', 'Тиват', 'Милан'])
+    const must = withChecks(['цена до 200 евро', 'общее время в пути не более 5 часов', '26–27 декабря'], checks, (c) => /декабр/.test(c))
+    expect(must).toContain('в пути не больше 5 ч')
+    expect(must).not.toContain('общее время в пути не более 5 часов')
+    expect(codeVerdict('в пути не больше 5 ч', checks, () => false, ['время в пути: 12 ч 25 мин'], [''], 'Vueling')).toBe('no')
+  })
+})
+
+describe('a trip named by its airports (it6 12-24: exa.ai itineraries to "Ferno [VA] (MXP)" dropped as other routes)', () => {
+  const trip = requestTrip('Find tickets from Dubrovnik or Tivat to Milan, going on December 26 or 27')!
+  it('an end written only as its airport code is that end', () => {
+    expect(checkTrip(trip, 'Option 1 — 1 stop (BEG), 4h 45m: Dubrovnik (DBV) → Belgrade (BEG) → Ferno [VA] (MXP)')).toBe('yes')
+    expect(checkTrip(trip, 'Option 6: Dubrovnik (DBV) 13:05 → Velika Gorica (ZAG) → Orio al Serio [BG] (BGY) 16:10')).toBe('yes')
+    expect(checkTrip(trip, 'Croatia Airlines Dubrovnik (DBV) → Velika Gorica (ZAG)')).toBe('no')
+    expect(checkTrip(trip, 'Ferno [VA] (MXP) → Dubrovnik (DBV)')).toBe('no')
+  })
+  it('"arrival in Milan" is the trip itself, checked apart', () => {
+    expect(isTripCond('arrival in Milan', trip)).toBe(true)
+    expect(isTripCond('trip time at most 5 h', trip)).toBe(false)
   })
 })

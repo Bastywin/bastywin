@@ -24,7 +24,8 @@ export type Audience = { cond: string; who: 'adult' | 'child' }
 /** New or used, when the request asks for one of them only ("куплю б/у iPhone", "a brand new RAV4"). */
 export type State = { want: 'used' | 'new' }
 export type Quantity = { cond: string; n: number }
-export type Checks = { price?: PriceLimit; dates?: DateRange; trip?: Trip; yearMin?: number; named?: Named[]; specs?: Spec[]; audience?: Audience; state?: State; quantity?: Quantity }
+export type Duration = { cond: string; max: number }
+export type Checks = { price?: PriceLimit; dates?: DateRange; trip?: Trip; yearMin?: number; named?: Named[]; specs?: Spec[]; audience?: Audience; state?: State; quantity?: Quantity; duration?: Duration }
 export type Verdict = 'yes' | 'no' | 'unknown'
 
 const MONTHS: Array<[number, RegExp]> = [
@@ -324,14 +325,24 @@ function placeAt(low: string, place: string): number {
  * or a start and another end; 'unknown' when it names none of them.
  */
 export function checkTrip(trip: Trip, text: string): Verdict {
+  // a route written in codes is exact: the wrong way, or to another end, whatever names come with it ("SVO→LED")
+  const coded = codeTrip(trip, text)
+  if (coded === 'no') return 'no'
   const named = checkTripNames(trip, text)
-  return named === 'unknown' ? codeTrip(trip, text) : named
+  return named === 'unknown' ? coded : named
 }
 
 function checkTripNames(trip: Trip, text: string): Verdict {
   const low = text.toLowerCase()
-  const starts = trip.from.map((p) => placeAt(low, p)).filter((i) => i >= 0)
-  const ends = trip.to.map((p) => placeAt(low, p)).filter((i) => i >= 0)
+  // a place by its words, or by its airports' codes ("Ferno [VA] (MXP)", "Orio al Serio (BGY)" for Milan on a schedule
+  // page that never writes "Milan": it6 12-24 dropped 10 of exa.ai's 11 Dubrovnik-Milan itineraries as other routes)
+  const at = (p: string) => {
+    const i = placeAt(low, p)
+    const c = codeAt(text, codesOf(p))
+    return i < 0 ? c : c < 0 ? i : Math.min(i, c)
+  }
+  const starts = trip.from.map(at).filter((i) => i >= 0)
+  const ends = trip.to.map(at).filter((i) => i >= 0)
   // none of the trip's places, but a route of its own ("Flight Hartford - Florida", "Boston to Fort Lauderdale")
   if (!starts.length && !ends.length) return otherRoute(text) ? 'no' : 'unknown'
   // only the end ("Авиабилеты в Казань", a location "Казань"): from somewhere else only if it names another start
@@ -365,6 +376,12 @@ const METRO: Record<string, string> = {
 function codesOf(place: string): string[] {
   const k = kiwiPlace(place.split(',')[0].trim())
   return k.codes.length ? [...k.codes, ...(METRO[k.slug] ? [METRO[k.slug]] : [])] : []
+}
+/** Where a text first writes one of these airport codes as a code of its own ("(MXP)", "MXP 19:50"), or -1. */
+function codeAt(text: string, codes: string[]): number {
+  if (!codes.length) return -1
+  const m = text.match(new RegExp(`(?<![A-Za-z])(?:${codes.join('|')})(?![A-Za-z])`))
+  return m?.index ?? -1
 }
 const NOT_CODE = /^(?:EUR|USD|GBP|RUB|BYN|CHF|PLN|CZK|HUF|TRY|AED|UAH|KZT|VAT|TAX|USA|RUS|CEO|FAQ|API|PDF|NEW|AND|THE|FOR|ONE|WAY|AM|PM)$/
 
@@ -427,7 +444,8 @@ export function isTripCond(cond: string, trip?: Trip): boolean {
   const low = cond.toLowerCase()
   // "маршрут: Москва — Казань", "route New York - Miami": a start and an end named together is the trip itself
   if (trip.to.length && trip.from.some((p) => placeAt(low, p) >= 0) && trip.to.some((p) => placeAt(low, p) >= 0)) return true
-  if (/(?:^|\s)(?:from|to|из|в|до)\s/.test(` ${low}`) && [...trip.from, ...trip.to].some((p) => placeAt(low, p) >= 0)) return true
+  // "arrival in Milan", "прилёт в Милан", "вылет из Тивата" name an end too (it6 12-24: "arrival in Milan" left to the model)
+  if (/(?:^|\s)(?:from|to|in|at|из|в|во|до)\s/.test(` ${low}`) && [...trip.from, ...trip.to].some((p) => placeAt(low, p) >= 0)) return true
   return ANY.test(low.replace(/^(?:to|в|до)\s+/, '')) && /city|cities|город|europe|европ|country|стран/i.test(low)
 }
 
@@ -709,6 +727,50 @@ export function checkQuantity(q: Quantity, text: string): Verdict {
   return counts.includes(q.n) ? 'yes' : 'no'
 }
 
+const NUM_WORDS: Record<string, number> = {
+  one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12,
+  одного: 1, один: 1, двух: 2, два: 2, трёх: 3, трех: 3, три: 3, четырёх: 4, четырех: 4, четыре: 4, пяти: 5, пять: 5,
+  шести: 6, шесть: 6, семи: 7, семь: 7, восьми: 8, восемь: 8, девяти: 9, девять: 9, десяти: 10, десять: 10,
+}
+const HOURS = String.raw`(?:h|hrs?|hours?|ч|час\p{L}*)`
+const LIMIT_WORDS = String.raw`(?:no more than|not more than|at most|max(?:imum)?|under|less than|within|up to|не (?:больше|более|дольше)|не больше чем|до|максимум|меньше)`
+const DUR_ASK = new RegExp(String.raw`${LIMIT_WORDS}\s+(\d{1,2}(?:[.,]5)?|${Object.keys(NUM_WORDS).join('|')})\s*${HOURS}(?![\p{L}])`, 'iu')
+// "12h 25m", "4 hours and 30 minutes", "4 ч 30 мин", "5 часов", "3h"
+const DUR = new RegExp(String.raw`(?<![\p{L}\p{N}])(\d{1,2})\s*${HOURS}\.?(?:\s*(?:and\s+|и\s+)?(\d{1,2})\s*(?:m|min|mins|minutes?|мин\p{L}*|м)(?![\p{L}]))?`, 'giu')
+
+/** The longest a trip may take, as the request writes it ("total trip time no more than five hours", "не больше 5 часов"). */
+export function requestDuration(description: string): Duration | undefined {
+  const m = description.match(DUR_ASK)
+  if (!m) return undefined
+  const n = NUM_WORDS[m[1].toLowerCase()] ?? Number(m[1].replace(',', '.'))
+  if (!(n > 0 && n <= 48)) return undefined
+  const ru = /[А-Яа-яЁё]/.test(description)
+  return { cond: ru ? `в пути не больше ${n} ч` : `trip time at most ${n} h`, max: n * 60 }
+}
+
+/** The condition that says this limit ("в пути не больше 5 ч", "общее время в пути не более 5 часов"). */
+export function isDurationCond(cond: string, d: Duration): boolean {
+  if (cond === d.cond) return true
+  const m = cond.match(DUR_ASK)
+  return Boolean(m && (NUM_WORDS[m[1].toLowerCase()] ?? Number(m[1].replace(',', '.'))) * 60 === d.max)
+}
+
+/** The durations a text gives, in minutes ("12h 25m" -> 745). */
+export function durationsIn(text: string): number[] {
+  return [...text.matchAll(DUR)].map((m) => Number(m[1]) * 60 + Number(m[2] ?? 0)).filter((v) => v > 0)
+}
+
+/**
+ * An offer against the longest trip the request allows, by the times it gives (it6 12-24: a 12h 25m Vueling fare
+ * "met every condition" of a trip of at most five hours, the limit left to the model). The longest time given is the
+ * whole way (a leg or a layover is shorter): over the limit is a no, within it a yes, none given unknown.
+ */
+export function checkDuration(d: Duration, text: string): Verdict {
+  const all = durationsIn(text)
+  if (!all.length) return 'unknown'
+  return Math.max(...all) <= d.max ? 'yes' : 'no'
+}
+
 /** A list's heading that names this size and no other of its unit ("шины 205/55 R16", "Bosch 45 см", not "45 и 60 см"). */
 export function headingSays(spec: Spec, heading: string): boolean {
   if (spec.unit === 'tyre') {
@@ -730,8 +792,18 @@ export function requestChecks(description: string, must: string[], item = '', pl
   const audience = requestAudience(description)
   const state = requestState(description, allowed)
   const quantity = requestQuantity(description)
+  const duration = requestDuration(description)
   const named = [item, ...must]
-    .filter((m) => m && !samePrice(m, price) && !datesIn(m).length && !isYearCond(m, year) && !specs.some((sp) => specCovers(sp, m)) && !(quantity && isQtyCond(m, quantity)))
+    .filter(
+      (m) =>
+        m &&
+        !samePrice(m, price) &&
+        !datesIn(m).length &&
+        !isYearCond(m, year) &&
+        !specs.some((sp) => specCovers(sp, m)) &&
+        !(quantity && isQtyCond(m, quantity)) &&
+        !(duration && isDurationCond(m, duration))
+    )
     .map((cond) => ({ cond, tokens: namedTokens(cond, description, places) }))
     .filter((n) => n.tokens.length)
   return {
@@ -744,6 +816,7 @@ export function requestChecks(description: string, must: string[], item = '', pl
     ...(audience ? { audience } : {}),
     ...(state ? { state } : {}),
     ...(quantity ? { quantity } : {}),
+    ...(duration ? { duration } : {}),
   }
 }
 
@@ -768,6 +841,7 @@ export function withChecks(must: string[], checks: Checks, isDate: (c: string) =
       !isTripCond(m, checks.trip) &&
       !specs.some((sp) => specCovers(sp, m)) &&
       !(checks.quantity && isQtyCond(m, checks.quantity)) &&
+      !(checks.duration && isDurationCond(m, checks.duration)) &&
       (isPriceCond(m) || !samePrice(m, checks.price))
   )
   const price = checks.price && !rest.some(isPriceCond) ? [priceText(checks.price, /[А-Яа-яЁё]/.test(must.join(' ')))] : []
@@ -778,7 +852,8 @@ export function withChecks(must: string[], checks: Checks, isDate: (c: string) =
   const ru = /[А-Яа-яЁё]/.test(must.join(' '))
   const state = checks.state && !rest.some(isStateCond) ? [checks.state.want === 'used' ? (ru ? 'б/у' : 'used') : ru ? 'новый' : 'new'] : []
   const quantity = checks.quantity ? [checks.quantity.cond] : []
-  return [...specs.map((sp) => sp.cond), ...quantity, ...audience, ...state, ...rest, ...price, ...(checks.dates ? [checks.dates.text] : [])].slice(0, 6)
+  const duration = checks.duration ? [checks.duration.cond] : []
+  return [...specs.map((sp) => sp.cond), ...quantity, ...audience, ...state, ...rest, ...price, ...duration, ...(checks.dates ? [checks.dates.text] : [])].slice(0, 6)
 }
 
 function priceText(p: PriceLimit, ru: boolean): string {
@@ -815,6 +890,8 @@ export function codeVerdict(
     const v = checkAudience(checks.audience, own)
     return v === 'unknown' ? undefined : v
   }
+  // how long the trip takes: the times the offer and its facts give, never the model's word
+  if (checks.duration && isDurationCond(cond, checks.duration)) return checkDuration(checks.duration, `${own} ${dateTexts[0] ?? ''}`)
   // how many in one go: the offer's own words and facts, else a list headed with the count; never the model's word
   if (checks.quantity && isQtyCond(cond, checks.quantity)) {
     const v = checkQuantity(checks.quantity, `${own} ${dateTexts[0] ?? ''}`)
