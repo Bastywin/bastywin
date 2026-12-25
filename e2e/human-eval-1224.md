@@ -278,3 +278,14 @@ asked currency, bicycle = bike, helmet = accessory), a113532.
 | en-flight-watch | PASS with notes | Kiwi Jan 10 EWR/LGA/JFK→MIA from 105 € | the same itinerary at 105/106 € twice; 18–27 h connections ranked by price; no nonstop shown (Kiwi read sorted by price only) | 46ba356, 834195d; nonstops: asked a1 (Kiwi recipe) |
 
 ### it7 by hand: 10 of 20 PASS or PASS with notes (batch 1: 2/4, batch 2 tickets: 0/4, batch 3: 1/4, batch 4: 3/4, batch 5: 4/4). Fixes for it8 are listed above; it8 (dbe1820 + a1 bastywin-browse HEAD, plugin rebuilt) started 03:12 UTC; 5219e4c waits for it9.
+
+## it8 (dbe1820 + a1 bastywin-browse HEAD, plugin rebuilt), started 03:12 UTC 12-25, BW_DIRECT=1, 20 cases, par 4
+
+### batch 1 (shopping)
+| case | verdict | what it gave | why not a top agent's answer | fix |
+|---|---|---|---|---|
+| ru-buy-dishwasher | PASS | 17 Bosch 45 cm built-in machines from 40 490 ₽ (coxo.ru SPV2IKX10E), then WB 40 703 / 42 076 / 44 832 ₽ | — | — |
+| ru-winter-tyres | FAIL | 1 "fit": WB Nordman 5 205/55 R16 "БУ КОМПЛЕКТ 4ШТ" 25 051 ₽ labelled «новое»; kolesa495 used Dunlop 4 000 ₽ each as "may fit"; tyre-fitting places (Катки54 300 ₽) as close offers | only 4 searches in 30 min, only the request carried 205/55 R16; two of four went to the plan's service kinds ("б/у шиномонтаж", "avto-сервис"); a used set shown as new | 44b1db3 (a service is not the thing; "БУ" is used), 67ce74b (spec in the buy query, no service kinds), a1 0b1be31 (a title saying БУ wins over «новое») |
+| ru-bike-week | PASS with notes | Nizhny listings found (Forward Hardi 2 500 ₽, Stels 230 5 000 ₽ on vkupiprodai, barahla); WB bikes from 3 000 ₽ | #1 "fit" was a KMC chain; WB "велосипед горный" 3 000 ₽ counted as meeting «взрослый» without saying it; the local used bikes at fit 64 below them | 3d6e31c (components named first; an open condition keeps a row below the fits) |
+| en-bike-week | FAIL | 51 "fits", eBay UK rows: brake pads first, a Bristol bike, US / Israeli / Chinese listings, a bike frame, a passenger seat; Marple, Bolton, Swinton bikes at fit 64 | the part, the town and the country were never checked on site-window rows; UK-wide used auctions with no town ranked over the Manchester ones | 3d6e31c (components, another town's pickup), 404b8e2 ("from <country>" wins over the shop's address, parts named last, a used one with no town stays open) |
+
