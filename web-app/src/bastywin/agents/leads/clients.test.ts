@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { advertises, asksForTrade, childAudience, redditAge, communityGroup, communityQueries, districtOf, otherDistrict, postAge, rivalText, titleOfTrade, tradeStems } from './clients'
+import { advertises, asksForTrade, childAudience, redditAge, communityGroup, communityQueries, districtOf, officialChannel, otherDistrict, postAge, rivalText, titleOfTrade, tradeStems } from './clients'
 import type { Profile } from './types'
 import { cleanProfile, namesPlace, partnerName } from './places'
 import { seedQueries } from './prompts'
@@ -333,5 +333,18 @@ describe('a district the request names after its town (it8 12-25: plan area "П�
     expect(districtOf('Пекарня в Туле, на Пролетарской', 'Тула')).toBe('Пролетарская')
     expect(districtOf('Я репетитор по английскому для детей в Ростове-на-Дону. Хочу найти клиентов', 'Ростов-на-Дону')).toBeUndefined()
     expect(districtOf('Клининг в Казани, в Татарстане', 'Казань')).toBeUndefined()
+  })
+})
+
+describe('an authority\'s own channel', () => {
+  it('knows an administration\'s channel by its head, not a residents\' group that quotes it (it8 12-25: @admkir63)', () => {
+    expect(officialChannel('Telegram: View @admkir63\nTelegram: View @admkir63 DOWNLOAD Кировский район Самары✔ 1 899 subscribers Рудаков Игорь Александрович - Глава Администрации Кировского района г.о.Самара.')).toBe(true)
+    expect(officialChannel('Администрация Ленинского района города Перми | ВКонтакте')).toBe(true)
+    expect(officialChannel('Leeds City Council\nThe official page of Leeds City Council. News and services.')).toBe(true)
+    expect(officialChannel('Official page of the Leeds City Council: news and services')).toBe(true)
+    expect(officialChannel('Telegram: View @psamara DOWNLOAD Подслушано Самара 40 414 subscribers Прислать новость или рекламу')).toBe(false)
+    expect(officialChannel('Мамы | Самара 2 848 members Для публикации вопросов, рекламы и сотрудничества писать')).toBe(false)
+    const quoted = 'Подслушано Кировский район 12 000 subscribers Пишите в бота. ' + 'Новости района, объявления, ДТП. '.repeat(16) + 'Глава Администрации Кировского района сообщил…'
+    expect(officialChannel(quoted)).toBe(false)
   })
 })

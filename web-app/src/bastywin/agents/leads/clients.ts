@@ -179,6 +179,18 @@ export function otherDistrict(name: string, district: string | undefined): strin
   return undefined
 }
 
+/**
+ * An authority's own channel or page, by its name and description: "Глава Администрации Кировского района" (it8
+ * 12-25: @admkir63 ranked first among Samara residents' groups for a nail salon). Its readers live there, but it
+ * posts the authority's news: no place for a seller's post. Read on the head of the page only: a residents' group's
+ * posts quote the administration often.
+ */
+const OFFICIAL =
+  /(?<![\p{L}])(?:глав[аы]\s+(?:администрации|района|города|округа|муниципал\p{L}*)|администраци[яи]\s+(?:[\p{L}.-]+\s+){0,3}?(?:район\p{L}*|город\p{L}*|округ\p{L}*|поселени\p{L}*|г\.\s*о\.|г\.)|официальн\p{L}*\s+(?:канал|групп\p{L}*|страниц\p{L}*|сообществ\p{L}*|аккаунт)\s+(?:[\p{L}.-]+\s+){0,2}?(?:администрац|мэри|правительств|департамент|министерств|дум[аы]|управ|префектур|главы)|official\s+(?:channel|page|group|account)\s+(?:of|for)\s+(?:the\s+)?(?:[\p{L}.-]+\s+){0,3}?(?:council|government|municipality|mayor|borough|county|ministry|department)|(?:city|borough|county|district|town|parish)\s+council(?:'s)?\s+official)/iu
+export function officialChannel(head: string): boolean {
+  return OFFICIAL.test(head.slice(0, 500))
+}
+
 /** Where a local service's clients gather and can be written to: the town's and district's own community groups. */
 /** A town's or district's own community: its neighbours, parents, flea market, residents' chat. */
 const COMMUNITY =
