@@ -236,3 +236,17 @@ describe('a ticket row read cell by cell (it6 12-24 ru-tickets-watch: "Моск�
     expect(routeWords(items[0].text)).not.toMatch(/КазаньПобеда|Boeing 737-800Шереметьево/)
   })
 })
+
+describe('a row name without buttons, fare leftovers or cut words (12-25, it8 ru-tickets-watch)', () => {
+  it('cleans the Yandex row text', () => {
+    const name = routeWords('DP 6843 Москва — Казань Победа Boeing 737-800 Шереметьево 07:05 Казань 08:45 э коном от 3 499 ₽ Купить')
+    expect(name).toBe('DP 6843 Москва — Казань Победа Boeing 737-800 Шереметьево Казань')
+  })
+  it('never cuts inside a word and keeps short words that are words', () => {
+    const long = routeWords('Острава ÚAN → Брно, автобус RegioJet с остановками в Простеёве, Оломоуце, Вишкове и Славкове у Брна 06:40')
+    expect(long.length).toBeLessThanOrEqual(80)
+    expect(long.endsWith(long.split(' ').pop()!)).toBe(true)
+    expect('Острава ÚAN → Брно, автобус RegioJet с остановками в Простеёве, Оломоуце, Вишкове и Славкове у Брна').toContain(long)
+    expect(routeWords('Москва — Казань с пересадкой 07:05')).toBe('Москва — Казань с пересадкой')
+  })
+})

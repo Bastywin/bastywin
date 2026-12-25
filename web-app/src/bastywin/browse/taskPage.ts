@@ -289,16 +289,27 @@ export function mentionAt(text: string, names: string[]): number {
 }
 
 /** A row's own words for where it goes: without its times, prices, dates and durations. */
+// (12-25, it8 ru-tickets-watch: "… Шереметьево Казань э коном от Купи") a row's name leaves out its buttons, the fare
+// words left before a removed price, a first letter the page set apart ("э коном"), and is never cut inside a word
+const ROW_BUTTONS = /(?<!\p{L})(?:купить(?:\s+билет\p{L}*)?|выбрать|подробнее|забронировать|buy(?:\s+now|\s+tickets?)?|book(?:\s+now)?|select|choose|show details|details)(?!\p{L})/giu
+const FARE_TAIL = /(?:\s+(?:эконом\p{L}*|бизнес\p{L}*|комфорт\p{L}*|стандарт\p{L}*|economy|business|basic|standard|от|from|ab))+\s*$/iu
+// a lone Russian letter that is no word of its own, then lower-case letters: one word the page split
+const SPLIT_LETTER = /(?<!\p{L})([бгджзйлмнпрстфхцчшщэюБГДЖЗЙЛМНПРСТФХЦЧШЩЭЮ])\s+(\p{Ll}{2,})/gu
+const cutWords = (t: string, n: number) => (t.length <= n ? t : t.slice(0, t.slice(0, n + 1).lastIndexOf(' ') > n / 2 ? t.slice(0, n + 1).lastIndexOf(' ') : n))
+
 export function routeWords(text: string): string {
-  return text
+  const t = text
+    .replace(SPLIT_LETTER, (m, a: string, b: string) => (/^[сС]$/.test(a) ? m : a + b))
     .replace(ROW_TIME, ' ')
     .replace(ROW_PRICE, ' ')
+    .replace(ROW_BUTTONS, ' ')
     .replace(/\d{4}-\d{2}-\d{2}|(?<![\d:])\d{1,2}[./]\d{1,2}(?:[./]\d{2,4})?/g, ' ')
     .replace(new RegExp(String.raw`(?<!\p{L})(?:(?:mon|tue|wed|thu|fri|sat|sun|пн|вт|ср|чт|пт|сб|вс)\p{L}*\.?,?\s+)?(?:\d{1,2}\s+${MON}|${MON}\s+\d{1,2})(?!\d)(?:,?\s+\d{4})?`, 'giu'), ' ')
     .replace(/(?<![\p{L}\d])\d+\s*(?:h|hr|hrs|m|min|ч|час\p{L}*|мин)(?!\p{L})\.?/giu, ' ')
     .replace(/\s+/g, ' ')
+    .replace(FARE_TAIL, '')
     .replace(/^[\s,·|–—→-]+|[\s,·|–—→-]+$/g, '')
-    .slice(0, 80)
+  return cutWords(t, 80).replace(/[\s,·|–—→-]+$/g, '')
 }
 
 export type RawRow = { times: string[]; price: string; text: string; link: string }
@@ -374,6 +385,29 @@ async function enterRoute(deps: BrowseDeps, w: SiteWindow, snap: Snapshot, ask: 
   // the same rows as before typing (a page's own listings, or nothing): no result of this search is kept (said in the trace)
   if (!rows.fresh) return { ...out, note: 'the form gave no results' }
   out.departures = rows.departures
+  // (12-25, it8 ru-tickets-watch) Yandex Schedules reached through its own form: its own reader names each row by
+  // number, carrier and stations, instead of the row's run-together text
+  if (/(^|\.)rasp\.yandex\.(ru|by|com)$/.test(site)) {
+    const { raspExtract, raspTrips } = await import('./recipes/rasp')
+    const rp = await w.extract(raspExtract).catch(() => undefined)
+    const kind = (/\/search\/(plane|train|bus)\//.exec(after.url)?.[1] ?? 'plane') as 'plane' | 'train' | 'bus'
+    const days = ask.days?.length ? ask.days : [ask.date, ...(ask.back ? [ask.back] : [])]
+    const trips = rp?.rows.length ? raspTrips(rp, { kind, from: ask.from, to: ask.to, day: ask.date, url: after.url }).filter((t) => days.includes(t.date)) : []
+    if (trips.length) {
+      out.departures = trips.map((t) => ({
+        site,
+        url: t.url,
+        date: t.date,
+        dep: t.dep,
+        arr: t.arr,
+        price: t.price,
+        currency: t.currency,
+        priceText: t.price !== undefined ? `${t.price} ${t.currency ?? ''}`.trim() : undefined,
+        text: [t.number, t.carrier, t.model, t.from, t.to].filter(Boolean).join(' '),
+        route: `${[t.number, t.carrier].filter(Boolean).join(' ')}${t.number || t.carrier ? ': ' : ''}${t.from} → ${t.to}`,
+      }))
+    }
+  }
   out.entered = true
   const left = [rows.otherPlace ? `${rows.otherPlace} for other places` : '', rows.otherDate ? `${rows.otherDate} on other dates` : ''].filter(Boolean)
   deps.trace.add('checked', `${out.departures.length} departures for ${ask.from} → ${ask.to}${left.length ? ` (left out: ${left.join(', ')})` : ''}`, site, after.url)
