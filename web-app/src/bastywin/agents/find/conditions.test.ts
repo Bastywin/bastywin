@@ -442,6 +442,11 @@ describe('how long the trip may take (it6 12-24: a 12h 25m fare "met every condi
     expect(checkDuration(d, 'Vueling Airlines US$80 flight duration 12h 25m (one-way)')).toBe('no')
     expect(checkDuration(d, 'Air Serbia JU 683 $105 4 hours and 30 minutes')).toBe('yes')
     expect(checkDuration(d, 'Air Serbia JU 683 $76 55 hours and 40 minutes')).toBe('no')
+    // only the clocks given (it8 12-25): far over the limit is a no, near it unknown (time zones)
+    expect(checkDuration(d, 'Flight on December 28, 2026, from Tivat Aeroporto 08:10 to Milano Malpensa Aeroporto 19:50')).toBe('no')
+    expect(checkDuration(d, 'TIV 10:05 → MXP 11:40')).toBe('unknown')
+    expect(checkDuration(d, 'вылет 22:30, прилёт 01:15')).toBe('unknown')
+    expect(checkDuration(d, 'Tivat 12.12 departures, 10:00')).toBe('unknown')
     expect(checkDuration(d, 'Volotea €84.92')).toBe('unknown')
   })
   it('is a condition code answers, put in place of the plan\'s wording', () => {

@@ -730,7 +730,8 @@ export function priceOf(facts: Array<{ label: string; value: string }> | undefin
   if (!f) return undefined
   // a difference is no price ("$1,343 below similar cars", "save $50"): the part that is the price, if any
   const value = DIFFERENCE.test(f.value) ? f.value.split(/[;()]|,\s|\s[-–—]\s/).find((x) => /\d/.test(x) && !DIFFERENCE.test(x))?.trim() : f.value
-  if (!value) return undefined
+  // a limit is no price: "до 200 евро" is the request written back (it8 12-25, "Trip.com — до 200 евро")
+  if (!value || /^\s*(?:до|не\s+(?:дороже|более|больше)|up\s+to|under|below|less\s+than|max(?:imum)?|no\s+more\s+than)\s/iu.test(value)) return undefined
   const price = priceNumber(value)
   return Number.isFinite(price) && price > 0 ? { value, price } : undefined
 }

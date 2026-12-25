@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { MemoryStore } from '../leads/memoryStore'
 import { newRun, type Deps } from '../leads/pipeline'
 import type { Prompt } from '../leads/prompts'
-import { FindRunner, GOOD_FIT } from './pipeline'
+import { FindRunner, GOOD_FIT, searchPage } from './pipeline'
 import type { TaskBrowse } from '../../browse/taskBrowse'
 
 const OWNER = 'Find me tickets from Dubrovnik or Tivat on days December 26th through December 30th to any European city that are under 100 euro'
@@ -306,3 +306,13 @@ describe('a site window\'s row leaves open what it does not say (it8 12-25: WB\'
   })
 })
 
+
+describe('a search engine\'s results page is never a result (it8 12-25: online.yandex.com/search kept as a fare)', () => {
+  it('knows results pages, not the engines\' shops and travel sites', () => {
+    expect(searchPage('https://online.yandex.com/search?text=%2B%D0%BC%D0%B0%D1%80%D1%88%D1%80%D1%83%D1%82%D1%8B&lr=21206')).toBe(true)
+    expect(searchPage('https://yandex.ru/search/?text=tickets')).toBe(true)
+    expect(searchPage('https://market.yandex.ru/category/shiny-zimniye-205-55-r16')).toBe(false)
+    expect(searchPage('https://travel.yandex.ru/avia/search/result/?fromId=c10')).toBe(false)
+    expect(searchPage('https://www.kiwi.com/en/search/results/tivat/milan')).toBe(false)
+  })
+})

@@ -61,6 +61,17 @@ export const FIND_LIMITS = {
 export const GOOD_FIT = 60
 
 /** Never a single result: encyclopedias, video and search sites (forum threads are lists here, not skipped). */
+/** A search engine's own results page ("online.yandex.com/search?text=…", it8 12-25: kept as a fare): never a result. */
+export function searchPage(url: string): boolean {
+  try {
+    const u = new URL(url)
+    const host = u.hostname.toLowerCase().replace(/^www\./, '')
+    if (/^(?:[a-z]+\.)?(?:yandex\.[a-z.]+|ya\.ru)$/.test(host)) return /^\/(?:search|yandsearch)/.test(u.pathname)
+    return /^(?:go\.mail\.ru|search\.yahoo\.com|search\.brave\.com|startpage\.com|ecosia\.org|yahoo\.com)$/.test(host) && /search|^\/do\//.test(u.pathname)
+  } catch {
+    return false
+  }
+}
 const NEVER = /(?:^|\.)(?:wikipedia\.org|wikimedia\.org|youtube\.com|google\.[a-z.]+|bing\.com|duckduckgo\.com|pinterest\.[a-z.]+|tiktok\.com)$/
 
 /** The facts in one line, for reading dates off them. */
@@ -565,7 +576,7 @@ export class FindRunner {
     for (const h of merged.values()) {
       const k = urlKey(h.url)
       if (await this.deps.store.hasSeen(this.runId, k)) continue
-      if (NEVER.test(domainOf(h.url))) continue
+      if (NEVER.test(domainOf(h.url)) || searchPage(h.url)) continue
       fresh.push(h)
     }
     await this.deps.store.markSeen(this.runId, fresh.map((h) => urlKey(h.url)))

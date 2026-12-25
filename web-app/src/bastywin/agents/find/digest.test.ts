@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { firmsDigest, offerDigest } from './digest'
+import { requestChecks } from './conditions'
 import type { Lead, Profile } from '../leads/types'
 
 const p = { must: ['under 100 euro', 'December 26–30'] } as Profile
@@ -51,6 +52,22 @@ describe('a purchase is answered with prices and links, by code (owner 12-24: co
     expect(text.split('\n')[0]).toBe('Ничего не выполняет все условия (under 100 euro, December 26–30).')
     expect(text).toContain('не подтверждено: December 26–30')
     expect(text).toContain('https://kiwi.example/')
+  })
+
+  it('the closest are offers with a price, not sites or the limit written back (it8 12-25 tickets)', () => {
+    const tp = { must: ['до 200 евро'], checks: requestChecks('билеты из Тивата в Милан до 200 €', ['до 200 евро']) } as Profile
+    const text = offerDigest(
+      tp,
+      [
+        lead('Trip.com', 'до 200 евро', 50, 'https://trip.com'),
+        lead('edreams.it', 'цена не указана', 50, 'https://edreams.it'),
+        lead('Air Serbia JU 683 TIV → MXP', '€118', 50, 'https://airserbia.example/ju683', { unknown: ['27–28 декабря'] }),
+      ],
+      { ru: true, good: 60, queries: 3, pages: 9 }
+    )
+    expect(text).toContain('Air Serbia JU 683')
+    expect(text).not.toContain('Trip.com')
+    expect(text).not.toContain('edreams.it')
   })
 
   it('a price no one would ask for the thing is not a match (it3: "$500 Inc. dealer fees" for a 2025 RAV4)', () => {

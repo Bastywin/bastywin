@@ -85,8 +85,12 @@ export function offerDigest(
   const ways = p.checks?.trip && dates
     ? results.filter((l) => !priceOf(l.facts) && !l.differs?.length && (l.meets ?? []).includes(dates)).sort((a, b) => longest(a) - longest(b))
     : []
+  // the closest ones are offers: a price when a price is asked, a thing's name, not a site's (it8 12-25: "Trip.com — до
+  // 200 евро", "edreams.it — цена не указана" were the closest tickets)
+  const siteOnly = (l: Lead) => /^[\p{L}\p{N}-]+\.[a-z]{2,6}(?:\.[a-z]{2})?$/iu.test(l.name.trim())
   const unsure = results
     .filter((l) => (l.fit < o.good || odd.has(l)) && !l.differs?.length && !ways.includes(l))
+    .filter((l) => !siteOnly(l) && (!p.checks?.price || priceOf(l.facts)))
     .sort((a, b) => b.fit - a.fit || cost(a) - cost(b))
   const line = (l: Lead, i: number) => {
     // a page's markup around the money ("15 000*₽*") is no part of the price (it6 12-24, drom.ru)

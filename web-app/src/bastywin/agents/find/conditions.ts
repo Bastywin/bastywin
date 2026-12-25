@@ -892,9 +892,24 @@ export function durationsIn(text: string): number[] {
  */
 export function checkDuration(d: Duration, text: string): Verdict {
   const all = durationsIn(text)
-  if (!all.length) return 'unknown'
+  if (!all.length) {
+    // no time on the way given, only the clock: "from Tivat 08:10 to Milano Malpensa 19:50" is 11 h 40 m (it8 12-25,
+    // "may fit" a trip of at most 5 h). Clocks are local: three hours of time zones are allowed, and only a no is said.
+    const spans = [...text.matchAll(CLOCKS)].map((m) => {
+      const a = Number(m[1]) * 60 + Number(m[2])
+      const b = Number(m[3]) * 60 + Number(m[4])
+      return b >= a ? b - a : b + 1440 - a
+    })
+    return spans.length && Math.max(...spans) > d.max + 180 ? 'no' : 'unknown'
+  }
   return Math.max(...all) <= d.max ? 'yes' : 'no'
 }
+// a departure and an arrival clock with a "to" between them, no other clock in between
+const NO_CLOCK = String.raw`(?:(?!\d{1,2}[:.]\d{2})[^\n]){0,80}?`
+const CLOCKS = new RegExp(
+  String.raw`(?<![\d:.])([01]?\d|2[0-3])[:.]([0-5]\d)(?![\d:])${NO_CLOCK}(?:→|–|—|\s-\s|(?<![\p{L}])(?:to|до|arr\p{L}*|прил\p{L}*|прибыт\p{L}*)(?![\p{L}]))${NO_CLOCK}(?<![\d:.])([01]?\d|2[0-3])[:.]([0-5]\d)(?![\d:])`,
+  'giu'
+)
 
 // how the trip is made: asked for in the request ("билет на самолёт", "a train from"), and said by an offer
 const AIR_ASK = /(?<![\p{L}])(?:самол[её]т\p{L}*|авиа\p{L}*|перел[её]т\p{L}*|(?:по|до|у|вы|при)?лет(?:еть|ать)\p{L}*|flights?|fly|flying|planes?|airfares?|airlines?)(?![\p{L}])/iu
