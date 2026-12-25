@@ -8,7 +8,7 @@ import { splitBastywinCards } from './cardBlocks'
 import { MemoryDraftStore } from './draftStore'
 import { actionPrompt, asAction, asDetails, convoText, mergeCard } from './router'
 import type { DraftJob } from './types'
-import { channelFor, checkDraft, DraftRunner, languageOf, leadsToWrite, SIGNATURE, withSignature, writePrompt } from './writer'
+import { channelFor, checkDraft, DraftRunner, languageOf, leadsToWrite, repeated, SIGNATURE, withSignature, writePrompt } from './writer'
 import { crc32, makeXlsx, toCsv } from './xlsx'
 
 const lead = (over: Partial<Lead>): Lead => ({
@@ -270,5 +270,16 @@ describe('groups and models', () => {
     expect(paramsB('qwen3-30b-a3b')).toBe(30)
     expect(paramsB('Llama-3.1-8B-Instruct')).toBe(8)
     expect(paramsB('mystery-model')).toBe(0)
+  })
+})
+
+describe('a draft that says one thing twice (it8 12-25 bakery)', () => {
+  it('finds the second saying, and leaves different sentences alone', () => {
+    const mix = 'Видим, что вы указали адрес и телефоны. Я пеку торты и капкейки на заказ для праздников. Моя работа — это выпечка на заказ. Если у вас бывают клиенты, которым нужна сладость к событию, можно попробовать. Я занимаюсь выпечкой на заказ.'
+    expect(repeated(mix)).toBe('Я занимаюсь выпечкой на заказ.')
+    const good = 'Здравствуйте.\n\nВидим, что вы продаёте квартиры после ремонта. Мы небольшая команда: уборка после ремонта и мойка окон, чистая квартира на показе выглядит лучше.\n\nМожно ли рекомендовать нас вашим покупателям после сделки, или сделать одну пробную уборку перед показом?'
+    expect(repeated(good)).toBeUndefined()
+    expect(repeated('Мы хотели бы узнать, как мы можем быть полезны вашим клиентам после ремонта. Это может быть полезно для них.')).toBeUndefined()
+    expect(repeated('We fix taps, doors and shelves in Leeds. Most jobs take an hour. Would a fixed price for small jobs help your tenants?')).toBeUndefined()
   })
 })

@@ -192,6 +192,15 @@ describe('posts and letters say only what the person gave (it4 12-24: «ател
     const good = 'Здравствуйте.\n\nВидим, что вы продаёте квартиры после ремонта. Мы небольшая команда: уборка после ремонта и мойка окон, чистая квартира на показе выглядит лучше.\n\nМожно ли рекомендовать нас вашим покупателям после сделки, или сделать одну пробную уборку перед показом?'
     expect(checkLetter(good, team, true, true)).toEqual([])
     expect(checkLetter('Я увидел ваш сайт. Обсудим?', 'Я мастер на час в Воронеже', false, true).join(' ')).toContain("sender's gender")
+    // «я» left out (it8 12-25 bakery): still the sender's gender
+    const baker = 'Я пеку торты на заказ в Туле'
+    expect(checkLetter('Здравствуйте.\n\nОбратила внимание, что вы делаете свадьбы под ключ. Интересно?', baker, false, true).join(' ')).toContain("sender's gender")
+    expect(checkLetter('Видел, что вы указали адрес. Подойдёт?', baker, false, true).join(' ')).toContain("sender's gender")
+    expect(checkLetter('Буду рада помочь вашим парам. Подойдёт?', baker, false, true).join(' ')).toContain("sender's gender")
+    expect(checkLetter('Понравился ваш подход к свадьбам. Хотелось бы предложить торты. Будем рады обсудить?', baker, false, true)).toEqual([])
+    expect(checkLetter('Клиент заметил разницу сразу. Подойдёт?', baker, false, true)).toEqual([])
+    expect(checkLetter('Заметили, что вы делаете ремонт. Обсудим?', team, false, true)).toEqual([])
+    expect(checkLetter('Заметила, что вы делаете ремонт. Обсудим?', team, false, true).join(' ')).toContain('«мы»')
     expect(shortName('Этажи | Недвижимость')).toBe('Этажи')
     expect(shortName('Telegram: View @kazan2')).toBe('kazan2')
     expect(shortName('ООО "ЭТАЖИ - Казань"')).toBe('ООО "ЭТАЖИ - Казань"')

@@ -171,6 +171,10 @@ export function shortName(name: string): string {
 const WE = /(?<![\p{L}])(?:у нас|мы|наша|наш|нашей|our|we)(?![\p{L}])/iu
 const I_SAID = /(?<![\p{L}])(?:я\s+(?:сам[аи]?|\p{L}+л[аи]?|занимаюсь|работаю|предлагаю|могу)|мо[яй]\s+компани\p{L}*)(?![\p{L}])/iu
 const I_PAST = /(?<![\p{L}])я\s+(?:\p{L}{2,}л[а]?|сам[а]?)(?![\p{L}])/iu
+// the same with «я» left out, as a sentence opens ("Обратила внимание…", "Видел, что вы…"; it8 12-25 bakery: neither was
+// flagged), and «рад/рада»: verbs only the sender does, so a following noun is never their subject
+const I_BARE =
+  /(?:^|[.!?…]\s+|\n\s*)(?:у?видел|заметил|обратил|наш[её]л|нашла|прочитал|прочёл|прочла|посмотрел|узнал|решил|хотел|подумал|изучил|заш[её]л|зашла|наткнул)(?:а|ся|ась)?(?![\p{L}])|(?<![\p{L}])(?:буду|был[аи]?(?:\s+бы)?|очень|я)\s+рад[а]?(?![\p{L}])|(?:^|[.!?…]\s+)рад[а]?\s/iu
 const ASK = /рекоменд|посовет|передав|переда[тд]|оставить|визитк|партн[её]р|сотруднич|пробн|попробова|recommend|refer|pass (?:on|along)|partner|a trial|try (?:us|it)/i
 
 /**
@@ -181,8 +185,8 @@ const ASK = /рекоменд|посовет|передав|переда[тд]|�
 export function checkLetter(body: string, sender: string, partner: boolean, ru: boolean): string[] {
   const problems: string[] = []
   const text = body.replace(/\{\{signature\}\}/g, '')
-  if (WE.test(sender) && I_SAID.test(text)) problems.push('the sender is a team («у нас», «мы»): write «мы», never «я» or «моя компания»')
-  else if (ru && !WE.test(sender) && I_PAST.test(text)) problems.push("it shows the sender's gender («я увидел», «я сам»), which is not known: write «вижу», «обратили внимание»")
+  if (WE.test(sender) && (I_SAID.test(text) || (ru && I_BARE.test(text)))) problems.push('the sender is a team («у нас», «мы»): write «мы», never «я» or «моя компания»')
+  else if (ru && !WE.test(sender) && (I_PAST.test(text) || I_BARE.test(text))) problems.push("it shows the sender's gender («я увидел», «я сам»), which is not known: write «вижу», «обратили внимание»")
   if (REPLY_WORDS.test(text)) problems.push('it reads like a reply: they wrote nothing to the sender, never "вы упомянули", "you mentioned"')
   if (partner) {
     const end = text.trim().split(/\n\s*\n/).filter((x) => x.trim().length > 25).pop() ?? ''
