@@ -878,7 +878,12 @@ export function codeVerdict(
 ): Verdict | undefined {
   if (!checks) return undefined
   if (checks.price && isPriceCond(cond)) return checkPrice(checks.price, ...priceTexts)
-  if (checks.dates && isDate(cond)) return checkDates(checks.dates, ...dateTexts)
+  if (checks.dates && isDate(cond)) {
+    const v = checkDates(checks.dates, ...dateTexts)
+    // a list headed with the asked days ("TIV Departures | Sat, Dec 26, 2026") lists flights on them; an entry's own
+    // other date still decides, and a heading's other date ("Seen 23 Dec") says nothing
+    return v === 'unknown' && heading && checkDates(checks.dates, heading) === 'yes' ? 'yes' : v
+  }
   if (checks.yearMin && isYearCond(cond, checks.yearMin)) return checkYear(checks.yearMin, own)
   // new or used: the offer's own words and its facts ("состояние: новое"), a yes or a no only
   if (checks.state && isStateCond(cond)) {

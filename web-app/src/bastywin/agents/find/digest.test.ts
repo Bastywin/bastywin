@@ -107,3 +107,30 @@ describe('an offer line says only what the page says (it6 12-24: "15 000*₽* ·
     expect(text).not.toMatch(/· yes|неизвестно|\*/)
   })
 })
+
+describe("a trip's ways on the asked days with no fare (it6 12-24: exa.ai's Dubrovnik-Milan itineraries dropped)", () => {
+  const trip = {
+    must: ['trip time at most 5 h', 'under 200 €', 'December 26–27'],
+    checks: { trip: { from: ['Dubrovnik', 'Tivat'], to: ['Milan'] }, dates: { from: '12-26', to: '12-27', text: 'December 26–27' } },
+  } as unknown as Profile
+  it('lists them apart, shortest first, after the offers', () => {
+    const way = (name: string, what: string) => lead(name, '', 50, 'https://exa.ai/library/flights/trip/DBV-BGY,LIN,MXP', { facts: [], what, meets: ['December 26–27', 'trip time at most 5 h'], unknown: ['under 200 €'] })
+    const text = offerDigest(
+      trip,
+      [
+        lead('Air Serbia JU 683', '€105', 70, 'https://aviasurf.com/x', { meets: ['December 26–27', 'under 200 €', 'trip time at most 5 h'] }),
+        way('Air Serbia JU 723 + JU 418', 'DBV 15:05 → BEG → MXP 19:50, 4h 45m, Sun, Dec 27'),
+        way('Croatia Airlines OU 669 + Ryanair FR 6000', 'DBV 13:05 → ZAG → BGY 16:10, 3h 5m, Sat, Dec 26'),
+      ],
+      { ru: false, good: 60, queries: 3, pages: 9 }
+    )
+    expect(text).toContain('Ways to make the trip on your dates')
+    const ways = text.slice(text.indexOf('Ways to make'))
+    expect(ways.indexOf('OU 669')).toBeLessThan(ways.indexOf('JU 723'))
+    expect(text).not.toContain('Closest, but')
+  })
+  it('a non-trip purchase has no such part', () => {
+    const text = offerDigest(p, [lead('kiwi.com fare', '', 50, 'https://kiwi.example/', { facts: [] })], { ru: false, good: 60, queries: 3, pages: 9 })
+    expect(text).not.toContain('Ways to make')
+  })
+})

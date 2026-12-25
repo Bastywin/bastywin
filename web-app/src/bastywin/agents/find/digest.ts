@@ -1,5 +1,6 @@
 import type { Lead, Profile } from '../leads/types'
 import { priceOf } from './prompts'
+import { durationsIn } from './conditions'
 
 const money = (v: string) => (/€|eur/i.test(v) ? 'eur' : /£|gbp/i.test(v) ? 'gbp' : /₽|руб|rub/i.test(v) ? 'rub' : /\$|usd/i.test(v) ? 'usd' : '')
 
@@ -62,7 +63,16 @@ export function offerDigest(
   const odd = new Set(results.filter((l) => oddPrice(l, results)))
   const fits = results.filter((l) => l.fit >= o.good && !l.differs?.length && !odd.has(l)).sort((a, b) => cost(a) - cost(b) || b.fit - a.fit)
   const other = results.filter((l) => l.differs?.length && priceOf(l.facts) && !odd.has(l)).sort((a, b) => cost(a) - cost(b))
-  const unsure = results.filter((l) => (l.fit < o.good || odd.has(l)) && !l.differs?.length).sort((a, b) => b.fit - a.fit || cost(a) - cost(b))
+  // a trip's ways on the asked days with no fare on the page (a schedule's itineraries): how the trip can be made,
+  // shortest first, apart from the offers (it6 12-24)
+  const dates = p.checks?.dates?.text
+  const longest = (l: Lead) => Math.max(0, ...durationsIn(`${l.name} ${l.what} ${(l.facts ?? []).map((f) => f.value).join(' ')}`)) || Infinity
+  const ways = p.checks?.trip
+    ? results.filter((l) => !priceOf(l.facts) && !l.differs?.length && (!dates || (l.meets ?? []).includes(dates))).sort((a, b) => longest(a) - longest(b))
+    : []
+  const unsure = results
+    .filter((l) => (l.fit < o.good || odd.has(l)) && !l.differs?.length && !ways.includes(l))
+    .sort((a, b) => b.fit - a.fit || cost(a) - cost(b))
   const line = (l: Lead, i: number) => {
     // a page's markup around the money ("15 000*₽*") is no part of the price (it6 12-24, drom.ru)
     const shown = priceOf(l.facts)?.value?.replace(/[*_]+/g, '').replace(/\s{2,}/g, ' ').trim()
@@ -103,6 +113,10 @@ export function offerDigest(
   if (other.length) {
     out.push(ru ? 'Цены этого маршрута на другие даты:' : 'Prices for other dates:')
     out.push(...other.slice(0, 3).map(line))
+  }
+  if (ways.length) {
+    out.push(ru ? 'Как можно добраться в эти дни (цены на странице нет — проверьте у перевозчика):' : 'Ways to make the trip on your dates (the page shows no fare; check with the airline):')
+    out.push(...ways.slice(0, 5).map((l, i) => `${i + 1}. ${l.name.trim()}${l.what ? ` · ${ownWords(l.what, l.name) || l.what.slice(0, 120)}` : ''} — ${l.url}`))
   }
   if (!fits.length && unsure.length) {
     out.push(ru ? 'Ближайшие, но страница не подтверждает всё:' : 'Closest, but the page does not confirm everything:')

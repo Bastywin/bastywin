@@ -438,3 +438,13 @@ describe('a trip named by its airports (it6 12-24: exa.ai itineraries to "Ferno 
     expect(isTripCond('trip time at most 5 h', trip)).toBe(false)
   })
 })
+
+describe('a list headed with the asked days (it6 12-24: "TIV Departures | Sat, Dec 26, 2026")', () => {
+  const checks = requestChecks('Find me tickets from Dubrovnik or Tivat on days December 26th through December 30th to any European city that are under 100 euro', ['December 26–30'])
+  const d = checks.dates!.text
+  it("dates its entries; an entry's own other date and a heading's other date do not", () => {
+    expect(codeVerdict(d, checks, isDateCond, [''], [''], 'JU 681 Belgrade 06:00', '', 'TIV Departures | Sat, Dec 26, 2026 | Exa')).toBe('yes')
+    expect(codeVerdict(d, checks, isDateCond, ['Mon, Aug 3'], [''], 'Ryanair Rome', '', 'TIV Departures | Sat, Dec 26, 2026')).toBe('no')
+    expect(codeVerdict(d, checks, isDateCond, [''], [''], 'Volotea €54', '', 'Dubrovnik to Milan Flights: €54 Seen 23 Dec')).toBe('unknown')
+  })
+})
