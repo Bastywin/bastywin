@@ -70,6 +70,22 @@ describe('a purchase is answered with prices and links, by code (owner 12-24: co
     expect(text).not.toContain('edreams.it')
   })
 
+  it('a whole trip through a nearby airport is a way of its own, its road named (it8 12-25: Podgorica for Tivat)', () => {
+    const tp = { must: ['under 200 €', 'December 27–28'], checks: requestChecks('tickets from Dubrovnik or Tivat to Milan, December 27 or 28, under 200 €', []) } as Profile
+    const row = lead('Air Serbia + Wizz Air: TGD→BGY 19:10–23:00, MXP→TGD 20:40–22:25', '135 €', 50, 'https://www.kiwi.com/en/search/results/podgorica-montenegro/milan-italy/2026-12-27/no-return', {
+      facts: [
+        { label: 'price', value: '135 €' },
+        { label: 'out', value: 'TGD→BGY 27.12 19:10–23:00, 3h 50m, 1 stop (Belgrade)' },
+        { label: 'back', value: 'MXP→TGD 31.12 20:40–22:25, 1h 45m, direct' },
+        { label: 'ground', value: 'Podgorica (TGD): about 1 h 30 min by car or bus to Tivat' },
+      ],
+    })
+    const text = offerDigest(tp, [row], { ru: false, good: 60, queries: 3, pages: 9 })
+    expect(text).toContain('Through a nearby airport')
+    expect(text).toMatch(/135 € · TGD→BGY.* · Podgorica \(TGD\): about 1 h 30 min by car or bus to Tivat — https:\/\/www\.kiwi\.com/)
+    expect(text).not.toContain('Closest, but')
+  })
+
   it('a price no one would ask for the thing is not a match (it3: "$500 Inc. dealer fees" for a 2025 RAV4)', () => {
     const car = { must: ['under $22,000'] } as Profile
     const cars = [

@@ -20,7 +20,7 @@ import { redditAge } from '../leads/clients'
 import type { Candidate, Contact, Hit, Lead, Profile, Run, RunEvent } from '../leads/types'
 import { aboutPlan, anglesPrompt, asPlan, doubtfulNo, focusText, isRoute, isDateCond, isRu, otherMarket, offerMust, planWords, wantsToBuy, listPrompt, moneyIn, readFacts, placeQueries, planPrompt, priceOf, resultPrompt, seedQueries, summaryPrompt, triagePrompt, withPrice } from './prompts'
 import { nextDaily } from './schedule'
-import { backChecks, serviceOffer, pickupNear, checkNear, isUsed, checkAudience, checkDates, checkPrice, checkTrip, codeChecked, codeVerdict, echoes, isBack, isPriceCond, partName, routeInUrl, unechoed, type Checks, type Verdict } from './conditions'
+import { GROUND_FACT, backChecks, serviceOffer, pickupNear, checkNear, isUsed, checkAudience, checkDates, checkPrice, checkTrip, codeChecked, codeVerdict, echoes, isBack, isPriceCond, partName, routeInUrl, unechoed, type Checks, type Verdict } from './conditions'
 import { blockPage, botPageQuery, queryKey, uselessQuery } from './queries'
 import { firmsDigest, oddPrice, offerDigest } from './digest'
 import { entryLink } from './links'
@@ -812,7 +812,8 @@ export class FindRunner {
       const c = p?.checks
       if (!c || p?.resultKind !== 'offer') return l
       const own = l.what ?? ''
-      const facts = factLine(l.facts ?? [])
+      // the road to a nearby airport is said apart in the answer, not read as a flight's time or route (it8 12-25)
+      const facts = factLine((l.facts ?? []).filter((f) => !GROUND_FACT.test(f.label)))
       // a results page's address names the search it shows (kiwi.com/.../new-york-city-.../miami-.../2027-01-10)
       let where = ''
       try {

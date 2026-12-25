@@ -783,6 +783,9 @@ export function checkAudience(a: Audience, text: string): Verdict {
 
 const USED = /(?<![\p{L}])(?:б\s?\/\s?у|б\.у\.|бу|подержан\p{L}*|с пробегом|бывш\p{L}*\s+в\s+употреблении|used|pre-?owned|second-?hand|refurbished|восстановлен\p{L}*|как нов\p{L}*|like new|в (?:отличном|хорошем|идеальном) состоянии)(?![\p{L}])/iu
 const NEW = /(?<![\p{L}])(?:нов(?:ый|ая|ое|ые|ую|ого)(?!\s+год)|brand[- ]new|new in box|sealed|запечатан\p{L}*|в упаковке)(?![\p{L}])|[(:]\s*new(?![\p{L}])/iu
+/** A fact that is the road to a nearby airport (a1's Kiwi rows: "Podgorica (TGD): about 3 h by car or bus"). */
+export const GROUND_FACT = /^(?:ground|ground leg|nearby(?: airport)?|наземн\p{L}*|ближн\p{L}* аэропорт)$/iu
+
 /** A used thing by its own words ("ebay.co.uk · used", "б/у комплект"). */
 export const isUsed = (text: string) => USED.test(text)
 const USED_ASK = /(?<![\p{L}])(?:б\s?\/\s?у|подержан\p{L}*|с пробегом|used|pre-?owned|second-?hand)(?![\p{L}])/iu

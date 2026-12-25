@@ -1,6 +1,6 @@
 import type { Lead, Profile } from '../leads/types'
 import { isDateCond, priceOf } from './prompts'
-import { durationsIn, moneyTotal } from './conditions'
+import { GROUND_FACT, durationsIn, moneyTotal } from './conditions'
 
 const money = (v: string) => (/€|eur/i.test(v) ? 'eur' : /£|gbp/i.test(v) ? 'gbp' : /₽|руб|rub/i.test(v) ? 'rub' : /\$|usd/i.test(v) ? 'usd' : '')
 
@@ -88,8 +88,12 @@ export function offerDigest(
   // the closest ones are offers: a price when a price is asked, a thing's name, not a site's (it8 12-25: "Trip.com — до
   // 200 евро", "edreams.it — цена не указана" were the closest tickets)
   const siteOnly = (l: Lead) => /^[\p{L}\p{N}-]+\.[a-z]{2,6}(?:\.[a-z]{2})?$/iu.test(l.name.trim())
+  // a whole trip through a nearby airport, its road named (owner 11:31 "different ways to build this trip"; it8 12-25:
+  // Podgorica - Milan and back for 135 € sat among "also close")
+  const ground = (l: Lead) => (l.facts ?? []).find((f) => GROUND_FACT.test(f.label))?.value
+  const nearby = results.filter((l) => ground(l) && priceOf(l.facts) && !l.differs?.length && l.fit < o.good).sort((a, b) => cost(a) - cost(b))
   const unsure = results
-    .filter((l) => (l.fit < o.good || odd.has(l)) && !l.differs?.length && !ways.includes(l))
+    .filter((l) => (l.fit < o.good || odd.has(l)) && !l.differs?.length && !ways.includes(l) && !nearby.includes(l))
     .filter((l) => !siteOnly(l) && (!p.checks?.price || priceOf(l.facts)))
     .sort((a, b) => b.fit - a.fit || cost(a) - cost(b))
   const line = (l: Lead, i: number) => {
@@ -107,7 +111,7 @@ export function offerDigest(
         : 'no price shown'
     const facts = (l.facts ?? [])
       // a field the model answered with a bare "yes" or "unknown" says nothing to the reader (it6: "· yes")
-      .filter((f) => f.value && !BARE.test(f.value.trim()) && f.value !== priceOf(l.facts)?.value && !/price|cost|fare|цен|стоим|тариф/i.test(f.label))
+      .filter((f) => f.value && !BARE.test(f.value.trim()) && f.value !== priceOf(l.facts)?.value && !/price|cost|fare|цен|стоим|тариф/i.test(f.label) && !GROUND_FACT.test(f.label))
       .slice(0, 2)
       .map((f) => f.value.slice(0, 60))
     if (!facts.length && l.what) {
@@ -168,6 +172,10 @@ export function offerDigest(
   if (ways.length) {
     out.push(ru ? 'Как можно добраться в эти дни (цены на странице нет — проверьте у перевозчика):' : 'Ways to make the trip on your dates (the page shows no fare; check with the airline):')
     out.push(...ways.slice(0, 5).map((l, i) => `${i + 1}. ${l.name.trim()}${l.what ? ` · ${ownWords(l.what, l.name) || l.what.slice(0, 120)}` : ''} — ${l.url}`))
+  }
+  if (nearby.length) {
+    out.push(ru ? 'Через ближний аэропорт (дорогу до него считайте сами):' : 'Through a nearby airport (add the road to it):')
+    out.push(...nearby.slice(0, 3).map((l, i) => line(l, i).replace(/ — (\S+)$/, ` · ${ground(l)} — $1`)))
   }
   // few fit: the closest ones too, with what their page does not say (it6 12-24: RAV4s in Longmont and Loveland, CO,
   // a town code does not place, are near Denver)
