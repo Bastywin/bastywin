@@ -323,3 +323,13 @@ asked currency, bicycle = bike, helmet = accessory), a113532.
 | en-flight-watch | PASS with notes | Kiwi Jan 10: Frontier 106 € (1 stop, 7h 35m) first; Quickest: American JFK→MIA nonstop 06:00–09:15 182 € | 10–28 h connections at 112–154 € listed above the nonstop; a business-class route page ($815) and an Indian site's fare in rupees as "may fit" | 6f019c4 (far longer and no cheaper: counted, not listed), e6f10ef (no business class unless asked), 4f2ff48 (other money after) |
 
 ### it8 by hand: 14 of 20 PASS or PASS with notes (batch 1: 2/4, batch 2 tickets: 2/4, batch 3: 3/4, batch 4: 3/4, batch 5: 4/4); it7 was 10/20. it9 (afdd6fd + a1 bastywin-browse 0697c1b) started 05:53 UTC 12-25; 3fe3c3b, 1c5b550, 09136d3, a7ca54b wait for it10.
+
+## it9 (afdd6fd + a1 bastywin-browse 0697c1b), started 05:53 UTC 12-25, BW_DIRECT=1, 20 cases, par 4
+
+### batch 1 (shopping)
+| case | verdict | what it gave | why not a top agent's answer | fix |
+|---|---|---|---|---|
+| ru-buy-dishwasher | PASS | 18 Bosch 45 cm machines from 40 703 ₽ (WB SPV2IKX10E), then 42 076 / 44 832 ₽ | — | — |
+| ru-winter-tyres | PASS with notes | 26 winter tyres 205/55 R16 from 3 876 ₽ (ATTAR W01, Lanvigator, Mirage) on market.yandex.ru; the buy search carried the size | a price of one tyre shown as meeting «комплект из 4 штук» with no total; 1 400-character tracking links; no used set (Avito refused) | 472313f (a shop row that says no set is one piece, ×4 shown; tracking parts dropped) |
+| ru-bike-week | FAIL | Nizhny bikes found (Hot Wolf 990 ₽, Stels 4 350 ₽ seen in the run) | #1 and #2 were bike shops from a jsprav directory priced by their ratings «2.50», «3.00»; a bike battery and a Segway e-scooter listed as fitting | 94c1615 (a bare small number is a rating; "X для велосипеда" is an accessory; a list's other kind is not the thing) |
+| en-bike-week | PASS with notes | 11 Gumtree Manchester bikes £55–70 (Old Trafford, Stretford), all whole bikes | one Muddyfox listed twice ("Unnamed …") | f0bc205 |
