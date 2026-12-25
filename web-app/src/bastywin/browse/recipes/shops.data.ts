@@ -9,7 +9,7 @@
  * Russian shops refuse Tor and open directly when the person allows it.
  */
 
-export type ShopCountry = 'BY' | 'RU' | 'EU' | 'US'
+export type ShopCountry = 'BY' | 'RU' | 'EU' | 'GB' | 'US'
 
 export type Shop = {
   id: string
@@ -55,6 +55,9 @@ export const SHOPS: Shop[] = [
   { id: 'idealo', name: 'idealo', host: 'idealo.de', country: 'EU', kind: 'compare', currency: 'EUR', live: 'ok', search: (q) => `https://www.idealo.de/preisvergleich/MainSearchProductCategory.html?q=${enc(q).replace(/%20/g, '+')}` },
   { id: 'amazon-de', name: 'Amazon.de', host: 'amazon.de', country: 'EU', kind: 'new', currency: 'EUR', live: 'refused', search: (q) => `https://www.amazon.de/s?k=${enc(q).replace(/%20/g, '+')}&s=price-asc-rank` },
   { id: 'olx-pl', name: 'OLX.pl', host: 'olx.pl', country: 'EU', kind: 'used', currency: 'PLN', live: 'refused', search: (q) => `https://www.olx.pl/oferty/q-${enc(q.trim().replace(/\s+/g, '-'))}/?search%5Border%5D=filter_float_price:asc` },
+  // Great Britain (it7 12-25 en-bike-week: «in Manchester, under £80» searched ebay.com and kept US listings in $)
+  { id: 'ebay-uk', name: 'eBay.co.uk', host: 'ebay.co.uk', country: 'GB', kind: 'used', currency: 'GBP', live: 'untested', search: (q) => `https://www.ebay.co.uk/sch/i.html?_nkw=${enc(q).replace(/%20/g, '+')}&_sop=15`, more: (q) => `https://www.ebay.co.uk/sch/i.html?_nkw=${enc(q).replace(/%20/g, '+')}&_sop=12`, waitFor: 'li.s-card, li.s-item' },
+  { id: 'amazon-uk', name: 'Amazon.co.uk', host: 'amazon.co.uk', country: 'GB', kind: 'new', currency: 'GBP', live: 'untested', search: (q) => `https://www.amazon.co.uk/s?k=${enc(q).replace(/%20/g, '+')}` },
   // USA and elsewhere
   { id: 'ebay', name: 'eBay', host: 'ebay.com', country: 'US', kind: 'used', currency: 'USD', live: 'ok', search: (q) => `https://www.ebay.com/sch/i.html?_nkw=${enc(q).replace(/%20/g, '+')}&_sop=15`, more: (q) => `https://www.ebay.com/sch/i.html?_nkw=${enc(q).replace(/%20/g, '+')}&_sop=12`, waitFor: 'li.s-card, li.s-item' },
   { id: 'amazon', name: 'Amazon', host: 'amazon.com', country: 'US', kind: 'new', currency: 'USD', live: 'untested', search: (q) => `https://www.amazon.com/s?k=${enc(q).replace(/%20/g, '+')}&s=price-asc-rank` },

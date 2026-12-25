@@ -10,7 +10,7 @@ import { stepLine, Trace } from './trace'
 import { departureResults, keepResults, raspPlan, raspResults, TRIP_WORDS, tripFlights, tripOf, type TripAsk } from './trips'
 import { RASP, searchRasp } from './recipes/rasp'
 import { buyPrompt, homeCountry, maxPriceOf, productOf, shopCountry } from './intent'
-import { money, searchShops, type BuyQuery, type BuyResult } from './recipes/shops'
+import { askedCurrency, money, searchShops, type BuyQuery, type BuyResult } from './recipes/shops'
 import { SHOPS } from './recipes/shops.data'
 import { cityOf } from './recipes/tutors'
 import { wantsToBuy } from '../agents/find/prompts'
@@ -322,7 +322,8 @@ export function taskBrowse(o: TaskBrowseOptions): { browse: TaskBrowse; book: Pa
       }
     }
     if (!product) return
-    const q: BuyQuery = { product, country: shopCountry(text, homeCountry()), city: cityOf(text)?.key, maxPrice, text }
+    const country = shopCountry(text, homeCountry())
+    const q: BuyQuery = { product, country, city: cityOf(text)?.key, maxPrice, currency: askedCurrency(text, country), text }
     try {
       const deps = await o.deps(trace, lang, signal)
       const r = await (o.shops ?? searchShops)(deps, q)

@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { buyAnswer, childWheel, cleanLink, kidsOne, dnsExtract, kufarExtract, listingsExtract, readShop, notTheThing, parsePrice, refusal, searchShops, softWordsOf, sortOut, toListings, wordsOf, type BuyQuery } from './shops'
+import { askedCurrency, buyAnswer, childWheel, cleanLink, kidsOne, dnsExtract, kufarExtract, listingsExtract, readShop, notTheThing, parsePrice, refusal, searchShops, softWordsOf, sortOut, toListings, wordsOf, type BuyQuery } from './shops'
 import { SHOPS, shopsFor } from './shops.data'
+import { homeCountry, shopCountry } from '../intent'
 import { FixtureEngine, fixtureClock } from '../__tests__/fixtureEngine'
 import { Trace } from '../trace'
 import type { BrowseDeps } from '../engine'
@@ -370,5 +371,55 @@ describe('models and children\'s wheels (it6 12-24 ru-bike-week: a 1:8 toy model
     expect(kidsOne(b('Велосипед 20'), any)).toBe(true)
     expect(kidsOne(b('Велосипед Stels Navigator 26"'), any)).toBe(false)
     expect(notTheThing(b('Детский велосипед 20'), kid)).toBeUndefined()
+  })
+})
+
+describe('a British purchase (it7 12-25 en-bike-week: «an adult bike, used is fine, in Manchester, under £80»)', () => {
+  const ASK = 'Find me an adult bike, used is fine, in Manchester, under £80'
+  const q: BuyQuery = { product: 'adult bike', country: 'GB', text: ASK, maxPrice: 80, currency: 'GBP' }
+  const l = (title: string, price = 60, currency = 'GBP') => ({ site: 'ebay.co.uk', title, price, currency, url: 'https://www.ebay.co.uk/itm/1' })
+
+  it('Manchester or a price in pounds gets the British shop list and pounds', () => {
+    expect(shopCountry(ASK)).toBe('GB')
+    expect(shopCountry('a used bike under £50')).toBe('GB')
+    expect(shopCountry('a used bike in Berlin under 50 €')).toBe('EU')
+    expect(homeCountry('Europe/London')).toBe('GB')
+    expect(homeCountry('Europe/Berlin')).toBe('EU')
+    expect(shopsFor('GB').map((s) => s.host)).toEqual(['ebay.co.uk', 'amazon.co.uk'])
+    expect(askedCurrency(ASK, 'GB')).toBe('GBP')
+    expect(askedCurrency('велосипед до 7000 рублей', 'RU')).toBe('RUB')
+    expect(askedCurrency('a bike under 80', 'US')).toBe('USD')
+  })
+
+  it('a price in another currency is compared roughly converted, and says so', () => {
+    expect(notTheThing(l('Adult bike Raleigh 26"', 85, 'USD'), q)).toBeUndefined()            // about £74
+    expect(notTheThing(l('Adult bike Raleigh 26"', 120, 'USD'), q)).toMatch(/120 USD \(about 94 GBP, over your 80\)/)
+    expect(notTheThing(l('Adult bike Raleigh 26"', 85), q)).toMatch(/85 GBP \(over your 80\)/)
+    // a daily watch's query has no currency: it is read from the request's words
+    const daily: BuyQuery = { product: 'adult bike', country: 'GB', text: ASK, maxPrice: 80 }
+    expect(notTheThing(l('Adult bike Raleigh 26"', 85, 'USD'), daily)).toBeUndefined()
+    expect(notTheThing(l('Adult bike Raleigh 26"', 120, 'USD'), daily)).toMatch(/about 94 GBP/)
+  })
+
+  it('a bicycle is a bike; a helmet or a lock named after the bike is an accessory', () => {
+    expect(notTheThing(l('Vintage Adult Schwinn Frontier Bicycle 26"'), q)).toBeUndefined()
+    expect(notTheThing(l('Adult sized 7 speed city bicycle'), q)).toBeUndefined()
+    expect(notTheThing(l('Retrospec Remi Adult Bike Helmet'), q)).toMatch(/accessory or part \("helmet"\)/)
+    expect(notTheThing(l('NTA 8776 certified e-Bike Helmet'), q)).toMatch(/accessory/)
+    expect(notTheThing(l('Kryptonite bike lock'), q)).toMatch(/accessory or part \("lock"\)/)
+    expect(notTheThing(l('Vintage bicycle helmet, size M'), q)).toMatch(/accessory or part \("helmet"\)/)
+    expect(notTheThing(l('Adult bike with lock and lights'), q)).toBeUndefined()
+    expect(notTheThing(l('Adult bike 26 inch wheels'), q)).toBeUndefined()
+    expect(notTheThing(l('Electric bike battery included', 70), q)).toBeUndefined()
+    expect(notTheThing(l('Bike Helmet'), { ...q, product: 'bike helmet', text: 'a bike helmet under £80' })).toBeUndefined()
+  })
+
+  it('Russian: the accessory first, or the bike only as a describing word', () => {
+    const ru: BuyQuery = { product: 'велосипед', country: 'RU', text: 'велосипед дешево' }
+    const r = (title: string) => ({ site: 'avito.ru', title, price: 3000, currency: 'RUB', url: 'u' })
+    expect(notTheThing(r('Шлем велосипедный детский'), ru)).toMatch(/accessory/)
+    expect(notTheThing(r('Велосипедный шлем'), ru)).toMatch(/accessory/)
+    expect(notTheThing(r('Велосипед Stels 26, фонарь в подарок'), ru)).toBeUndefined()
+    expect(notTheThing(r('Велик горный Forward'), ru)).toBeUndefined()
   })
 })

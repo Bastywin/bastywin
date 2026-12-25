@@ -112,12 +112,19 @@ export function buyPrompt(text: string): Prompt {
   }
 }
 
+/** Great Britain named, or one of its larger towns. */
+const GB_PLACE =
+  /(?<!\p{L})(uk|u\.k\.|united kingdom|great britain|britain|england|scotland|wales|northern ireland|london|manchester|birmingham|leeds|glasgow|liverpool|edinburgh|bristol|sheffield|cardiff|belfast|newcastle|nottingham|leicester|southampton|brighton|coventry|bradford|aberdeen|portsmouth|plymouth|swansea|dundee)(?!\p{L})/iu
+
 /** The country whose shop list to use: the city named, else the computer's own place (time zone), else by language. */
 export function shopCountry(text: string, home?: ShopCountry): ShopCountry {
   const c = cityOf(text)
   if (c) return c.country
   if (/(?<!\p{L})(беларус|белорус|рб)(?!\p{L})/iu.test(text)) return 'BY'
   if (/(?<!\p{L})(росси|рф)(?!\p{L})/iu.test(text)) return 'RU'
+  // (it7 12-25 en-bike-week: «in Manchester, under £80» got the US list) a British place or a price in pounds
+  if (GB_PLACE.test(text) || /£|(?<!\p{L})(gbp|pounds?)(?!\p{L})/iu.test(text)) return 'GB'
+  if (/€|(?<!\p{L})(eur|euros?)(?!\p{L})/iu.test(text)) return 'EU'
   if (home) return home
   return langOf(text) === 'ru' ? 'RU' : 'US'
 }
@@ -127,6 +134,7 @@ export function homeCountry(tz = Intl.DateTimeFormat().resolvedOptions().timeZon
   if (/Minsk/.test(tz)) return 'BY'
   if (/Moscow|Kaliningrad|Samara|Yekaterinburg|Omsk|Novosibirsk|Krasnoyarsk|Irkutsk|Yakutsk|Vladivostok|Magadan|Kamchatka|Volgograd|Saratov|Ulyanovsk|Astrakhan|Kirov/.test(tz)) return 'RU'
   if (/^America\//.test(tz)) return 'US'
+  if (/^Europe\/(London|Belfast)$/.test(tz)) return 'GB'
   if (/^Europe\//.test(tz)) return 'EU'
   return undefined
 }

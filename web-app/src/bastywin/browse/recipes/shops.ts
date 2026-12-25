@@ -266,8 +266,56 @@ export type BuyQuery = {
   country: ShopCountry
   city?: string
   maxPrice?: number
+  /** The currency of maxPrice (askedCurrency): a listing in another one is compared after a rough conversion. */
+  currency?: string
   /** Things whose words the person used: "чехол" in the request means a case is wanted. */
   text: string
+}
+
+const MAIN_CURRENCY: Record<ShopCountry, string> = { BY: 'BYN', RU: 'RUB', EU: 'EUR', GB: 'GBP', US: 'USD' }
+
+/** The currency a price limit is in: its sign or name in the request, else the country's own. */
+export function askedCurrency(text: string, country: ShopCountry): string {
+  if (/£|(?<!\p{L})(gbp|pounds?|фунт\p{L}*)(?!\p{L})/iu.test(text)) return 'GBP'
+  if (/€|(?<!\p{L})(eur|euros?|евро)(?!\p{L})/iu.test(text)) return 'EUR'
+  if (/₽|(?<!\p{L})(rub|руб\p{L}*)(?!\p{L})/iu.test(text) && country !== 'BY') return 'RUB'
+  if (/(?<!\p{L})(byn|бел\.?\s?руб\p{L}*)(?!\p{L})/iu.test(text)) return 'BYN'
+  if (/(?<!\p{L})(zł|zl|pln|złot\p{L}*)(?!\p{L})/iu.test(text)) return 'PLN'
+  if (/\$|(?<!\p{L})(usd|dollars?|доллар\p{L}*)(?!\p{L})/iu.test(text)) return 'USD'
+  return MAIN_CURRENCY[country]
+}
+
+/** Words that name the same thing in titles ("bicycle" for "bike"); the asked word's stem -> what also counts. */
+const SAME_THING: Record<string, string[]> = { bike: ['bicycle', 'cycle'], bikes: ['bicycle', 'cycle'], bicycle: ['bike'], велосип: ['велик'] }
+
+// (it7 12-25 en-bike-week: «Retrospec Remi Adult Bike Helmet» passed for "adult bike") an accessory named right after
+// the thing ("Bike Helmet", "bike lock") or before it in Russian («Шлем велосипедный»); the thing "with" one is kept
+const ACCESSORY_EN =
+  /^(helmets?|locks?|pumps?|lights?|lamps?|bells?|racks?|baskets?|saddles?|seats?|pedals?|tyres?|tires?|tubes?|chains?|mudguards?|fenders?|kickstands?|stands?|bags?|panniers?|covers?|carriers?|trailers?|computers?|mounts?|holders?|gloves|shorts|jerseys?|bottles?|cages?|grips?|brakes?|derailleurs?|cassettes?|cranks?|trainers?|tools?|repair|parts?|accessor\p{L}*)$/iu
+const ACCESSORY_RU =
+  /(?<!\p{L})(шлем\p{L}*|замок|замки|насос\p{L}*|фонар\p{L}*|звон\p{L}*|багажник\p{L}*|корзин\p{L}*|седл\p{L}*|сидень\p{L}*|педал\p{L}*|покрышк\p{L}*|камер\p{L}*|цеп[ьи]\p{L}*|крыл\p{L}*|подножк\p{L}*|сумк\p{L}*|перчатк\p{L}*|фляг\p{L}*|тормоз\p{L}*|велокомпьютер\p{L}*|держател\p{L}*|станок|ремкомплект\p{L}*|аксессуар\p{L}*)(?!\p{L})/iu
+function accessoryOf(title: string, stem: string, asked: string): string | undefined {
+  const t = title.toLowerCase().replace(/ё/g, 'е')
+  if (/[а-я]/.test(stem)) {
+    const acc = ACCESSORY_RU.exec(t)
+    if (!acc || asked.includes(acc[0])) return undefined
+    const at = t.indexOf(stem)
+    // «Шлем велосипедный», «Велосипедный шлем»: the accessory first, or the thing only as a describing word
+    if (at < 0) return undefined // the thing goes by another name in this title («велик»)
+    if (acc.index < at || new RegExp(`(?<!\\p{L})${stem}\\p{L}*(н|ск)(ый|ая|ое|ые|ого|ую|ий|ой)(?!\\p{L})`, 'u').test(t)) return acc[0]
+    return undefined
+  }
+  const words = t.split(/[^\p{L}\p{N}&+]+/u).filter(Boolean)
+  for (let i = 0; i < words.length; i++) {
+    if (!words[i].startsWith(stem)) continue
+    // the next word, or the one after a size or a describing word ("Bike Helmet", "bike 2 locks"); never past with/and
+    for (const j of [i + 1, i + 2]) {
+      const w = words[j]
+      if (!w || /^(with|and|plus|incl\p{L}*|including|&|\+|w|comes|has)$/u.test(w)) break
+      if (ACCESSORY_EN.test(w) && !asked.includes(w.replace(/s$/, ''))) return w
+    }
+  }
+  return undefined
 }
 
 const STOP = new Set(['и', 'в', 'на', 'для', 'с', 'the', 'a', 'an', 'for', 'with', 'of'])
@@ -434,7 +482,8 @@ export function notTheThing(l: Listing, q: BuyQuery): string | undefined {
   const asked = q.text.toLowerCase().replace(/ё/g, 'е')
   const words = wordsOf(q.product)
   // "airpods" also matches "AirPod", "велосипед" (stem) matches "велосипеды"
-  const has = (w: string) => title.includes(w) || (/^[a-z]{5,}s$/.test(w) && title.includes(w.slice(0, -1)))
+  const has = (w: string) =>
+    title.includes(w) || (/^[a-z]{5,}s$/.test(w) && title.includes(w.slice(0, -1))) || (SAME_THING[w] ?? []).some((x) => title.includes(x))
   const named = new Set(ALIASES.filter(([p, t]) => p.test(q.product.toLowerCase()) && t.test(title)).flatMap(([, , ws]) => ws))
   const missing = words.filter((w) => !named.has(w) && (/^\d+$/.test(w) ? !new RegExp(`(?<!\\d)${w}(?!\\d)`).test(title) : !has(w)))
   // (it6 12-24) a size asked («45 см») that the title does not state at all: maybe it, the page says - not put aside
@@ -463,6 +512,8 @@ export function notTheThing(l: Listing, q: BuyQuery): string | undefined {
   if (junk && !asked.includes(junk[0].toLowerCase().trim())) return `an accessory or part ("${junk[0].trim()}"), not the thing`
   const first = words.find((w) => !/^\d+$/.test(w))
   if (first && forThe(title, first) && !/(?<!\p{L})(for|для)\s/u.test(asked)) return 'an accessory for it, not the thing'
+  const acc = first ? accessoryOf(title, first, asked) ?? (SAME_THING[first] ?? []).map((x) => accessoryOf(title, x, asked)).find(Boolean) : undefined
+  if (acc) return `an accessory or part ("${acc}"), not the thing`
   const firstForm = first ? q.product.toLowerCase().replace(/ё/g, 'е').split(/[^\p{L}\p{N}]+/u).find((w) => w && stem(w) === first) : undefined
   if (first && partOf(title, first, firstForm)) return 'a part of it, not the thing'
   // the shop's own heading: Kufar files parts, accessories and "wanted" ads apart from the things themselves
@@ -479,7 +530,15 @@ export function notTheThing(l: Listing, q: BuyQuery): string | undefined {
   if (town && l.location && !l.location.toLowerCase().includes(town.toLowerCase().slice(0, 4))) return `in another town (${l.location})`
   if (!/case|кейс|чехол/.test(asked) && caseAlone(title, words)) return 'the case alone, not the thing'
   if (l.price === undefined) return 'no price shown'
-  if (q.maxPrice && l.price + (l.shipping ?? 0) > q.maxPrice) return `${l.price + (l.shipping ?? 0)} ${l.currency ?? ''} (over your ${q.maxPrice})`
+  if (q.maxPrice) {
+    // (it7 12-25: "85 USD (over your 80)" for a limit of £80, about £67) another currency is compared roughly converted
+    // (a daily watch's query carries only the request's words: the currency is read from them)
+    const cur = q.currency ?? askedCurrency(`${q.text ?? ''} ${q.product}`, q.country)
+    const total = l.price + (l.shipping ?? 0)
+    const conv = l.currency && l.currency !== cur && ROUGH_USD[l.currency] && ROUGH_USD[cur]
+    const inAsked = conv ? Math.round(usd(total, l.currency) / ROUGH_USD[cur]) : total
+    if (inAsked > q.maxPrice) return `${total} ${l.currency ?? ''} (${conv ? `about ${inAsked} ${cur}, ` : ''}over your ${q.maxPrice})`
+  }
   return sizeNote
 }
 

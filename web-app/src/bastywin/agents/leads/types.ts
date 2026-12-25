@@ -34,7 +34,7 @@ export type Brief = {
    * find, buying (owner 12-24): every run visits each shop on the country's list itself (no web search) and reports
    * the lowest price and its change (watch), or only the listings that are new since the last run (keep looking).
    */
-  shops?: { product: string; country: 'BY' | 'RU' | 'EU' | 'US'; city?: string; maxPrice?: number; keep?: boolean }
+  shops?: { product: string; country: 'BY' | 'RU' | 'EU' | 'GB' | 'US'; city?: string; maxPrice?: number; keep?: boolean }
 }
 
 export type BuyerKind = 'business' | 'person' | 'both'
