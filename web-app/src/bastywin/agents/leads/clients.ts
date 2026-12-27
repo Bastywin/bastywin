@@ -213,13 +213,21 @@ const US_STATE =
  * Another district of the town, by a group's name ("Подслушано Пермь Индустриальный район" for Мотовилиха; it7 12-25):
  * the adjective before "район" that is not the asked district's ("Мотовилихинский" is Мотовилиха's own).
  */
-export function otherDistrict(name: string, district: string | undefined): string | undefined {
+export function otherDistrict(name: string, district: string | undefined, places = ''): string | undefined {
   if (!district) return undefined
   const low = (x: string) => x.toLowerCase().replace(/ё/g, 'е')
   const d = low(district).slice(0, Math.max(4, district.length - 3))
   for (const m of name.matchAll(/([А-ЯЁ][а-яё]+(?:ий|ый|ой))\s+(?:район|р-н)/gu)) if (!low(m[1]).startsWith(d)) return m[1]
+  // a district in a handle's Latin letters (it12 12-27: «Telegram: View @sverdlovskiy_perm» kept for an atelier in
+  // Motovilikha); the town's own adjective ("permskiy") and the district's are not another district
+  const own = [district, ...places.split(/[\s,]+/)].filter((x) => x.length >= 4).map((x) => latin(x).slice(0, 4))
+  for (const h of name.matchAll(/(?:@|t\.me\/(?:s\/)?|vk\.(?:com|ru)\/)([A-Za-z0-9_.-]{4,})/g))
+    for (const w of h[1].toLowerCase().split(/[^a-z]+/))
+      if (/^[a-z]{4,}(?:skiy|skij|skii|sky|skoy|skoi)$/.test(w) && !own.some((o) => w.startsWith(o))) return w
   return undefined
 }
+const LATIN: Record<string, string> = { а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'e', ж: 'zh', з: 'z', и: 'i', й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'h', ц: 'c', ч: 'ch', ш: 'sh', щ: 'sch', ъ: '', ы: 'y', ь: '', э: 'e', ю: 'yu', я: 'ya' }
+const latin = (s: string) => [...s.toLowerCase()].map((ch) => LATIN[ch] ?? ch).join('').replace(/[^a-z]/g, '')
 
 /**
  * An authority's own channel or page, by its name and description: "Глава Администрации Кировского района" (it8

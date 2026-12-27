@@ -286,6 +286,12 @@ describe('a district named by its own name (it7 12-25: an atelier "в Мотов
     expect(otherDistrict('Мотовилихинский район Пермь | новости', 'Мотовилиха')).toBeUndefined()
     expect(otherDistrict('Подслушано Пермь', 'Мотовилиха')).toBeUndefined()
     expect(otherDistrict('Кировский район Самара', 'Кировский')).toBeUndefined()
+    // it12 12-27: a handle in Latin letters
+    expect(otherDistrict('Telegram: View @sverdlovskiy_perm https://t.me/sverdlovskiy_perm', 'Мотовилиха', 'Пермь')).toBe('sverdlovskiy')
+    expect(otherDistrict('Telegram: View @motovilihin https://t.me/motovilihin', 'Мотовилиха', 'Пермь')).toBeUndefined()
+    expect(otherDistrict('Пермский край https://vk.com/permskiy_krai', 'Мотовилиха', 'Пермь')).toBeUndefined()
+    expect(otherDistrict('Подслушано https://t.me/kirovskiy63', 'Кировский', 'Самара')).toBeUndefined()
+    expect(otherDistrict('Подслушано https://t.me/leninskiy63', 'Кировский', 'Самара')).toBe('leninskiy')
   })
 })
 

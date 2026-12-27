@@ -1421,7 +1421,7 @@ export class LeadRunner {
     }
     // a group of another district of the town ranks below the town's own and the district's (it7 12-25)
     const district = local ? districtOf(run.brief.description, run.profile!.areas[0] ?? '') : undefined
-    const elsewhere = otherDistrict(c.title, district)
+    const elsewhere = otherDistrict(`${c.title} ${c.url}`, district, run.profile!.areas.join(' '))
     // in a district's request its own groups come before the whole town's (it10 12-25: Perm-wide channels at 85 above
     // «Подслушано Мотовилиха» and «Соседи Мотовилихинский район»), and each says which it is
     const ownPart = Boolean(district) && namesPlace(`${c.title} ${c.snippet.slice(0, 160)}`, district!)
@@ -1435,7 +1435,8 @@ export class LeadRunner {
     // where it is, as far as it says: "Пермь, Мотовилиха" only for a group that names Мотовилиха
     const where = run.brief.area ?? run.profile!.areas[0] ?? ''
     const [town, part] = district ? [townOf(where, district), district] : where.split(',').map((x) => x.trim())
-    const location = !inArea ? '' : elsewhere ? `${town}, ${elsewhere} район` : district ? (ownPart ? `${town}, ${district}` : town) : part && !namesPlace(`${c.title} ${c.snippet}`, part) ? town : where
+    // a district read from a handle's Latin letters is not written as a place name
+    const location = !inArea ? '' : elsewhere ? (/^[a-z]/.test(elsewhere) ? town : `${town}, ${elsewhere} район`) : district ? (ownPart ? `${town}, ${district}` : town) : part && !namesPlace(`${c.title} ${c.snippet}`, part) ? town : where
     const lead: Lead = {
       key,
       runId: this.runId,
