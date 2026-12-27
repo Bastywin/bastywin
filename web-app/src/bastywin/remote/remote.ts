@@ -1,5 +1,5 @@
 /**
- * Control Bastywin from the Bastyon chat (owner 12-27, 11:19 CET: "set up a separate Bastyon account ... log in
+ * Control Bastywin from Forta Chat (preferred, owner 12-27 in the Claude chat) or the Bastyon chat (owner 12-27, 11:19 CET: "set up a separate Bastyon account ... log in
  * with that browser so that Bastywin can read messages ... I can start controlling my Bastywin through the
  * messages, assuming the computer is open").
  *
@@ -36,6 +36,7 @@ import {
   type PageStatus,
   type PollResult,
 } from './bastyonScripts'
+import { FORTA_URL, fortaPollScript, fortaSendScript } from './fortaScripts'
 import { isRu, readCommand, say, type RemoteCommand } from './commands'
 
 const KEY = 'bw-remote'
@@ -47,14 +48,25 @@ const PART = 3500
 
 type RemoteRun = { runId: string; text: string; ru: boolean; kind?: 'search' | 'leads'; started?: boolean; reported?: boolean; endedSeenAt?: number }
 /** threadId: the conversation in the app; route: who answered the previous message (a short follow-up stays there). */
-type Saved = { enabled: boolean; owner: string; since: number; runs: RemoteRun[]; threadId?: string; route?: Route }
+/** The messenger the computer's account is signed in to: Forta Chat (preferred) or Bastyon web; same network. */
+export type RemoteService = 'forta' | 'bastyon'
+type Saved = { enabled: boolean; owner: string; since: number; runs: RemoteRun[]; threadId?: string; route?: Route; service: RemoteService }
+
+const SERVICE = {
+  forta: { url: FORTA_URL, poll: fortaPollScript, send: fortaSendScript, title: 'Forta Chat' },
+  bastyon: { url: BASTYON_URL, poll: pollScript, send: sendScript, title: 'Bastyon' },
+}
+export const serviceTitle = (s: RemoteService) => SERVICE[s].title
 
 export function loadRemote(): Saved {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Saved>
-    return { enabled: !!s.enabled, owner: s.owner ?? '', since: s.since ?? 0, runs: s.runs ?? [], threadId: s.threadId, route: s.route }
+    return {
+      enabled: !!s.enabled, owner: s.owner ?? '', since: s.since ?? 0, runs: s.runs ?? [], threadId: s.threadId, route: s.route,
+      service: s.service === 'bastyon' ? 'bastyon' : 'forta',
+    }
   } catch {
-    return { enabled: false, owner: '', since: 0, runs: [] }
+    return { enabled: false, owner: '', since: 0, runs: [], service: 'forta' }
   }
 }
 
@@ -85,7 +97,7 @@ let ticking = false
 async function ensureWindow(): Promise<string> {
   if (windowId) return windowId
   useRemote.setState({ status: 'opening' })
-  const r = await tauriEngine().open(BASTYON_URL, 'direct')
+  const r = await tauriEngine().open(SERVICE[loadRemote().service].url, 'direct')
   windowId = r.id
   tauriEngine().keep(r.id)
   return r.id
@@ -101,6 +113,19 @@ export function startRemote() {
   if (timer) return
   timer = setInterval(() => void tick(), POLL_MS)
   void tick()
+}
+
+/** Chooses the messenger; the window of the other one closes (its sign-in stays in its own profile). */
+export async function setRemoteService(service: RemoteService) {
+  if (loadRemote().service === service) return
+  const id = windowId
+  windowId = undefined
+  if (id) {
+    tauriEngine().unkeep(id)
+    await tauriEngine().close(id).catch(() => undefined)
+  }
+  save({ service })
+  useRemote.setState({ status: 'off', windowShown: false, room: undefined, me: undefined })
 }
 
 /** Turns it on for the person's address; only messages written after this moment count. */
@@ -125,7 +150,7 @@ export async function disableRemote() {
 /** Shows the Bastyon window so the person signs in (or checks it); hides it again. */
 export async function showRemoteWindow(show: boolean) {
   const id = await ensureWindow()
-  await tauriEngine().show(id, show, 'Bastyon')
+  await tauriEngine().show(id, show, SERVICE[loadRemote().service].title)
   useRemote.setState({ windowShown: show })
   if (!timer) startRemote()
 }
@@ -136,7 +161,7 @@ async function tick() {
   try {
     const s = loadRemote()
     const id = await ensureWindow()
-    const raw = await tauriEngine().eval(id, pollScript(s.owner ? matrixIdOf(s.owner) : '', s.since), 15_000)
+    const raw = await tauriEngine().eval(id, SERVICE[s.service].poll(s.owner ? matrixIdOf(s.owner) : '', s.since), 15_000)
     const r = parsePageResult<PollResult>(raw)
     useRemote.setState({ status: r.status, me: r.me || undefined, room: r.room, error: undefined })
     if (s.enabled && s.owner) {
@@ -371,7 +396,7 @@ async function send(text: string) {
   if (!s.owner || !windowId) return
   for (const p of parts(text)) {
     const job = Math.random().toString(36).slice(2)
-    const raw = await tauriEngine().eval(windowId, sendScript(matrixIdOf(s.owner), p, job), 15_000)
+    const raw = await tauriEngine().eval(windowId, SERVICE[s.service].send(matrixIdOf(s.owner), p, job), 15_000)
     const r = parsePageResult<{ ok: boolean; error?: string }>(raw)
     if (!r.ok) {
       useRemote.setState({ error: r.error })

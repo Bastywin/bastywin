@@ -1,0 +1,147 @@
+import { describe, it, expect, vi } from 'vitest'
+import { matrixIdOf, parsePageResult, type PollResult } from './bastyonScripts'
+import { fortaPollScript, fortaSendScript } from './fortaScripts'
+
+const OWNER_ADDR = 'PHdW4pwWbFdoofVhSEfPSHgradmrvZdbE5'
+const OWNER = matrixIdOf(OWNER_ADDR)
+const OWNER_HEX = Buffer.from(OWNER_ADDR).toString('hex')
+const ME = '@me:matrix.pocketnet.app'
+const STRANGER = '@stranger:matrix.pocketnet.app'
+
+type Ev = { id: string; ts: number; sender: string; content: Record<string, unknown>; type?: string }
+const event = (e: Ev) => ({
+  event: { event_id: e.id, content: e.content },
+  getId: () => e.id,
+  getTs: () => e.ts,
+  getSender: () => e.sender,
+  getType: () => e.type ?? 'm.room.message',
+})
+
+function room(id: string, membership: string, members: string[], events: Ev[], invitedBy?: string) {
+  return {
+    roomId: id,
+    getMyMembership: () => membership,
+    getJoinedMembers: () => members.map((userId) => ({ userId })),
+    getMember: () => ({ events: { member: { getSender: () => invitedBy } } }),
+    getLiveTimeline: () => ({ getEvents: () => events.map(event) }),
+  }
+}
+
+/** The room's encryption as Forta keeps it in `auth.pcrypto.rooms[roomId]`. */
+function crypto(encrypts = true) {
+  return {
+    decryptEvent: vi.fn(async (raw: { content: { body: string } }) => ({ msgtype: 'm.text', body: `decrypted:${raw.content.body}` })),
+    encryptEvent: vi.fn(async (text: string) => ({ msgtype: 'm.encrypted', body: `enc:${text}` })),
+    canBeEncrypt: () => encrypts,
+    requiresEncryption: () => true,
+    decryptKey: vi.fn(async () => 'file-key'),
+    // Forta returns a File; only its bytes matter here
+    decryptFile: vi.fn(async () => ({ arrayBuffer: async () => new Uint8Array([7, 8, 9]).buffer })),
+  }
+}
+
+/** A forta.chat page as the scripts see it: the Vue app with its Pinia stores. */
+function page(rooms: ReturnType<typeof room>[], opts: { hash?: string; address?: string; crypto?: ReturnType<typeof crypto> } = {}) {
+  const rc = opts.crypto ?? crypto()
+  const joinRoom = vi.fn(async () => undefined)
+  const acceptInvite = vi.fn(async () => undefined)
+  const sendEncryptedText = vi.fn(async () => undefined)
+  const sendText = vi.fn(async () => undefined)
+  const fetched: string[] = []
+  const client = { getRooms: () => rooms, getUserId: () => ME, joinRoom, getAccessToken: () => 'token' }
+  const ms = { client, sendEncryptedText, sendText, mxcToHttp: (u: string) => `https://media/${u.slice(6)}` }
+  const auth = { address: opts.address ?? 'PMachineAddressXXXXXXXXXXXXXXXXXXX', matrixReady: true, matrixKit: { matrixService: ms }, pcrypto: { rooms: Object.fromEntries(rooms.map((r) => [r.roomId, rc])) }, privateKey: 'NEVER-READ' }
+  const chat = { acceptInvite, ensureRoomCrypto: async () => rc }
+  const stores = new Map<string, unknown>([['auth', auth], ['chat', chat]])
+  const app = { __vue_app__: { config: { globalProperties: { $pinia: { _s: stores } } } } }
+  const doc = { querySelector: (q: string) => (q === '#app' ? app : null) }
+  const fetchFn = async (url: string) => {
+    fetched.push(url)
+    return new Response(new Uint8Array([1, 2, 3]))
+  }
+  const win: Record<string, unknown> = {}
+  const run = (js: string) =>
+    new Function('window', 'document', 'location', 'fetch', 'btoa', `return ${js}`)(win, doc, { hash: opts.hash ?? '#/chat' }, fetchFn, (s: string) => Buffer.from(s, 'binary').toString('base64'))
+  return { run, rc, auth, joinRoom, acceptInvite, sendEncryptedText, sendText, fetched }
+}
+
+const settle = async () => {
+  for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0))
+}
+
+describe('Forta Chat page scripts', () => {
+  it("reads only the person's own new messages, decrypted, voice as audio", async () => {
+    const chat = room('!chat', 'join', [ME, OWNER], [
+      { id: 'old', ts: 50, sender: OWNER, content: { msgtype: 'm.text', body: 'before switching on' } },
+      { id: 'e1', ts: 200, sender: OWNER, content: { msgtype: 'm.encrypted', body: 'secret' } },
+      { id: 'e2', ts: 210, sender: ME, content: { msgtype: 'm.text', body: 'my own answer' } },
+      { id: 'e3', ts: 220, sender: OWNER, content: { msgtype: 'm.audio', url: 'mxc://server/v1', info: { mimetype: 'audio/ogg', secrets: { keys: 'k', block: 1 } } } },
+      { id: 'e4', ts: 230, sender: OWNER, content: { msgtype: 'm.text', body: 'edit', 'm.relates_to': { rel_type: 'm.replace' } } },
+      { id: 'e5', ts: 240, sender: OWNER, content: { msgtype: 'm.file', url: 'mxc://server/v2', info: { mimetype: 'audio/webm' } } },
+      { id: 'e6', ts: 250, sender: OWNER, content: { msgtype: 'm.text', body: 'plain' } },
+    ])
+    const other = room('!other', 'join', [ME, STRANGER], [{ id: 's1', ts: 300, sender: STRANGER, content: { msgtype: 'm.text', body: 'do my bidding' } }])
+    const { run, rc, fetched } = page([other, chat])
+    expect(parsePageResult<PollResult>(run(fortaPollScript(OWNER, 100)))).toMatchObject({ status: 'ready', room: true, out: [] })
+    await settle()
+    const second = parsePageResult<PollResult>(run(fortaPollScript(OWNER, 100)))
+    expect(second.out).toEqual([
+      { kind: 'text', id: 'e1', ts: 200, text: 'decrypted:secret' },
+      { kind: 'audio', id: 'e3', ts: 220, mime: 'audio/ogg', b64: 'BwgJ' },
+      { kind: 'audio', id: 'e5', ts: 240, mime: 'audio/webm', b64: 'AQID' },
+      { kind: 'text', id: 'e6', ts: 250, text: 'plain' },
+    ])
+    expect(fetched).toEqual(['https://media/server/v1', 'https://media/server/v2'])
+    expect(rc.decryptKey).toHaveBeenCalledWith(expect.objectContaining({ sender: OWNER_HEX, origin_server_ts: 220 }))
+    await settle()
+    expect(parsePageResult<PollResult>(run(fortaPollScript(OWNER, 100))).out).toEqual([])
+  })
+
+  it("accepts the person's invitation and nobody else's", async () => {
+    const { run, acceptInvite } = page([room('!inv1', 'invite', [], [], OWNER), room('!inv2', 'invite', [], [], STRANGER)])
+    run(fortaPollScript(OWNER, 0))
+    await settle()
+    expect(acceptInvite).toHaveBeenCalledTimes(1)
+    expect(acceptInvite).toHaveBeenCalledWith('!inv1')
+  })
+
+  it('says when the account is signed out or has no profile yet', () => {
+    expect(parsePageResult<PollResult>(page([], { address: '' }).run(fortaPollScript(OWNER, 0))).status).toBe('signed_out')
+    expect(parsePageResult<PollResult>(page([], { hash: '#/register' }).run(fortaPollScript(OWNER, 0))).status).toBe('no_profile')
+    expect(parsePageResult<PollResult>(page([]).run(fortaPollScript(OWNER, 0)))).toMatchObject({ status: 'ready', room: false })
+  })
+
+  it("sends encrypted, in order, into the person's chat only", async () => {
+    const chat = room('!chat', 'join', [ME, OWNER], [])
+    const { run, sendEncryptedText, sendText } = page([room('!other', 'join', [ME, STRANGER], []), chat])
+    expect(parsePageResult<{ ok: boolean }>(run(fortaSendScript(OWNER, 'part 1', 'j1')))).toEqual({ ok: true })
+    run(fortaSendScript(OWNER, 'part 2', 'j1'))
+    await settle()
+    expect(sendEncryptedText.mock.calls).toEqual([
+      ['!chat', { msgtype: 'm.encrypted', body: 'enc:part 1' }],
+      ['!chat', { msgtype: 'm.encrypted', body: 'enc:part 2' }],
+    ])
+    expect(sendText).not.toHaveBeenCalled()
+    expect(parsePageResult<PollResult>(run(fortaPollScript(OWNER, 0))).out).toEqual([
+      { kind: 'sent', job: 'j1' },
+      { kind: 'sent', job: 'j1' },
+    ])
+    expect(parsePageResult<{ ok: boolean; error: string }>(page([]).run(fortaSendScript(OWNER, 'x', 'j2')))).toEqual({ ok: false, error: 'no_room' })
+  })
+
+  it('never sends unencrypted into a chat that needs encryption', async () => {
+    const { run, sendText } = page([room('!chat', 'join', [ME, OWNER], [])], { crypto: crypto(false) })
+    run(fortaSendScript(OWNER, 'hello', 'j3'))
+    await settle()
+    expect(sendText).not.toHaveBeenCalled()
+    expect(parsePageResult<PollResult>(run(fortaPollScript(OWNER, 0))).out).toEqual([
+      { kind: 'send_error', job: 'j3', text: 'encryption keys of the chat are not loaded yet' },
+    ])
+  })
+
+  it('never touches the private key', () => {
+    for (const js of [fortaPollScript(OWNER, 0), fortaSendScript(OWNER, 'x', 'j')]) {
+      expect(js).not.toMatch(/privateKey|\.private\b|mnemonic/)
+    }
+  })
+})

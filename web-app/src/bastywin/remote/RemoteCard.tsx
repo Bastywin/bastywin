@@ -6,9 +6,9 @@ import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { useBastywin } from '../store'
 import { isBastyonAddress } from './bastyonScripts'
-import { disableRemote, enableRemote, loadRemote, showRemoteWindow, startRemote, useRemote } from './remote'
+import { disableRemote, enableRemote, loadRemote, serviceTitle, setRemoteService, showRemoteWindow, startRemote, useRemote, type RemoteService } from './remote'
 
-/** "Control from the Bastyon chat" on the Communications page: three steps, the address, on/off and the state. */
+/** "Control from your phone" (Forta Chat, preferred, or Bastyon) on the Communications page: the messenger, the steps, the address, on/off and the state. */
 export function RemoteCard() {
   const { t } = useTranslation()
   const user = useBastywin((s) => s.user)
@@ -16,6 +16,8 @@ export function RemoteCard() {
   const saved = loadRemote()
   const [owner, setOwner] = useState(saved.owner || user?.bastyon?.address || '')
   const [on, setOn] = useState(saved.enabled)
+  const [service, setService] = useState<RemoteService>(saved.service)
+  const app = serviceTitle(service)
   const valid = isBastyonAddress(owner)
   // the window shows whether the computer's account is signed in even before it is switched on
   useEffect(() => {
@@ -29,8 +31,8 @@ export function RemoteCard() {
         ? st.room
           ? t('bastywin:remote.state.listening')
           : t('bastywin:remote.state.noChat')
-        : t(`bastywin:remote.state.${st.status}`)
-  const connect = st.me ? `https://bastyon.com/welcome?connect=${st.me}` : ''
+        : t(`bastywin:remote.state.${st.status}`, { app })
+  const connect = st.me && service === 'bastyon' ? `https://bastyon.com/welcome?connect=${st.me}` : ''
 
   return (
     <div className="rounded-xl border bg-secondary/30 p-5 mt-6 max-w-3xl" data-testid="bw-remote">
@@ -48,12 +50,32 @@ export function RemoteCard() {
         />
       </div>
       <p className="text-sm text-muted-foreground mt-1">{t('bastywin:remote.subtitle')}</p>
+      <div className="flex items-center gap-2 mt-3 text-sm" role="radiogroup" data-testid="bw-remote-service">
+        <span className="font-medium">{t('bastywin:remote.service')}</span>
+        {(['forta', 'bastyon'] as const).map((s) => (
+          <Button
+            key={s}
+            size="xs"
+            variant={service === s ? 'default' : 'outline'}
+            disabled={on}
+            role="radio"
+            aria-checked={service === s}
+            data-testid={`bw-remote-service-${s}`}
+            onClick={() => {
+              setService(s)
+              void setRemoteService(s)
+            }}
+          >
+            {s === 'forta' ? t('bastywin:remote.serviceForta') : serviceTitle(s)}
+          </Button>
+        ))}
+      </div>
       <ol className="list-decimal ml-5 mt-4 space-y-3 text-sm">
         <li>{t('bastywin:remote.step1')}</li>
         <li>
-          {t('bastywin:remote.step2')}{' '}
+          {t('bastywin:remote.step2', { app })}{' '}
           <Button size="xs" variant="outline" onClick={() => void showRemoteWindow(!st.windowShown)} data-testid="bw-remote-window">
-            {st.windowShown ? t('bastywin:remote.hideWindow') : t('bastywin:remote.openWindow')}
+            {st.windowShown ? t('bastywin:remote.hideWindow', { app }) : t('bastywin:remote.openWindow', { app })}
           </Button>
           {st.me ? <div className="text-muted-foreground mt-1">{t('bastywin:remote.computerAccount', { address: st.me })}</div> : null}
         </li>
@@ -83,7 +105,7 @@ export function RemoteCard() {
         {st.handled ? <span className="text-muted-foreground"> · {t('bastywin:remote.handled', { count: st.handled })}</span> : null}
       </div>
       {st.error && on ? <div className="text-xs text-muted-foreground mt-1 break-all">{st.error}</div> : null}
-      <p className="text-xs text-muted-foreground mt-3">{t('bastywin:remote.privacy')}</p>
+      <p className="text-xs text-muted-foreground mt-3">{t('bastywin:remote.privacy', { app })}</p>
     </div>
   )
 }

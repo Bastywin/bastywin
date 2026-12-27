@@ -1,0 +1,146 @@
+/**
+ * Page scripts for Forta Chat (forta.chat), the preferred messenger for "control Bastywin from the chat" (owner
+ * 12-27: "Let's use Forta Chat for bastywin comms, though it will work for both, but forta is preferred").
+ *
+ * Forta Chat is a messenger on the same network as Bastyon (same addresses, same Matrix server, same encryption),
+ * so a person can write from Forta or Bastyon. The computer's account signs in to forta.chat once, in a Bastywin
+ * site window; its key stays in Forta's own page. These scripts never read the key (`auth.privateKey`,
+ * `pcrypto.user.private`): they use the app's own pieces through its Pinia stores: the Matrix client to list rooms
+ * and read the timeline, the room's encryption (`pcrypto.rooms[roomId]`, the same library as Bastyon) to decrypt
+ * the person's messages and voice messages and to encrypt the answers, and Forta's own invite and send calls.
+ * Only the 1:1 chat with the person's own address is read; nobody else is answered.
+ *
+ * Same contract as bastyonScripts.ts: a synchronous script returns a JSON string; asynchronous work runs as a
+ * background round in the page and its results wait in `window.__bwRemote` for the next poll.
+ */
+import { MAX_AUDIO_BYTES } from './bastyonScripts'
+
+export const FORTA_URL = 'https://forta.chat/'
+
+/** The page's stores, as both scripts reach them (Forta is a Vue app with Pinia). */
+const STORES = `
+  const vue = document.querySelector('#app') && document.querySelector('#app').__vue_app__
+  const pinia = vue && vue.config.globalProperties.$pinia
+  const auth = pinia && pinia._s.get('auth')
+  const chat = pinia && pinia._s.get('chat')
+  const ms = auth && auth.matrixKit && auth.matrixKit.matrixService
+  const client = ms && ms.client
+  const cryptoOf = async (roomId) => (auth.pcrypto && auth.pcrypto.rooms && auth.pcrypto.rooms[roomId]) || (chat && chat.ensureRoomCrypto ? await chat.ensureRoomCrypto(roomId) : null)
+  const roomOf = () => {
+    if (!client) return null
+    for (const room of client.getRooms()) {
+      if (room.getMyMembership() !== 'join') continue
+      const ids = room.getJoinedMembers().map((m) => m.userId)
+      if (ids.length <= 2 && ids.indexOf(OWNER) >= 0) return room
+    }
+    return null
+  }
+`
+
+/**
+ * One poll: accepts the person's invitation (theirs only), reads their new messages since `since` (ms), and
+ * returns what earlier rounds decrypted. Messages already handed back are not repeated while the page lives.
+ */
+export function fortaPollScript(owner: string, since: number): string {
+  return `(() => {
+  const w = window
+  const OWNER = ${JSON.stringify(owner)}
+  const SINCE = ${Math.max(0, Math.floor(since))}
+  const MAX = ${MAX_AUDIO_BYTES}
+  const st = w.__bwRemote || (w.__bwRemote = { out: [], seen: {}, busy: false })
+  ${STORES}
+  const me = (auth && auth.address) || ''
+  const route = location.hash || ''
+  const status = !auth ? 'loading' : /register/.test(route) ? 'no_profile' : !me ? 'signed_out' : !auth.matrixReady || !client ? 'chat_starting' : 'ready'
+  const b64 = (buf) => {
+    const a = new Uint8Array(buf)
+    let s = ''
+    for (let i = 0; i < a.length; i += 0x8000) s += String.fromCharCode.apply(null, a.subarray(i, i + 0x8000))
+    return btoa(s)
+  }
+  const download = async (url) => {
+    const http = url.indexOf('mxc://') === 0 ? ms.mxcToHttp(url) : url
+    let r = await fetch(http)
+    if (r.status === 401 || r.status === 403) r = await fetch(http, { headers: { Authorization: 'Bearer ' + client.getAccessToken() } })
+    if (!r.ok) throw new Error('voice download ' + r.status)
+    return r.blob()
+  }
+  const round = async () => {
+    for (const room of client.getRooms()) {
+      if (room.getMyMembership() !== 'invite') continue
+      const mine = room.getMember(client.getUserId())
+      const by = mine && mine.events && mine.events.member && mine.events.member.getSender()
+      if (by !== OWNER) continue
+      try { chat && chat.acceptInvite ? await chat.acceptInvite(room.roomId) : await client.joinRoom(room.roomId) }
+      catch (e) { st.out.push({ kind: 'error', text: 'join: ' + String((e && e.message) || e) }) }
+    }
+    const room = roomOf()
+    if (!room) return
+    const ownerHex = OWNER.slice(1, OWNER.indexOf(':')).toLowerCase()
+    for (const ev of room.getLiveTimeline().getEvents()) {
+      const id = ev.getId()
+      const ts = ev.getTs()
+      if (st.seen[id] || ts < SINCE || ev.getSender() !== OWNER || ev.getType() !== 'm.room.message') continue
+      const c = (ev.event && ev.event.content) || {}
+      if (c['m.relates_to'] && c['m.relates_to'].rel_type === 'm.replace') { st.seen[id] = 1; continue }
+      const rc = await cryptoOf(room.roomId)
+      if ((c.msgtype === 'm.encrypted' || (c.info && c.info.secrets) || c.secrets) && !rc) continue
+      st.seen[id] = 1
+      try {
+        const mime = (c.info && c.info.mimetype) || ''
+        if (c.msgtype === 'm.audio' || (c.msgtype === 'm.file' && /^audio\\//.test(mime))) {
+          const secrets = (c.info && c.info.secrets) || c.secrets
+          let blob = await download(c.url)
+          if (secrets && secrets.keys) {
+            const key = await rc.decryptKey({ content: { info: { secrets }, pbody: { secrets } }, sender: ownerHex, origin_server_ts: ts })
+            blob = await rc.decryptFile(blob, key, mime)
+          }
+          const buf = await blob.arrayBuffer()
+          if (buf.byteLength > MAX) st.out.push({ kind: 'too_big', id, ts })
+          else st.out.push({ kind: 'audio', id, ts, mime, b64: b64(buf) })
+        } else if (c.msgtype === 'm.encrypted') {
+          const de = await rc.decryptEvent(ev.event)
+          st.out.push({ kind: 'text', id, ts, text: String((de && de.body) || '') })
+        } else if (c.msgtype === 'm.text' || c.msgtype === 'm.notice') {
+          st.out.push({ kind: 'text', id, ts, text: String(c.body || '') })
+        }
+      } catch (e) {
+        st.out.push({ kind: 'error', id, ts, text: String((e && e.message) || e) })
+      }
+    }
+  }
+  if (status === 'ready' && !st.busy) {
+    st.busy = true
+    round().catch((e) => st.out.push({ kind: 'error', text: String((e && e.message) || e) })).finally(() => { st.busy = false })
+  }
+  const room = status === 'ready' ? !!roomOf() : false
+  return JSON.stringify({ status, me, room, out: st.out.splice(0) })
+})()`
+}
+
+/** Sends `text` to the person's 1:1 chat, encrypted by the room's own encryption, with Forta's own send. */
+export function fortaSendScript(owner: string, text: string, job: string): string {
+  return `(() => {
+  const w = window
+  const OWNER = ${JSON.stringify(owner)}
+  const JOB = ${JSON.stringify(job)}
+  const TEXT = ${JSON.stringify(text)}
+  const st = w.__bwRemote || (w.__bwRemote = { out: [], seen: {}, busy: false })
+  ${STORES}
+  if (!client) return JSON.stringify({ ok: false, error: 'chat_not_ready' })
+  const room = roomOf()
+  if (!room) return JSON.stringify({ ok: false, error: 'no_room' })
+  // one after another: a long answer goes in parts, which must arrive in order
+  st.chain = (st.chain || Promise.resolve()).catch(() => undefined).then(async () => {
+    const rc = await cryptoOf(room.roomId)
+    if (rc && rc.canBeEncrypt && rc.canBeEncrypt()) await ms.sendEncryptedText(room.roomId, await rc.encryptEvent(TEXT))
+    else if (rc && rc.requiresEncryption && rc.requiresEncryption()) throw new Error('encryption keys of the chat are not loaded yet')
+    else await ms.sendText(room.roomId, TEXT)
+  })
+  st.chain.then(
+    () => st.out.push({ kind: 'sent', job: JOB }),
+    (e) => st.out.push({ kind: 'send_error', job: JOB, text: String((e && e.message) || e) })
+  )
+  return JSON.stringify({ ok: true })
+})()`
+}
