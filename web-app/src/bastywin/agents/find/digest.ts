@@ -421,10 +421,41 @@ export function offerDigest(
  * Why (it6 12-24, en-olive-oil-suppliers): the model's summary said no result met every condition while PONS met all
  * three, put an Amazon bottle second, and gave "lacks confirmation of being a supplier", a reason no page said.
  */
+// a place in Belarus, whose school exams are ЦЭ/ЦТ, not Russia's ОГЭ/ЕГЭ
+const BELARUS = /минск|беларус|белорус|гомел|брест|витебск|гродн|могил[её]в|бобруйск|барановичи|борисов|пинск|орша|мозыр|солигорск|новополоцк|полоцк|лида|молодечно|minsk|belarus|gomel|homel|brest|vitebsk|grodno|hrodna|mogilev|mahilyow/i
+/**
+ * A tutor for a Belarus request who names only Russia's exams (it12 12-27 ru-math-parent-minsk: «Еще: ОГЭ, ЕГЭ» on
+ * repetit.ru among Minsk maths tutors): a note, and it is shown after the others.
+ */
+export function otherExams(l: Lead, where: string): boolean {
+  if (!BELARUS.test(where)) return false
+  const t = `${l.name} ${l.what} ${(l.facts ?? []).map((f) => f.value).join(' ')}`
+  return /(?<![\p{L}])(?:ОГЭ|ЕГЭ)(?![\p{L}])/u.test(t) && !/(?<![\p{L}])(?:ЦТ|ЦЭ)(?![\p{L}])|централизованн/iu.test(t)
+}
+
+// school subjects, by the stems their names start with
+const SUBJECTS = ['математ', 'алгебр', 'геометр', 'физик', 'хими', 'биолог', 'английск', 'немецк', 'французск', 'испанск', 'итальянск', 'китайск', 'русск', 'белорусск', 'литератур', 'истори', 'географ', 'информатик', 'программир', 'обществозн', 'math', 'physics', 'chemistry', 'biology', 'english', 'german', 'french', 'spanish', 'history', 'geography']
+const SAME_SUBJECT: Record<string, string[]> = { математ: ['алгебр', 'геометр'], math: ['algebra', 'geometry'] }
+/**
+ * A tutor of another subject: the request names one (the plan's item, «репетитор по математике») and the row's own
+ * words name only others (it12 12-27 ru-math-parent-minsk: «Преподаватель немецкого языка» among maths tutors).
+ */
+export function otherSubject(l: Lead, item: string): boolean {
+  const low = (x: string) => x.toLowerCase().replace(/ё/g, 'е')
+  const has = (t: string, stem: string) => new RegExp(`(?<![\\p{L}])${stem}`, 'u').test(t)
+  const asked = SUBJECTS.filter((x) => has(low(item), x))
+  if (!asked.length) return false
+  const t = low(`${l.name} ${l.what} ${l.why ?? ''} ${(l.facts ?? []).map((f) => f.value).join(' ')}`)
+  const ok = asked.flatMap((x) => [x, ...(SAME_SUBJECT[x] ?? [])])
+  return !ok.some((x) => has(t, x)) && SUBJECTS.some((x) => !ok.includes(x) && has(t, x))
+}
+
 export function firmsDigest(p: Profile, results: Lead[], o: { ru: boolean; good: number; since?: number; queries: number; pages: number; blocked?: string[] }): string {
   const ru = o.ru
+  const where = (p.areas ?? []).join(' ')
+  const exams = (l: Lead) => otherExams(l, where)
   const must = (p.must ?? []).join(', ')
-  const ok = results.filter((l) => !l.differs?.length)
+  const ok = results.filter((l) => !l.differs?.length && !otherSubject(l, p.item ?? ''))
   // a whole platform's home page, no place of its own, among people (preply.com among Minsk tutors, it12 12-27) is no
   // answer itself; a firm's own site is its home page
   const siteHome = (l: Lead) => {
@@ -436,7 +467,7 @@ export function firmsDigest(p: Profile, results: Lead[], o: { ru: boolean; good:
       return false
     }
   }
-  const fits = ok.filter((l) => l.fit >= o.good && !l.unknown?.length && !siteHome(l))
+  const fits0 = ok.filter((l) => l.fit >= o.good && !l.unknown?.length && !siteHome(l))
   // one that meets everything but scored low (no contact on its page) before one with a condition still open (it9
   // 12-25: "ACEITES DEL SUR COOSUR: shipments to the United States" at 54 was not shown, a fruit farm at 72 was)
   // otherwise a firm's own page with a contact before a directory row with none (it11 12-25: three ensun.io rows at 53
@@ -444,16 +475,28 @@ export function firmsDigest(p: Profile, results: Lead[], o: { ru: boolean; good:
   const worth = (l: Lead) =>
     l.fit + (l.contacts.some((c) => c.type === 'email' || c.type === 'phone') ? 10 : 0) - 8 * (l.unknown?.length ?? 0) - (l.key.startsWith('list:') ? 10 : 0) - (siteHome(l) ? 30 : 0)
   const likely0 = ok
-    .filter((l) => !fits.includes(l))
+    .filter((l) => !fits0.includes(l))
     .sort((a, b) => Number(Boolean(a.unknown?.length)) - Number(Boolean(b.unknown?.length)) || worth(b) - worth(a))
   // a firm only a list or an article names, with no contact, is not shown when three firms with their own pages are
   // (it12 12-27: «Branche» from a mashed.com review of brands among olive-oil suppliers)
   const reach = (l: Lead) => l.contacts.some((c) => c.type === 'email' || c.type === 'phone')
   const owned = likely0.filter((l) => !l.key.startsWith('list:') || reach(l))
-  const likely = p.resultKind === 'business' && owned.length >= 3 ? owned : likely0
+  const likely1 = p.resultKind === 'business' && owned.length >= 3 ? owned : likely0
+  const likely = [...likely1.filter((l) => !exams(l)), ...likely1.filter(exams)]
   // a service's price when the plan asks one ("75 Br", "30 Br за 90 мин": it12 12-27, a parent's maths tutor in Minsk
   // got three names with no price, phone or link)
   const priced = (p.fields ?? []).some((f) => /price|cost|fee|rate|цен|стоим|тариф/i.test(f))
+  const shownPrice = (l: Lead) => {
+    const v = priceOf(l.facts)?.value
+    return v && /^\D{0,6}\d/.test(v.trim()) ? Number(firstNumber(v)) : undefined
+  }
+  // the five best by fit, shown cheapest first when the plan asks a price (a parent compares them by it; it12 12-27
+  // Minsk tutors at 18-90 Br came in the search's order); one with Russia's exams for a Belarus request last
+  const top = fits0.filter((l) => !exams(l)).slice(0, 5)
+  const byPrice = priced
+    ? [...top].sort((a, b) => (shownPrice(a) ?? Infinity) - (shownPrice(b) ?? Infinity))
+    : top
+  const fits = [...byPrice, ...fits0.filter((l) => !top.includes(l) && !exams(l)), ...fits0.filter(exams)]
   const line = (l: Lead, i: number) => {
     // a price starts with its number ("от 57 руб/час"; not «актуальна при покупке абонемента на 8 занятий»); "30 Br90
     // мин" glued by the page is "30 Br 90 мин"
@@ -474,7 +517,8 @@ export function firmsDigest(p: Profile, results: Lead[], o: { ru: boolean; good:
     if (shown) facts.unshift(`${shown.slice(0, 50)}${changed}`)
     const contact = l.contacts.find((c) => c.type === 'email') ?? l.contacts.find((c) => c.type === 'phone')
     const fresh = o.since !== undefined && l.foundAt >= o.since ? (ru ? ' · НОВОЕ' : ' · NEW') : ''
-    const open = l.unknown?.length ? (ru ? ` · уточнить: ${l.unknown.join(', ')}` : ` · to confirm: ${l.unknown.join(', ')}`) : ''
+    const open0 = l.unknown?.length ? (ru ? ` · уточнить: ${l.unknown.join(', ')}` : ` · to confirm: ${l.unknown.join(', ')}`) : ''
+    const open = exams(l) ? `${open0}${ru ? ' · готовит к ОГЭ/ЕГЭ — это экзамены России, про ЦЭ/ЦТ не сказано' : " · prepares for ОГЭ/ЕГЭ (Russia's exams), says nothing of ЦЭ/ЦТ"}` : open0
     return `${i + 1}. ${l.name.trim()}${l.location ? ` (${l.location.trim().slice(0, 50)})` : ''}${facts.length ? ` · ${facts.join(' · ')}` : ''}${contact ? ` · ${contact.value}` : ''}${open}${fresh} — ${shownUrl(l.url)}`
   }
   const out: string[] = []

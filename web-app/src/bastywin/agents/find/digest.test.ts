@@ -511,6 +511,34 @@ describe('it12 12-27: notes that say nothing go; a service is answered with its 
     expect(t2).toContain('Сергиенко В.О. (Минск) · 30 Br 90 мин —')
     expect(t2).toContain('Тягушева И. А. (Минск) —')
     expect(t2).toContain('Математики.бел (Минск) · 75 Br —')
+    // cheapest of the best first (it12 12-27)
+    expect(t2.indexOf('Сергиенко')).toBeLessThan(t2.indexOf('Математики.бел'))
+    expect(t2.indexOf('Математики.бел')).toBeLessThan(t2.indexOf('Тягушева'))
+  })
+  it("a tutor naming only Russia's exams for a Minsk request is noted and shown last (it12 12-27 ru-math-parent-minsk)", () => {
+    const pm = { must: [], fields: ['цена'], areas: ['Минск'] } as unknown as Profile
+    const rows = [
+      lead('Светлана Леонидовна', '20 Br', 80, 'https://minsk.repetit.ru/repetitor.aspx?id=320173', { what: 'Еще: ОГЭ, ЕГЭ, школьный курс', location: 'Минск', facts: [{ label: 'цена', value: '20 Br' }] }),
+      lead('Губанов Н. Н.', '34 Br', 70, 'https://minsk.repetitors.info/1', { what: '34 — 37 Br/60 мин. по ЦТ по математике. 40 Br/60 мин. по ЕГЭ', location: 'Минск', facts: [{ label: 'цена', value: '34 Br' }] }),
+      lead('Дубкович А. А.', '18 Br', 70, 'https://minsk.repetitors.info/2', { what: 'Математика 18 — 26 Br/60 мин', location: 'Минск', facts: [{ label: 'цена', value: '18 — 26 Br/60 мин' }] }),
+    ]
+    const text = firmsDigest(pm, rows, { ru: true, good: 60, queries: 3, pages: 9 })
+    expect(text).toMatch(/3\. Светлана Леонидовна .*готовит к ОГЭ\/ЕГЭ — это экзамены России/)
+    expect(text).toMatch(/1\. Дубкович/)
+    expect(text).not.toMatch(/Губанов.*ОГЭ\/ЕГЭ — это/)
+    expect(firmsDigest({ ...pm, areas: ['Москва'] } as Profile, rows, { ru: true, good: 60, queries: 3, pages: 9 })).not.toContain('экзамены России')
+  })
+  it('a tutor of another subject is no answer to a maths request (it12 12-27: «Преподаватель немецкого языка»)', () => {
+    const pm = { must: [], fields: ['цена'], areas: ['Минск'], item: 'репетитор по математике' } as unknown as Profile
+    const german = lead('Алмазова Екатерина Юрьевна', '60 Br', 56, 'https://zoon.by/minsk/p-repetitor/ekaterina_yurevna_almazova/', { what: 'Отличный специалист. Преподаватель немецкого языка.', location: 'Минск' })
+    const both = lead('Светлана Алексеевна', '153 руб', 56, 'https://minsk.repetit.ru/1', { what: 'Преподает математику, информатику, физику', location: 'Минск' })
+    const algebra = lead('Иванова', '20 Br', 56, 'https://minsk.repetit.ru/2', { what: 'Алгебра и геометрия, 7-11 класс', location: 'Минск' })
+    const plain = lead('Петрова', '25 Br', 56, 'https://minsk.repetit.ru/3', { what: 'Стаж 20 лет', location: 'Минск' })
+    const text = firmsDigest(pm, [german, both, algebra, plain], { ru: true, good: 60, queries: 3, pages: 9 })
+    expect(text).not.toContain('Алмазова')
+    expect(text).toContain('Светлана Алексеевна')
+    expect(text).toContain('Иванова')
+    expect(text).toContain('Петрова')
   })
 })
 
