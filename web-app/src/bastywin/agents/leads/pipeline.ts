@@ -2,7 +2,7 @@ import { contactsIn, domainOf, mergeContacts, rankEmails } from './contacts'
 import { leadsDigest } from './digest'
 import { blockPage, botPageQuery, queryKey, topicKey } from '../find/queries'
 import { anglesPrompt, buyerOptions, leadPrompt, listPrompt, groupTriagePrompt, placeQueries, postsPrompt, postTriagePrompt, profilePrompt, seedQueries, triagePrompt, type Prompt } from './prompts'
-import { citiesOf, cleanProfile, competitorText, healthBusiness, knownCity, namesPlace, onlyRivals, partnerRoles, partnerSegments, peopleSegment, peopleTrade, partnerName, privatePeopleProfile, searchPlaces, servesPrivatePeople, tradeText, vendorLead } from './places'
+import { citiesOf, cleanProfile, competitorText, healthBusiness, knownCity, namesPlace, onlyRivals, partnerRoles, partnerSegments, peopleSegment, peopleTrade, partnerName, privatePeopleProfile, searchPlaces, servesPrivatePeople, textInArea, tradeText, vendorLead } from './places'
 import type { Candidate, Contact, Hit, HitKind, Lead, LeadKind, Profile, Query, Run, RunEvent } from './types'
 import { advertises, asksForTrade, communityGroup, districtOf, institutionChannel, redditAge, officialChannel, shopGroup, otherDistrict, partnerNote, townOf, rivalText, titleOfTrade, tradeStems, postAge } from './clients'
 
@@ -1361,7 +1361,7 @@ export class LeadRunner {
     const words = this.areaWords(run)
     if (!words.length) return true
     const t = ` ${text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ')} `
-    return words.some((w) => t.includes(` ${w.replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `))
+    return words.some((w) => t.includes(` ${w.replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `)) || textInArea(text, words)
   }
 
   /** Keeps groups whose members are our buyers; earlier buyer types score higher. */
@@ -1431,7 +1431,9 @@ export class LeadRunner {
     // a shop's own group takes no one else's posts either (it9 12-25: a dress shop's VK group got an atelier's post)
     const shop = !official && shopGroup(`${c.title}\n${text}`)
     const townWide = Boolean(district) && inArea && !elsewhere && !ownPart
-    const fit = Math.min(100, c.guess + (inArea ? 10 : 0) + (ownPart ? 10 : 0)) - (townWide ? 10 : 0) - (elsewhere ? 25 : 0) - (official || shop ? 30 : 0)
+    // a local service's group that names no place of the area ranks below the area's own (it12 12-27: vladmama.net,
+    // Vladivostok's parents' forum, at 52 among Rostov's groups)
+    const fit = Math.min(100, c.guess + (inArea ? 10 : 0) + (ownPart ? 10 : 0)) - (townWide ? 10 : 0) - (elsewhere ? 25 : 0) - (official || shop ? 30 : 0) - (local && !inArea ? 10 : 0)
     // where it is, as far as it says: "Пермь, Мотовилиха" only for a group that names Мотовилиха
     const where = run.brief.area ?? run.profile!.areas[0] ?? ''
     const [town, part] = district ? [townOf(where, district), district] : where.split(',').map((x) => x.trim())

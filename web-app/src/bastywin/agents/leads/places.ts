@@ -528,3 +528,78 @@ export function namesPlace(text: string, place: string): boolean {
   const stem = (w: string) => (!/[а-я]/.test(w) ? w : w.length > 5 ? w.slice(0, w.length - 2) : w.length > 3 ? w.slice(0, w.length - 1) : w)
   return words.every((w) => t.split(/[^\p{L}\p{N}]+/u).some((x) => x.startsWith(stem(w))))
 }
+
+/**
+ * A text in the area, as group names and handles write it (it12 12-27: «Подслушано в Туле», «Мамы Ростова на дону»,
+ * «Мамы Перми», @rostov_for_kids, @znaika_rnd, vk.com/mamapermi were all "not in the area", and vladmama.net, a
+ * Vladivostok forum, ranked beside them): a place's words in their case forms («Туле», «Ростова», «пермский»,
+ * «Мотовилихинский»), in a handle's Latin letters, or by the town's usual short form (rnd, spb, prm).
+ */
+export function textInArea(text: string, areas: string[]): boolean {
+  const low = text.toLowerCase().replace(/ё/g, 'е')
+  const words = low.split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+  const latinTokens = (low.match(/[a-z]+/g) ?? []).filter((w) => w.length >= 2)
+  return areas.some((area) =>
+    area
+      .toLowerCase()
+      .replace(/ё/g, 'е')
+      .split(',')
+      .map((x) => x.trim())
+      .filter((x) => x.length > 1)
+      .some((part) => {
+        if (` ${words.join(' ')} `.includes(` ${part.split(/[^\p{L}\p{N}]+/u).filter(Boolean).join(' ')} `)) return true
+        const own = part.split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3)
+        if (!own.length) return false
+        // a Latin place inside a handle ("leedsplace")
+        if (!/[а-я]/.test(part)) return own.some((w) => w.length >= 5 && /^[a-z]+$/.test(w) && latinTokens.some((t) => t.includes(w)))
+        // every word of the place in a case form
+        if (own.every((w) => words.some((x) => caseForm(x, w)))) return true
+        // in Latin letters: the first word (the town), whole in a token, or a known short form
+        const short = SHORT[part] ?? []
+        // whole, or at a handle's end or start for three letters and more ("podslukzn", "shabashkavrn", "krdmama")
+        if (latinTokens.some((t) => short.some((x) => t === x || (x.length >= 3 && (t.endsWith(x) || t.startsWith(x)))))) return true
+        // a short stem only as the whole token with an ending ("permyaky", "pdstula", "mamapermi"), never "permanent", "tulip"
+        return latinOf(own[0]).some((l) =>
+          latinTokens.some((t) => (l.length >= 5 ? t.includes(l) : new RegExp(`^${l}(?:[aiyeu]|sk[a-z]{0,4}|yak[a-z]{0,3}|ich[a-z]{0,3})?$|${l}[aiyeu]?$`).test(t)))
+        )
+      })
+  )
+}
+const CASE_END = /^(?:|а|у|е|о|ом|ой|ою|и|ы|ю|я|ем|ей|ью|ах|ах|ам|ями|ами|ь?ск\p{L}{0,4}|инск\p{L}{0,4}|чан\p{L}{0,3}|ц[аеыу]?|як\p{L}{0,2})$/u
+const stemOfPlace = (place: string) => {
+  const b = place.replace(/[аеиоуыэюяйь]+$/, '')
+  return b.length >= 3 ? b : place
+}
+function caseForm(word: string, place: string): boolean {
+  const base = stemOfPlace(place)
+  return word.startsWith(base) && CASE_END.test(word.slice(base.length))
+}
+const LAT: Record<string, string[]> = { х: ['h', 'kh'], ц: ['c', 'ts'], й: ['y', 'i'], ж: ['zh', 'j'], щ: ['sch', 'sh'], я: ['ya', 'ia'], ю: ['yu', 'iu'] }
+const LAT1: Record<string, string> = { а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', з: 'z', и: 'i', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', ч: 'ch', ш: 'sh', ъ: '', ы: 'y', ь: '', э: 'e' }
+/** A place's stem in Latin letters, in the usual spellings («мотовилиха» -> motovilih, motovilikh). */
+function latinOf(word: string): string[] {
+  const base = stemOfPlace(word)
+  let out = ['']
+  for (const ch of base) {
+    const opts = LAT[ch] ?? [LAT1[ch] ?? (/[a-z0-9]/.test(ch) ? ch : '')]
+    out = out.flatMap((o) => opts.map((x) => o + x)).slice(0, 8)
+  }
+  return out.filter((x) => x.length >= 3)
+}
+// the short forms towns go by in handles
+const SHORT: Record<string, string[]> = {
+  'ростов-на-дону': ['rnd', 'rostovnadonu'],
+  'санкт-петербург': ['spb', 'piter'],
+  москва: ['msk', 'moscow'],
+  екатеринбург: ['ekb', 'ekat'],
+  новосибирск: ['nsk', 'nsc'],
+  краснодар: ['krd'],
+  воронеж: ['vrn'],
+  пермь: ['prm'],
+  казань: ['kzn'],
+  самара: ['smr'],
+  'нижний новгород': ['nnov', 'nn'],
+  челябинск: ['chel', 'chlb'],
+  уфа: ['ufa'],
+  владивосток: ['vlad', 'vl'],
+}

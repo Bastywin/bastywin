@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { advertises, asksForTrade, childAudience, redditAge, communityGroup, communityQueries, districtOf, officialChannel, shopGroup, otherDistrict, postAge, rivalText, titleOfTrade, townOf, tradeStems } from './clients'
 import type { Profile } from './types'
-import { cleanProfile, namesPlace, partnerName } from './places'
+import { cleanProfile, namesPlace, partnerName, textInArea } from './places'
 import { seedQueries } from './prompts'
 import { answerPlace, elsewherePage, searchResults, entryName, firmWords, handleOf, isBot, namedCommunity, namesDomain, sameTown, sameWords, townInName } from './pipeline'
 
@@ -435,5 +435,38 @@ describe('a plan area written district first (it10 12-25: «Мотовилиха
     expect(otherDistrict('Подслушано Пермь Индустриальный район', districtOf(ATELIER, 'Мотовилиха, Пермь'))).toBe('Индустриальный')
     expect(communityQueries(true, townOf('Мотовилиха, Пермь', 'Мотовилиха'), 'Мотовилиха')).toContain('подслушано Мотовилиха')
     expect(communityQueries(true, 'Пермь', 'Мотовилиха')).toContain('Мотовилиха Пермь группа вконтакте')
+  })
+})
+
+describe("a group in the area by its case forms and handles (it12 12-27: «Подслушано в Туле», @rostov_for_kids, «Мамы Перми» not in the area)", () => {
+  it('reads Russian case forms, Latin handles and short forms, not another town', () => {
+    const rnd = ['ростов-на-дону']
+    expect(textInArea('Мамы Ростова на дону 2026 | ВКонтакте https://vk.com/mama_rostovdon', rnd)).toBe(true)
+    expect(textInArea('Мамочки Ростова-на -Дону|Ворошиловский район', rnd)).toBe(true)
+    expect(textInArea('Telegram: View @rostov_for_kids https://t.me/rostov_for_kids', rnd)).toBe(true)
+    expect(textInArea('Telegram: Contact @iclubrostov https://t.me/iclubrostov', rnd)).toBe(true)
+    expect(textInArea('Telegram: View @znaika_rnd https://t.me/znaika_rnd', rnd)).toBe(true)
+    expect(textInArea('Дети, подростки. Форум родителей о детях | VLADMAMA.RU https://vladmama.net/forum/viewforum.php?f=820', rnd)).toBe(false)
+    expect(textInArea('Подслушано в Туле https://t.me/s/pdstula', ['тула'])).toBe(true)
+    expect(textInArea('Тульский чат мам', ['тула'])).toBe(true)
+    expect(textInArea('Тулуп и валенки: зимняя одежда', ['тула'])).toBe(false)
+    expect(textInArea('Мамы Перми | Группа, объединяющая мам и пап города Перми https://vk.com/mamapermi', ['пермь'])).toBe(true)
+    expect(textInArea('Supermarket deals https://t.me/supermarket_deals', ['пермь'])).toBe(false)
+    expect(textInArea('Перманентный макияж https://t.me/permanent_makeup', ['пермь'])).toBe(false)
+    expect(textInArea('Telegram: View @permyaky59', ['пермь'])).toBe(true)
+    expect(textInArea('Tulip flowers https://t.me/tulip_shop', ['тула'])).toBe(false)
+    expect(textInArea('Самая большая группа мам', ['самара'])).toBe(false)
+    expect(textInArea('Подслушано в Самаре', ['самара'])).toBe(true)
+    expect(textInArea('Соседи Мотовилихинский район', ['пермь, мотовилиха'])).toBe(true)
+    expect(textInArea('Telegram: View @motovilikha_news', ['мотовилиха'])).toBe(true)
+    expect(textInArea('Чат Мамы Краснодара https://t.me/mamy_krasnodara_chat', ['краснодар'])).toBe(true)
+    expect(textInArea('Telegram: View @school18timashevsk', ['краснодар'])).toBe(false)
+    expect(textInArea('Подслушано в Нижнем Новгороде', ['нижний новгород'])).toBe(true)
+    expect(textInArea('Leeds mums group', ['leeds'])).toBe(true)
+    expect(textInArea('leedsplace https://business.facebook.com/groups/4176939398319', ['leeds', 'uk'])).toBe(true)
+    expect(textInArea('Telegram: View @podslukzn', ['казань'])).toBe(true)
+    expect(textInArea('Telegram: View @shabashkavrn', ['воронеж'])).toBe(true)
+    expect(textInArea('Telegram: View @voronej_podslushal', ['воронеж'])).toBe(true)
+    expect(textInArea('Telegram: View @podslushanokrd', ['краснодар'])).toBe(true)
   })
 })
