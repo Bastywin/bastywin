@@ -19,6 +19,11 @@ on:
         description: 'Test build only: installers as run artifacts, NOT published (no GitHub release, no mirror, no auto-update)'
         type: boolean
         default: false
+      only:
+        description: 'Build one platform only: macos (Windows and Linux are built on DGX-6 since Actions was off 12-23)'
+        type: choice
+        options: [all, macos]
+        default: all
 
 permissions:
   contents: write
@@ -35,16 +40,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: ubuntu-22.04
-            name: linux-x64
-            engine: vulkan
-          - os: windows-latest
-            name: windows-x64
-            engine: vulkan
-          - os: macos-latest
-            name: macos-universal
-            engine: metal
+        include: ${{ fromJSON(inputs.only == 'macos' && '[{"os":"macos-latest","name":"macos-universal","engine":"metal"}]' || '[{"os":"ubuntu-22.04","name":"linux-x64","engine":"vulkan"},{"os":"windows-latest","name":"windows-x64","engine":"vulkan"},{"os":"macos-latest","name":"macos-universal","engine":"metal"}]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6.0.2
