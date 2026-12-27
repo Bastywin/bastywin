@@ -268,6 +268,12 @@ export function notFound(title: string): boolean {
 }
 
 /** A name that is only the site's own address, for a page below its home: "big-book-relax.ru" for /svadebnye-agentstva/. */
+const LATIN: Record<string, string> = { а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'e', ж: 'zh', з: 'z', и: 'i', й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'h', ц: 'c', ч: 'ch', ш: 'sh', щ: 'sch', ъ: '', ы: 'y', ь: '', э: 'e', ю: 'yu', я: 'ya' }
+/** Cyrillic written in Latin letters, as Russian sites name their domains ("регоператоры" -> "regoperatory"). */
+export function latinOf(s: string): string {
+  return [...s.toLowerCase()].map((ch) => LATIN[ch] ?? ch).join('').replace(/[^a-z0-9-]/g, '')
+}
+
 export function sectionOfSite(name: string, url: string): boolean {
   let host = ''
   let path = '/'
@@ -280,7 +286,9 @@ export function sectionOfSite(name: string, url: string): boolean {
   }
   const n = name.trim().toLowerCase().replace(/^www\./, '').replace(/^https?:\/\//, '').replace(/\/$/, '')
   const site = (h: string) => h.split('.').slice(-2).join('.')
-  const named = n === host || n === site(host) || n === site(host).split('.')[0]
+  // the site's name written in Cyrillic: «Регоператоры.ру» for regoperatory.ru's Voronezh list (it11 12-25 handyman)
+  const cyr = n.replace(/\.(?:ру|рф|ru|com|ком|net|org)$/u, '')
+  const named = n === host || n === site(host) || n === site(host).split('.')[0] || (/[а-яё]/.test(cyr) && latinOf(cyr) === site(host).split('.')[0])
   return named && path.replace(/\/(?:index\.\w+)?$/, '').length > 1 && !/^\/(?:contacts?|about|kontakty|o-nas|контакты)\/?$/i.test(path)
 }
 
