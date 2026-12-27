@@ -210,6 +210,7 @@ export function checkLetter(body: string, sender: string, partner: boolean, ru: 
   if (offer && !namesOffer(text, offer)) problems.push(`it never says what the sender offers (${offer.replace(/[.。]+$/, '').slice(0, 60)}): say it in one plain sentence`)
   const twice = offer ? offerTwice(text, offer) : undefined
   if (twice) problems.push(`it says what the sender offers twice («${twice.slice(0, 80)}»): say it once, in one sentence`)
+  if (/политик\p{L}*\s+конфиденциальност|cookies?|privacy\s+policy|пользовательск\p{L}*\s+соглашени/iu.test(text)) problems.push('it is about their privacy policy or cookies: say what you saw about their work, services or news')
   const person = ru ? wrongPerson(text) : undefined
   if (person) problems.push(`«${person}» is not Russian: to «вы» write «порекомендуете ли вы», «попробуете»`)
   if (WE.test(sender) && (I_SAID.test(text) || (ru && I_BARE.test(text)))) problems.push('the sender is a team («у нас», «мы»): write «мы», never «я» or «моя компания»')
@@ -252,9 +253,11 @@ const ADVICE =
  * organizer on her own work, asked whether the sender should recommend *them*, or never named a cake).
  */
 const PARTNER_PLAN_RU =
-  'Получатель — возможный партнёр. Письмо из четырёх частей, по одной-две фразы: 1) что вы увидели на их странице; 2) что делает отправитель — одной фразой и только один раз; 3) когда их клиентам это нужно (праздник, свадьба, переезд, ремонт); 4) просьба одним вопросом: порекомендуют ли они отправителя своим клиентам или попробуют один раз сами. Не советуйте им, как вести их дело, и не предлагайте рекомендовать их.'
+  // (it12 12-27: «торт к ремонту», «по случаю переезда» copied from the example occasions into a baker's letters, and
+  // «Порекомендуют ли вы» from an ask written of «они»; «раздел о политике конфиденциальности» as what was seen)
+  'Получатель — возможный партнёр. Письмо из четырёх частей, по одной-две фразы: 1) что вы увидели на их странице — об их работе, услугах или новостях, не о политике конфиденциальности, cookies или контактах; 2) что делает отправитель — одной фразой и только один раз; 3) по какому поводу их клиентам нужно именно то, что делает отправитель — один повод, который подходит к этому делу; 4) просьба одним вопросом, словами «Порекомендуете ли вы нас своим клиентам или попробуете один раз сами?» (один человек: «меня»). Не советуйте им, как вести их дело, и не предлагайте рекомендовать их.'
 const PARTNER_PLAN_EN =
-  'The recipient may be a partner. Four short parts, one or two sentences each: 1) what you saw on their page; 2) what the sender does, in one sentence, said once; 3) when their clients need it (an event, a move, a renovation); 4) the ask, one question: would they recommend the sender to their clients, or try it once themselves. Never advise them on their own business, never offer to recommend them.'
+  'The recipient may be a partner. Four short parts, one or two sentences each: 1) what you saw on their page, about their work, services or news, never a privacy policy, cookies or contact page; 2) what the sender does, in one sentence, said once; 3) the one occasion when their clients need exactly what the sender does, an occasion that fits this trade; 4) the ask, one question: "Would you recommend us to your clients, or try us once yourselves?" ("me", "myself" for one person). Never advise them on their own business, never offer to recommend them.'
 
 /** How the sender speaks: a team as «мы»; one person of unknown gender in words that do not show it. */
 export function voiceNote(sender: string, ru: boolean): string {

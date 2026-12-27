@@ -100,7 +100,17 @@ export function rivalText(text: string, trade: string[]): boolean {
   if (!trade.length || !namesTrade(text, trade)) return false
   if (ORDERS.test(text)) return false
   if (ASKS.test(text.slice(0, 400)) && !PROVIDER.test(text.slice(0, 120))) return false
-  return PROVIDER.test(text) || GUILD.test(text) || forTrade(text.slice(0, 200), trade)
+  return PROVIDER.test(text) || GUILD.test(text) || forTrade(text.slice(0, 200), trade) || madeToOrder(text.slice(0, 120), trade)
+}
+
+/**
+ * The trade's thing made to order in a page's name: «Торты на заказ Апатиты» (it12 12-27 ru-bakery-messages, a cake
+ * maker's VK group kept as a Tula baker's group), "Custom cakes". An asker's "где заказать торт" has no «на заказ» after it.
+ */
+function madeToOrder(text: string, trade: string[]): boolean {
+  for (const m of text.matchAll(/(?<![\p{L}])([\p{L}-]{4,})\s+(?:на\s+заказ|под\s+заказ|ручной\s+работы)(?![\p{L}])|(?<![\p{L}])(?:custom|bespoke|handmade)\s+([\p{L}-]{4,})/giu))
+    if (trade.includes(stem(m[1] ?? m[2]))) return true
+  return false
 }
 
 /**

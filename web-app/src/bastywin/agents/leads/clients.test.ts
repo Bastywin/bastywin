@@ -494,3 +494,13 @@ describe('a bot check is no page (it12 12-27: «Antibot Cloud» kept as a Kazan 
     expect(notFound('Altera')).toBe(false)
   })
 })
+
+describe('the trade made to order in a name is a rival (it12 12-27: «Торты на заказ Апатиты» kept for a Tula baker)', () => {
+  it('reads «X на заказ» of the trade, not an asker', () => {
+    const trade = ['торты', 'капке']
+    expect(rivalText('Торты на заказ Апатиты | Эксклюзивные, дизайнерские торты на заказ', trade)).toBe(true)
+    expect(rivalText('Custom cakes Leeds', ['cakes'])).toBe(true)
+    expect(rivalText('Подскажите, где заказать торт на день рождения в Туле?', trade)).toBe(false)
+    expect(rivalText('Мамы г. Тула | Если Вы живете в Туле, и у Вас есть дети', trade)).toBe(false)
+  })
+})

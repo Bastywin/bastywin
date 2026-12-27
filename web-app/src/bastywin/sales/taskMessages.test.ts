@@ -376,3 +376,10 @@ describe('letters as they will be sent (it12 12-27 ru-cleaning-messages)', () =>
     expect(GENDERED.test('буду рад помочь')).toBe(true)
   })
 })
+
+describe('a partner letter on their work and in the right words (it12 12-27 ru-bakery-messages)', () => {
+  it('flags a privacy-policy opening', () => {
+    const letter = 'Вижу, что на вашем сайте есть раздел о политике конфиденциальности. Я пеку торты и капкейки на заказ в Туле. Порекомендуете ли вы меня своим клиентам?'
+    expect(checkLetter(letter, 'Пеку торты и капкейки дома в Туле', true, true).join(' ')).toContain('privacy policy')
+  })
+})

@@ -3,7 +3,7 @@ import type { Lead, Profile, Run } from '../agents/leads/types'
 import type { JsonSchema, Prompt } from '../agents/leads/prompts'
 import type { Channel, Draft, DraftJob, SalesCard, WriteSettings } from './types'
 import { copiedFrom, exampleQuery, pickExamples, type LibraryHit } from './examples'
-import { REPLY_WORDS, checkPost, contactLine, inventedNames, postPrompt, repeated, wrongPerson } from './posts'
+import { REPLY_WORDS, checkPost, contactLine, inventedNames, postPrompt, repeated, senderAsOther, wrongPerson } from './posts'
 
 export { repeated }
 
@@ -244,6 +244,13 @@ export function withSignature(body: string, signature: string): string {
     .trim()
 }
 
+/** A letter that greets the sender by name: written to them, not from them. Their first name is returned. */
+export function writtenToSender(body: string, sender: string): string | undefined {
+  const own = sender.trim().split(/\s+/)[0] ?? ''
+  if (own.length < 3 || /[^\p{L}-]/u.test(own)) return undefined
+  return new RegExp(`^\\s*(?:(?:здравствуйте|добрый день|привет|hello|hi|dear)[,!]?\\s+)?${own}(?:[,!.]|\\s+[—-])`, 'iu').test(body) ? own : undefined
+}
+
 const SIGN_OFF = /^(?:с уважением|с наилучшими пожеланиями|всего доброго|всего наилучшего|хорошего дня|best(?: regards| wishes)?|kind regards|regards|warm regards|many thanks|thanks|thank you|cheers|sincerely|yours(?: sincerely| truly)?)[,.!]?$/iu
 /**
  * The model's own sign-off taken off: «С уважением, Алина, Чистый дом Казань» above {{signature}} put the name in twice
@@ -350,7 +357,18 @@ export async function writeOne(
   )
   // checked as it will be sent: the model's own sign-off off, the signature put on by code
   const names = [job.card.sender ?? '', job.card.company ?? '', job.signature ?? '']
-  const check = (d: Written) => checkDraft({ ...d, body: dropSignOff(d.body, names) }, lead, channel, siteText, examples)
+  const sender = cardSender(job.card, profile, job.settings.note)
+  const check = (d: Written) => {
+    const body = dropSignOff(d.body, names)
+    const p = checkDraft({ ...d, body }, lead, channel, siteText, examples)
+    // written to the sender (it12 12-27 ru-bakery-messages: «Марина, я увидел, что вы печете торты…» to an event
+    // agency, as if it wrote to her), or of the sender as someone else («Марина печет торты и капкейки на заказ.»)
+    const own = writtenToSender(body, job.card.sender ?? '')
+    if (own) p.push(`it is written to ${own}, the sender: write from ${own} to ${lead.name}`)
+    const other = senderAsOther(body, sender)
+    if (other) p.push(`writes of the sender as someone else («${other.slice(0, 60)}»): the sender writes it, so write «я» (or «мы»)`)
+    return p
+  }
   let problems = check(best)
   // two rounds: it12 12-27 ru-cleaning-messages kept 3 of 4 letters with no question at the end after one
   for (let i = 0; i < 2 && problems.length; i++) {

@@ -8,7 +8,7 @@ import { splitBastywinCards } from './cardBlocks'
 import { MemoryDraftStore } from './draftStore'
 import { actionPrompt, asAction, asDetails, convoText, mergeCard } from './router'
 import type { DraftJob } from './types'
-import { channelFor, checkDraft, DraftRunner, dropSignOff, languageOf, leadsToWrite, repeated, SIGNATURE, withSignature, writePrompt } from './writer'
+import { channelFor, checkDraft, DraftRunner, dropSignOff, writtenToSender, languageOf, leadsToWrite, repeated, SIGNATURE, withSignature, writePrompt } from './writer'
 import { crc32, makeXlsx, toCsv } from './xlsx'
 
 const lead = (over: Partial<Lead>): Lead => ({
@@ -291,5 +291,14 @@ describe("the model's own sign-off goes, the signature is put on once (it12 12-2
     expect(dropSignOff('Здравствуйте.\n\nУдобно ли вам?\n\nАлина,\nЧистый дом Казань\n\n{{signature}}', names)).toBe('Здравствуйте.\n\nУдобно ли вам?')
     expect(dropSignOff('Hello.\n\nWould a short call work?\n\nBest regards, Alina', [])).toBe('Hello.\n\nWould a short call work?')
     expect(dropSignOff('Здравствуйте.\n\nАлина из Чистый дом Казань посоветовала написать. Удобно ли вам?', names)).toBe('Здравствуйте.\n\nАлина из Чистый дом Казань посоветовала написать. Удобно ли вам?')
+  })
+})
+
+describe('a card letter written to the sender (it12 12-27 ru-bakery-messages: «Марина, я увидел, что вы печете торты…»)', () => {
+  it('is caught by the greeting with the sender\'s own name', () => {
+    expect(writtenToSender('Марина, я увидел, что вы печете торты за два дня.', 'Марина')).toBe('Марина')
+    expect(writtenToSender('Здравствуйте, Марина! Видим, что вы печёте торты.', 'Марина')).toBe('Марина')
+    expect(writtenToSender('Здравствуйте, Александр. На вашем сайте указано…', 'Марина')).toBeUndefined()
+    expect(writtenToSender('Марина печёт торты', '')).toBeUndefined()
   })
 })
