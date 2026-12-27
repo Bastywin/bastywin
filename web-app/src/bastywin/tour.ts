@@ -12,9 +12,23 @@ export type TourStep = {
   target?: string
   /** the control is on the chat screen: the tour opens it first */
   home?: boolean
+  /** the control is on the Communications page (the phone-control card): the tour opens it first */
+  comms?: boolean
   /** shown only when its control is on screen (the first-run "download a model" button) */
   optional?: boolean
+  /**
+   * a step of the phone-control guide (owner 12-27: "control of Bastywin through Forta Chat, detailed instructions
+   * first in the tutorial"): in the first-run tour only after "Show me how", alone from the card's "Step by step"
+   */
+  phoneGuide?: boolean
+  /** the page stays usable under the card, so the person can do the step (press a button, paste the address) */
+  live?: boolean
 }
+
+/** main = the first-run tour without the phone guide; all = with it; phone = the phone guide alone */
+export type TourMode = 'main' | 'all' | 'phone'
+
+export const inMode = (s: TourStep, mode: TourMode): boolean => (mode === 'all' ? true : mode === 'phone' ? !!s.phoneGuide : !s.phoneGuide)
 
 export const TOUR_STEPS: TourStep[] = [
   { id: 'welcome' },
@@ -26,6 +40,13 @@ export const TOUR_STEPS: TourStep[] = [
   { id: 'web', target: 'bw-web-search-toggle', home: true },
   { id: 'specialists', target: 'bw-nav-specialists' },
   { id: 'comms', target: 'bw-nav-comms' },
+  { id: 'phone', target: 'bw-nav-comms' },
+  { id: 'phoneApp', target: 'bw-remote-service', comms: true, phoneGuide: true, live: true },
+  { id: 'phoneAccount', target: 'bw-remote-window', comms: true, phoneGuide: true, live: true },
+  { id: 'phoneOwner', target: 'bw-remote-owner', comms: true, phoneGuide: true, live: true },
+  { id: 'phoneOn', target: 'bw-remote-switch', comms: true, phoneGuide: true, live: true },
+  { id: 'phoneChat', target: 'bw-remote-step-write', comms: true, phoneGuide: true, live: true },
+  { id: 'phoneTalk', target: 'bw-remote-state-row', comms: true, phoneGuide: true, live: true },
   { id: 'models', target: 'bw-nav-models' },
   { id: 'feedback', target: 'bw-nav-feedback' },
   { id: 'again', target: 'bw-nav-settings' },
@@ -36,8 +57,11 @@ type TourState = {
   done: boolean
   open: boolean
   step: number
-  start: () => void
+  mode: TourMode
+  start: (mode?: TourMode) => void
   go: (step: number) => void
+  /** "Show me how" on the phone step: the guide's steps join the tour from here on */
+  setMode: (mode: TourMode) => void
   finish: () => void
 }
 
@@ -47,18 +71,21 @@ export const useTour = create<TourState>()(
       done: false,
       open: false,
       step: 0,
-      start: () => set({ open: true, step: 0 }),
+      mode: 'main',
+      start: (mode = 'main') => set({ open: true, mode, step: Math.max(0, TOUR_STEPS.findIndex((s) => inMode(s, mode))) }),
       go: (step) => set({ step }),
-      finish: () => set({ open: false, done: true, step: 0 }),
+      setMode: (mode) => set({ mode }),
+      finish: () => set({ open: false, done: true, step: 0, mode: 'main' }),
     }),
     { name: 'bastywin-tour', storage: createJSONStorage(() => localStorage), partialize: (s) => ({ done: s.done }) }
   )
 )
 
-/** The next step to show from `from` going `dir`, past optional steps whose control is not on screen. */
-export function nextStep(from: number, dir: 1 | -1, onScreen: (target: string) => boolean, steps = TOUR_STEPS): number {
+/** The next step to show from `from` going `dir`: past steps of another mode and optional steps whose control is not on screen. */
+export function nextStep(from: number, dir: 1 | -1, onScreen: (target: string) => boolean, steps = TOUR_STEPS, mode: TourMode = 'all'): number {
+  const skip = (s: TourStep) => !inMode(s, mode) || (s.optional && !(s.target && onScreen(s.target)))
   let i = from + dir
-  while (i >= 0 && i < steps.length && steps[i].optional && !(steps[i].target && onScreen(steps[i].target!))) i += dir
+  while (i >= 0 && i < steps.length && skip(steps[i])) i += dir
   return i
 }
 

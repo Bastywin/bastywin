@@ -624,6 +624,37 @@
       "title": "Communications",
       "text": "Your e-mail in one place. A specialist can draft replies; every draft waits for your OK."
     },
+    "phone": {
+      "title": "Control from your phone: Forta Chat",
+      "text": "Write or speak to this computer from Forta Chat on your phone (Bastyon works too). One assistant answers: it replies itself, asks a specialist, translates, or starts a long search here and sends the results to the chat. It remembers the conversation, so you can come back to any topic. Setup takes about five minutes.",
+      "example": "(voice message) Find the cheapest flights London to Rome next weekend, search for 2 hours.",
+      "showMe": "Show me how ({{count}} steps)"
+    },
+    "phoneApp": {
+      "title": "1. Forta Chat on your phone",
+      "text": "On your phone open forta.chat in the browser, or install the Forta Chat app (Android). Sign in to your own account, or press Create Account.\nHere keep “Forta Chat (recommended)” selected. Bastyon accounts are the same accounts and work the same way."
+    },
+    "phoneAccount": {
+      "title": "2. An account for this computer",
+      "text": "The computer needs its own account, so you can write to it. Press “Open Forta Chat”, then in its window:\n• Create Account\n• a name in Latin letters, for example home_pc\n• the text from the picture\n• write the 12 words on paper, tick “I have saved my recovery phrase”\nThe network confirms the account in a few minutes; then the window can be hidden. Bastywin never sees this account’s key or words."
+    },
+    "phoneOwner": {
+      "title": "3. Your own address",
+      "text": "On your phone, in Forta Chat open Settings: your address is the line under your name (34 characters, starts with P). Copy it, send it to yourself (by e-mail or any messenger) and paste it here, or type it carefully. If you signed in to Bastywin with Bastyon, it is already filled in.\nThe computer answers messages from this address only."
+    },
+    "phoneOn": {
+      "title": "4. Switch on",
+      "text": "Turn the switch on (it unlocks once the address is right). Phone control works while the computer is on and Bastywin is open; the next time you start Bastywin, it switches on by itself."
+    },
+    "phoneChat": {
+      "title": "5. Write to the computer",
+      "text": "On your phone, in Forta Chat: Contacts → Add contact → search for the computer’s name (home_pc) or its address shown above → tap it: the chat opens. Write “help”. The first answer comes in about half a minute."
+    },
+    "phoneTalk": {
+      "title": "6. Talk to it",
+      "text": "Write, or hold the microphone button and speak. Ask questions, ask for a translation, give a task with a time: “find …, search for 2 hours”. Go on as in any chat: “and which one is cheapest?”. “status” shows what is running, “stop” stops it. When a long search ends, its results come to the chat.\nVoice messages are recognized on this computer; nothing goes through our servers.",
+      "example": "Translate into Spanish: the delivery comes on Monday."
+    },
     "models": {
       "title": "Models",
       "text": "Download or change models. Bigger ones answer better, but more slowly."
@@ -663,16 +694,18 @@
   "remote": {
     "title": "Control from your phone: Forta Chat or Bastyon",
     "subtitle": "Talk to this computer from your phone in Forta Chat (or Bastyon), by text or voice. One assistant answers: it replies at once, asks a specialist, translates, or starts a long search here and sends the results back to the chat. Works while this computer is on and Bastywin is open.",
+    "guide": "Step by step",
     "service": "Messenger:",
     "serviceForta": "Forta Chat (recommended)",
-    "step1": "Make a second account for this computer (in Forta Chat: Create Account; Forta and Bastyon accounts are the same, it takes a minute).",
-    "step2": "Sign in with that account here, in {{app}}'s own page:",
+    "stepApp": "On your phone: {{app}}, signed in to your own account (no account yet? create one there).",
+    "stepAccount": "A second account, for this computer: press the button and create it in the {{app}} window (write its 12 words on paper), or sign in there with an account you made for it:",
     "openWindow": "Open {{app}}",
     "hideWindow": "Hide the {{app}} window",
     "computerAccount": "This computer's account: {{address}}",
-    "step3": "Your own address, the account you will write from (only its messages are answered):",
+    "step3": "Your own address, the account you will write from (in {{app}}: Settings, the line under your name). Only its messages are answered:",
     "badAddress": "An address has 34 characters and starts with P.",
-    "step4": "Switch on, then from your own account open a chat with the computer's account (search for its name) and write \"help\":",
+    "stepOn": "Switch on (the switch at the top right).",
+    "stepWrite": "On your phone, open a chat with the computer’s account (in Forta Chat: Contacts → Add contact → its name) and write \"help\":",
     "stateLabel": "State:",
     "state": {
       "off": "off",

@@ -1,7 +1,9 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import en from '../locales/en/bastywin.json'
 import ru from '../locales/ru/bastywin.json'
-import { TOUR_STEPS, nextStep, placeCard } from './tour'
+import { TOUR_STEPS, inMode, nextStep, placeCard, useTour, type TourMode } from './tour'
 import { FEEDBACK_KINDS, feedbackBody } from './feedback'
 
 describe('first-run tour (owner 12-27: arrows, click through, the interface language)', () => {
@@ -17,8 +19,54 @@ describe('first-run tour (owner 12-27: arrows, click through, the interface lang
     // Russian words for a Russian interface (no English terms but names)
     for (const s of TOUR_STEPS) expect(ru.tour[s.id as keyof typeof ru.tour] as any).toBeTruthy()
     const ruText = JSON.stringify(ru.tour)
-    const latin = (ruText.match(/[A-Za-z]{3,}/g) ?? []).filter((w) => !/^(?:Bastywin|Tor|title|text|example|skip|back|next|done|againTitle|againText|againButton|welcome|model|ask|plus|sales|tasks|web|specialists|comms|models|feedback|again)$/.test(w))
+    // names (Bastywin, Tor, Forta Chat, Bastyon, forta.chat), the sample account name home_pc, {{count}} and the JSON keys
+    const latin = (ruText.match(/[A-Za-z]{3,}/g) ?? []).filter(
+      (w) =>
+        !/^(?:Bastywin|Tor|Forta|Chat|forta|chat|Bastyon|home|count|title|text|example|showMe|skip|back|next|done|againTitle|againText|againButton|welcome|model|ask|plus|sales|tasks|web|specialists|comms|phone|phoneApp|phoneAccount|phoneOwner|phoneOn|phoneChat|phoneTalk|models|feedback|again)$/.test(w)
+    )
     expect(latin).toEqual([])
+  })
+
+  it('has the phone guide (owner 12-27: control through Forta Chat, detailed steps in the tutorial)', () => {
+    const walk = (mode: TourMode) => {
+      const seen: string[] = []
+      for (let i = nextStep(-1, 1, () => true, TOUR_STEPS, mode); i < TOUR_STEPS.length; i = nextStep(i, 1, () => true, TOUR_STEPS, mode)) seen.push(TOUR_STEPS[i].id)
+      return seen
+    }
+    const guide = ['phoneApp', 'phoneAccount', 'phoneOwner', 'phoneOn', 'phoneChat', 'phoneTalk']
+    // the first-run tour: one card about the phone, the guide only after "Show me how"
+    expect(walk('main')).toContain('phone')
+    for (const id of guide) expect(walk('main')).not.toContain(id)
+    // after "Show me how": the guide right after the phone card, then the rest of the tour
+    const all = walk('all')
+    expect(all.slice(all.indexOf('phone'), all.indexOf('phone') + 7)).toEqual(['phone', ...guide])
+    expect(all.at(-1)).toBe('again')
+    // "Step by step" on the card: the guide alone, from its first step
+    expect(walk('phone')).toEqual(guide)
+    useTour.getState().start('phone')
+    expect(TOUR_STEPS[useTour.getState().step].id).toBe('phoneApp')
+    useTour.getState().finish()
+    useTour.getState().start()
+    expect(TOUR_STEPS[useTour.getState().step].id).toBe('welcome')
+    useTour.getState().finish()
+    expect(TOUR_STEPS.filter((s) => inMode(s, 'phone')).every((s) => s.comms && s.live)).toBe(true)
+    // every arrow points at a control the phone card has
+    const card = readFileSync(join(__dirname, 'remote', 'RemoteCard.tsx'), 'utf8')
+    for (const s of TOUR_STEPS.filter((x) => x.phoneGuide)) expect(card, s.id).toContain(`data-testid="${s.target}"`)
+    expect(card).toContain("start('phone')")
+    // the words: both languages, the Forta Chat names of its buttons, and the chat's real commands
+    for (const loc of [en, ru] as Array<Record<string, any>>) {
+      expect(loc.tour.phone.showMe).toMatch(/\{\{count\}\}/)
+      expect(loc.tour.phone.example).toBeTruthy()
+      expect(loc.remote.guide).toBeTruthy()
+    }
+    expect(en.tour.phoneAccount.text).toMatch(/Create Account/)
+    expect(en.tour.phoneAccount.text).toMatch(/I have saved my recovery phrase/)
+    expect(en.tour.phoneChat.text).toMatch(/Contacts → Add contact/)
+    expect(ru.tour.phoneAccount.text).toMatch(/Создать аккаунт/)
+    expect(ru.tour.phoneAccount.text).toMatch(/Я сохранил фразу восстановления/)
+    expect(ru.tour.phoneChat.text).toMatch(/«Контакты» → «Добавить контакт»/)
+    expect(ru.tour.phoneOwner.text).toMatch(/«Настройки»/)
   })
 
   it('skips an optional step whose control is not on screen, both ways', () => {
