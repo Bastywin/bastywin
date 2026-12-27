@@ -419,7 +419,7 @@
     "exportXlsx": "Save as Excel",
     "change": "Change",
     "showAll": "Show all {{count}}",
-    "kind": {
+    "rowKind": {
       "business": "Business",
       "person": "Person",
       "group": "Group"
