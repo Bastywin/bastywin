@@ -148,6 +148,27 @@ export function sameOffer(a: Lead, b: Lead): boolean {
   return s.size >= 3 && [...s].filter((w) => l.has(w)).length >= s.size * 0.8
 }
 
+// sites of many ads whose ad pages carry a number; a path there without one is a list (a town's or a model's)
+const AD_SITES = /(?:^|\.)(?:autolist\.com|cars\.com|cargurus\.com|autotrader\.(?:com|co\.uk)|edmunds\.com|carfax\.com|truecar\.com|carmax\.com|gumtree\.com|ebay\.[a-z.]+|craigslist\.org|avito\.ru|drom\.ru|auto\.ru|youla\.ru|kufar\.by|av\.by|olx\.[a-z.]+|vivastreet\.co\.uk|preloved\.co\.uk)$/i
+/**
+ * The link opens a site's list, not this item (it12 12-27 en-used-rav4: two RAV4s "meeting every condition" both linked
+ * autolist's Denver RAV4 page, a third cars.com's Denver search): a query or "search" in it, the same link for two
+ * different items, or an ad site's path with no ad number.
+ */
+export function listLink(l: Lead, all: Lead[]): boolean {
+  let u: URL
+  try {
+    u = new URL(l.url)
+  } catch {
+    return false
+  }
+  if (/[?&](?:q|query|cat|search|text|k|keywords?|_nkw)=/i.test(u.search) || /\/(?:search|sch|shopping)(?:\/|$)/i.test(u.pathname)) return true
+  const key = (x: string) => x.replace(/[#?].*$/, '').replace(/\/+$/, '').toLowerCase()
+  if (all.some((m) => m !== l && key(m.url) === key(l.url) && m.name.trim().toLowerCase() !== l.name.trim().toLowerCase())) return true
+  const host = u.hostname.replace(/^www\./, '')
+  return AD_SITES.test(host) && !/\d{5,}|[A-Za-z0-9]{16,}/.test(u.pathname)
+}
+
 export function offerDigest(
   p: Profile,
   all: Lead[],
@@ -191,9 +212,11 @@ export function offerDigest(
         })
   )
   const doubt = (l: Lead) => (low.has(l) || newer.has(l) ? 1 : 0)
+  // (a fare's link is a search page as a rule: left alone)
+  const listed = new Set(p.checks?.trip ? [] : results.filter((l) => listLink(l, results)))
   const good = results
     .filter((l) => l.fit >= o.good && !l.differs?.length && !odd.has(l))
-    .sort((a, b) => apart(a) - apart(b) || doubt(a) - doubt(b) || cost(a) - cost(b) || b.fit - a.fit)
+    .sort((a, b) => apart(a) - apart(b) || doubt(a) - doubt(b) || Number(listed.has(a)) - Number(listed.has(b)) || cost(a) - cost(b) || b.fit - a.fit)
   // "meets every condition" is said only of what the page confirms (it7 12-25: listings "not confirmed: adult bike" were
   // listed under it); the rest that look good follow apart
   const fits = good.filter((l) => !l.unknown?.length)
@@ -289,7 +312,8 @@ export function offerDigest(
           ? ` · не подтверждено: ${l.unknown.join(', ')}`
           : ` · not confirmed: ${l.unknown.join(', ')}`
         : ''
-    return `${i + 1}. ${l.name.trim()} — ${price}${nameless}${clash}${was && was !== price ? (ru ? ` (было ${was})` : ` (was ${was})`) : ''}${facts.length ? ` · ${facts.join(' · ')}` : ''}${cheap}${note}${fresh} — ${shownUrl(l.url)}`
+    const list = listed.has(l) ? (ru ? ' · ссылка ведёт на список объявлений сайта: найдите там по названию' : " · the link opens the site's list: find it there by its name") : ''
+    return `${i + 1}. ${l.name.trim()} — ${price}${nameless}${clash}${was && was !== price ? (ru ? ` (было ${was})` : ` (was ${was})`) : ''}${facts.length ? ` · ${facts.join(' · ')}` : ''}${cheap}${note}${list}${fresh} — ${shownUrl(l.url)}`
   }
   // a way of the trip that costs no less than another in the same money and takes far longer (a quarter and two hours
   // more): no one would pick it, so it is counted, not listed (it8 12-25 en-flight-watch: 150-161 € fares of 13-19 h
@@ -319,7 +343,12 @@ export function offerDigest(
   if (fits.length) {
     const worse = fits.filter((l) => beaten(l, fits))
     const best = fits.filter((l) => !worse.includes(l))
-    out.push(ru ? `Подходят по всем условиям${must ? ` (${must})` : ''}: ${fits.length}. Сначала самые дешёвые:` : `Meet every condition${must ? ` (${must})` : ''}: ${fits.length}. Cheapest first:`)
+    const ownFirst = fits.length > 0 && !listed.has(fits[0]) && fits.some((l) => listed.has(l))
+    out.push(
+      ru
+        ? `Подходят по всем условиям${must ? ` (${must})` : ''}: ${fits.length}. Сначала самые дешёвые${ownFirst ? ', со ссылкой на само объявление — первыми' : ''}:`
+        : `Meet every condition${must ? ` (${must})` : ''}: ${fits.length}. Cheapest first${ownFirst ? ', those with a link to the ad itself first' : ''}:`
+    )
     out.push(...best.slice(0, 5).map(line))
     if (worse.length) out.push(worseLine(worse))
     // a trip: the quickest fitting one too, when the cheapest five all take longer (it6 12-24 en-flight-watch: 18-27 h

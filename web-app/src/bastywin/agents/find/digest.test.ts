@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { firmsDigest, offerDigest, sameOffer, shownUrl, tidyFact } from './digest'
+import { firmsDigest, listLink, offerDigest, sameOffer, shownUrl, tidyFact } from './digest'
 import { requestChecks } from './conditions'
+import { priceOf } from './prompts'
 import type { Lead, Profile } from '../leads/types'
 
 const p = { must: ['under 100 euro', 'December 26–30'] } as Profile
@@ -160,9 +161,9 @@ describe('the sites not read are named (it5 12-24: Avito refused the visit, the 
 
 describe('an offer line says only what the page says (it6 12-24: "15 000*₽* · yes")', () => {
   it('drops markup around the money and bare yes/unknown fields', () => {
-    const l = lead('Goodyear Ice Navi 6, 205/55 R16', '15 000*₽*', 70, 'https://baza.drom.ru/x', { facts: [{ label: 'price', value: '15 000*₽*' }, { label: 'наличие', value: 'yes' }, { label: 'состояние', value: 'неизвестно' }] })
+    const l = lead('Goodyear Ice Navi 6, 205/55 R16', '15 000*₽*', 70, 'https://baza.drom.ru/novosibirsk/wheel/tire/goodyear-91234567.html', { facts: [{ label: 'price', value: '15 000*₽*' }, { label: 'наличие', value: 'yes' }, { label: 'состояние', value: 'неизвестно' }] })
     const text = offerDigest({ must: ['205/55 R16'] } as Profile, [l], { ru: true, good: 60, queries: 1, pages: 1 })
-    expect(text).toContain('Goodyear Ice Navi 6, 205/55 R16 — 15 000₽ — https://baza.drom.ru/x')
+    expect(text).toContain('Goodyear Ice Navi 6, 205/55 R16 — 15 000₽ — https://baza.drom.ru/novosibirsk/wheel/tire/goodyear-91234567.html')
     expect(text).not.toMatch(/· yes|неизвестно|\*/)
   })
 })
@@ -568,5 +569,25 @@ describe('it12 12-27: a model year far newer than others at the same money is do
     expect(text).toContain('2025 Toyota RAV4 Hybrid LE AWD (Natl) — $16,950 · far newer than others at the same price')
     expect(text.indexOf('2025 Toyota')).toBeGreaterThan(text.indexOf('2020 Toyota'))
     expect(text).not.toMatch(/2019 Toyota RAV4 LE — \$16,895 · far newer/)
+  })
+})
+
+describe("a row whose link is a site's list (it12 12-27 en-used-rav4: two RAV4s on autolist's Denver page)", () => {
+  it('is noted and comes after rows with their own ad link', () => {
+    const pc = { must: ['used Toyota RAV4', '2019 or newer'] } as unknown as Profile
+    const rows = [
+      lead('2019 Toyota RAV4 LE', '$16,895', 80, 'https://www.autolist.com/toyota-rav4-denver-co'),
+      lead('2019 Toyota RAV4 XLE', '$16,895', 80, 'https://www.autolist.com/toyota-rav4-denver-co'),
+      lead('2020 Toyota RAV4 XLE', '$19,500', 80, 'https://denver.craigslist.org/cto/d/denver-2020-toyota-rav4-xle/7801234567.html'),
+      lead('2019 Toyota RAV4', '$21,723', 80, 'https://www.cars.com/shopping/toyota-rav4/denver-co/'),
+    ].map((l) => ({ ...l, facts: [{ label: 'price', value: priceOf(l.facts)!.value }] }))
+    const text = offerDigest(pc, rows, { ru: false, good: 60, queries: 3, pages: 9 })
+    expect(text, text).toMatch(/1\. 2020 Toyota RAV4 XLE — \$19,500 — https:\/\/denver\.craigslist/)
+    expect(text).toMatch(/2019 Toyota RAV4 LE — \$16,895 · the link opens the site's list/)
+    expect(text).toMatch(/2019 Toyota RAV4 — \$21,723 · the link opens the site's list/)
+    expect(text).not.toMatch(/XLE — \$19,500 · the link/)
+    expect(text).toContain("Cheapest first, those with a link to the ad itself first:")
+    expect(listLink(lead('Bosch SPV2IKX10E', '40 703 ₽', 80, 'https://www.wildberries.ru/catalog/123456789/detail.aspx'), [])).toBe(false)
+    expect(listLink(lead('Stels Navigator', '4 350 ₽', 80, 'https://shop.example/products/stels-navigator-300'), [])).toBe(false)
   })
 })
