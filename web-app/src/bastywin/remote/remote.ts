@@ -25,6 +25,7 @@ import { useGeneralSetting } from '@/hooks/useGeneralSetting'
 import { getServiceHub } from '@/hooks/useServiceHub'
 import { newAssistantThreadContent, newUserThreadContent } from '@/lib/completion'
 import { chooseRoute, respond } from './converse'
+import { recall } from './memory'
 import { forPhone, type ChatLine, type Route } from './router'
 import {
   BASTYON_URL,
@@ -41,6 +42,10 @@ import { isRu, readCommand, say, type RemoteCommand } from './commands'
 
 const KEY = 'bw-remote'
 const POLL_MS = 12_000
+/** While a conversation is going (a message in the last few minutes) the chat is read more often: a spoken exchange
+ * should not wait 12 s for each turn. */
+const POLL_FAST_MS = 3_000
+const FAST_FOR_MS = 180_000
 /** A finished task whose summary is still being written gets this long before the results go without it. */
 const SUMMARY_WAIT_MS = 120_000
 /** Bastyon shows long messages fine, but a phone screen does not: longer answers go in parts. */
@@ -91,7 +96,10 @@ export type RemoteState = {
 export const useRemote = create<RemoteState>(() => ({ status: 'off', handled: 0, windowShown: false }))
 
 let windowId: string | undefined
-let timer: ReturnType<typeof setInterval> | undefined
+let timer: ReturnType<typeof setTimeout> | undefined
+let lastMessageAt = 0
+/** The running poll loop; a loop from before a stop and start ends by itself. */
+let loopGen = 0
 let ticking = false
 
 async function ensureWindow(): Promise<string> {
@@ -111,8 +119,14 @@ export function resumeRemote() {
 
 export function startRemote() {
   if (timer) return
-  timer = setInterval(() => void tick(), POLL_MS)
-  void tick()
+  const gen = ++loopGen
+  const loop = async () => {
+    await tick()
+    // stopped meanwhile (disableRemote cleared the timer), or stopped and started again
+    if (!timer || gen !== loopGen) return
+    timer = setTimeout(() => void loop(), Date.now() - lastMessageAt < FAST_FOR_MS ? POLL_FAST_MS : POLL_MS)
+  }
+  timer = setTimeout(() => void loop(), 0)
 }
 
 /** Chooses the messenger; the window of the other one closes (its sign-in stays in its own profile). */
@@ -136,7 +150,7 @@ export function enableRemote(owner: string) {
 
 export async function disableRemote() {
   save({ enabled: false })
-  if (timer) clearInterval(timer)
+  if (timer) clearTimeout(timer)
   timer = undefined
   const id = windowId
   windowId = undefined
@@ -189,6 +203,7 @@ async function handle(item: PageItem) {
     return
   }
   useRemote.setState((st) => ({ handled: st.handled + 1 }))
+  lastMessageAt = Date.now()
   if (item.kind === 'too_big') return send(say.tooBig(useGeneralSetting.getState().currentLanguage === 'ru'))
   if (item.kind === 'text') {
     const cmd = readCommand(item.text)
@@ -267,18 +282,42 @@ async function converse(said: string, ru: boolean) {
     const model = localModelId()
     useMessages.getState().addMessage(newUserThreadContent(threadId, said.trim()))
     const lines = transcript(threadId)
-    const route = await chooseRoute(lines, loadRemote().route, model)
-    const turn = await respond(route, lines, threadId, model)
+    // a long conversation: earlier turns the message is about go with it (memory.ts)
+    const earlier = recall(lines)
+    const route = await chooseRoute(lines, loadRemote().route, model, earlier)
+    const turn = await respond(route, lines, threadId, model, await jobsState(), earlier)
     const reply = newAssistantThreadContent(threadId, turn.text)
     useMessages.getState().addMessage({ ...reply, metadata: { ...(reply.metadata ?? {}), bastywinRemoteRoute: route } })
     const runs = turn.runs.map((r) => ({ runId: r.id, text: said.trim().slice(0, 200), ru, kind: r.kind }))
     save({ route, runs: [...loadRemote().runs, ...runs].slice(-30) })
     const phone = forPhone(turn.text)
     if (route === 'search') await send(say.started(said.trim().slice(0, 160), turn.hours ?? 1, ru))
+    else if (runs.some((r) => r.kind === 'leads')) await send(say.leadsStarted(ru))
     else await send(runs.length ? `${phone}\n\n${say.willReport(ru)}` : phone || say.noAnswer(ru))
   } catch (e) {
     await send(say.failed(String((e as Error)?.message ?? e).slice(0, 200), ru))
   }
+}
+
+/** The jobs started from the phone that are still going or ended in the last hour, for the answers (in English). */
+async function jobsState(): Promise<string | undefined> {
+  const lines: string[] = []
+  for (const r of loadRemote().runs.slice(-10)) {
+    const run = await leadStore.getRun(r.runId)
+    if (!run) continue
+    const ended = ['done', 'stopped', 'failed'].includes(run.status)
+    if (ended && Date.now() - (r.endedSeenAt ?? run.deadline ?? run.createdAt) > 3600_000) continue
+    const left = !ended && run.deadline ? Math.max(1, Math.round((run.deadline - Date.now()) / 60_000)) : undefined
+    const what = r.kind === 'leads' ? 'customer search' : 'web search'
+    lines.push(
+      `- ${what} "${r.text.slice(0, 120)}": ${run.status}` +
+        (run.status === 'review' || run.status === 'profiling' ? ' (working out who to look for; starts by itself)' : '') +
+        `, ${run.stats.leads} found so far` +
+        (left ? `, about ${left} min left` : '') +
+        (ended ? (r.reported ? ', results were sent in this chat' : ', results are being sent') : '')
+    )
+  }
+  return lines.length ? lines.join('\n') : undefined
 }
 
 /** The conversation's chat in the app: made once, made again when the person deleted it. */

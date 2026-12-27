@@ -61,6 +61,14 @@ describe('answers', () => {
     expect(chat.mock.calls[0][0].model).toBe('gemma-4-e2b')
   })
 
+  it('the live status of jobs from this chat goes with plain answers', async () => {
+    await respond('chat', said('how is my search going?'), 't1', undefined, '- web search "tyres": running, 3 found so far, about 4 min left')
+    const system = chat.mock.calls[0][0].messages[0].content
+    expect(system.startsWith(PHONE_RULES)).toBe(true)
+    expect(system).toContain('3 found so far')
+    expect(system).toContain('Never promise to check later')
+  })
+
   it('a specialist: its instructions and its library before the question', async () => {
     packContext.mockResolvedValueOnce('REFERENCE MATERIAL ...')
     await respond('spec:survival', said('Как очистить воду?'), 't1')

@@ -81,6 +81,7 @@ describe('answers for the phone', () => {
   const answer = 'Started a 1-hour search.\n\n```bastywin-leads\nr123\n```\n\n```followups\n- more\n```'
   it('drops the app-only cards and buttons', () => {
     expect(forPhone(answer)).toBe('Started a 1-hour search.')
+    expect(forPhone('## Water\nI can:\n\n*   **boil** it\n- filter it\n  * use tablets\n\n2 * 3 = 6')).toBe('Water\nI can:\n\n• boil it\n• filter it\n• use tablets\n\n2 * 3 = 6')
   })
   it('reads the job ids from the cards', () => {
     expect(cardIds(answer, 'leads')).toEqual(['r123'])

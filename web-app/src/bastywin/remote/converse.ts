@@ -17,6 +17,7 @@ import { translateTurn } from '../translate/runtime'
 import { TRANSLATE_ID } from '../translate/specialist'
 import type { Specialist } from '../types'
 import { durationOf } from './commands'
+import { recallBlock } from './memory'
 import { cardIds, decideRoute, recentLines, type ChatLine, type Route, type SpecRoute } from './router'
 
 /** Specialists with an installed library the router may pick (Sales and Translation have routes of their own). */
@@ -29,20 +30,20 @@ export function specRoutes(): SpecRoute[] {
 }
 
 /** The route for the latest message (router.ts decideRoute, with the local model). */
-export async function chooseRoute(lines: ChatLine[], previous: Route | undefined, model?: string): Promise<Route> {
-  return decideRoute(lines, specRoutes(), previous, (p) => askModel(p, model))
+export async function chooseRoute(lines: ChatLine[], previous: Route | undefined, model?: string, earlier: ChatLine[] = []): Promise<Route> {
+  return decideRoute(lines, specRoutes(), previous, (p) => askModel(p, model), recallBlock(earlier))
 }
 
 /** What the Bastyon chat's plain answers are told: one assistant, read on a phone, words maybe from a voice note. */
 export const PHONE_RULES = [
-  "You are Bastywin, the person's assistant running on their own computer. They talk to you from their phone, in a Bastyon chat, by text or by voice (voice notes come to you transcribed, so ignore small recognition slips).",
+  "You are Bastywin, the person's assistant running on their own computer. They talk to you from their phone, in a messenger chat (Forta Chat or Bastyon), by text or by voice (voice notes come to you transcribed, so ignore small recognition slips).",
   'Answer in the language of their last message. ' + ONE_VERSION.en,
   'Keep it short for a phone screen: about 60-120 words, plain text, short lines, no tables, no headings. Give more only when they ask.',
   'You remember this conversation; use it for follow-ups. You can also start long searches on the internet and find customers for their business: when they want something found on the web, tell them to say what to find and for how long (for example "find ... for 2 hours").',
 ].join('\n')
 
 /** A multi-turn answer from the local model: the system text, the conversation, and the reference before the last question. */
-export async function chatAnswer(system: string, lines: ChatLine[], model?: string, reference?: string): Promise<string> {
+export async function chatAnswer(system: string, lines: ChatLine[], model?: string, reference?: string, earlier: ChatLine[] = []): Promise<string> {
   const id = localModelId(model)
   if (!id) throw new Error('no local model is installed')
   const engine = EngineManager.instance().get(LLAMACPP) as unknown as {
@@ -52,7 +53,7 @@ export async function chatAnswer(system: string, lines: ChatLine[], model?: stri
   const recent = recentLines(lines)
   const last = recent.length - 1
   const messages = [
-    { role: 'system', content: system },
+    { role: 'system', content: earlier.length ? `${system}\n\n${recallBlock(earlier)}` : system },
     ...recent.map((l, i) => ({
       role: l.role,
       content: i === last && l.role === 'user' ? `${reference ? `${reference}\n\n---\nQUESTION:\n` : ''}${l.text}\n\n${answerLanguageLine(l.text)}` : l.text,
@@ -89,13 +90,22 @@ export type Turn = {
  * Answers the latest message by its route. Sales and Translation first try their own turn (a lead search, messages
  * to leads, a translation by the translation model); when that says "just answer", their specialist answers.
  */
-export async function respond(route: Route, lines: ChatLine[], threadId: string, model?: string): Promise<Turn> {
+/** The live status of jobs started from this chat, for answers to "how is my search going?". */
+export function withJobs(system: string, jobs?: string): string {
+  if (!jobs) return system
+  return `${system}\n\nJobs started from this chat, their status right now:\n${jobs}\nWhen they ask how a job is going or what it found, answer from this status (results come in their own message when a job ends). Never promise to check later or to do something no job is doing.`
+}
+
+export async function respond(route: Route, lines: ChatLine[], threadId: string, model?: string, jobs?: string, earlier: ChatLine[] = []): Promise<Turn> {
   const last = [...lines].reverse().find((l) => l.role === 'user')?.text ?? ''
   const ru = lang(last) === 'ru'
   if (route === 'search') {
     const d = durationOf(last)
     const task: TaskRequest = { text: d.rest, hours: d.hours ?? TASK_DEFAULT_HOURS, stopAt: TASK_DEFAULT_STOP_AT }
-    const run = await addTask({ ...task, context: taskContext(lines) || undefined }, { threadId, model })
+    // the recalled turns too: "search again, cheaper" an hour later still knows what and where
+    const recalled = earlier.filter((l) => l.role === 'user').map((l) => l.text.replace(/\s+/g, ' ').trim())
+    const context = [...recalled, taskContext(lines)].filter(Boolean).join('\n').slice(-1500)
+    const run = await addTask({ ...task, context: context || undefined }, { threadId, model })
     return { text: `${taskReply(task)}\n\n\`\`\`bastywin-leads\n${run.id}\n\`\`\``, runs: [{ id: run.id, kind: 'search' }], hours: task.hours }
   }
   if (route === 'leads') {
@@ -111,7 +121,7 @@ export async function respond(route: Route, lines: ChatLine[], threadId: string,
   if (route.startsWith('spec:')) {
     const id = route.slice(5)
     const reference = await packContext([id], last, threadId).catch(() => undefined)
-    return { text: await chatAnswer(specSystem(specialistById(id), ru), lines, model, reference), runs: [] }
+    return { text: await chatAnswer(withJobs(specSystem(specialistById(id), ru), jobs), lines, model, reference, earlier), runs: [] }
   }
-  return { text: await chatAnswer(PHONE_RULES, lines, model), runs: [] }
+  return { text: await chatAnswer(withJobs(PHONE_RULES, jobs), lines, model, undefined, earlier), runs: [] }
 }

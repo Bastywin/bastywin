@@ -70,7 +70,7 @@ const ABOUT = {
 }
 
 /** The router's prompt: the closed list of routes, the conversation's last turns, the previous route. */
-export function routePrompt(lines: ChatLine[], specs: SpecRoute[], previous?: Route): Prompt {
+export function routePrompt(lines: ChatLine[], specs: SpecRoute[], previous?: Route, earlier = ''): Prompt {
   const routes: Array<[string, string]> = [
     ['chat', ABOUT.chat],
     ...specs.map((s): [string, string] => [`spec:${s.id}`, s.about]),
@@ -96,6 +96,7 @@ export function routePrompt(lines: ChatLine[], specs: SpecRoute[], previous?: Ro
       'Answer only with JSON: {"route": "<one route id from the list>"}',
     ].join('\n'),
     user: [
+      earlier ? `${earlier}\n` : '',
       convo ? `Conversation so far:\n${convo}\n` : '',
       previous ? `The previous message went to: ${previous}\n` : '',
       `LAST message from the person:\n${last?.text ?? ''}`,
@@ -117,7 +118,7 @@ export function routePrompt(lines: ChatLine[], specs: SpecRoute[], previous?: Ro
  * starting an hour of work on a follow-up about results already found ("are there cheaper ones?") is the costly
  * mistake; a plain answer can always offer the search.
  */
-export function confirmPrompt(lines: ChatLine[], route: 'search' | 'leads'): Prompt {
+export function confirmPrompt(lines: ChatLine[], route: 'search' | 'leads', earlier = ''): Prompt {
   const recent = recentLines(lines, 4, 1800)
   const last = recent.pop()
   const convo = recent.map((l) => `${l.role === 'user' ? 'Person' : 'Bastywin'}: ${l.text}`).join('\n')
@@ -138,7 +139,7 @@ export function confirmPrompt(lines: ChatLine[], route: 'search' | 'leads'): Pro
       '- knowledge: a question that advice or general knowledge answers (is it worth buying, what to look for, how to choose, how something works)',
       'Answer only with JSON: {"kind": "new_job"}, {"kind": "from_conversation"} or {"kind": "knowledge"}',
     ].join('\n'),
-    user: [convo ? `Conversation so far:\n${convo}\n` : '', `LAST message from the person:\n${last?.text ?? ''}`].filter(Boolean).join('\n'),
+    user: [earlier ? `${earlier}\n` : '', convo ? `Conversation so far:\n${convo}\n` : '', `LAST message from the person:\n${last?.text ?? ''}`].filter(Boolean).join('\n'),
     schema: { type: 'object', properties: { kind: { type: 'string', enum: ['new_job', 'from_conversation', 'knowledge'] } }, required: ['kind'] },
     maxTokens: 16,
     temperature: 0,
@@ -153,16 +154,18 @@ export async function decideRoute(
   lines: ChatLine[],
   specs: SpecRoute[],
   previous: Route | undefined,
-  ask: (p: Prompt) => Promise<unknown>
+  ask: (p: Prompt) => Promise<unknown>,
+  /** Earlier turns the message may be about (memory.ts recallBlock). */
+  earlier = ''
 ): Promise<Route> {
   const last = [...lines].reverse().find((l) => l.role === 'user')?.text ?? ''
   const sure = ruleRoute(last)
   if (sure) return sure
   let route: Route = 'chat'
   try {
-    route = asRoute(await ask(routePrompt(lines, specs, previous)), specs)
+    route = asRoute(await ask(routePrompt(lines, specs, previous, earlier)), specs)
     if (route === 'search' || route === 'leads') {
-      const check = (await ask(confirmPrompt(lines, route))) as { kind?: unknown } | undefined
+      const check = (await ask(confirmPrompt(lines, route, earlier))) as { kind?: unknown } | undefined
       if (check?.kind !== 'new_job') route = 'chat'
     }
   } catch (e) {
@@ -183,10 +186,17 @@ export function asRoute(x: unknown, specs: SpecRoute[]): Route {
 
 /** Removes what only the app shows (job cards, follow-up buttons) from an answer sent to the phone. */
 export function forPhone(text: string): string {
-  return text
-    .replace(/```(?:bastywin-[a-z]+|followups)\n[\s\S]*?```/g, '')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim()
+  return (
+    text
+      .replace(/```(?:bastywin-[a-z]+|followups)\n[\s\S]*?```/g, '')
+      // a messenger shows markdown as typed: list marks become bullets, bold and headings plain text
+      .replace(/^[ \t]*[*-][ \t]+/gm, '• ')
+      .replace(/^#{1,6}[ \t]+/gm, '')
+      .replace(/\*\*([^*\n]+)\*\*/g, '$1')
+      .replace(/__([^_\n]+)__/g, '$1')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim()
+  )
 }
 
 /** The job ids an answer's cards name ("```bastywin-leads\n<id>\n```"). */

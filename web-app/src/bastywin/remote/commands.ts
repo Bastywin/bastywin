@@ -65,12 +65,16 @@ const STATUS = /^\s*(status|tasks?|what'?s (?:up|running)|статус|зада�
 const STOP = /^\s*(stop|stop all|cancel|стоп|останови(?:сь)?|отмена|отмени|прекрати)(?:\s+(?:all|everything|все|всё|задачи|поиск))?\s*[!.]*\s*$/i
 const HELP = /^\s*(help|\?|what can you do|помощь|помоги|что ты умеешь|как (?:это )?работает)\s*[?!.]*\s*$/i
 
+/** "Привет! Что ты умеешь?": a greeting before a command does not hide it. */
+const GREETING = /^\s*(?:hi|hello|hey|good (?:morning|afternoon|evening)|привет|здравствуй(?:те)?|добрый (?:день|вечер)|доброе утро)(?:\s+(?:bastywin|бастивин))?\s*[!,.]+\s*/i
+
 export function readCommand(message: string): RemoteCommand | undefined {
   const text = message.replace(/\s+/g, ' ').trim()
   if (!text) return undefined
-  if (STATUS.test(text)) return { kind: 'status' }
-  if (STOP.test(text)) return { kind: 'stop' }
-  if (HELP.test(text)) return { kind: 'help' }
+  const bare = text.replace(GREETING, '')
+  if (STATUS.test(bare)) return { kind: 'status' }
+  if (STOP.test(bare)) return { kind: 'stop' }
+  if (HELP.test(bare)) return { kind: 'help' }
   const d = durationOf(text)
   return { kind: 'task', text: d.rest, hours: d.hours ?? TASK_DEFAULT_HOURS }
 }
@@ -90,6 +94,11 @@ export const say = {
       : 'I cannot listen to voice messages yet: this computer has no speech model (Bastywin → Models → Dictation). Text works.',
   tooBig: (ru: boolean) => (ru ? 'Голосовое слишком длинное. Пришлите покороче или текстом.' : 'That voice message is too long. Please send a shorter one or type it.'),
   failed: (why: string, ru: boolean) => (ru ? `Не получилось: ${why}` : `That did not work: ${why}`),
+  // a lead search from the phone starts by itself (the app's card asks to check the profile first)
+  leadsStarted: (ru: boolean) =>
+    ru
+      ? 'Ищу клиентов: сначала пойму, кто у вас покупает, затем поиск пойдёт на компьютере. Результаты пришлю сюда.'
+      : 'Looking for customers: first I work out who buys from you, then the search runs on the computer. I will send the results here.',
   willReport: (ru: boolean) => (ru ? 'Когда закончу, пришлю результаты сюда. «статус» — что идёт, «стоп» — остановить.' : 'I will send the results here when it is done. "status" shows what is running, "stop" stops it.'),
   noAnswer: (ru: boolean) => (ru ? 'Не получилось ответить. Спросите, пожалуйста, иначе.' : 'I could not answer that. Could you ask another way?'),
   help: (ru: boolean) =>

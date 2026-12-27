@@ -35,7 +35,9 @@ describe('remote commands: what the message is', () => {
   it('reads short commands in both languages', () => {
     for (const s of ['status', 'Status?', 'статус', 'что там?', 'задачи']) expect(readCommand(s)?.kind).toBe('status')
     for (const s of ['stop', 'стоп', 'останови все', 'Stop all.']) expect(readCommand(s)?.kind).toBe('stop')
-    for (const s of ['help', '?', 'помощь', 'что ты умеешь?']) expect(readCommand(s)?.kind).toBe('help')
+    for (const s of ['help', '?', 'помощь', 'что ты умеешь?', 'Привет! Что ты умеешь?', 'Hi, what can you do?']) expect(readCommand(s)?.kind).toBe('help')
+    expect(readCommand('Привет, статус')?.kind).toBe('status')
+    expect(readCommand('Привет! Найди шины')?.kind).toBe('task')
   })
 
   it('makes everything else a task, an hour by default', () => {
