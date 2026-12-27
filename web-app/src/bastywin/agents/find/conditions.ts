@@ -955,7 +955,7 @@ const AIR_SAYS =
 // an airline by its name (it12 12-27 ru-tickets-watch: airports.ru's «Победа», «Nordwind», «Smartavia» rows were "not
 // by plane", the small model's word); names that are also places or words («Россия», «Сибирь», «Ямал») are left out
 const AIR_CARRIER =
-  /(?<![\p{L}])(?:победа|pobeda|nordwind|нордвинд|nordstar|нордстар|smartavia|смартавиа|utair|ютэйр|ютейр|азимут|azimuth|s7(?:\s+airlines)?|red\s?wings|ред\s?вингс|икар|pegas\s?fly|пегас\s?флай|ryanair|wizz\s?air|easyjet|lufthansa|aegean|vueling|transavia|pegasus|air\s+serbia|air\s+montenegro|croatia\s+airlines|ita\s+airways|turkish\s+airlines|frontier|jetblue|spirit|delta|united|american\s+airlines)(?![\p{L}])/iu
+  /(?<![\p{L}])(?:победа|pobeda|nordwind|нордвинд|nordstar|нордстар|smartavia|смартавиа|utair|ютэйр|ютейр|азимут|azimuth|s7(?:\s+airlines)?|red\s?wings|ред\s?вингс|икар|pegas\s?fly|пегас\s?флай|ryanair|wizz\s?air|easyjet|lufthansa|aegean|vueling|transavia|pegasus|air\s+serbia|air\s+montenegro|croatia\s+airlines|ita\s+airways|turkish\s+airlines|frontier\s+airlines|jetblue|spirit\s+airlines|delta\s+air\s?lines|united\s+airlines|american\s+airlines)(?![\p{L}])/iu
 // a flight number ("DP 6843", "SU-1282", "U6 263"); a train's is digits and a letter ("130Х")
 const FLIGHT_NO = /(?<![\p{L}\p{N}])(?:[A-Z]{2}|[A-Z]\d|\d[A-Z])\s?-?\d{3,4}(?![\p{N}])/u
 // a schedule's rows run words together ("минплацкарт", "КазаньАэрофлот"): the words no other one contains are found inside

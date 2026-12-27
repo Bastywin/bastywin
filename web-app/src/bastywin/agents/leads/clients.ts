@@ -70,8 +70,10 @@ export function titleOfTrade(title: string, profile: Profile): boolean {
 }
 
 /** Says that it offers a service: a studio, a master, prices, booking, call-outs, "I do". */
+// (it12 12-27: «Курсы английского для детей и взрослых … Открыт набор в новые группы. Диагностика в подарок», «лидер
+// в области корпоративного обучения иностранным языкам» passed as an English tutor's clients)
 const PROVIDER =
-  /кондитерск|пекарн|связаться со мной|студи|салон|мастер(?!-?класс)|служб|сервис|услуг|выезд|вызов|запис|прайс|цены|стоимост|портфолио|опыт работы|работаем|делаю|выполня|принимаю|предлагаю|гарантия|без посредник|муж на час|studio|salon|master|service|repair|book now|booking|appointment|call us|our team|price list|we offer|years of experience|licensed|insured/i
+  /кондитерск|пекарн|связаться со мной|студи|салон|мастер(?!-?класс)|служб|сервис|услуг|выезд|вызов|запис|прайс|цены|стоимост|портфолио|опыт работы|работаем|делаю|выполня|принимаю|предлагаю|гарантия|без посредник|муж на час|(?<![\p{L}])курс(?:ы|ов|ах)?(?![\p{L}])|открыт\p{L}* набор|набор в (?:нов\p{L}* )?групп|обучени\p{L}* (?:иностранн|язык|англ|детей|взросл)|в подарок|пробн\p{L}* (?:заняти|урок)|studio|salon|master|service|repair|book now|booking|appointment|call us|our team|price list|we offer|years of experience|licensed|insured|(?<![\p{L}])courses?(?![\p{L}])|enrol|trial lesson/iu
 /** Asks for it: a client, not a seller. */
 const ASKS =
   /ищу|ищем|нужен|нужна|нужно|нужны|посоветуйте|подскажите|порекомендуйте|кто (?:может|делает|сделает|знает)|где (?:найти|можно)|looking for|need (?:a|an|someone|help)|recommend|anyone know|who can|can anyone/i
@@ -81,9 +83,13 @@ const ORDERS = /подработк|шабашк|заказы|биржа|вака
 const GUILD = /для мастеров|мастеров|ассоциац|сообщество мастеров|профессионал|for (?:nail )?(?:techs|technicians|masters|pros|professionals)|association|guild/i
 
 /** A text names the seller's trade. */
+// a language tutor's trade said in general words: «иностранным языкам», «языковая школа», "language school" (it12 12-27:
+// Big Ben, «лидер в области корпоративного обучения иностранным языкам», as an English tutor's client)
+const LANGUAGE_TRADE = /^(?:англи|немец|франц|испан|итали|китай|япон|корей|engli|germa|frenc|spani|itali|chine|japan)/
+const LANGUAGES = /иностранн\p{L}*\s+язык|языков\p{L}*\s+(?:школ|центр|курс|клуб)|language\s+(?:school|centre|center|courses?)|foreign\s+languages?/iu
 export function namesTrade(text: string, trade: string[]): boolean {
   const have = new Set(words(text).map(stem))
-  return trade.some((t) => have.has(t))
+  return trade.some((t) => have.has(t)) || (trade.some((t) => LANGUAGE_TRADE.test(t)) && LANGUAGES.test(text))
 }
 
 /**

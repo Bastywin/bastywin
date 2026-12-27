@@ -297,6 +297,17 @@ describe('a group for the trade\'s own people (it7 12-25: «английский
   })
 })
 
+describe("a language school's courses are a rival's (it12 12-27: Big Ben and «Английский язык Ростов-на-Дону» as an English tutor's clients)", () => {
+  it('reads courses, enrolment and «иностранным языкам» as the trade', () => {
+    const trade = ['репет', 'англи']
+    expect(rivalText('Английский язык Ростов-на-Дону. Курсы английского для детей и взрослых. Открыт набор в новые группы. Диагностика уровня в подарок', trade)).toBe(true)
+    expect(rivalText('Британский Образовательный Центр Биг Бен — лидер в области корпоративного обучения иностранным языкам', trade)).toBe(true)
+    expect(rivalText('English courses for kids in Rostov, trial lesson free', ['tutor', 'engli'])).toBe(true)
+    expect(rivalText('Мамы Ростова-на-Дону | Чат родителей школьников: кружки, секции, вопросы', trade)).toBe(false)
+    expect(rivalText('Подслушано Ростов-на-Дону. Новости, объявления, вопросы соседей', trade)).toBe(false)
+  })
+})
+
 describe('a list titled for the seller\'s own trade (it7 12-25: jsprav\'s "Ремонт одежды" lists mined for an atelier\'s clients)', () => {
   it('needs two of the trade\'s words', () => {
     const atelier = base({ offer: 'Ремонт одежды на заказ', sellerKinds: ['ателье по ремонту одежды', 'мастер по ремонту одежды'], areas: ['Пермь, Мотовилиха'] })
