@@ -1294,6 +1294,32 @@ export function dateEvidence(text: string, r: DateRange): string {
  * (its name and note): the model, the year and the make are read off them, never off the rest of a list page.
  */
 /**
+ * A condition the offer's or the firm's own words state ("export" in «Import and Export of olive and avocado oil in
+ * bulk»): a yes the small model left unknown (it12 12-27 en-olive-oil-suppliers: Aperoliva and Spain Oil "to confirm:
+ * export"). Only an unknown becomes a yes; a word denied just before it ("no export", «не экспортируем») is none. A
+ * country's short name matches whole, as written ("US", "USA", "United States").
+ */
+const COUNTRY_SAME: Record<string, RegExp> = {
+  us: /(?<![\p{L}])(?:US|USA|U\.S\.(?:A\.)?|United States|America)(?![\p{L}])/u,
+  usa: /(?<![\p{L}])(?:US|USA|U\.S\.(?:A\.)?|United States|America)(?![\p{L}])/u,
+  uk: /(?<![\p{L}])(?:UK|U\.K\.|United Kingdom|Britain)(?![\p{L}])/u,
+}
+const reEscape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+export function ownSays(cond: string, text: string): boolean {
+  const words = cond.split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+  if (!words.length || words.length > 3 || !text) return false
+  return words.every((w) => {
+    const low = w.toLowerCase()
+    if (COUNTRY_SAME[low]) return COUNTRY_SAME[low].test(text)
+    if (w.length < 4) return new RegExp(`(?<![\\p{L}\\p{N}])${reEscape(w)}(?![\\p{L}\\p{N}])`, 'u').test(text)
+    const stem = low.slice(0, Math.max(4, Math.min(6, low.length - 1)))
+    const m = new RegExp(`(?<![\\p{L}])${reEscape(stem)}\\p{L}*`, 'iu').exec(text)
+    if (!m) return false
+    return !/(?<![\p{L}])(?:no|not|non|without|don'?t|doesn'?t|не|без|нет)\s+(?:\S+\s+)?$/iu.test(text.slice(Math.max(0, m.index - 24), m.index))
+  })
+}
+
+/**
  * A season asked ("зимние" of winter tyres) by the offer's own words: another season named is a no, the asked one a yes
  * (it12 12-27 ru-winter-tyres: «Шины всесезонные … 4SEASONS» came first among winter tyres). Not a season: undefined.
  */

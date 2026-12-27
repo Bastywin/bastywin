@@ -513,3 +513,16 @@ describe('it12 12-27: notes that say nothing go; a service is answered with its 
     expect(t2).toContain('Математики.бел (Минск) · 75 Br —')
   })
 })
+
+describe('it12 12-27: a firm only an article names is not shown beside firms with their own pages', () => {
+  it('drops a list row with no contact when three own pages are there', () => {
+    const pb = { must: ['cold-pressed', 'export', 'US'], resultKind: 'business' } as unknown as Profile
+    const firm = (name: string, extra: Partial<Lead> = {}) =>
+      lead(name, '', 70, `https://${name.toLowerCase().replace(/\W+/g, '')}.example/`, { facts: [], unknown: ['cold-pressed'], contacts: [{ type: 'email', value: `info@${name.toLowerCase()}.example`, source: 'page', confidence: 'page' }], ...extra })
+    const rows = [firm('Spain Oil'), firm('Aperoliva'), firm('Heras'), firm('Branche', { key: 'list:branche|southern|40', contacts: [], url: 'https://www.mashed.com/1901858/best-worst-olive-oil-brands/' })]
+    const text = firmsDigest(pb, rows, { ru: false, good: 60, queries: 7, pages: 93 })
+    expect(text).toContain('Spain Oil')
+    expect(text).not.toContain('Branche')
+    expect(firmsDigest(pb, rows.slice(2), { ru: false, good: 60, queries: 7, pages: 93 })).toContain('Branche')
+  })
+})

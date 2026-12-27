@@ -427,9 +427,14 @@ export function firmsDigest(p: Profile, results: Lead[], o: { ru: boolean; good:
   // with no contact listed, Spain Oil at 84 and Acesur, Dcoop with e-mails left out, one condition fewer to confirm)
   const worth = (l: Lead) =>
     l.fit + (l.contacts.some((c) => c.type === 'email' || c.type === 'phone') ? 10 : 0) - 8 * (l.unknown?.length ?? 0) - (l.key.startsWith('list:') ? 10 : 0) - (siteHome(l) ? 30 : 0)
-  const likely = ok
+  const likely0 = ok
     .filter((l) => !fits.includes(l))
     .sort((a, b) => Number(Boolean(a.unknown?.length)) - Number(Boolean(b.unknown?.length)) || worth(b) - worth(a))
+  // a firm only a list or an article names, with no contact, is not shown when three firms with their own pages are
+  // (it12 12-27: «Branche» from a mashed.com review of brands among olive-oil suppliers)
+  const reach = (l: Lead) => l.contacts.some((c) => c.type === 'email' || c.type === 'phone')
+  const owned = likely0.filter((l) => !l.key.startsWith('list:') || reach(l))
+  const likely = p.resultKind === 'business' && owned.length >= 3 ? owned : likely0
   // a service's price when the plan asks one ("75 Br", "30 Br за 90 мин": it12 12-27, a parent's maths tutor in Minsk
   // got three names with no price, phone or link)
   const priced = (p.fields ?? []).some((f) => /price|cost|fee|rate|цен|стоим|тариф/i.test(f))

@@ -21,7 +21,7 @@ import type { Candidate, Contact, Hit, Lead, Profile, Run, RunEvent } from '../l
 import { runsOn } from '../../browse/dates'
 import { aboutPlan, anglesPrompt, asPlan, doubtfulNo, focusText, isRoute, isDateCond, isRu, otherMarket, offerMust, planWords, wantsToBuy, listPrompt, moneyIn, readFacts, placeQueries, planPrompt, priceOf, resultPrompt, seedQueries, triagePrompt, withPrice, withSort } from './prompts'
 import { nextDaily } from './schedule'
-import { GROUND_FACT, datesIn, inRange, type DateRange, averagePrice, backChecks, dateInUrl, otherCabin, serviceOffer, siblingKind, pickupNear, checkNear, isUsed, checkAudience, checkDates, checkPrice, checkTrip, codeChecked, codeVerdict, echoes, isBack, isPriceCond, partName, routeInUrl, unechoed, type Checks, type Verdict } from './conditions'
+import { GROUND_FACT, datesIn, inRange, type DateRange, averagePrice, backChecks, dateInUrl, otherCabin, serviceOffer, siblingKind, pickupNear, checkNear, isUsed, checkAudience, checkDates, checkPrice, checkTrip, codeChecked, codeVerdict, echoes, isBack, isPriceCond, partName, routeInUrl, unechoed, ownSays, type Checks, type Verdict } from './conditions'
 import { blockPage, botPageQuery, queryKey, uselessQuery } from './queries'
 import { firmsDigest, oddPrice, offerDigest } from './digest'
 import { entryLink } from './links'
@@ -887,7 +887,10 @@ export class FindRunner {
       const code = codeVerdict(m, checks, isDateCond, [factLine(facts0), said0, read], [priceOf(facts0)?.value ?? '', said0], `${answer.name} ${what0}`, read)
       if (code) return code
       const a = answer.must?.[i] ?? 'unknown'
-      return a === 'no' && doubtfulNo(m, read, p.resultKind === 'business') ? 'unknown' : a
+      const v = a === 'no' && doubtfulNo(m, read, p.resultKind === 'business') ? 'unknown' : a
+      // what its own words state word for word is met (it12 12-27: «Import and Export of olive and avocado oil in bulk»
+      // left "export" to confirm)
+      return v === 'unknown' && !codeChecked(m, checks, isDateCond) && ownSays(m, `${answer.name} ${what0} ${factLine(facts0)}`) ? 'yes' : v
     })
     // the page's own link was searched for another day: its fare is that day's (dt=2027-02-05)
     const linkDay = checks?.dates ? dateInUrl(c.url) : undefined
@@ -1242,7 +1245,8 @@ export class FindRunner {
         if (code) return code
         const a = e.must?.[i] ?? 'unknown'
         // a size or a year the page itself is about counts for its entries ("посудомоечные машины 45 см")
-        return a === 'no' && doubtfulNo(m, /\d/.test(m) ? `${about} ${pageAbout}` : about, p.resultKind === 'business') ? 'unknown' : a
+        const v = a === 'no' && doubtfulNo(m, /\d/.test(m) ? `${about} ${pageAbout}` : about, p.resultKind === 'business') ? 'unknown' : a
+        return v === 'unknown' && !codeChecked(m, checks, isDateCond) && ownSays(m, `${name} ${note0}`) ? 'yes' : v
       })
       const offDay = checks?.dates && weekdaysRuleOut(`${own} ${factLine(entryFacts)}`, askedDays(checks.dates, run.brief.description, this.deps.now()))
       // «расписание в декабре, но не для 10 января»: a day the entry's own words deny (it11 12-25 ru-tickets-watch: shown

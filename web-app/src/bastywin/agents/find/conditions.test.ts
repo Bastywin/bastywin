@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { serviceOffer, pickupNear, checkDates, checkNamed, partName, echoes, unechoed, checkPrice, checkTrip, checkYear, codeVerdict, datesIn, isTripCond, namedTokens, priceLimit, requestChecks, requestDates, requestTrip, routeInUrl, withChecks, yearMin, requestSpecs, checkSpec, requestAudience, checkAudience, requestState, checkState, isStateCond, headingSays, requestQuantity, checkQuantity, requestDuration, checkDuration, durationsIn, requestMode, checkMode, isModeCond, requestNear, checkNear, requestBack, isBack, backChecks, dateEvidence, otherCabin, siblingKind, dateInUrl, averagePrice, clockClash, checkSeason } from './conditions'
+import { serviceOffer, pickupNear, checkDates, checkNamed, partName, echoes, unechoed, checkPrice, checkTrip, checkYear, codeVerdict, datesIn, isTripCond, namedTokens, priceLimit, requestChecks, requestDates, requestTrip, routeInUrl, withChecks, yearMin, requestSpecs, checkSpec, requestAudience, checkAudience, requestState, checkState, isStateCond, headingSays, requestQuantity, checkQuantity, requestDuration, checkDuration, durationsIn, requestMode, checkMode, isModeCond, requestNear, checkNear, requestBack, isBack, backChecks, dateEvidence, otherCabin, siblingKind, dateInUrl, averagePrice, clockClash, checkSeason, ownSays } from './conditions'
 import { asPlan, isDateCond, offerMust, requestQuery, seedQueries, specificItem, withSort } from './prompts'
 
 const OWNER = 'Find me tickets from Dubrovnik or Tivat on days December 26th through December 30th to any European city that are under 100 euro.'
@@ -857,5 +857,18 @@ describe('it12 12-27: an airline by its name flies', () => {
     expect(checkMode(m, 'Smartavia, прямой')).toBe('yes')
     expect(checkMode(m, 'Поезд 002М «Россия», плацкарт')).toBe('no')
     expect(checkMode(m, 'ул. Победы, 5')).toBe('unknown')
+  })
+})
+
+describe('it12 12-27: what a firm\'s own words state is met', () => {
+  it('reads a condition word for word, a country by its short names, and never a denied one', () => {
+    expect(ownSays('export', 'Aperoliva S.L. Import and Export of olive and avocado oil in bulk')).toBe(true)
+    expect(ownSays('US', 'exports to the USA and Canada')).toBe(true)
+    expect(ownSays('US', 'contact us for prices')).toBe(false)
+    expect(ownSays('cold-pressed', 'extra virgin, cold-pressed in our mill')).toBe(true)
+    expect(ownSays('cold-pressed', 'packaging within two hours of pressing')).toBe(false)
+    expect(ownSays('export', 'we do not export, local sales only')).toBe(false)
+    expect(ownSays('экспорт', 'Не экспортируем')).toBe(false)
+    expect(ownSays('a very long condition of words', 'a very long condition of words')).toBe(false)
   })
 })
