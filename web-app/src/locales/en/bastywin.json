@@ -659,5 +659,33 @@
     "thanks": "Thank you! Your message reached the Bastywin team.",
     "another": "Write another",
     "close": "Close"
+  },
+  "remote": {
+    "title": "Control from the Bastyon chat",
+    "subtitle": "Write or speak to this computer from your phone in Bastyon: it starts the task here and sends the best results back to the chat. Works while this computer is on and Bastywin is open.",
+    "step1": "Make a second Bastyon account for this computer (in the Bastyon app: add an account; it takes a minute).",
+    "step2": "Sign in with that account here, in Bastyon's own page:",
+    "openWindow": "Open Bastyon",
+    "hideWindow": "Hide the Bastyon window",
+    "computerAccount": "This computer's account: {{address}}",
+    "step3": "Your own Bastyon address, the account you will write from (only its messages are answered):",
+    "badAddress": "A Bastyon address has 34 characters and starts with P.",
+    "step4": "Switch on, then open a chat with the computer's account from your own and write \"help\":",
+    "stateLabel": "State:",
+    "state": {
+      "off": "off",
+      "opening": "opening Bastyon…",
+      "loading": "Bastyon is loading…",
+      "signed_out": "not signed in: press Open Bastyon and sign in with the computer's account",
+      "no_profile": "this account has no Bastyon profile yet: finish creating it in the Bastyon window",
+      "chat_starting": "Bastyon chat is starting…",
+      "ready": "ready",
+      "listening": "listening to your messages",
+      "noChat": "ready: write to the computer's account from your own",
+      "error": "a problem, trying again"
+    },
+    "handled_one": "{{count}} message handled",
+    "handled_other": "{{count}} messages handled",
+    "privacy": "Bastywin never sees the account's key: you sign in on Bastyon's page, and Bastywin only reads your chat with this account on this computer. Voice messages are heard by the speech model on this computer. Nothing goes through our servers."
   }
 }

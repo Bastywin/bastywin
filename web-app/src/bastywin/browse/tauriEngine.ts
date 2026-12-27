@@ -10,6 +10,9 @@ import type { Route, SiteEngine } from './types'
  */
 export class TauriEngine implements SiteEngine {
   private caps?: Promise<{ torProxy: boolean }>
+  /** Windows opened here, and those kept open across tasks (the Bastyon chat window, remote/remote.ts). */
+  private opened = new Set<string>()
+  private kept = new Set<string>()
 
   async open(url: string, route: Route): Promise<{ id: string; loaded: boolean }> {
     if (route === 'tor') {
@@ -18,6 +21,7 @@ export class TauriEngine implements SiteEngine {
       await torReady(() => undefined).catch(() => false)
     }
     const r = await invoke<{ id: string; loaded: boolean }>('bw_site_open', { url, route })
+    this.opened.add(r.id)
     return { id: r.id, loaded: r.loaded }
   }
 
@@ -30,12 +34,28 @@ export class TauriEngine implements SiteEngine {
   }
 
   async close(id: string): Promise<void> {
+    this.opened.delete(id)
     await invoke('bw_site_close', { id })
   }
 
-  /** Closes every site window (the app's chat stopped or quit mid-task). */
+  /** Keeps a window open when the others are closed (closeAll). */
+  keep(id: string) {
+    this.kept.add(id)
+  }
+
+  unkeep(id: string) {
+    this.kept.delete(id)
+  }
+
+  /** Closes every site window (the app's chat stopped or quit mid-task), except the kept ones. */
   async closeAll(): Promise<void> {
-    await invoke('bw_site_close', { id: null }).catch(() => undefined)
+    if (!this.kept.size) {
+      this.opened.clear()
+      await invoke('bw_site_close', { id: null }).catch(() => undefined)
+      return
+    }
+    const ids = [...this.opened].filter((id) => !this.kept.has(id))
+    await Promise.all(ids.map((id) => this.close(id).catch(() => undefined)))
   }
 
   async torProxy(): Promise<boolean> {

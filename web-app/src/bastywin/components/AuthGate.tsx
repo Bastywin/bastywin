@@ -52,6 +52,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
       void import('../agents/leads/runtime').then((m) => m.resumeAgents())
       void import('../sales/runtime').then((m) => m.resumeDrafts())
       void import('../translate/runtime').then((m) => m.resumeMedia())
+      // the Bastyon chat control, when it was on (remote/remote.ts)
+      void import('../remote/remote').then((m) => m.resumeRemote())
     }, 20_000)
     return () => clearTimeout(h)
   }, [token])

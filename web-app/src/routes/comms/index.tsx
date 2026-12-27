@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import { ProviderIcon } from '@/bastywin/components/CommsIcons'
+import { RemoteCard } from '@/bastywin/remote/RemoteCard'
 import {
   OTHER, PRESETS, comms, errorKey, presetFor,
   type EmailAccount, type Preset, type SmtpTls,
@@ -85,6 +86,8 @@ function CommsPage() {
       </div>
 
       <p className="text-xs text-muted-foreground mt-6 max-w-2xl">{t('bastywin:comms.privacy')}</p>
+
+      <RemoteCard />
 
       {adding && (
         <AddEmail

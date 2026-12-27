@@ -1,0 +1,89 @@
+import { useEffect, useState } from 'react'
+import { openUrl } from '@tauri-apps/plugin-opener'
+import { useTranslation } from '@/i18n/react-i18next-compat'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Switch } from '@/components/ui/switch'
+import { useBastywin } from '../store'
+import { isBastyonAddress } from './bastyonScripts'
+import { disableRemote, enableRemote, loadRemote, showRemoteWindow, startRemote, useRemote } from './remote'
+
+/** "Control from the Bastyon chat" on the Communications page: three steps, the address, on/off and the state. */
+export function RemoteCard() {
+  const { t } = useTranslation()
+  const user = useBastywin((s) => s.user)
+  const st = useRemote()
+  const saved = loadRemote()
+  const [owner, setOwner] = useState(saved.owner || user?.bastyon?.address || '')
+  const [on, setOn] = useState(saved.enabled)
+  const valid = isBastyonAddress(owner)
+  // the window shows whether the computer's account is signed in even before it is switched on
+  useEffect(() => {
+    if (saved.enabled) startRemote()
+  }, [saved.enabled])
+
+  const status =
+    !on && st.status === 'off'
+      ? t('bastywin:remote.state.off')
+      : st.status === 'ready'
+        ? st.room
+          ? t('bastywin:remote.state.listening')
+          : t('bastywin:remote.state.noChat')
+        : t(`bastywin:remote.state.${st.status}`)
+  const connect = st.me ? `https://bastyon.com/welcome?connect=${st.me}` : ''
+
+  return (
+    <div className="rounded-xl border bg-secondary/30 p-5 mt-6 max-w-3xl" data-testid="bw-remote">
+      <div className="flex items-center gap-3">
+        <h2 className="font-semibold text-lg flex-1">{t('bastywin:remote.title')}</h2>
+        <Switch
+          checked={on}
+          disabled={!valid && !on}
+          data-testid="bw-remote-switch"
+          onCheckedChange={(v) => {
+            setOn(v)
+            if (v) enableRemote(owner)
+            else void disableRemote()
+          }}
+        />
+      </div>
+      <p className="text-sm text-muted-foreground mt-1">{t('bastywin:remote.subtitle')}</p>
+      <ol className="list-decimal ml-5 mt-4 space-y-3 text-sm">
+        <li>{t('bastywin:remote.step1')}</li>
+        <li>
+          {t('bastywin:remote.step2')}{' '}
+          <Button size="xs" variant="outline" onClick={() => void showRemoteWindow(!st.windowShown)} data-testid="bw-remote-window">
+            {st.windowShown ? t('bastywin:remote.hideWindow') : t('bastywin:remote.openWindow')}
+          </Button>
+          {st.me ? <div className="text-muted-foreground mt-1">{t('bastywin:remote.computerAccount', { address: st.me })}</div> : null}
+        </li>
+        <li>
+          {t('bastywin:remote.step3')}
+          <Input
+            className="mt-1 max-w-md font-mono text-xs"
+            value={owner}
+            disabled={on}
+            placeholder="P..."
+            onChange={(e) => setOwner(e.target.value.trim())}
+            data-testid="bw-remote-owner"
+          />
+          {owner && !valid ? <div className="text-destructive text-xs mt-1">{t('bastywin:remote.badAddress')}</div> : null}
+        </li>
+        <li>
+          {t('bastywin:remote.step4')}{' '}
+          {connect ? (
+            <button className="text-primary underline" onClick={() => void openUrl(connect)}>
+              {connect}
+            </button>
+          ) : null}
+        </li>
+      </ol>
+      <div className="mt-4 text-sm">
+        <span className="font-medium">{t('bastywin:remote.stateLabel')}</span> <span data-testid="bw-remote-state">{status}</span>
+        {st.handled ? <span className="text-muted-foreground"> · {t('bastywin:remote.handled', { count: st.handled })}</span> : null}
+      </div>
+      {st.error && on ? <div className="text-xs text-muted-foreground mt-1 break-all">{st.error}</div> : null}
+      <p className="text-xs text-muted-foreground mt-3">{t('bastywin:remote.privacy')}</p>
+    </div>
+  )
+}
