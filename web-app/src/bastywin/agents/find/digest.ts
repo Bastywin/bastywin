@@ -92,7 +92,7 @@ export function shownUrl(url: string): string {
 }
 
 const SET_WORDS = /комплект|набор|(?<!\d)[2-9]\s*(?:шт|штук|pcs|pieces|tyres|tires)|set of|(?<![\p{L}])пар[аы]?(?![\p{L}])|\bpair\b|\b[2-9]\s*x\b/iu
-const BARE = /^(?:yes|no|true|false|unknown|n\/a|none|да|нет|неизвестно|не указано|не указан[аоы]?|-|—)$/i
+const BARE = /^(?:yes|no|true|false|unknown|n\/a|none|found|да|нет|неизвестно|не указано|не указан[аоы]?|найден[оа]?|-|—)$/i
 
 /**
  * A note of several sentences keeps the ones that tell the reader something: "Состояние неизвестно. Доступность
@@ -100,7 +100,8 @@ const BARE = /^(?:yes|no|true|false|unknown|n\/a|none|да|нет|неизвес
  * неизвестно. Доступность неизвестна. Место продажи неизвестно»; «Цена с картой Яндекс Пэй 37363 ₽ вместо 37 363 ₽,
  * Рейтинг товара: 5.0 из 5 Оценок: (1) · 22 купили»).
  */
-const EMPTY_PART = /неизвест|не указан|нет данных|не сообща|unknown|not\s+(?:stated|given|shown|specified|known|listed)|n\/a/i
+// (and a page's button: «Открыть Ostrovok.ru в новой вкладке», it12 12-27)
+const EMPTY_PART = /неизвест|не указан|нет данных|не сообща|unknown|not\s+(?:stated|given|shown|specified|known|listed)|n\/a|в новой вкладке|in a new (?:tab|window)|^(?:found|найден[оа]?)$/i
 const RATING_PART = /рейтинг|оцен(?:ок|ки|ка)|отзыв|купили|покупк|ratings?|reviews?|stars?|bought|sold(?![\p{L}])/iu
 /** The first number of a price, digits only ("75 Br1 ак.час" and "75 Br" are both 75). */
 const firstNumber = (s: string) => (s.match(/\d[\d\s.,]*\d|\d/)?.[0] ?? '').replace(/\D/g, '')

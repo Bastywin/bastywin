@@ -475,6 +475,8 @@ describe('it12 12-27: notes that say nothing go; a service is answered with its 
     expect(tidyFact('£35. Condition: good to fair condition. Availability: unknown.', '£35')).toBe('Condition: good to fair condition.')
     expect(tidyFact('Шипованная зимняя резина. Цена с картой Яндекс Пэй 4125 ₽ вместо 4 125 ₽', '4125 ₽')).toBe('Шипованная зимняя резина.')
     expect(tidyFact('possible deliver if local', '£65')).toBe('possible deliver if local')
+    expect(tidyFact('4 ч 45 м · Открыть Ostrovok.ru в новой вкладке', '4 782 ₽')).toBe('4 ч 45 м')
+    expect(tidyFact('Found', '€91')).toBe('')
   })
   it('an offer row shows no junk and no "was" of the same price', () => {
     const p0 = { must: ['взрослый'] } as Profile

@@ -811,6 +811,15 @@ describe('a route a link names in words (it11 12-25: "Tivat to Milan €103" on 
     expect(checkTrip(ny, routeInUrl('https://mistakefares.co/new-york-to-miami-flights-ewr/'))).not.toBe('no')
     expect(routeInUrl('https://www.booking.com/flights/route/city-to-city/')).toBe('')
   })
+  it("a list entry's link to another route's page is not its link (it12 12-27)", async () => {
+    const { otherRouteLink } = await import('./pipeline')
+    const checks = requestChecks('Find tickets from Dubrovnik or Tivat to Milan on December 29 or 30, back January 2 or 3', [], 'flight', [])
+    expect(otherRouteLink('https://www.booking.com/flights/route/city-to-city/me-tivat-to-gb-london.html?aid=1', checks, checks)).toBe(true)
+    expect(otherRouteLink('https://www.booking.com/flights/route/city-to-city/me-tivat-to-it-milan.html', checks, checks)).toBe(false)
+    // the way home is the trip too
+    expect(otherRouteLink('https://www.booking.com/flights/route/city-to-city/it-milan-to-me-tivat.html', checks, checks)).toBe(false)
+    expect(otherRouteLink('https://www.example.com/offer/123', checks, checks)).toBe(false)
+  })
 })
 
 describe('it12 12-27: a sort the request names, a part for the thing', () => {

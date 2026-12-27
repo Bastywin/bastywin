@@ -61,6 +61,12 @@ export const FIND_LIMITS = {
 /** A result this good counts toward "stop at N good results". */
 export const GOOD_FIT = 60
 
+/** A link whose address names another route than the trip's (booking.com's Tivat–London page for a Tivat–Milan entry). */
+export function otherRouteLink(link: string, checks: Checks | undefined, planChecks: Checks | undefined): boolean {
+  const route = checks?.trip ? routeInUrl(link) : ''
+  return Boolean(route) && checkTrip(checks!.trip!, route) === 'no' && !isBack(planChecks, [route])
+}
+
 /** Never a single result: encyclopedias, video and search sites (forum threads are lists here, not skipped). */
 /** A search engine's own results page ("online.yandex.com/search?text=…", it8 12-25: kept as a fare): never a result. */
 export function searchPage(url: string): boolean {
@@ -1274,7 +1280,10 @@ export class FindRunner {
         const meets = must.filter((_, i) => said[i] === 'yes')
         const inPlace = this.inPlace(run, `${location} ${note}`)
         // its own page among the list's links (a listing, a product card), else the list
-        const own = entryLink(page?.links, name, priceOf(facts)?.value, c.url, location)
+        const own0 = entryLink(page?.links, name, priceOf(facts)?.value, c.url, location)
+        // a link to another route's page is not this entry's (it12 12-27: «Flights from Tivat to Milan € 103.87» on the
+        // Tivat–Milan page linked booking.com's Tivat–London page): the list page itself is shown
+        const own = own0 && otherRouteLink(own0, checks, p.checks) ? undefined : own0
         await this.keep(run, own ? { ...c, url: own } : c, {
           // one name, town and price is one entry however a page writes the place ("Москва — Казань", "Москва, Казань")
           key: `list:${firmName(name)}|${route || trip ? (back ? 'back' : 'route') : townKey(location)}|${priceOf(facts)?.price ?? ''}`,
