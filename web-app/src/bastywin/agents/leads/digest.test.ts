@@ -29,3 +29,16 @@ describe('a leads search ends with a short answer (it6 12-24: a bare table, no w
     expect(text).not.toContain('Not found')
   })
 })
+
+describe('a district request names the district groups first (it11 12-25 nails: «Кировский район» VK groups after psamara)', () => {
+  it('puts the district groups before the whole town, an authority channel last among them', () => {
+    const r = { id: 'r', brief: { description: 'Я мастер маникюра, принимаю на дому в Самаре, в Кировском районе.', mode: 'leads' }, profile: { buyerKind: 'person', segments: [], areas: ['Самара'], sellerKinds: ['мастер маникюра'], offer: 'маникюр' } } as unknown as Run
+    const text = leadsDigest(r, [
+      lead({ kind: 'group', name: 'psamara', location: 'Самара', fit: 75 }),
+      lead({ kind: 'group', name: 'Мамы Самары', location: 'Самара', fit: 75 }),
+      lead({ kind: 'group', name: 'admkir63', location: 'Самара, Кировский', fit: 65, why: 'официальный канал власти: чужую рекламу там обычно не публикуют' }),
+      lead({ kind: 'group', name: 'Подслушано Кировский район Самара', location: 'Самара, Кировский', fit: 44 }),
+    ], true)
+    expect(text).toContain('Сообщества: Подслушано Кировский район Самара (Самара, Кировский); psamara (Самара); Мамы Самары (Самара) и ещё 1.')
+  })
+})

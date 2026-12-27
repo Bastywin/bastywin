@@ -1,5 +1,5 @@
 import { shortName } from '../../sales/taskMessages'
-import { partnerNote } from './clients'
+import { districtOf, partnerNote } from './clients'
 import { asksGroupsOnly, servesPrivatePeople } from './places'
 import { boardsLine } from './boards'
 import type { Lead, Run } from './types'
@@ -31,7 +31,12 @@ export function leadsDigest(run: Run, leads: Lead[], ru: boolean): string {
   if (!counts.length) return ru ? 'Ничего подходящего не нашлось.' : 'Nothing that fits was found.'
   lines.push(`${ru ? 'Найдено' : 'Found'}: ${counts.join(', ')}.`)
   if (people.length) lines.push(`${ru ? 'Ищут' : 'Looking'}: ${names(people)}.`)
-  if (groups.length) lines.push(`${ru ? 'Сообщества' : 'Groups'}: ${names(groups)}.`)
+  // a district's request names the district's own groups first: a logged-out VK group is held at the unopened cap (44)
+  // under the whole town's Telegram chats (it11 12-25 ru-nails-clients: four «Кировский район» groups after psamara)
+  const district = run.profile ? districtOf(run.brief.description, run.profile.areas[0] ?? '') : undefined
+  const ownPart = (l: Lead) => Boolean(district) && l.location.includes(district!) && !/не публикуют|not allowed/.test(l.why)
+  const shownGroups = district ? [...groups.filter(ownPart), ...groups.filter((l) => !ownPart(l))] : groups
+  if (groups.length) lines.push(`${ru ? 'Сообщества' : 'Groups'}: ${names(shownGroups)}.`)
   if (firms.length) lines.push(`${ru ? 'Компании' : 'Businesses'}: ${names(firms)}.`)
   if (partners.length) lines.push(`${ru ? 'Партнёры' : 'Partners'}: ${names(partners)}.`)
   const posts = leads.filter((l) => l.message && l.message.channel === 'post').length

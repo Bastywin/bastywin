@@ -142,6 +142,32 @@ export function isBot(url: string, title = ''): boolean {
 }
 
 /** A location that names a big city ("Тольятти", "ул. Ленина 5, Самара"); a bare address or a small town gives none. */
+/**
+ * A place the model gave that the town list does not know, which its page names more often than the asked town: the
+ * firm is there, and the town in the page's menu says nothing (it11 12-25: a Naberezhnye Chelny management company,
+ * its page's city menu naming Казань, as a Kazan partner).
+ */
+export function elsewherePage(location: string, area: string, text: string): boolean {
+  // a town's name only: an address ("ул. Баумана 5") or a long line is not compared
+  if (/\d/.test(location) || location.trim().split(/[\s,]+/).length > 3 || /(?<![\p{L}])(?:ул|улица|пр|просп|проспект|пер|наб|шоссе|street|st|road|rd|avenue|ave)(?![\p{L}])/iu.test(location)) return false
+  const stem = (s: string) => (s.toLowerCase().replace(/ё/g, 'е').match(/\p{L}{3,}/u) ?? [''])[0].slice(0, 5)
+  const loc = stem(location)
+  const asked = stem(area.split(',')[0])
+  if (loc.length < 4 || !asked || loc === asked || namesPlace(location.toLowerCase(), area)) return false
+  const count = (st: string) => (text.toLowerCase().replace(/ё/g, 'е').match(new RegExp(`(?<![\\p{L}])${st}`, 'gu')) ?? []).length
+  const here = count(loc)
+  return here >= 2 && here > count(asked)
+}
+
+/** A site's own search results page: a query in its link ("?text=", "?q="). */
+export function searchResults(url: string): boolean {
+  try {
+    return /[?&](?:text|q|query|search|keywords?)=/i.test(new URL(url).search)
+  } catch {
+    return false
+  }
+}
+
 export function answerPlace(location: string | undefined): string | undefined {
   const l = (location ?? '').trim()
   return l.length >= 3 && knownCity(l) ? l : undefined
@@ -1180,12 +1206,20 @@ export class LeadRunner {
       await this.log('info', `skipped ${c.url}: a section of ${domain}, not one business`)
       return
     }
+    // a site's search results hold many businesses: «119 event-менеджеров» from uslugi.yandex.ru's "?text=организатор
+    // свадеб" page got a letter as one firm (it11 12-25 bakery)
+    if (searchResults(c.url)) {
+      await this.log('info', `skipped ${c.url}: a site's search results, not one business`)
+      return
+    }
     // its own location decides; the page's words only when it gives none (it6 12-24: a Tolyatti wedding agency's
     // Yandex page said "Самара" in its menu and passed as a Samara partner)
     const place = (answerPlace(answer.location) ?? `${answer.location ?? ''} ${text.slice(0, 1500)}`).toLowerCase()
     const inArea =
       !otherCountry(answer.location ?? '', [...run.profile!.areas, run.brief.area ?? '']) &&
-      [...run.profile!.areas, run.brief.area ?? ''].some((a) => a.split(',')[0].trim().length > 2 && namesPlace(place, a))
+      [...run.profile!.areas, run.brief.area ?? ''].some(
+        (a) => a.split(',')[0].trim().length > 2 && namesPlace(place, a) && !elsewherePage(answer.location ?? '', a, `${c.title} ${text}`)
+      )
     const reachable = contacts.some((x) => x.type === 'email' || x.type === 'phone')
     // the score: matches a buyer type (earlier types weigh more), in the area, reachable, a reason to call now
     const fit = Math.min(100, 55 - Math.min(15, (type - 1) * 3) + (inArea ? 20 : 0) + (reachable ? 10 : 0) + (answer.whyNow?.trim() ? 10 : 0))

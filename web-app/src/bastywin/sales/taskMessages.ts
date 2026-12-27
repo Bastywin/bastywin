@@ -211,7 +211,15 @@ export function checkLetter(body: string, sender: string, partner: boolean, ru: 
   const twice = offer ? offerTwice(text, offer) : undefined
   if (twice) problems.push(`it says what the sender offers twice («${twice.slice(0, 80)}»): say it once, in one sentence`)
   if (WE.test(sender) && (I_SAID.test(text) || (ru && I_BARE.test(text)))) problems.push('the sender is a team («у нас», «мы»): write «мы», never «я» or «моя компания»')
-  else if (ru && !WE.test(sender) && (I_PAST.test(text) || I_BARE.test(text))) problems.push("it shows the sender's gender («я увидел», «я сам»), which is not known: write «вижу», «обратили внимание»")
+  else if (ru && !WE.test(sender) && (I_PAST.test(text) || I_BARE.test(text))) {
+    // the words it used, quoted: told «я увидел» as an example, the writer kept «Обратил внимание» three rounds (it11
+    // 12-25 bakery: 5 of 10 letters)
+    const used = (text.match(I_PAST) ?? text.match(I_BARE))![0]
+      .replace(/^[\s.!?…]+/, '')
+      .replace(/^[\p{Lu}][\p{L}-]+,\s+/u, '')
+      .trim()
+    problems.push(`it shows the sender's gender («${used}»), which is not known: change these words to the present tense without «я» («вижу», «обращаю внимание», «нахожу»)`)
+  }
   if (REPLY_WORDS.test(text)) problems.push('it reads like a reply: they wrote nothing to the sender, never "вы упомянули", "you mentioned"')
   const latin = ru ? foreignWords(text, sender) : []
   if (latin.length) problems.push(`English words in a Russian letter (${latin.join(', ')}): write them in Russian`)

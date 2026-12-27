@@ -3,7 +3,7 @@ import { advertises, asksForTrade, childAudience, redditAge, communityGroup, com
 import type { Profile } from './types'
 import { cleanProfile, namesPlace, partnerName } from './places'
 import { seedQueries } from './prompts'
-import { answerPlace, entryName, firmWords, handleOf, isBot, namedCommunity, namesDomain, sameTown, sameWords, townInName } from './pipeline'
+import { answerPlace, elsewherePage, searchResults, entryName, firmWords, handleOf, isBot, namedCommunity, namesDomain, sameTown, sameWords, townInName } from './pipeline'
 
 const base = (p: Partial<Profile>): Profile => ({
   offer: '',
@@ -171,6 +171,14 @@ describe('a Telegram bot is no group (it6 12-24: "Telegram: Launch @motoviliha25
 
 describe("a business's own location decides its town (it6 12-24: a Tolyatti agency's page said Самара in its menu)", () => {
   it('a big city in the location is used; an address or a country is not', () => {
+    // a town the list does not know, named all over its page, beats the asked town in the page's menu (it11 12-25)
+    const chelny = 'Жилые дома Набережных Челнов. Дома по адресу Москва Казань Самара Набережные Челны. 39 управляющих организаций Набережных Челнов'
+    expect(elsewherePage('Набережные Челны', 'Казань', chelny)).toBe(true)
+    expect(elsewherePage('Казани', 'Казань', chelny)).toBe(false)
+    expect(elsewherePage('ул. Баумана 5', 'Казань', 'ул. Баумана, Баумана 5, Казань')).toBe(false)
+    expect(elsewherePage('Татарстан', 'Казань', 'Республика Татарстан, г. Казань, Казань')).toBe(false)
+    expect(searchResults('https://uslugi.yandex.ru/15-tula/category?text=%D0%BE%D1%80%D0%B3')).toBe(true)
+    expect(searchResults('https://tulaevent.ru/')).toBe(false)
     expect(answerPlace('Тольятти')).toBe('Тольятти')
     expect(answerPlace('ул. Ленина 5, Самара')).toBe('ул. Ленина 5, Самара')
     expect(answerPlace('ул. Ленина, д. 5')).toBeUndefined()

@@ -197,6 +197,9 @@ describe('posts and letters say only what the person gave (it4 12-24: «ател
     const baker = 'Я пеку торты на заказ в Туле'
     expect(checkLetter('Здравствуйте.\n\nОбратила внимание, что вы делаете свадьбы под ключ. Интересно?', baker, false, true).join(' ')).toContain("sender's gender")
     expect(checkLetter('Видел, что вы указали адрес. Подойдёт?', baker, false, true).join(' ')).toContain("sender's gender")
+    // the words it used are quoted for the writer (it11 12-25: «Обратил внимание» kept three rounds)
+    expect(checkLetter('Здравствуйте,\n\nОбратил внимание, что вы делаете свадьбы. Интересно?', baker, false, true).join(' ')).toContain('«Обратил»')
+    expect(checkLetter('На вашем сайте я увидел меню. Интересно?', baker, false, true).join(' ')).toContain('«я увидел»')
     expect(checkLetter('Буду рада помочь вашим парам. Подойдёт?', baker, false, true).join(' ')).toContain("sender's gender")
     expect(checkLetter('Понравился ваш подход к свадьбам. Хотелось бы предложить торты. Будем рады обсудить?', baker, false, true)).toEqual([])
     expect(checkLetter('Клиент заметил разницу сразу. Подойдёт?', baker, false, true)).toEqual([])
