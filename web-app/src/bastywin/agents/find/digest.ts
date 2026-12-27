@@ -195,7 +195,16 @@ export function offerDigest(
     if (m) tally.set(m, (tally.get(m) ?? 0) + 1)
   }
   const main = [...tally.entries()].sort((a, b) => b[1] - a[1])[0]?.[0]
-  const apart = (l: Lead) => (main && priceOf(l.facts) && money(priceOf(l.facts)!.value) !== main ? 1 : 0)
+  const apart0 = (l: Lead) => (main && priceOf(l.facts) && money(priceOf(l.facts)!.value) !== main ? 1 : 0)
+  // a trip's fares in dollars, euros or pounds are compared by their rough worth in euros (never shown): a fare site
+  // shows euros to a Tor exit in Europe (it12 12-27 en-flight-watch: a $815 fare listed "cheapest first" above
+  // 116 € ones because most rows were in dollars); a price in other money still comes after
+  const eur = (l: Lead) => (p.checks?.trip && priceOf(l.facts) ? moneyTotal([priceOf(l.facts)!.value], 'EUR')?.amount : undefined)
+  const apart = (l: Lead) => (eur(l) !== undefined ? 0 : apart0(l))
+  const worth = (l: Lead) => {
+    const e = eur(l)
+    return e !== undefined ? e * (single(l) ? q!.n : 1) : cost(l)
+  }
   // (a fare is left alone: a row with a departure or a time on the way)
   const timedRow = (l: Lead) => (l.facts ?? []).some((f) => /depart|arriv|flight|duration|вылет|прил[её]т|отправ|в пути/i.test(f.label))
   const low = new Set(p.checks?.trip ? [] : results.filter((l) => !odd.has(l) && !timedRow(l) && farBelow(l, results)))
@@ -216,7 +225,7 @@ export function offerDigest(
   const listed = new Set(p.checks?.trip ? [] : results.filter((l) => listLink(l, results)))
   const good = results
     .filter((l) => l.fit >= o.good && !l.differs?.length && !odd.has(l))
-    .sort((a, b) => apart(a) - apart(b) || doubt(a) - doubt(b) || Number(listed.has(a)) - Number(listed.has(b)) || cost(a) - cost(b) || b.fit - a.fit)
+    .sort((a, b) => apart(a) - apart(b) || doubt(a) - doubt(b) || Number(listed.has(a)) - Number(listed.has(b)) || worth(a) - worth(b) || b.fit - a.fit)
   // "meets every condition" is said only of what the page confirms (it7 12-25: listings "not confirmed: adult bike" were
   // listed under it); the rest that look good follow apart
   const fits = good.filter((l) => !l.unknown?.length)
@@ -224,7 +233,7 @@ export function offerDigest(
   // MIRAGE MR-W662 at 4 125 ₽ in both lists)
   const probable = good.filter((l) => l.unknown?.length && !fits.some((f) => sameOffer(f, l)))
   // fares of the trip on other days; an offer that differs otherwise (another place, a train) is no answer at all
-  const other = results.filter((l) => l.differs?.length && l.differs.every(isDateCond) && priceOf(l.facts) && !odd.has(l)).sort((a, b) => apart(a) - apart(b) || cost(a) - cost(b))
+  const other = results.filter((l) => l.differs?.length && l.differs.every(isDateCond) && priceOf(l.facts) && !odd.has(l)).sort((a, b) => apart(a) - apart(b) || worth(a) - worth(b))
   // a trip's ways on the asked days with no fare on the page (a schedule's itineraries): how the trip can be made,
   // shortest first, apart from the offers (it6 12-24)
   const dates = p.checks?.dates?.text
@@ -326,9 +335,12 @@ export function offerDigest(
   const worseLine = (worse: Lead[]) => {
     const prices = worse.map(cost)
     const times = worse.map(longest)
-    const unit = (priceOf(worse[0].facts)?.value ?? '').replace(/[\d\s.,]+/g, ' ').trim()
+    const shown = priceOf(worse[0].facts)?.value ?? ''
+    const unit = shown.replace(/[\d\s.,]+/g, ' ').trim()
     const range = (a: number, b: number, f: (x: number) => string) => (a === b ? f(a) : `${f(a)}–${f(b)}`)
-    const spend = range(Math.min(...prices), Math.max(...prices), (x) => groups(x, ru)) + (unit ? ` ${unit}` : '')
+    const amounts = range(Math.min(...prices), Math.max(...prices), (x) => groups(x, ru))
+    // the sign where the price has it: "$815", "157 €"
+    const spend = unit && shown.trim().startsWith(unit) ? `${unit}${amounts}` : amounts + (unit ? ` ${unit}` : '')
     const time = range(Math.min(...times), Math.max(...times), hours)
     return ru
       ? `Ещё ${worse.length}: каждый не дешевле одного из вариантов выше и намного дольше в пути (${spend}, ${time}).`

@@ -267,6 +267,22 @@ describe('the quickest trip and the close ones (it6 12-24: 18-27 h connections r
     expect(text).toMatch(/^Quickest: American LGA→MIA 07:00–10:12 — 189 €/m)
     expect(text).not.toContain('more, each dearer')
   })
+  it('orders fares in dollars and euros by their worth, not dollars first (it12 12-27 en-flight-watch: $815 above 116 €)', () => {
+    const text = offerDigest(
+      trip,
+      [
+        fare('American JFK→MIA 10:32–20:51', '$815', '10h 19m'),
+        fare('Spirit LGA→MIA 06:00–09:10', '$129', '3h 10m'),
+        fare('Delta JFK→MIA 08:00–11:05', '$160', '3h 5m'),
+        fare('Frontier EWR→MIA 06:03–13:38', '116 €', '7h 35m'),
+      ],
+      { ru: false, good: 60, queries: 3, pages: 9 }
+    )
+    expect(text).toMatch(/^1\. Frontier EWR→MIA 06:03–13:38 — 116 €/m)
+    expect(text).toMatch(/^2\. Spirit LGA→MIA 06:00–09:10 — \$129/m)
+    // dearer and far longer than another dollar fare: counted, not listed
+    expect(text).toContain('1 more, each costing no less than one above and taking far longer ($815, 10h 19m on the way).')
+  })
   it('counts, not lists, the ways that cost more and take longer than another (it8 12-25 en-flight-watch)', () => {
     const text = offerDigest(
       trip,
