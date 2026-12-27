@@ -1,0 +1,195 @@
+/**
+ * One assistant in the Bastyon chat (owner 12-27, 13:34 CET, voice: "a built-in orchestrator that will route
+ * messages so that the user has audio conversation with one entity without having to point out different ones.
+ * And it will route an answer, keeping the proper context, use the best practices for that").
+ *
+ * The person talks to one Bastywin. Each message is routed to whoever should handle it: a plain answer, a
+ * specialist with its library (Survival, Buying...), Translation, Sales (customers for the person's business) or a
+ * Long search on the web. How (the usual practice for routing with a small local model):
+ * - rules first, for what is unambiguous ("translate ...", a search with a time, "stop", "status");
+ * - otherwise the local model picks ONE route from a closed list, under a JSON grammar, seeing the last turns of
+ *   the conversation and the route of the previous message (a short follow-up stays where it was);
+ * - anything unclear, or a model failure, goes to the plain answer, which never starts a background job;
+ * - every route reads and writes the same conversation, so "translate that" or "and the second one?" works
+ *   whoever answered before.
+ */
+import type { Prompt } from '../agents/leads/prompts'
+import type { ChatLine } from '../sales/router'
+import { taskHint } from '../tasks'
+import { durationOf } from './commands'
+
+export type { ChatLine }
+
+/** chat: answered at once; search/leads: background jobs on the web; spec:<id>: a specialist with its library. */
+export type Route = 'chat' | 'search' | 'leads' | 'translate' | `spec:${string}`
+
+/** A specialist the router can pick, with what it knows (from its own description). */
+export type SpecRoute = { id: string; about: string }
+
+/** The last turns the router and the answers see: enough for follow-ups, small enough for a small model. */
+export const CONTEXT_TURNS = 10
+export const CONTEXT_CHARS = 6000
+const LINE_CHARS = 1200
+
+/** The conversation's latest lines within the budget, newest kept first; long lines cut in the middle. */
+export function recentLines(lines: ChatLine[], turns = CONTEXT_TURNS, chars = CONTEXT_CHARS): ChatLine[] {
+  const out: ChatLine[] = []
+  let used = 0
+  for (let i = lines.length - 1; i >= 0 && out.length < turns; i--) {
+    const t = lines[i].text.trim()
+    if (!t) continue
+    const text = t.length > LINE_CHARS ? `${t.slice(0, LINE_CHARS * 0.6)} … ${t.slice(-LINE_CHARS * 0.3)}` : t
+    if (used + text.length > chars && out.length) break
+    used += text.length
+    out.unshift({ role: lines[i].role, text })
+  }
+  return out
+}
+
+const TRANSLATE_START = /^\s*(?:please\s+|пожалуйста,?\s+)?(?:translate|переведи(?:те)?|перевести|перевод)(?=$|[\s:,.!?])/i
+const LEADS_WORDS =
+  /\b(?:find|get|look for|search for)\b.{0,40}\b(?:customers?|clients?|buyers?|leads)\b|(?:найди|найти|поищи|ищи|найдите)[^.!?]{0,40}(?:клиент|покупател|заказчик|клиентк)/i
+
+/**
+ * The route when rules are sure, else undefined (the model decides). Only what cannot be misread: a request
+ * that starts with "translate", a search with a time named ("for 2 hours"), customers for the person's business.
+ */
+export function ruleRoute(text: string): Route | undefined {
+  const t = text.replace(/\s+/g, ' ').trim()
+  if (TRANSLATE_START.test(t)) return 'translate'
+  if (LEADS_WORDS.test(t)) return 'leads'
+  if (durationOf(t).hours !== undefined && taskHint(t)) return 'search'
+  return undefined
+}
+
+const ABOUT = {
+  chat: 'a plain answer at once: conversation, questions answered from general knowledge, advice, explanations, writing a letter, a post or a message, summarising, follow-ups about earlier answers',
+  search: 'a Long search on the internet that runs in the background for an hour or more and sends the best results later: the cheapest offers or prices, tickets and flights, flats, used things for sale, places, services, tutors, suppliers, companies, anything the person wants found or compared on the web',
+  leads: "customers for the person's OWN business: find clients, buyers or partners for what they sell or do, or write messages to the leads a lead search found (one message or letter to a seller or a person is chat)",
+  translate: 'translate a text into another language (or transcribe and translate a video or a recording)',
+}
+
+/** The router's prompt: the closed list of routes, the conversation's last turns, the previous route. */
+export function routePrompt(lines: ChatLine[], specs: SpecRoute[], previous?: Route): Prompt {
+  const routes: Array<[string, string]> = [
+    ['chat', ABOUT.chat],
+    ...specs.map((s): [string, string] => [`spec:${s.id}`, s.about]),
+    ['search', ABOUT.search],
+    ['leads', ABOUT.leads],
+    ['translate', ABOUT.translate],
+  ]
+  const recent = recentLines(lines, 6, 2500)
+  const last = recent.pop()
+  const convo = recent.map((l) => `${l.role === 'user' ? 'Person' : 'Bastywin'}: ${l.text}`).join('\n')
+  return {
+    system: [
+      'You route messages in a chat between a person and Bastywin, their assistant on their own computer. Pick who handles the LAST message.',
+      'Routes:',
+      ...routes.map(([id, about]) => `- ${id}: ${about}`),
+      '',
+      'Rules:',
+      '- "search" and "leads" start long jobs on the internet: pick them only when the person asks to find, look up, compare or watch things on the web, or to find customers. A question that knowledge can answer is not a search.',
+      '- A specialist (spec:...) when the question is in its field; it answers from its own library.',
+      '- A question about results or answers already in the conversation ("which of them is the cheapest?", "tell me more about the second one", "какой из них лучше?") is chat: the answer is above, nothing new is searched.',
+      '- Another follow-up ("shorter", "why?", "and for a dog?") goes where it fits, usually the route of the previous message. A new search only when the person asks to find something new or to search again.',
+      '- Greetings, thanks, small talk, and anything unclear: chat.',
+      'Answer only with JSON: {"route": "<one route id from the list>"}',
+    ].join('\n'),
+    user: [
+      convo ? `Conversation so far:\n${convo}\n` : '',
+      previous ? `The previous message went to: ${previous}\n` : '',
+      `LAST message from the person:\n${last?.text ?? ''}`,
+    ]
+      .filter(Boolean)
+      .join('\n'),
+    schema: {
+      type: 'object',
+      properties: { route: { type: 'string', enum: routes.map(([id]) => id) } },
+      required: ['route'],
+    },
+    maxTokens: 30,
+    temperature: 0,
+  }
+}
+
+/**
+ * The check before a long job (search, leads) that the rules did not ask for: a second, yes/no question, because
+ * starting an hour of work on a follow-up about results already found ("are there cheaper ones?") is the costly
+ * mistake; a plain answer can always offer the search.
+ */
+export function confirmPrompt(lines: ChatLine[], route: 'search' | 'leads'): Prompt {
+  const recent = recentLines(lines, 4, 1800)
+  const last = recent.pop()
+  const convo = recent.map((l) => `${l.role === 'user' ? 'Person' : 'Bastywin'}: ${l.text}`).join('\n')
+  // two named choices, not a yes/no with "NOT" in it: Gemma 4 E2B answered "false" even to a plain search (12-27 eval)
+  const job =
+    route === 'search'
+      ? 'Bastywin can start a long search on the internet that runs in the background for an hour.'
+      : "Bastywin can start a long search for customers for the person's own business that runs in the background for hours."
+  const fresh =
+    route === 'search'
+      ? 'find, look up or compare something on the internet that is not in the conversation yet (offers, prices, tickets, flats, places, tutors, suppliers), or search again'
+      : 'find customers, clients, buyers or partners for their own business, or write messages to the leads a lead search found'
+  return {
+    system: [
+      `${job} Which of these does the LAST message ask for?`,
+      `- new_job: ${fresh}`,
+      '- from_conversation: something about results or answers already in the conversation (which one is cheaper or better, more about one of them), or one message, letter or answer to write',
+      '- knowledge: a question that advice or general knowledge answers (is it worth buying, what to look for, how to choose, how something works)',
+      'Answer only with JSON: {"kind": "new_job"}, {"kind": "from_conversation"} or {"kind": "knowledge"}',
+    ].join('\n'),
+    user: [convo ? `Conversation so far:\n${convo}\n` : '', `LAST message from the person:\n${last?.text ?? ''}`].filter(Boolean).join('\n'),
+    schema: { type: 'object', properties: { kind: { type: 'string', enum: ['new_job', 'from_conversation', 'knowledge'] } }, required: ['kind'] },
+    maxTokens: 16,
+    temperature: 0,
+  }
+}
+
+/**
+ * The whole decision for the latest message: rules when sure; else the model picks a route; a long job it picked
+ * is checked once more; any failure is a plain answer. `ask` asks the local model for JSON.
+ */
+export async function decideRoute(
+  lines: ChatLine[],
+  specs: SpecRoute[],
+  previous: Route | undefined,
+  ask: (p: Prompt) => Promise<unknown>
+): Promise<Route> {
+  const last = [...lines].reverse().find((l) => l.role === 'user')?.text ?? ''
+  const sure = ruleRoute(last)
+  if (sure) return sure
+  let route: Route = 'chat'
+  try {
+    route = asRoute(await ask(routePrompt(lines, specs, previous)), specs)
+    if (route === 'search' || route === 'leads') {
+      const check = (await ask(confirmPrompt(lines, route))) as { kind?: unknown } | undefined
+      if (check?.kind !== 'new_job') route = 'chat'
+    }
+  } catch (e) {
+    console.warn('[bastywin] remote router failed, answering plainly', e)
+    return 'chat'
+  }
+  return route
+}
+
+/** The model's answer as a route from the list; anything else is "chat" (never a background job by mistake). */
+export function asRoute(x: unknown, specs: SpecRoute[]): Route {
+  const r = typeof x === 'object' && x ? String((x as { route?: unknown }).route ?? '') : typeof x === 'string' ? x : ''
+  const id = r.trim()
+  if (id === 'search' || id === 'leads' || id === 'translate' || id === 'chat') return id
+  if (id.startsWith('spec:') && specs.some((s) => `spec:${s.id}` === id)) return id as Route
+  return 'chat'
+}
+
+/** Removes what only the app shows (job cards, follow-up buttons) from an answer sent to the phone. */
+export function forPhone(text: string): string {
+  return text
+    .replace(/```(?:bastywin-[a-z]+|followups)\n[\s\S]*?```/g, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}
+
+/** The job ids an answer's cards name ("```bastywin-leads\n<id>\n```"). */
+export function cardIds(text: string, kind: 'leads' | 'drafts' | 'media'): string[] {
+  return [...text.matchAll(new RegExp('```bastywin-' + kind + '\\n([^\\n`]+)\\n```', 'g'))].map((m) => m[1].trim())
+}

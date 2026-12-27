@@ -47,7 +47,12 @@ export function specialistIdsOfMeta(metadata: unknown): string[] {
  * (no tool calling needed). Returns undefined when no chosen specialist has a library, or nothing relevant is found.
  */
 export async function specialistContext(threadId: string | undefined, question: string): Promise<string | undefined> {
-  const withPacks = specialistIdsOfThread(threadId).filter((id) => useBastywin.getState().installed[id])
+  return packContext(specialistIdsOfThread(threadId), question, threadId)
+}
+
+/** The reference block from the libraries of these specialists (those with an installed pack) for a question. */
+export async function packContext(ids: string[], question: string, threadId?: string): Promise<string | undefined> {
+  const withPacks = ids.filter((id) => useBastywin.getState().installed[id])
   if (!withPacks.length || !question.trim()) return undefined
   let vectors: number[][]
   try {

@@ -1,0 +1,117 @@
+/**
+ * Carries out a route chosen by router.ts for a message from the Bastyon chat, with the conversation so far. The
+ * specialists' own turns do the work (Sales, Translation, Long search, a library specialist), so an answer here is
+ * the same as in the app; only the plain answer is written for a phone (short, no tables, no buttons).
+ */
+import { EngineManager } from '@janhq/core'
+import { askModel, addTask, localModelId } from '../agents/leads/runtime'
+import { answerLanguageLine } from '../answerLang'
+import { LLAMACPP, specialistInstructions } from '../chat'
+import { ONE_VERSION } from '../followups'
+import { packContext } from '../retrieval'
+import { salesTurn } from '../sales/runtime'
+import { SALES_ID } from '../sales/specialist'
+import { specialistById, useBastywin } from '../store'
+import { TASK_DEFAULT_HOURS, TASK_DEFAULT_STOP_AT, taskContext, taskReply, type TaskRequest } from '../tasks'
+import { translateTurn } from '../translate/runtime'
+import { TRANSLATE_ID } from '../translate/specialist'
+import type { Specialist } from '../types'
+import { durationOf } from './commands'
+import { cardIds, decideRoute, recentLines, type ChatLine, type Route, type SpecRoute } from './router'
+
+/** Specialists with an installed library the router may pick (Sales and Translation have routes of their own). */
+export function specRoutes(): SpecRoute[] {
+  const installed = useBastywin.getState().installed
+  return useBastywin
+    .getState()
+    .specialists.filter((s) => installed[s.id] && s.id !== SALES_ID && s.id !== TRANSLATE_ID)
+    .map((s) => ({ id: s.id, about: `the ${s.name.en} specialist: ${s.description.en}` }))
+}
+
+/** The route for the latest message (router.ts decideRoute, with the local model). */
+export async function chooseRoute(lines: ChatLine[], previous: Route | undefined, model?: string): Promise<Route> {
+  return decideRoute(lines, specRoutes(), previous, (p) => askModel(p, model))
+}
+
+/** What the Bastyon chat's plain answers are told: one assistant, read on a phone, words maybe from a voice note. */
+export const PHONE_RULES = [
+  "You are Bastywin, the person's assistant running on their own computer. They talk to you from their phone, in a Bastyon chat, by text or by voice (voice notes come to you transcribed, so ignore small recognition slips).",
+  'Answer in the language of their last message. ' + ONE_VERSION.en,
+  'Keep it short for a phone screen: about 60-120 words, plain text, short lines, no tables, no headings. Give more only when they ask.',
+  'You remember this conversation; use it for follow-ups. You can also start long searches on the internet and find customers for their business: when they want something found on the web, tell them to say what to find and for how long (for example "find ... for 2 hours").',
+].join('\n')
+
+/** A multi-turn answer from the local model: the system text, the conversation, and the reference before the last question. */
+export async function chatAnswer(system: string, lines: ChatLine[], model?: string, reference?: string): Promise<string> {
+  const id = localModelId(model)
+  if (!id) throw new Error('no local model is installed')
+  const engine = EngineManager.instance().get(LLAMACPP) as unknown as {
+    chat(opts: Record<string, unknown>): Promise<{ choices: Array<{ message: { content: string } }> }>
+  }
+  if (!engine) throw new Error('no local model is installed')
+  const recent = recentLines(lines)
+  const last = recent.length - 1
+  const messages = [
+    { role: 'system', content: system },
+    ...recent.map((l, i) => ({
+      role: l.role,
+      content: i === last && l.role === 'user' ? `${reference ? `${reference}\n\n---\nQUESTION:\n` : ''}${l.text}\n\n${answerLanguageLine(l.text)}` : l.text,
+    })),
+  ]
+  const res = await engine.chat({
+    model: id,
+    stream: false,
+    messages,
+    max_tokens: 700,
+    temperature: 0.5,
+    chat_template_kwargs: { enable_thinking: false },
+    thinking_budget_tokens: 0,
+  })
+  return (res.choices?.[0]?.message?.content ?? '').trim()
+}
+
+const lang = (s: string) => (/[А-Яа-яЁё]/.test(s) ? 'ru' : 'en') as 'ru' | 'en'
+
+function specSystem(spec: Specialist | undefined, ru: boolean): string {
+  return spec ? `${specialistInstructions(spec, ru ? 'ru' : 'en', true)}\n\n${PHONE_RULES}` : PHONE_RULES
+}
+
+export type Turn = {
+  /** The whole answer, as the app's chat shows it (with job cards). */
+  text: string
+  /** Background jobs this answer started, to report when they end. */
+  runs: Array<{ id: string; kind: 'search' | 'leads' }>
+  /** A search: how long it runs. */
+  hours?: number
+}
+
+/**
+ * Answers the latest message by its route. Sales and Translation first try their own turn (a lead search, messages
+ * to leads, a translation by the translation model); when that says "just answer", their specialist answers.
+ */
+export async function respond(route: Route, lines: ChatLine[], threadId: string, model?: string): Promise<Turn> {
+  const last = [...lines].reverse().find((l) => l.role === 'user')?.text ?? ''
+  const ru = lang(last) === 'ru'
+  if (route === 'search') {
+    const d = durationOf(last)
+    const task: TaskRequest = { text: d.rest, hours: d.hours ?? TASK_DEFAULT_HOURS, stopAt: TASK_DEFAULT_STOP_AT }
+    const run = await addTask({ ...task, context: taskContext(lines) || undefined }, { threadId, model })
+    return { text: `${taskReply(task)}\n\n\`\`\`bastywin-leads\n${run.id}\n\`\`\``, runs: [{ id: run.id, kind: 'search' }], hours: task.hours }
+  }
+  if (route === 'leads') {
+    const reply = await salesTurn(threadId, lines, model)
+    if (reply) return { text: reply, runs: cardIds(reply, 'leads').map((id) => ({ id, kind: 'leads' as const })) }
+    return { text: await chatAnswer(specSystem(specialistById(SALES_ID), ru), lines, model), runs: [] }
+  }
+  if (route === 'translate') {
+    const reply = await translateTurn(threadId, lines, model)
+    if (reply) return { text: reply, runs: [] }
+    return { text: await chatAnswer(specSystem(specialistById(TRANSLATE_ID), ru), lines, model), runs: [] }
+  }
+  if (route.startsWith('spec:')) {
+    const id = route.slice(5)
+    const reference = await packContext([id], last, threadId).catch(() => undefined)
+    return { text: await chatAnswer(specSystem(specialistById(id), ru), lines, model, reference), runs: [] }
+  }
+  return { text: await chatAnswer(PHONE_RULES, lines, model), runs: [] }
+}

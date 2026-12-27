@@ -1,7 +1,6 @@
 /**
- * What a message from the person's Bastyon chat asks for (owner 12-27: "I'm on the road and I can say, find me
- * this, create a task for that"). Everything that is not a short command is a task: a Long search for the time
- * the message names ("for two hours", «на сутки»), an hour when it names none.
+ * The short commands of the Bastyon chat ("status", "stop", "help") and the time a message names ("for two hours",
+ * «на сутки»). Everything else is a message to the assistant: router.ts decides who answers it.
  */
 import { TASK_DEFAULT_HOURS, durationText } from '../tasks'
 
@@ -90,11 +89,13 @@ export const say = {
       ? 'Голосовые пока не слушаю: на компьютере нет модели распознавания речи (Bastywin → Модели → Диктовка). Текстом — пожалуйста.'
       : 'I cannot listen to voice messages yet: this computer has no speech model (Bastywin → Models → Dictation). Text works.',
   tooBig: (ru: boolean) => (ru ? 'Голосовое слишком длинное. Пришлите покороче или текстом.' : 'That voice message is too long. Please send a shorter one or type it.'),
-  failed: (why: string, ru: boolean) => (ru ? `Не получилось начать задачу: ${why}` : `Could not start the task: ${why}`),
+  failed: (why: string, ru: boolean) => (ru ? `Не получилось: ${why}` : `That did not work: ${why}`),
+  willReport: (ru: boolean) => (ru ? 'Когда закончу, пришлю результаты сюда. «статус» — что идёт, «стоп» — остановить.' : 'I will send the results here when it is done. "status" shows what is running, "stop" stops it.'),
+  noAnswer: (ru: boolean) => (ru ? 'Не получилось ответить. Спросите, пожалуйста, иначе.' : 'I could not answer that. Could you ask another way?'),
   help: (ru: boolean) =>
     ru
-      ? 'Напишите или скажите, что найти, например: «найди самые дешёвые билеты Москва — Казань на выходные, ищи 2 часа». Я начну задачу на компьютере и пришлю лучшее сюда. «статус» — что идёт, «стоп» — остановить.'
-      : 'Write or say what to find, for example: "find the cheapest flights London to Rome next weekend, search for 2 hours". I start the task on the computer and send the best results here. "status" shows what is running, "stop" stops it.',
+      ? 'Говорите или пишите мне как помощнику — я сам решу, кто ответит. Например: «как очистить воду без фильтра?», «переведи на английский: …», «найди самые дешёвые билеты Москва — Казань на выходные, ищи 2 часа», «найди клиентов для моей пекарни в Туле». Долгие поиски идут на компьютере, результаты пришлю сюда. «статус» — что идёт, «стоп» — остановить.'
+      : 'Talk or write to me like to an assistant; I decide who answers. For example: "how do I purify water without a filter?", "translate into Spanish: ...", "find the cheapest flights London to Rome next weekend, search for 2 hours", "find customers for my bakery in Leeds". Long searches run on the computer and I send the results here. "status" shows what is running, "stop" stops it.',
   nothing: (ru: boolean) => (ru ? 'Сейчас задач из чата нет.' : 'No tasks from the chat are running.'),
   stopped: (n: number, ru: boolean) => (ru ? `Остановил задач: ${n}.` : `Stopped ${n} task${n === 1 ? '' : 's'}.`),
 }

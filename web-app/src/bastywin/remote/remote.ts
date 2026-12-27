@@ -5,21 +5,27 @@
  *
  * The person makes a second Bastyon account for this computer and signs in to Bastyon web with it once, in a
  * Bastywin site window (direct, its own login kept in the window's profile). Bastywin keeps that window open
- * off-screen and every few seconds reads the 1:1 chat with the person's own address (and nobody else's): a text or
- * voice message (heard by the local speech model) becomes a Long search task in a new chat in the app, and the
- * task's best results go back to the Bastyon chat when it ends. "status" and "stop" work too.
+ * off-screen and every few seconds reads the 1:1 chat with the person's own address (and nobody else's).
+ *
+ * One assistant (owner 12-27, 13:34 CET): a text or voice message (heard by the local speech model) goes into one
+ * conversation, the "Bastyon" chat in the app, and router.ts picks who answers it (a plain answer, a specialist with
+ * its library, Translation, Sales, a Long search); the answer goes back to the Bastyon chat and stays in the
+ * conversation, and so do the results of searches when they end, so follow-ups keep their context. "status" and
+ * "stop" work too.
  *
  * Nothing goes through our servers; the key stays in Bastyon web's own page (see bastyonScripts.ts).
  */
 import { create } from 'zustand'
 import { tauriEngine } from '../browse/tauriEngine'
-import { addTask, leadStore, localModelId, stopRun } from '../agents/leads/runtime'
-import { TASK_DEFAULT_STOP_AT, taskMessage, taskReply, type TaskRequest } from '../tasks'
+import { leadStore, localModelId, startRun, stopRun } from '../agents/leads/runtime'
 import { resample, transcribe, voiceModelInstalled } from '../dictation'
 import { useThreads } from '@/hooks/useThreads'
 import { useMessages } from '@/hooks/useMessages'
 import { useGeneralSetting } from '@/hooks/useGeneralSetting'
+import { getServiceHub } from '@/hooks/useServiceHub'
 import { newAssistantThreadContent, newUserThreadContent } from '@/lib/completion'
+import { chooseRoute, respond } from './converse'
+import { forPhone, type ChatLine, type Route } from './router'
 import {
   BASTYON_URL,
   matrixIdOf,
@@ -39,13 +45,14 @@ const SUMMARY_WAIT_MS = 120_000
 /** Bastyon shows long messages fine, but a phone screen does not: longer answers go in parts. */
 const PART = 3500
 
-type RemoteRun = { runId: string; text: string; ru: boolean; reported?: boolean; endedSeenAt?: number }
-type Saved = { enabled: boolean; owner: string; since: number; runs: RemoteRun[] }
+type RemoteRun = { runId: string; text: string; ru: boolean; kind?: 'search' | 'leads'; started?: boolean; reported?: boolean; endedSeenAt?: number }
+/** threadId: the conversation in the app; route: who answered the previous message (a short follow-up stays there). */
+type Saved = { enabled: boolean; owner: string; since: number; runs: RemoteRun[]; threadId?: string; route?: Route }
 
 export function loadRemote(): Saved {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Saved>
-    return { enabled: !!s.enabled, owner: s.owner ?? '', since: s.since ?? 0, runs: s.runs ?? [] }
+    return { enabled: !!s.enabled, owner: s.owner ?? '', since: s.since ?? 0, runs: s.runs ?? [], threadId: s.threadId, route: s.route }
   } catch {
     return { enabled: false, owner: '', since: 0, runs: [] }
   }
@@ -160,7 +167,7 @@ async function handle(item: PageItem) {
   if (item.kind === 'too_big') return send(say.tooBig(useGeneralSetting.getState().currentLanguage === 'ru'))
   if (item.kind === 'text') {
     const cmd = readCommand(item.text)
-    if (cmd) await run(cmd, isRu(item.text))
+    if (cmd) await run(cmd, isRu(item.text), item.text)
     return
   }
   // a voice message: heard on this computer by the local speech model (whisper), never sent anywhere; until it is
@@ -174,7 +181,7 @@ async function handle(item: PageItem) {
   if (!text) return send(say.voiceFailed(ru))
   await send(say.heard(text, isRu(text)))
   const cmd = readCommand(text)
-  if (cmd) await run(cmd, isRu(text))
+  if (cmd) await run(cmd, isRu(text), text)
 }
 
 /** Decodes the voice message in the app's own page and returns what the local speech model heard. */
@@ -197,7 +204,7 @@ async function hear(b64: string): Promise<string> {
   }
 }
 
-async function run(cmd: RemoteCommand, ru: boolean) {
+async function run(cmd: RemoteCommand, ru: boolean, said: string) {
   if (cmd.kind === 'help') return send(say.help(ru))
   const s = loadRemote()
   if (cmd.kind === 'status') {
@@ -222,13 +229,64 @@ async function run(cmd: RemoteCommand, ru: boolean) {
     }
     return send(n ? say.stopped(n, ru) : say.nothing(ru))
   }
+  await converse(said, ru)
+}
+
+/**
+ * One turn of the conversation: the message joins the "Bastyon" chat in the app, the router picks who answers, the
+ * answer joins the chat and goes back to the phone; a search or a lead search it started is reported when it ends.
+ */
+async function converse(said: string, ru: boolean) {
   try {
-    const runId = await startTask(cmd.text, cmd.hours)
-    save({ runs: [...loadRemote().runs.slice(-30), { runId, text: cmd.text, ru }] })
-    await send(say.started(cmd.text, cmd.hours, ru))
+    const threadId = await conversation()
+    const model = localModelId()
+    useMessages.getState().addMessage(newUserThreadContent(threadId, said.trim()))
+    const lines = transcript(threadId)
+    const route = await chooseRoute(lines, loadRemote().route, model)
+    const turn = await respond(route, lines, threadId, model)
+    const reply = newAssistantThreadContent(threadId, turn.text)
+    useMessages.getState().addMessage({ ...reply, metadata: { ...(reply.metadata ?? {}), bastywinRemoteRoute: route } })
+    const runs = turn.runs.map((r) => ({ runId: r.id, text: said.trim().slice(0, 200), ru, kind: r.kind }))
+    save({ route, runs: [...loadRemote().runs, ...runs].slice(-30) })
+    const phone = forPhone(turn.text)
+    if (route === 'search') await send(say.started(said.trim().slice(0, 160), turn.hours ?? 1, ru))
+    else await send(runs.length ? `${phone}\n\n${say.willReport(ru)}` : phone || say.noAnswer(ru))
   } catch (e) {
     await send(say.failed(String((e as Error)?.message ?? e).slice(0, 200), ru))
   }
+}
+
+/** The conversation's chat in the app: made once, made again when the person deleted it. */
+async function conversation(): Promise<string> {
+  const s = loadRemote()
+  const threads = useThreads.getState()
+  if (s.threadId && threads.threads[s.threadId]) {
+    if (!useMessages.getState().getMessages(s.threadId).length) {
+      // after a restart the chat's messages are loaded only when it is opened: the router needs them now
+      const saved = await getServiceHub().messages().fetchMessages(s.threadId).catch(() => [])
+      if (saved.length) useMessages.getState().setMessages(s.threadId, saved)
+    }
+    return s.threadId
+  }
+  const model = localModelId()
+  if (!model) throw new Error('no local model is installed')
+  const thread = await threads.createThread({ id: model, provider: 'llamacpp' }, 'Bastyon', undefined)
+  threads.updateThread(thread.id, { metadata: { ...(thread.metadata ?? {}), bastywin: { remote: true } } })
+  save({ threadId: thread.id, route: undefined })
+  return thread.id
+}
+
+/** The conversation as lines (text only), oldest first. */
+function transcript(threadId: string): ChatLine[] {
+  return useMessages
+    .getState()
+    .getMessages(threadId)
+    .filter((m) => m.role === 'user' || m.role === 'assistant')
+    .map((m) => ({
+      role: m.role as 'user' | 'assistant',
+      text: forPhone((m.content ?? []).map((c) => c?.text?.value ?? '').join('').trim()),
+    }))
+    .filter((l) => l.text)
 }
 
 function statusWord(st: string, ru: boolean): string {
@@ -245,19 +303,6 @@ function statusWord(st: string, ru: boolean): string {
   return (w[st] ?? [st, st])[ru ? 0 : 1]
 }
 
-/** A Long search in a new chat of its own, shown in the app like one started there. */
-async function startTask(text: string, hours: number): Promise<string> {
-  const model = localModelId()
-  if (!model) throw new Error('no local model is installed')
-  const task: TaskRequest = { text, hours, stopAt: TASK_DEFAULT_STOP_AT, fromMenu: true }
-  const thread = await useThreads.getState().createThread({ id: model, provider: 'llamacpp' }, text.slice(0, 80), undefined)
-  const user = newUserThreadContent(thread.id, taskMessage(task))
-  useMessages.getState().addMessage({ ...user, metadata: { ...(user.metadata ?? {}), bastywinTask: task, bastywinRemote: true } })
-  const run = await addTask({ text, hours, stopAt: task.stopAt }, { threadId: thread.id, model })
-  useMessages.getState().addMessage(newAssistantThreadContent(thread.id, `${taskReply(task)}\n\n\`\`\`bastywin-leads\n${run.id}\n\`\`\``))
-  return run.id
-}
-
 /** Sends the results of tasks from the chat that ended since the last look. */
 async function reportEnded() {
   const s = loadRemote()
@@ -270,13 +315,24 @@ async function reportEnded() {
       changed = true
       continue
     }
+    // a lead search waits for the person to check who it will look for; from the phone it starts at once
+    if (run.status === 'review' && r.kind === 'leads' && !r.started) {
+      r.started = true
+      changed = true
+      await startRun(r.runId).catch((e) => console.warn('[bastywin] remote lead search did not start', e))
+      continue
+    }
     if (!['done', 'stopped', 'failed'].includes(run.status)) continue
     r.endedSeenAt ??= Date.now()
     changed = true
     const waiting = run.status !== 'failed' && !run.summary && run.stats.leads > 0
     if (waiting && Date.now() - r.endedSeenAt < SUMMARY_WAIT_MS) continue
     r.reported = true
-    await send(endedText(r, run.status, run.summary, run.note, run.stats.leads))
+    const text = endedText(r, run.status, run.summary, run.note, run.stats.leads)
+    // the results join the conversation too, so "and the second one?" has them
+    const threadId = loadRemote().threadId
+    if (threadId && useThreads.getState().threads[threadId]) useMessages.getState().addMessage(newAssistantThreadContent(threadId, text))
+    await send(text)
   }
   if (changed) save({ runs: s.runs })
 }

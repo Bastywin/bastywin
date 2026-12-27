@@ -94,7 +94,8 @@ export const ANSWER_LENGTH = {
 /** What the "More detail" button sends under a short specialist answer. */
 export const MORE_DETAIL = { en: 'Tell me more detail.', ru: 'Расскажи подробнее.' }
 
-function instructions(spec: Specialist, lang: Lang, local: boolean): string {
+/** A specialist's instructions as its chats get them (also used by the Bastyon chat's router). */
+export function specialistInstructions(spec: Specialist, lang: Lang, local: boolean): string {
   const base = pick(spec.system_prompt, lang)
   // the Sales specialist works on the web (its lead search), so it never says it is offline
   const offline = local && spec.pack !== null
@@ -119,7 +120,7 @@ export async function startSpecialistChat(spec: Specialist, lang: Lang): Promise
     avatar: '',
     created_at: Math.floor(Date.now() / 1000),
     description: pick(spec.description, lang),
-    instructions: instructions(spec, lang, choice.local),
+    instructions: specialistInstructions(spec, lang, choice.local),
     parameters: {},
   }
   const threads = useThreads.getState()
@@ -146,7 +147,7 @@ export function assistantForSpecialists(specs: Specialist[], lang: Lang, local: 
     avatar: '',
     created_at: Math.floor(Date.now() / 1000),
     description: pick(lead.description, lang),
-    instructions: [instructions(lead, lang, local), ...extra].join('\n\n'),
+    instructions: [specialistInstructions(lead, lang, local), ...extra].join('\n\n'),
     parameters: {},
   }
 }

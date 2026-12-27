@@ -1,0 +1,89 @@
+import { describe, it, expect } from 'vitest'
+import { asRoute, cardIds, forPhone, recentLines, routePrompt, ruleRoute, type ChatLine } from './router'
+
+const SPECS = [{ id: 'survival', about: 'the Survival specialist: water, food, first aid, heat, power' }]
+
+describe('rules route only what cannot be misread', () => {
+  it.each([
+    ['translate into Spanish: we need water and blankets', 'translate'],
+    ['Translate this: the meeting is moved to Thursday', 'translate'],
+    ['Переведи на английский: где ближайшая аптека?', 'translate'],
+    ['пожалуйста, переведи: спасибо за помощь', 'translate'],
+    ['find customers for my bakery in Leeds', 'leads'],
+    ['Find me new clients for my cleaning company', 'leads'],
+    ['Найди клиентов для моей пекарни в Туле', 'leads'],
+    ['найди мне заказчиков на ремонт квартир в Казани', 'leads'],
+    ['find the cheapest flights London to Rome next weekend, search for 2 hours', 'search'],
+    ['Найди квартиру в Казани до 30 000, ищи 3 часа', 'search'],
+    ['поищи зимние шины 205/55 R16 на сутки', 'search'],
+  ])('%s -> %s', (text, route) => {
+    expect(ruleRoute(text)).toBe(route)
+  })
+
+  it.each([
+    'How do I purify water without a filter?',
+    'Как остановить кровотечение?',
+    'thanks!',
+    'and the second one?',
+    'find the cheapest flights to Rome', // no time named: the model decides (search or a plain answer)
+    'what is a good translation app?',
+    'write a short post for my bakery',
+  ])('leaves "%s" to the model', (text) => {
+    expect(ruleRoute(text)).toBeUndefined()
+  })
+})
+
+describe('the model picks from a closed list', () => {
+  it('names every route, the specialists, the previous route and the last message', () => {
+    const lines: ChatLine[] = [
+      { role: 'user', text: 'How much water should I store?' },
+      { role: 'assistant', text: 'About a gallon per person per day.' },
+      { role: 'user', text: 'and for a dog?' },
+    ]
+    const p = routePrompt(lines, SPECS, 'spec:survival')
+    expect(p.schema).toMatchObject({ properties: { route: { enum: ['chat', 'spec:survival', 'search', 'leads', 'translate'] } } })
+    expect(p.system).toContain('- spec:survival: the Survival specialist')
+    expect(p.user).toContain('The previous message went to: spec:survival')
+    expect(p.user).toContain('Person: How much water should I store?')
+    expect(p.user).toMatch(/LAST message from the person:\nand for a dog\?$/)
+    expect(p.temperature).toBe(0)
+  })
+
+  it('anything off the list is a plain answer, never a background job', () => {
+    expect(asRoute({ route: 'search' }, SPECS)).toBe('search')
+    expect(asRoute({ route: 'spec:survival' }, SPECS)).toBe('spec:survival')
+    expect(asRoute({ route: 'spec:farming' }, SPECS)).toBe('chat')
+    expect(asRoute({ route: 'SEARCH!' }, SPECS)).toBe('chat')
+    expect(asRoute(undefined, SPECS)).toBe('chat')
+    expect(asRoute('leads', SPECS)).toBe('leads')
+  })
+})
+
+describe('context', () => {
+  it('keeps the newest turns within the budget, oldest first', () => {
+    const lines: ChatLine[] = Array.from({ length: 30 }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', text: `line ${i}` }))
+    const r = recentLines(lines, 10)
+    expect(r).toHaveLength(10)
+    expect(r[0].text).toBe('line 20')
+    expect(r[9].text).toBe('line 29')
+  })
+
+  it('cuts a very long line in the middle and stops at the character budget', () => {
+    const long = 'a'.repeat(5000)
+    const r = recentLines([{ role: 'user', text: 'old '.repeat(10) }, { role: 'assistant', text: long }, { role: 'user', text: 'new' }], 10, 1100)
+    expect(r.map((l) => l.role)).toEqual(['assistant', 'user'])
+    expect(r[0].text.length).toBeLessThan(1200)
+    expect(r[0].text).toContain(' … ')
+  })
+})
+
+describe('answers for the phone', () => {
+  const answer = 'Started a 1-hour search.\n\n```bastywin-leads\nr123\n```\n\n```followups\n- more\n```'
+  it('drops the app-only cards and buttons', () => {
+    expect(forPhone(answer)).toBe('Started a 1-hour search.')
+  })
+  it('reads the job ids from the cards', () => {
+    expect(cardIds(answer, 'leads')).toEqual(['r123'])
+    expect(cardIds(answer, 'drafts')).toEqual([])
+  })
+})
