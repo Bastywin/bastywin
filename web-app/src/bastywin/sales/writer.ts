@@ -3,7 +3,7 @@ import type { Lead, Profile, Run } from '../agents/leads/types'
 import type { JsonSchema, Prompt } from '../agents/leads/prompts'
 import type { Channel, Draft, DraftJob, SalesCard, WriteSettings } from './types'
 import { copiedFrom, exampleQuery, pickExamples, type LibraryHit } from './examples'
-import { REPLY_WORDS, checkPost, contactLine, inventedNames, postPrompt, repeated, senderAsOther, wrongPerson } from './posts'
+import { ADVICE, REPLY_WORDS, checkPost, contactLine, inventedNames, postPrompt, repeated, senderAsOther, wrongPerson } from './posts'
 
 export { repeated }
 
@@ -211,6 +211,7 @@ export function checkDraft(d: { subject: string; title: string; body: string; ho
   if (again) problems.push(`says the same thing twice («${again.slice(0, 80)}»): say it once and use the room for something useful to them`)
   const person = wrongPerson(body)
   if (person) problems.push(`«${person}» is not Russian: to «вы» write «порекомендуете ли вы», «попробуете»`)
+  if (ADVICE.test(body)) problems.push('it advises them how to run their own business: say what the sender does and why it helps them, then ask')
   if (/\[[\p{L} ]{2,30}\]|\{\{(?!signature)[^}]*\}\}|<[A-Z][a-z]+ ?[A-Za-z]*>/u.test(`${d.subject} ${body}`)) {
     problems.push('has a placeholder like [Name]: write real words, or leave it out')
   }

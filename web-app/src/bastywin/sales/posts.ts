@@ -255,3 +255,9 @@ export function repeated(body: string): string | undefined {
   return undefined
 }
 const SAME_STOP = new Set(['здрав', 'добры', 'этот', 'этом', 'этой', 'если', 'когда', 'также', 'тоже', 'может', 'могу', 'можем', 'будет', 'буду', 'очень', 'which', 'would', 'could', 'there', 'their', 'about', 'hello', 'thank', 'thanks', 'with', 'from', 'that', 'this', 'have', 'your', 'вами', 'ваши', 'ваших', 'вашим', 'вашей', 'вашег', 'быть', 'было', 'были', 'есть', 'будут', 'нужно', 'more', 'just', 'also', 'like', 'what', 'when', 'will', 'been', 'they', 'them'])
+
+// «возможно, стоит подумать о том, чтобы предложить…», «если вы сможете показать, как ваша работа помогает…» (it10
+// 12-25 bakery): advice to a partner about its own trade, no offer; "I can suggest that … you might want to review the
+// specific requirements of that scheme to ensure compliance" (it12 12-27 handyman, a card letter to a letting agent)
+export const ADVICE =
+  /(?<![\p{L}])(?:(?:вам\s+)?стоит\s+подумать|советую\s+вам|рекомендую\s+вам|если\s+вы\s+сможете\s+показать|вы\s+могли\s+бы\s+предложить\s+(?:им|своим|вашим)|you\s+(?:should|might\s+want\s+to)\s+(?:consider|review|check|make\s+sure)|you\s+could\s+offer\s+your|i\s+(?:can\s+|would\s+)?suggest\s+that|to\s+ensure\s+compliance)(?![\p{L}])/iu

@@ -211,6 +211,9 @@ const COUNTRIES: Array<[RegExp, string]> = [
   [/(?<![\p{L}])(?:uk|u\.k\.|united kingdom|england|scotland|wales|great britain|northern ireland)(?![\p{L}])/iu, 'gb'],
   [/(?<![\p{L}])(?:usa|u\.s\.a?\.|united states|сша)(?![\p{L}])/iu, 'us'],
   [/,\s*(?:AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY)(?:\s+\d{5})?\s*$/u, 'us'],
+  // a US county ("St. Clair County", it12 12-27: an HOA in Leeds, Alabama, for a handyman in Leeds, UK); a UK council
+  // ("Kent County Council") and "County Durham" are not
+  [/(?<![\p{L}])[A-Z][a-z.]+(?:\s+[A-Z][a-z.]+)?\s+County(?!\s+(?:Council|Hall|Court))(?![\p{L}])/u, 'us'],
   [/(?<![\p{L}])(?:canada|канада)(?![\p{L}])/iu, 'ca'],
   [/(?<![\p{L}])(?:australia|австралия)(?![\p{L}])/iu, 'au'],
   [/(?<![\p{L}])(?:ireland|éire|ирландия)(?![\p{L}])/iu, 'ie'],

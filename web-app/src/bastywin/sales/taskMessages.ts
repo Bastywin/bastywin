@@ -5,7 +5,7 @@ import type { SalesCard, WriteSettings } from './types'
 import { channelFor, checkDraft, languageOf, rewritePrompt, writePrompt } from './writer'
 import { communityGroup } from '../agents/leads/clients'
 import { forOffers } from '../agents/leads/contacts'
-import { GENDERED, GENDER_GIVEN, OFFER_STOP, foreignWords, WE, REPLY_WORDS, checkPost, contactLine, inventedNames, offerTwice, postPrompt, wrongPerson } from './posts'
+import { GENDERED, GENDER_GIVEN, OFFER_STOP, foreignWords, WE, REPLY_WORDS, checkPost, contactLine, inventedNames, offerTwice, postPrompt, wrongPerson, ADVICE } from './posts'
 
 export { checkPost, contactLine, inventedNames, postPrompt } from './posts'
 
@@ -243,10 +243,6 @@ export function checkLetter(body: string, sender: string, partner: boolean, ru: 
 // ask turned around
 const BACKWARD_ASK =
   /(?<![\p{L}])(?:чтобы\s+я\s+(?:\p{L}+\s+){0,2}?(?:по)?рекомендовал\p{L}*|(?:по)?рекомендуете\s+мне\s+свои|me\s+to\s+recommend\s+you|I\s+(?:could|can|will)\s+recommend\s+you)(?![\p{L}])/iu
-// «возможно, стоит подумать о том, чтобы предложить…», «если вы сможете показать, как ваша работа помогает…» (it10
-// 12-25 bakery): advice to a partner about its own trade, no offer
-const ADVICE =
-  /(?<![\p{L}])(?:(?:вам\s+)?стоит\s+подумать|советую\s+вам|рекомендую\s+вам|если\s+вы\s+сможете\s+показать|вы\s+могли\s+бы\s+предложить\s+(?:им|своим|вашим)|you\s+(?:should|might\s+want\s+to)\s+consider|you\s+could\s+offer\s+your)(?![\p{L}])/iu
 
 /**
  * A partner letter in four short parts, as a top agent writes one (it10 12-25 Tula bakery: 3 of 7 letters lectured the

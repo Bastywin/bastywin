@@ -3,7 +3,7 @@ import { advertises, asksForTrade, childAudience, redditAge, communityGroup, com
 import type { Profile } from './types'
 import { cleanProfile, namesPlace, partnerName, textInArea } from './places'
 import { seedQueries } from './prompts'
-import { answerPlace, categoryTitle, elsewherePage, notFound, searchResults, entryName, firmWords, handleOf, isBot, namedCommunity, namesDomain, sameTown, sameWords, townInName } from './pipeline'
+import { answerPlace, categoryTitle, elsewherePage, notFound, otherCountry, searchResults, entryName, firmWords, handleOf, isBot, namedCommunity, namesDomain, sameTown, sameWords, townInName } from './pipeline'
 
 const base = (p: Partial<Profile>): Profile => ({
   offer: '',
@@ -502,5 +502,14 @@ describe('the trade made to order in a name is a rival (it12 12-27: «Торты
     expect(rivalText('Custom cakes Leeds', ['cakes'])).toBe(true)
     expect(rivalText('Подскажите, где заказать торт на день рождения в Туле?', trade)).toBe(false)
     expect(rivalText('Мамы г. Тула | Если Вы живете в Туле, и у Вас есть дети', trade)).toBe(false)
+  })
+})
+
+describe('a US county is another country for Leeds, UK (it12 12-27: Transparency HOA, St. Clair County, Leeds, Alabama)', () => {
+  it('reads "X County", not a UK county council', () => {
+    expect(otherCountry('Creels Crossing, St. Clair County, Leeds', ['Leeds, UK'])).toBe(true)
+    expect(otherCountry('Maidstone, Kent County Council', ['Leeds, UK'])).toBe(false)
+    expect(otherCountry('Durham, County Durham', ['Leeds, UK'])).toBe(false)
+    expect(otherCountry('Leeds, West Yorkshire', ['Leeds, UK'])).toBe(false)
   })
 })

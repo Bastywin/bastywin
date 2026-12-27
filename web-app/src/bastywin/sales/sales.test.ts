@@ -302,3 +302,11 @@ describe('a card letter written to the sender (it12 12-27 ru-bakery-messages: «
     expect(writtenToSender('Марина печёт торты', '')).toBeUndefined()
   })
 })
+
+describe('a card letter that advises the recipient (it12 12-27 handyman: "you might want to review … to ensure compliance")', () => {
+  it('is told to say what the sender does instead', () => {
+    const d = { subject: 'licensing help', title: '', body: 'Hi Lets Live Leeds,\n\nI noticed the 9th February is the deadline for selective licensing.\n\nI can suggest that you might want to review the specific requirements of that scheme to ensure compliance.\n\nI do small home repairs in Leeds. Do you have any small jobs right now?', hook: 'selective licensing' }
+    const p = checkDraft(d, lead({ excerpt: 'selective licensing deadline 9th February' }), 'email', '')
+    expect(p.join(' ')).toContain('advises them')
+  })
+})
