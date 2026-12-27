@@ -89,11 +89,45 @@ export function foreignWords(body: string, context: string): string[] {
 }
 export const GENDER_GIVEN = /(?<![\p{L}])(?:рад|рада|готов|готова|работал[а]?|сделал[а]?|сама|сам|мастерица|швея|няня|мама|папа)(?![\p{L}])/iu
 
+/** A post's first sentence, a greeting aside: its tip. */
+export function postOpening(body: string): string {
+  return body
+    .replace(/^\s*(?:всем привет|привет(?:ствую)?(?: всем)?|здравствуйте|добрый (?:день|вечер)|hello everyone|hi (?:all|everyone)|hello)[^.\n]*[.\n]\s*/i, '')
+    .split(/(?<=[.?])\s+/)[0]
+    .trim()
+}
+
+/**
+ * The sender written of by name, as someone else (it12 12-27 ru-tutor-parent-posts: «Ольга занимается онлайн…» and
+ * «Ольга занимается обучением английскому…» in one post, «Я занимаюсь… Ольга занимается преподаванием…» in another):
+ * the sender writes the post, so a name of theirs followed by a verb about them, or said twice, is returned.
+ */
+export function senderAsOther(body: string, sender: string, group = ''): string | undefined {
+  const g = group.toLowerCase().replace(/ё/g, 'е')
+  const names = [...new Set(sender.match(new RegExp(`(?<![\\p{L}])${CAP}`, 'gu')) ?? [])].filter(
+    (n) => !g.includes(stemOf(n)) && !/^(?:Я|Мы|Меня|Это|Английск|Telegram|WhatsApp|Viber|Instagram|ВКонтакте)/u.test(n)
+  )
+  for (const n of names) {
+    const st = stemOf(n)
+    const said = (body.match(new RegExp(`(?<![\\p{L}])${st}\\p{L}{0,3}(?![\\p{L}])`, 'giu')) ?? []).filter((w) => /^[A-ZА-ЯЁ]/u.test(w))
+    if (said.length >= 2) return `${n} … ${n}`
+    const third = new RegExp(
+      `(?:^|[.!?\\n,;—-]\\s*)(${n}\\s+(?:\\p{L}+\\s+)?(?:\\p{L}+(?:ется|ится|ает|яет|ует|ит|ет|ёт)|[a-z]+s))(?![\\p{L}])`,
+      'u'
+    ).exec(body)
+    if (third && !/^(?:это|is|was)$/iu.test(third[1].split(/\s+/)[1] ?? '')) return third[1]
+  }
+  return undefined
+}
+
 /** A post for a local group, to its members: one useful line from the trade, who the sender is; facts from the request only. */
-export function postPrompt(sender: string, group: Lead, language: string): Prompt {
+export function postPrompt(sender: string, group: Lead, language: string, earlier: string[] = []): Prompt {
   const ru = language === 'Russian' || language === 'Ukrainian'
   const about = (group.excerpt || group.what || '').replace(/\s+/g, ' ').slice(0, 400)
   const trade = tradeWords(sender).slice(0, 6)
+  // it12 12-27 ru-tutor-parent-posts: three groups got the same game tip in other words ("not the same text as for
+  // another group")
+  const tips = earlier.map((b) => postOpening(b).slice(0, 140)).filter(Boolean).slice(-4)
   return {
     system:
       "You write one post for a local online group (a VK group, a Telegram chat), from the person in ABOUT THE SENDER " +
@@ -101,6 +135,7 @@ export function postPrompt(sender: string, group: Lead, language: string): Promp
       "- Start with one practical tip these members can use, about the sender's own trade (what ABOUT THE SENDER does), " +
       'never about weather, heating, colds or holidays.\n' +
       '- Then who the sender is and what they offer, in one or two sentences, said once, only from ABOUT THE SENDER.\n' +
+      '- The sender writes it: «я»/"I" (or «мы»/"we"), never their own name with "занимается", "проводит", "teaches".\n' +
       '- Do not write how to reach the sender: the app adds that line.\n' +
       '- Never invent a name, a business name, an address, a price or an offer that ABOUT THE SENDER does not give.\n' +
       '- It is a post to everyone, not a reply: never "you mentioned", "вы упомянули", "вы писали"; never address one person.\n' +
@@ -116,7 +151,8 @@ export function postPrompt(sender: string, group: Lead, language: string): Promp
       '- title: 3-8 words naming the tip or the offer, never a greeting or "welcome".',
     user:
       `ABOUT THE SENDER: ${sender.slice(0, 600)}\n\nTHE GROUP: ${group.name}${group.location ? ` (${group.location})` : ''}${group.members ? `, ${group.members}` : ''}${about ? `\nWhat it is: ${about}` : ''}` +
-      (trade.length ? `\n\nThe tip is about: ${trade.join(', ')}…` : ''),
+      (trade.length ? `\n\nThe tip is about: ${trade.join(', ')}…` : '') +
+      (tips.length ? `\n\nPosts for other groups already open with these tips; give a different one, about another side of the trade, in other words:\n${tips.map((t) => `- ${t}`).join('\n')}` : ''),
     schema: { type: 'object', properties: { title: { type: 'string' }, body: { type: 'string' } }, required: ['title', 'body'], additionalProperties: false },
     maxTokens: 450,
     temperature: 0.6,
@@ -124,7 +160,7 @@ export function postPrompt(sender: string, group: Lead, language: string): Promp
 }
 
 /** What is wrong with a group post, in words the model can act on. */
-export function checkPost(d: { title: string; body: string }, sender: string, group: Lead, offer = ''): string[] {
+export function checkPost(d: { title: string; body: string }, sender: string, group: Lead, offer = '', earlier: string[] = []): string[] {
   const problems: string[] = []
   const words = d.body.split(/\s+/).filter(Boolean).length
   if (words < 40) problems.push(`too short (${words} words): 50-110 words`)
@@ -140,11 +176,13 @@ export function checkPost(d: { title: string; body: string }, sender: string, gr
   if (names.length) problems.push(`invents names the sender did not give (${names.join(', ')}): leave every name out`)
   // it6 12-24: every post opened with a heating, colds or holiday tip
   const trade = tradeWords(sender)
-  const opening = d.body
-    .replace(/^\s*(?:всем привет|привет(?:ствую)?(?: всем)?|здравствуйте|добрый (?:день|вечер)|hello everyone|hi (?:all|everyone)|hello)[^.\n]*[.\n]\s*/i, '')
-    .split(/(?<=[.?])\s+/)[0]
+  const opening = postOpening(d.body)
   const openStems = new Set((opening.match(/[\p{L}-]{4,}/gu) ?? []).map((w) => w.toLowerCase().replace(/ё/g, 'е').slice(0, 5)))
   if (trade.length && !trade.some((w) => openStems.has(w))) problems.push(`the first lines are not about the sender's trade: open with a practical tip about ${trade.slice(0, 4).join(', ')}`)
+  const same = earlier.find((b) => repeated(`${postOpening(b)}\n${opening}`) !== undefined)
+  if (same) problems.push(`opens with the tip the post for another group gave («${postOpening(same).slice(0, 80)}»): give a different tip`)
+  const other = senderAsOther(d.body, sender, `${group.name} ${group.location ?? ''}`)
+  if (other) problems.push(`writes of the sender as someone else («${other.slice(0, 60)}»): the sender writes the post, so write «я» (or «мы»), and their name once at most`)
   if (GREETING_TITLE.test(d.title.trim())) problems.push('the title is a greeting: name the tip or the offer')
   // it9 12-25 ru-atelier-district-posts: «Буду с удовольствием помочь»
   if (/(?<![\p{L}])буду\s+(?:[\p{L}]+\s+){0,2}?помочь(?![\p{L}])/iu.test(d.body)) problems.push('«буду … помочь» is not Russian: write «с удовольствием помогу»')

@@ -149,10 +149,10 @@ async function inquiry(deps: TaskWriterDeps, run: Run, lead: Lead, page: string)
   return { channel: email ? 'email' : 'message', to: email ?? other ?? lead.url, subject: r.d.subject, body: r.d.body.replace(/\{\{signature\}\}/g, '').trim(), hook: r.d.hook, problems: r.problems.length ? r.problems : undefined }
 }
 
-async function post(deps: TaskWriterDeps, run: Run, lead: Lead): Promise<Lead['message'] | null> {
+async function post(deps: TaskWriterDeps, run: Run, lead: Lead, earlier: string[] = []): Promise<Lead['message'] | null> {
   const language = languageOf(run.brief.description)
   const sender = senderText(run.brief.description)
-  const r = await draft(deps, postPrompt(sender, lead, language), (d) => [...checkPost(d, sender, lead, run.profile?.offer ?? ''), ...teamVoice(d.body, sender)])
+  const r = await draft(deps, postPrompt(sender, lead, language, earlier), (d) => [...checkPost(d, sender, lead, run.profile?.offer ?? '', earlier), ...teamVoice(d.body, sender)])
   if (!r) return r === null ? null : undefined
   const ru = language === 'Russian' || language === 'Ukrainian'
   const body = `${r.d.body.trim()}\n\n${contactLine(sender, ru)}`
@@ -353,6 +353,8 @@ export async function writeTaskMessages(deps: TaskWriterDeps, run: Run, store: L
   // a group by its whole name ("Подслушано Мотовилиха" is not "Подслушано Пермь"), an organisation by orgKey
   const keyOf = (l: Lead) => (l.kind === 'group' ? `group:${shortName(l.name).toLowerCase().replace(/\s+/g, ' ').trim()}` : orgKey(l.name, areas))
   const done = new Map(leads.filter((l) => l.message).map((l) => [keyOf(l), l.name] as const))
+  // the posts already written, so the next group gets another tip (it12 12-27)
+  const earlier = leads.filter((l) => l.message?.channel === 'post').map((l) => l.message!.body)
   let written = 0
   let dropped = 0
   for (const lead of todo) {
@@ -369,7 +371,7 @@ export async function writeTaskMessages(deps: TaskWriterDeps, run: Run, store: L
     const page = deps.page?.(lead.url) ?? lead.excerpt ?? ''
     try {
       const message =
-        run.brief.mode === 'find' ? await inquiry(deps, run, lead, page) : lead.kind === 'group' ? await post(deps, run, lead) : await letter(deps, run, lead, page)
+        run.brief.mode === 'find' ? await inquiry(deps, run, lead, page) : lead.kind === 'group' ? await post(deps, run, lead, earlier) : await letter(deps, run, lead, page)
       if (message === null) {
         dropped++
         log(`${lead.kind === 'group' ? 'post' : 'message'} to ${lead.name} not kept: it kept inventing names`)
@@ -377,6 +379,7 @@ export async function writeTaskMessages(deps: TaskWriterDeps, run: Run, store: L
       }
       if (!message) continue
       await store.putLead({ ...lead, message })
+      if (message.channel === 'post') earlier.push(message.body)
       if (key) done.set(key, lead.name)
       written++
       log(`wrote a ${lead.kind === 'group' ? 'post' : 'message'} to ${lead.name} (from ${lead.url})`)

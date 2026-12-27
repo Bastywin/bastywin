@@ -287,11 +287,18 @@ function asWritten(x: unknown): Written {
 }
 
 /** Writes one lead's message: write, check, rewrite once if needed, keep the better one. */
-export async function writeOne(deps: Pick<WriterDeps, 'llm' | 'now' | 'readSite' | 'examples'>, job: DraftJob, profile: Profile | undefined, lead: Lead, signal?: AbortSignal): Promise<Draft | undefined> {
+export async function writeOne(
+  deps: Pick<WriterDeps, 'llm' | 'now' | 'readSite' | 'examples'>,
+  job: DraftJob,
+  profile: Profile | undefined,
+  lead: Lead,
+  signal?: AbortSignal,
+  earlier: string[] = []
+): Promise<Draft | undefined> {
   const channel = channelFor(lead, job.settings.channel)
   if (!channel) return undefined
   // a group gets a post to all its members, never a reply to one post on its page (it7 12-25)
-  if (channel === 'post') return writePost(deps, job, profile, lead, signal)
+  if (channel === 'post') return writePost(deps, job, profile, lead, signal, earlier)
   // a business is written to from its own site (About, services, news), the way a person would read it first;
   // people and groups from their own post or group page, which the search kept
   const site = lead.kind === 'business' && deps.readSite && /^https?:/.test(lead.url) ? await deps.readSite(lead.url).catch(() => undefined) : undefined
@@ -350,11 +357,11 @@ export function cardSender(card: SalesCard, profile: Profile | undefined, note =
  * A group's post, as the task writer writes it (sales/posts.ts): a tip from the sender's trade, who the sender is,
  * how to reach them; rewritten at most twice; one that still invents a name is not kept.
  */
-async function writePost(deps: Pick<WriterDeps, 'llm' | 'now'>, job: DraftJob, profile: Profile | undefined, lead: Lead, signal?: AbortSignal): Promise<Draft | undefined> {
+async function writePost(deps: Pick<WriterDeps, 'llm' | 'now'>, job: DraftJob, profile: Profile | undefined, lead: Lead, signal?: AbortSignal, earlier: string[] = []): Promise<Draft | undefined> {
   const language = languageOf(`${lead.excerpt ?? ''} ${lead.what}`, job.settings.language)
   const sender = cardSender(job.card, profile, job.settings.note)
-  const prompt = postPrompt(sender, lead, language)
-  const check = (d: Written) => checkPost(d, sender, lead)
+  const prompt = postPrompt(sender, lead, language, earlier)
+  const check = (d: Written) => checkPost(d, sender, lead, '', earlier)
   let best = asWritten(
     await deps.llm(prompt, signal).catch((e) => {
       if (signal?.aborted) throw e
@@ -412,7 +419,10 @@ export class DraftRunner {
         continue
       }
       const run = await this.deps.run(job.runId)
-      const done = new Set((await this.deps.store.drafts(job.id)).map((d) => d.leadKey))
+      const drafts = await this.deps.store.drafts(job.id)
+      const done = new Set(drafts.map((d) => d.leadKey))
+      // the posts already written, so the next group gets another tip (it12 12-27)
+      const earlier = drafts.filter((d) => d.channel === 'post' && d.body).map((d) => d.body)
       const all = leadsToWrite(await this.deps.leads(job.runId), job.settings)
       const target = job.settings.count > 0 ? Math.min(job.settings.count, all.length) : all.length
       const next = all.find((l) => !done.has(l.key))
@@ -428,7 +438,7 @@ export class DraftRunner {
       }
       if (job.status !== 'writing') await this.deps.store.putJob({ ...job, status: 'writing' })
       try {
-        const d = await writeOne(this.deps, job, run?.profile, next, signal)
+        const d = await writeOne(this.deps, job, run?.profile, next, signal, earlier)
         if (d) await this.deps.store.putDraft(d)
         else await this.deps.store.putDraft(skipped(job, next, this.deps.now()))
       } catch (e) {

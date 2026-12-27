@@ -4,7 +4,7 @@ import { newRun } from '../agents/leads/pipeline'
 import type { Prompt } from '../agents/leads/prompts'
 import type { Lead } from '../agents/leads/types'
 import { askedWriting, checkLetter, teamVoice, voiceNote, writeTaskMessages } from './taskMessages'
-import { checkPost, foreignWords, offerTwice } from './posts'
+import { checkPost, foreignWords, offerTwice, postPrompt, senderAsOther } from './posts'
 
 describe('messages a task asks for', () => {
   it('knows when messages or posts are asked for, and how many', () => {
@@ -143,6 +143,7 @@ describe('posts and letters say only what the person gave (it4 12-24: «ател
     ])
       await store.putLead(l)
     const clean = 'Совет родителям: десять минут английских мультфильмов в день помогают ребёнку привыкнуть к звучанию языка. Я репетитор по английскому для детей в Ростове-на-Дону, занимаюсь с младшими и средними школьниками, на занятиях много разговора и игр. Если хотите попробовать, подберём удобное время и начнём с короткого знакомства.'
+    const clean2 = 'Новые английские слова ребёнок лучше запомнит, если вечером называть ими предметы на кухне, по пять в день. Я репетитор по английскому для детей в Ростове-на-Дону, занимаюсь с младшими и средними школьниками, на занятиях много разговора и игр. Если хотите попробовать, подберём удобное время и начнём с короткого знакомства.'
     const prompts: Prompt[] = []
     const llm = async (p: Prompt) => {
       prompts.push(p)
@@ -150,6 +151,8 @@ describe('posts and letters say only what the person gave (it4 12-24: «ател
       const rewrite = p.user.includes('YOUR FIRST VERSION')
       if (group.startsWith('Мамы')) return { title: 'Английский для детей', body: `${clean} Я Ольга.` }
       if (group.startsWith('МамаЧат') && !rewrite) return { title: 'Английский для детей', body: `Я Ольга. ${clean}` }
+      // told the tips other groups got, it gives another (it12 12-27)
+      if (p.user.includes('Posts for other groups')) return { title: 'Английский для детей', body: clean2 }
       return { title: 'Английский для детей', body: clean }
     }
     const lines: string[] = []
@@ -162,7 +165,7 @@ describe('posts and letters say only what the person gave (it4 12-24: «ател
     expect(msg('Подслушано Ростов-на-Дону')?.channel).toBe('post')
     // the way to reach the sender is written by code (it6: "связаться со мной по адресу [имя]")
     expect(msg('Подслушано Ростов-на-Дону')!.body).toMatch(/\n\nПишите в личные сообщения или звоните: \[телефон\]\.$/)
-    expect(msg('Подслушано Ростов-на-Дону')!.problems).toBeUndefined()
+    expect(msg('Подслушано Ростов-на-Дону')!.problems, JSON.stringify(msg('Подслушано Ростов-на-Дону'))).toBeUndefined()
     expect(msg('Мамы Ростова На Дону')).toBeUndefined()
     expect(msg('Школа №86')).toBeUndefined()
     expect(msg('Telegram: Launch @rostov_bot')).toBeUndefined()
@@ -319,5 +322,32 @@ describe('a Russian post or letter with English words or «я сам» (it11 12-
     expect(foreignWords('Ребёнку можно включить мультфильмы на YouTube, а записаться удобно через whatsapp или telegram — это просто и удобно для всех родителей.', '')).toEqual([])
     const letter = 'Здравствуйте. Вижу, что вы продаёте ткани в Мотовилихе. Мы делаем alterations и ремонт одежды рядом с вами.\n\nПорекомендуете нас своим покупателям?'
     expect(checkLetter(letter, 'У нас ателье в Перми, мы шьём и чиним', true, true).join(' ')).toMatch(/English words/)
+  })
+})
+
+describe('the sender writes the post, and each group gets its own tip (it12 12-27 ru-tutor-parent-posts)', () => {
+  const sender = 'Английский для детей 7–14 лет в Ростове-на-Дону, занятия онлайн и у меня дома. Занимаюсь через игры и разговор, без зубрёжки; первое занятие — знакомство. Ольга'
+  const g = { name: 'МамаЧат | Ростов-на-Дону', location: 'Ростов-на-Дону' } as Lead
+  it('flags «Ольга занимается…» and the name twice, keeps «Я Ольга,»', () => {
+    const third =
+      'Когда ребенок занят, попробуйте игровые элементы в онлайн-занятиях. Я занимаюсь английским для детей 7–14 лет онлайн и работаю через разговор и игры, без зубрежки. Ольга занимается преподаванием через игры и разговор, первое занятие посвящено знакомству.'
+    expect(senderAsOther(third, sender, g.name)).toMatch(/^Ольга занимается/)
+    expect(checkPost({ title: 'Игры на занятиях английским', body: third }, sender, g).join(' | ')).toContain('writes of the sender as someone else')
+    const twice = 'Игры помогают запоминать английские слова без зубрёжки. Ольга, онлайн и у себя дома. Пишите, Ольга.'
+    expect(senderAsOther(twice, sender, g.name)).toBe('Ольга … Ольга')
+    const good =
+      'Английские слова лучше запоминаются в игре: назовите вместе с ребёнком предметы на кухне по-английски. Я Ольга, занимаюсь английским с детьми 7–14 лет онлайн и у себя дома, через игры и разговор, без зубрёжки.'
+    expect(senderAsOther(good, sender, g.name)).toBeUndefined()
+    expect(senderAsOther('Olga teaches English to kids online. I help with homework too.', 'English for kids. Olga', '')).toMatch(/^Olga teaches/)
+    expect(senderAsOther('Ростов-на-Дону живёт своей жизнью, а дети учат английский.', sender, '')).toBeUndefined()
+  })
+  it('gives the writer the tips other groups got, and flags the same tip again', () => {
+    const first = 'Если ребенок устал от учебников, предложите ему игру со словами: назовите предметы в комнате по-английски. Я Ольга, занимаюсь английским с детьми.'
+    const p = postPrompt(sender, g, 'Russian', [first])
+    expect(p.user).toContain('Posts for other groups already open with these tips')
+    expect(p.user).toContain('предложите ему игру со словами')
+    expect(postPrompt(sender, g, 'Russian').user).not.toContain('Posts for other groups')
+    const again = 'Если ребенок устал от учебников, предложите ему игру со словами по-английски. Я Ольга, занимаюсь английским онлайн и у себя дома, через игры и разговор.'
+    expect(checkPost({ title: 'Игра со словами', body: again }, sender, g, '', [first]).join(' | ')).toContain('opens with the tip the post for another group gave')
   })
 })
