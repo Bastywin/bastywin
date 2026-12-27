@@ -1535,11 +1535,16 @@ export class LeadRunner {
     }
     const key = `${postKey(c.url)}#${asker.toLowerCase()}`
     if (await this.deps.store.getLead(this.runId, key)) return
-    const place = `${location} ${text.slice(0, 2000)}`.toLowerCase()
-    const inArea = [...run.profile!.areas, run.brief.area ?? ''].some((a) => a.split(',')[0].trim().length > 2 && namesPlace(place, a))
+    // the page names the place, not the model's answer: it echoes the search (it12 12-27 ru-nails-clients: nata_lee
+    // asking for a manicure on mom.life, a nationwide app, became «Ищут: nata_lee (Самара)» at 100; her post names no town)
+    const place = `${c.title} ${c.url} ${text.slice(0, 2000)}`.toLowerCase()
+    const areas = [...run.profile!.areas, run.brief.area ?? ''].filter((a) => a.split(',')[0].trim().length > 2)
+    const inArea = !areas.length || areas.some((a) => namesPlace(place, a)) || textInArea(place, areas.map((a) => a.toLowerCase()))
     const reachable = contacts.some((x) => x.type === 'email' || x.type === 'phone')
-    // they said they need it: that is the reason to write now
-    const fit = Math.min(100, intentScore + (inArea ? 10 : 0) + (reachable ? 5 : 0)) - (age === 1 ? 15 : 0)
+    const local = servesPrivatePeople(run.profile!) || run.profile!.buyerKind === 'person'
+    // they said they need it: that is the reason to write now; somewhere not named, a local service's asker comes after
+    const fit = Math.min(100, intentScore + (inArea ? 10 : 0) + (reachable ? 5 : 0)) - (age === 1 ? 15 : 0) - (local && !inArea ? 25 : 0)
+    if (!inArea) location = ''
     await this.deps.store.putLead({
       key,
       runId: this.runId,
