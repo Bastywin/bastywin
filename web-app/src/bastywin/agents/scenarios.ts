@@ -473,6 +473,24 @@ export const SCENARIOS: Scenario[] = [
     ...CLIENTS,
   },
   {
+    // owner 12-27 08:59 CET (Telegram voice): «give me an answer on mathematics teacher in Minsk Belarus … I want to
+    // see if it's good». Belarus sites refuse Tor: run with BW_DIRECT=1 (direct when a site refuses)
+    id: 'ru-math-tutor-minsk',
+    template: 'leads',
+    lang: 'ru',
+    kind: 'leads',
+    request: 'Я репетитор по математике в Минске. Найди мне учеников.',
+    profileShows: 'математик|репетитор|ученик|math|tutor',
+    expect: { minResults: 10, minUseful: 5, minStrong: 3, contactShare: 0.3 },
+    good:
+      'Places in Minsk where pupils and their parents can be reached, each with a link: parents\' and school chats and ' +
+      'groups (Telegram, VK, Viber), parents or pupils asking for a maths tutor (posts, forums, kufar/onliner-type ads), ' +
+      'partners that would send pupils (children\'s centres without a maths teacher, schools, ЦТ/ЦЭ preparation without ' +
+      'maths), and where tutors list themselves (repetitors.info, profi-type boards). Other maths tutors and courses are ' +
+      'not clients.',
+    ...CLIENTS,
+  },
+  {
     id: 'ru-tutor-students',
     template: 'leads',
     lang: 'ru',
