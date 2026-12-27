@@ -3,7 +3,7 @@ import { advertises, asksForTrade, childAudience, redditAge, communityGroup, com
 import type { Profile } from './types'
 import { cleanProfile, namesPlace, partnerName, textInArea } from './places'
 import { seedQueries } from './prompts'
-import { answerPlace, categoryTitle, elsewherePage, notFound, otherCountry, searchResults, entryName, firmWords, handleOf, isBot, namedCommunity, namesDomain, sameTown, sameWords, townInName } from './pipeline'
+import { answerPlace, categoryTitle, elsewherePage, looksLikeList, notFound, otherCountry, searchResults, entryName, firmWords, handleOf, isBot, namedCommunity, namesDomain, sameTown, sameWords, townInName } from './pipeline'
 
 const base = (p: Partial<Profile>): Profile => ({
   offer: '',
@@ -511,5 +511,15 @@ describe('a US county is another country for Leeds, UK (it12 12-27: Transparency
     expect(otherCountry('Maidstone, Kent County Council', ['Leeds, UK'])).toBe(false)
     expect(otherCountry('Durham, County Durham', ['Leeds, UK'])).toBe(false)
     expect(otherCountry('Leeds, West Yorkshire', ['Leeds, UK'])).toBe(false)
+  })
+})
+
+describe('a ranking by its address is a list (it12 12-27: allrightleeds.co.uk/top-property-management-leeds/ as a firm)', () => {
+  it('reads top-/best- in the path', () => {
+    const hit = (title: string, url: string) => ({ title, url, snippet: '' }) as Parameters<typeof looksLikeList>[0]
+    expect(looksLikeList(hit('All Right Leeds', 'https://www.allrightleeds.co.uk/top-property-management-leeds/'))).toBe(true)
+    expect(looksLikeList(hit('Agencies', 'https://example.ru/luchshie-agentstva-kazani/'))).toBe(true)
+    expect(looksLikeList(hit('Premier', 'https://www.premierestateslimited.com/property-management-in-leeds/'))).toBe(false)
+    expect(looksLikeList(hit('Topaz Lettings', 'https://topazlettings.co.uk/'))).toBe(false)
   })
 })

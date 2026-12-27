@@ -426,7 +426,17 @@ const LIST_TITLE =
   /\b(?:top|best|list|lists|directory|directories|guide|members?|exhibitors?|rankings?|openings|new\s+(?!york|jersey|mexico|orleans|delhi|zealand|hampshire|england|haven|brunswick)\w+\s+(?:in|to)|where to|places to)\b|\b\d{1,3}\s+(?:best|top|new|great|popular|must)\b|(?:^|\s)(?:топ|лучшие|лучших|список|каталог|рейтинг|справочник|участники|новые)(?:\s|$|-)/i
 
 export function looksLikeList(hit: Hit): boolean {
-  return LIST_TITLE.test(hit.title)
+  return LIST_TITLE.test(hit.title) || LIST_PATH.test(pathOf(hit.url))
+}
+// a ranking in the address when the title does not say it (it12 12-27: allrightleeds.co.uk/top-property-management-leeds/,
+// a blog's ranking of letting agents, became the firm «All Right Leeds» and got a letter)
+const LIST_PATH = /\/(?:the-)?(?:top|best|luchsh\w*|reyting|rejting)(?:-\d+)?-[a-z]/i
+const pathOf = (url: string) => {
+  try {
+    return new URL(url).pathname
+  } catch {
+    return ''
+  }
 }
 
 /** Results whose title says they sell what we sell. */
