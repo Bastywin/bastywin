@@ -290,7 +290,8 @@ export function askedCurrency(text: string, country: ShopCountry): string {
 }
 
 /** Words that name the same thing in titles ("bicycle" for "bike"); the asked word's stem -> what also counts. */
-const SAME_THING: Record<string, string[]> = { bike: ['bicycle', 'cycle'], bikes: ['bicycle', 'cycle'], bicycle: ['bike'], велосип: ['велик'] }
+// (it12 12-27 en-bike-week: «Kona Lanai 26in Wheels Grey Hardtail Adult MTB» was "no bike in the title")
+const SAME_THING: Record<string, string[]> = { bike: ['bicycle', 'cycle', 'mtb', 'bmx'], bikes: ['bicycle', 'cycle', 'mtb', 'bmx'], bicycle: ['bike', 'mtb', 'bmx'], велосип: ['велик'] }
 
 // (it7 12-25 en-bike-week: «Retrospec Remi Adult Bike Helmet» passed for "adult bike") an accessory named right after
 // the thing ("Bike Helmet", "bike lock") or before it in Russian («Шлем велосипедный»); the thing "with" one is kept
@@ -298,6 +299,7 @@ const ACCESSORY_EN =
   /^(helmets?|locks?|pumps?|lights?|lamps?|bells?|racks?|baskets?|saddles?|seats?|pedals?|tyres?|tires?|tubes?|chains?|mudguards?|fenders?|kickstands?|stands?|bags?|panniers?|covers?|carriers?|trailers?|computers?|mounts?|holders?|gloves|shorts|jerseys?|bottles?|cages?|grips?|brakes?|derailleurs?|cassettes?|cranks?|trainers?|tools?|repair|parts?|accessor\p{L}*)$/iu
 const ACCESSORY_RU =
   /(?<!\p{L})(шлем\p{L}*|замок|замки|насос\p{L}*|фонар\p{L}*|звон\p{L}*|багажник\p{L}*|корзин\p{L}*|седл\p{L}*|сидень\p{L}*|педал\p{L}*|покрышк\p{L}*|камер\p{L}*|цеп[ьи]\p{L}*|крыл\p{L}*|подножк\p{L}*|сумк\p{L}*|перчатк\p{L}*|фляг\p{L}*|тормоз\p{L}*|велокомпьютер\p{L}*|держател\p{L}*|станок|ремкомплект\p{L}*|аксессуар\p{L}*)(?!\p{L})/iu
+const WHOLE_BIKE = /(?<!\p{L})(?:hardtail|(?:full|front|dual|rear)\s+suspension|\d+\s*-?\s*(?:speeds?|spd|gears?)(?!\p{L}))/iu
 function accessoryOf(title: string, stem: string, asked: string): string | undefined {
   const t = title.toLowerCase().replace(/ё/g, 'е')
   if (/[а-я]/.test(stem)) {
@@ -309,6 +311,9 @@ function accessoryOf(title: string, stem: string, asked: string): string | undef
     if (acc.index < at || new RegExp(`(?<!\\p{L})${stem}\\p{L}*(н|ск)(ый|ая|ое|ые|ого|ую|ий|ой)(?!\\p{L})`, 'u').test(t)) return acc[0]
     return undefined
   }
+  // a whole bike's title names how it is built: its brakes are a feature («Kona Lanai 26in Wheels Grey Hardtail Adult
+  // MTB V-Brakes Front Suspension», it12 12-27)
+  if (/^(?:bike|bicycle|cycle|mtb|bmx)/.test(stem) && WHOLE_BIKE.test(t)) return undefined
   const words = t.split(/[^\p{L}\p{N}&+]+/u).filter(Boolean)
   for (let i = 0; i < words.length; i++) {
     if (!words[i].startsWith(stem)) continue
@@ -438,16 +443,23 @@ const GROWN_SMALL_WHEEL = /(?<!\p{L})(складн\p{L}*|folding|bmx|трюко�
 const SMALL = '(?:1[2-9]|2[0-2])(?:[.,]5)?'
 const WHEEL_INCH = new RegExp(`(?<![\\d.,:/x×-])(${SMALL})\\s*(?:"|″|”|''|ʺ|-?\\s?дюйм\\p{L}*|inch\\p{L}*|in(?!\\p{L}))`, 'iu')
 const FRAME_BEFORE = /(рам\p{L}*|frame|рост\p{L}*|размер\p{L}*)\s*[:\-]?\s*$/iu
+// the size of the frame said after it («19" Frame», «рама 17"»: it12 12-27, five adult bikes "a child's size")
+const FRAME_AFTER = /^\s*(?:"|″|”|''|ʺ|-?\s?дюйм\p{L}*|inch\p{L}*|in(?!\p{L}))?\s*(?:frame|рам\p{L}*)/iu
+// a grown-up's wheel in the same title («26" wheels», «29er», «700c»): the small number is the frame
+const GROWN_WHEEL = /(?<![\d.,])(?:2[4-9](?:[.,]5)?\s*(?:"|″|”|''|ʺ|-?\s?дюйм\p{L}*|inch\p{L}*|in(?!\p{L})|er(?!\p{L}))|700\s?c|650\s?b)/iu
 const WHEEL_BARE = new RegExp(
-  `(?<!\\p{L})(?:велосипед\\p{L}*|кол[её]с\\p{L}*|wheels?)\\s+(${SMALL})(?![\\d.,:/x×]|\\s*(?:скорост|ск(?!\\p{L})|sp(?:eed)?|передач|кг|kg|см|cm|мм|mm|л(?!\\p{L})|г(?!\\p{L})|года?|шт))|(?<![\\d.,:/x×-])(${SMALL})\\s*кол[её]с`,
+  `(?<!\\p{L})(?:велосипед\\p{L}*|кол[её]с\\p{L}*|wheels?)\\s+(${SMALL})(?![\\d.,:/x×]|\\s*(?:скорост|ск(?!\\p{L})|sp(?:eed)?|gears?|передач|кг|kg|см|cm|мм|mm|л(?!\\p{L})|г(?!\\p{L})|года?|шт))|(?<![\\d.,:/x×-])(${SMALL})\\s*кол[её]с`,
   'iu',
 )
 /** The wheel size in a bicycle's title when it is a child's or a teen's ("20\"", «Велосипед 20», «колёса 16»), else undefined. */
 export function childWheel(title: string): string | undefined {
-  if (!BIKE.test(title) || GROWN_SMALL_WHEEL.test(title)) return undefined
+  if (!BIKE.test(title) || GROWN_SMALL_WHEEL.test(title) || GROWN_WHEEL.test(title)) return undefined
+  // a title that says a grown-up's and no child's: a bare small number is its frame («20inch Mens Adult Mountain Bike»)
+  const grown = ADULT_SAID.test(title) && !CHILD_SAID.test(title)
   for (const m of title.matchAll(new RegExp(WHEEL_INCH.source, 'giu'))) {
-    if (!FRAME_BEFORE.test(title.slice(0, m.index))) return m[1]
+    if (!grown && !FRAME_BEFORE.test(title.slice(0, m.index)) && !FRAME_AFTER.test(title.slice(m.index! + m[0].length))) return m[1]
   }
+  if (grown) return undefined
   const b = WHEEL_BARE.exec(title)
   return b ? (b[1] ?? b[2]) : undefined
 }
@@ -537,7 +549,8 @@ export function notTheThing(l: Listing, q: BuyQuery): string | undefined {
   const junk = JUNK.exec(title)
   if (junk && !asked.includes(junk[0].toLowerCase().trim())) return `an accessory or part ("${junk[0].trim()}"), not the thing`
   const first = words.find((w) => !/^\d+$/.test(w))
-  if (first && forThe(title, first) && !/(?<!\p{L})(for|для)\s/u.test(asked)) return 'an accessory for it, not the thing'
+  // the thing by another name too ("V-Brakes for MTB")
+  if (first && [first, ...(SAME_THING[first] ?? [])].some((w) => forThe(title, w)) && !/(?<!\p{L})(for|для)\s/u.test(asked)) return 'an accessory for it, not the thing'
   const acc = first ? accessoryOf(title, first, asked) ?? (SAME_THING[first] ?? []).map((x) => accessoryOf(title, x, asked)).find(Boolean) : undefined
   if (acc) return `an accessory or part ("${acc}"), not the thing`
   const firstForm = first ? q.product.toLowerCase().replace(/ё/g, 'е').split(/[^\p{L}\p{N}]+/u).find((w) => w && stem(w) === first) : undefined
