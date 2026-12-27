@@ -136,6 +136,21 @@ export function townInName(name: string): string | undefined {
   return name.match(/(?:^|[\s,(«"])(?:г\.|гор\.|города?)\s?([А-ЯЁ][а-яё]+(?:-[А-ЯЁа-яё][а-яё]+)*)/u)?.[1]
 }
 
+/**
+ * A group's name as the card shows it: its title without the site's part ("Leeds Mums | Facebook" -> "Leeds Mums"),
+ * r/<name> for a subreddit, and a Telegram page's "Telegram: View @mama_rnd" as "@mama_rnd" (landing shots 12-27).
+ */
+export function groupName(title: string, url: string): string {
+  const sub = url.match(/reddit\.com\/r\/([A-Za-z0-9_]+)/i)
+  if (sub) return `r/${sub[1]}`
+  const name = title
+    .replace(/^Telegram:\s*(?:View|Contact|Join|Launch)\s+/i, '')
+    .replace(/\s*[|\-–—]\s*(Facebook|Reddit|LinkedIn|Telegram|Meetup|VK|ВКонтакте)\b.*$/i, '')
+    .replace(/^Reddit - Dive into anything$/i, '')
+    .trim()
+  return name || title
+}
+
 /** A Telegram bot: t.me/<name>bot, or "Telegram: Launch @<name>bot". */
 export function isBot(url: string, title = ''): boolean {
   return /(?:t\.me|telegram\.me)\/(?:s\/)?[A-Za-z0-9_]*bot\/?(?:[?#]|$)/i.test(url) || /@[A-Za-z0-9_]*bot\b/i.test(title)
@@ -1438,10 +1453,7 @@ export class LeadRunner {
       await this.log('info', `skipped group ${c.title.slice(0, 60)}: the same trade (rivals or its masters)`)
       return
     }
-    const sub = c.url.match(/reddit\.com\/r\/([A-Za-z0-9_]+)/i)
-    const name = sub
-      ? `r/${sub[1]}`
-      : c.title.replace(/\s*[|\-–—]\s*(Facebook|Reddit|LinkedIn|Telegram|Meetup|VK|ВКонтакте)\b.*$/i, '').replace(/^Reddit - Dive into anything$/i, '').trim() || c.title
+    const name = groupName(c.title, c.url)
     const inArea = this.namesArea(run, `${c.title} ${c.snippet} ${c.url}`)
     // a local service's group in another country, where its area is not named (it10 12-25: «Сиэтл | Объявления |
     // Seattle WA» and onliner.by's clothes forum among an atelier's Perm groups)

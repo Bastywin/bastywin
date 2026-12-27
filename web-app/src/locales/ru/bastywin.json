@@ -423,6 +423,11 @@
     "exportXlsx": "Сохранить Excel",
     "change": "Изменить",
     "showAll": "Показать все {{count}}",
+    "kind": {
+      "business": "Компания",
+      "person": "Человек",
+      "group": "Группа"
+    },
     "kinds": {
       "all": "Все",
       "business": "Компании",

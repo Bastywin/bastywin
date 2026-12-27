@@ -481,7 +481,7 @@ function LeadsTable({ leads, compact, find, since }: { leads: Lead[]; compact?: 
           <div key={l.key} className="rounded-lg border p-3 text-sm" data-testid="bw-lead">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <span className="mr-1.5 rounded bg-secondary px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-muted-foreground">{t(`bastywin:agents.kinds.${l.kind}`)}</span>
+                {!find && <span className="mr-1.5 rounded bg-secondary px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-muted-foreground">{t(`bastywin:agents.kind.${l.kind}`)}</span>}
                 <a
                   href={l.url}
                   className="font-semibold hover:underline"
