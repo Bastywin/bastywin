@@ -530,7 +530,8 @@ describe('how the trip is made (it6 12-24: a train with a плацкарт fare 
     expect(checkMode(air, 'rasp.yandex.ru: 130Х Москва — КазаньЭРДЦ1 Казанский вокзал1 Казань-Пасс. 7 минплацкарт: 1900 ₽')).toBe('no')
     expect(checkMode(air, 'rasp.yandex.ru: Москва — КазаньТранспортный Мир Центральный автовокзал Казань')).toBe('no')
     expect(checkMode(air, 'rasp.yandex.ru: Москва — КазаньТК АКМА Автостанция Котельники Казань14 ч 30 мин')).toBe('no')
-    expect(checkMode(air, 'Победа MOW → KZN 1 694 ₽')).toBe('unknown')
+    // an airline named is a plane (it12 12-27: left to the model, «Победа» rows were "not by plane")
+    expect(checkMode(air, 'Победа MOW → KZN 1 694 ₽')).toBe('yes')
     expect(checkMode({ cond: 'by plane', want: 'air' }, 'Frecciarossa FR 9525 Milano Centrale')).toBe('no')
     expect(checkMode({ cond: 'поездом', want: 'rail' }, 'Авиабилеты Москва — Казань, Аэрофлот')).toBe('no')
   })
@@ -544,7 +545,8 @@ describe('how the trip is made (it6 12-24: a train with a плацкарт fare 
     expect(checks.named ?? []).toEqual([])
     expect(withChecks(['самолёт', 'тип поездки: в одну сторону', '10 января'], checks, isDateCond)).toEqual(['самолётом', 'тип поездки: в одну сторону', '10 января'])
     expect(codeVerdict('самолётом', checks, isDateCond, ['', ''], [], '130Х Москва — Казань Казанский вокзал плацкарт')).toBe('no')
-    expect(codeVerdict('самолётом', checks, isDateCond, ['', ''], [], 'Победа 1 694 ₽')).toBeUndefined()
+    expect(codeVerdict('самолётом', checks, isDateCond, ['', ''], [], 'Победа 1 694 ₽')).toBe('yes')
+    expect(codeVerdict('самолётом', checks, isDateCond, ['', ''], [], 'Москва — Казань 1 694 ₽')).toBeUndefined()
   })
 })
 
@@ -844,5 +846,16 @@ describe('it12 12-27: a sort the request names, a part for the thing', () => {
     const d = 'Ищу велосипед очень дёшево: взрослый, можно б/у, в Нижнем Новгороде, до 7000 рублей.'
     expect(partName('Акб для электровелосипеда wenbox 1260WH', d)).toBe('Акб')
     expect(partName('Велосипед для взрослых Stels', d)).toBeUndefined()
+  })
+})
+
+describe('it12 12-27: an airline by its name flies', () => {
+  it('reads Победа, Nordwind, Smartavia as planes; a train is still a train', () => {
+    const m = requestMode('Нужно купить билет на самолёт Москва — Казань на 10 января, в одну сторону')!
+    expect(checkMode(m, 'Победа')).toBe('yes')
+    expect(checkMode(m, 'Nordwind 1 487 ₽')).toBe('yes')
+    expect(checkMode(m, 'Smartavia, прямой')).toBe('yes')
+    expect(checkMode(m, 'Поезд 002М «Россия», плацкарт')).toBe('no')
+    expect(checkMode(m, 'ул. Победы, 5')).toBe('unknown')
   })
 })

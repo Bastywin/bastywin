@@ -952,6 +952,10 @@ const RAIL_ASK = /(?<![\p{L}])(?:поезд(?!к)\p{L}*|ж\/д|жд|электр
 const BUS_ASK = /(?<![\p{L}])(?:автобус\p{L}*|bus(?:es)?)(?![\p{L}])/iu
 const AIR_SAYS =
   /(?<![\p{L}])(?:самол[её]т\p{L}*|авиа\p{L}*|аэропорт\p{L}*|аэрофлот\p{L}*|boeing|airbus|суперджет\p{L}*|superjet|sukhoi|сухой|embraer|bombardier|flights?|airlines?|airways|airports?|planes?|шереметьев\p{L}*|домодедов\p{L}*|внуков\p{L}*|пулков\p{L}*)(?![\p{L}])/iu
+// an airline by its name (it12 12-27 ru-tickets-watch: airports.ru's «Победа», «Nordwind», «Smartavia» rows were "not
+// by plane", the small model's word); names that are also places or words («Россия», «Сибирь», «Ямал») are left out
+const AIR_CARRIER =
+  /(?<![\p{L}])(?:победа|pobeda|nordwind|нордвинд|nordstar|нордстар|smartavia|смартавиа|utair|ютэйр|ютейр|азимут|azimuth|s7(?:\s+airlines)?|red\s?wings|ред\s?вингс|икар|pegas\s?fly|пегас\s?флай|ryanair|wizz\s?air|easyjet|lufthansa|aegean|vueling|transavia|pegasus|air\s+serbia|air\s+montenegro|croatia\s+airlines|ita\s+airways|turkish\s+airlines|frontier|jetblue|spirit|delta|united|american\s+airlines)(?![\p{L}])/iu
 // a flight number ("DP 6843", "SU-1282", "U6 263"); a train's is digits and a letter ("130Х")
 const FLIGHT_NO = /(?<![\p{L}\p{N}])(?:[A-Z]{2}|[A-Z]\d|\d[A-Z])\s?-?\d{3,4}(?![\p{N}])/u
 // a schedule's rows run words together ("минплацкарт", "КазаньАэрофлот"): the words no other one contains are found inside
@@ -986,7 +990,7 @@ export function checkMode(m: Mode, text: string): Verdict {
   const rail = RAIL_SAYS.test(text)
   const bus = BUS_SAYS.test(text)
   const sea = SEA_SAYS.test(text)
-  const air = AIR_SAYS.test(text) || (!rail && !bus && !sea && FLIGHT_NO.test(text))
+  const air = AIR_SAYS.test(text) || (!rail && !bus && !sea && (AIR_CARRIER.test(text) || FLIGHT_NO.test(text)))
   if ({ air, rail, bus }[m.want]) return 'yes'
   return air || rail || bus || sea ? 'no' : 'unknown'
 }

@@ -1219,7 +1219,9 @@ export class FindRunner {
       const back =
         p.resultKind === 'offer' && (isBack(p.checks, [about]) || (Boolean(trip) && checkTrip(trip!, about) === 'unknown' && isBack(p.checks, [coded || pageAbout])))
       const checks = back ? backChecks(p.checks) : p.checks
-      if (trip && checkTrip(checks!.trip!, about) === 'no') {
+      // the entry's own name decides too: the location the model gave may be the page's route (it12 12-27: «Спецпредложение
+      // Москва — Саранск» at 685 ₽ with the location «Москва — Казань» listed among Moscow-Kazan fares)
+      if (trip && (checkTrip(checks!.trip!, about) === 'no' || checkTrip(checks!.trip!, name) === 'no')) {
         otherRoute++
         continue
       }
