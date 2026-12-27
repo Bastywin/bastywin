@@ -236,8 +236,17 @@ const BUY = /\b(?:buy|buying|purchase|for sale)\b|\b(?:under|below|up to)\s*[$�
  * planned as one.
  */
 const CHEAPEST = /\b(?:cheapest|lowest price|best price)\b|дешевле\s+всего|где\s+(?:по)?дешевле|сам(?:ый|ая|ое|ые|ого|ую)\s+(?:деш[её]в|недорог|низк)|лучш[а-яё]*\s+цен/i
+/**
+ * A price limit written in words: "under 15000 dollars", "below 12k euros", "до 60 000 рублей", "до 1,5 млн руб"
+ * (12-27 Forta live test: "a used Toyota RAV4 under 15000 dollars in Denver" was not a purchase, so the car itself
+ * was no condition and a Subaru, a Jeep and a $40 dealer fee "met every condition"). A rate is no purchase ("a
+ * tutor up to 2000 roubles an hour").
+ */
+const PRICE_LIMIT =
+  /(?:\b(?:under|below|up to|less than|no more than|max(?:imum)?|within)\s+(?:[$€£]\s?)?\d[\d,.\s]*(?:k|thousand|grand)?\s*(?:dollars?|bucks|euros?|pounds?|usd|eur|gbp)\b|(?:^|[^а-яё])(?:до|дешевле|не дороже|меньше|в пределах)\s+\d[\d\s.,]*\s*(?:(?:тыс|млн|миллион)[а-яё.]*\s*)?(?:руб|₽|доллар|долл|евро|\$|€|тенге|₸))(?![^.!?\n]{0,16}(?:\bper\b|\ban? (?:hour|month|lesson|night)|\/\s?(?:hr|h|mo|час|мес)|в час|в месяц|за (?:час|урок|занятие|ночь|сутки)))/i
+
 export function wantsToBuy(description: string): boolean {
-  return BUY.test(description) || (CHEAPEST.test(description) && !requestTrip(description))
+  return BUY.test(description) || PRICE_LIMIT.test(description) || (CHEAPEST.test(description) && !requestTrip(description))
 }
 
 const PRICE_MARK = /₽|руб|\$\s?\d|€\s?\d|\d\s?(?:€|usd|eur|тенге|₸)/g

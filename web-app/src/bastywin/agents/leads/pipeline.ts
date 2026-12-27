@@ -741,7 +741,7 @@ export class LeadRunner {
   }
 
   private async save(run: Run) {
-    await this.deps.store.putRun(run)
+    await this.deps.store.putRun(withPersonStatus(run, await this.deps.store.getRun(run.id)))
   }
 
   /** Step 1: the profile of who buys, from the brief (and the website when given). Leaves the run for review. */
@@ -1689,6 +1689,19 @@ export class LeadRunner {
 }
 
 /** A new run in the store, ready for `makeProfile`. */
+/**
+ * A step's copy of the run, saved: a stop or a pause the person made while the step worked wins over the copy's
+ * "running" (12-27 Forta live test: "стоп" answered "stopped 1", then "статус" said the search was still running,
+ * because the step in flight saved its copy afterwards and nothing ran it any more).
+ */
+export function withPersonStatus(copy: Run, stored: Run | undefined): Run {
+  if (copy.status === 'running' && stored && (stored.status === 'stopped' || stored.status === 'paused')) {
+    copy.status = stored.status
+    copy.note = stored.note
+  }
+  return copy
+}
+
 export function newRun(brief: Run['brief'], now: number): Run {
   return {
     id: id(),

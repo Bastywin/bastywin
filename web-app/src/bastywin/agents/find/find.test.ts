@@ -466,6 +466,9 @@ describe('conditions a small model writes (task test set: a Bosch dishwasher sea
     expect(doubtfulNo('2019 or newer', '2016 Toyota RAV4 2019 model year review')).toBe(false)
     for (const r of ['Find me a used Toyota RAV4, 2019 or newer, under $22,000 near Denver', 'Хочу купить посудомоечную машину Bosch', 'Нужно купить билет на самолёт', 'iPhone 15 for sale in Austin']) expect(wantsToBuy(r), r).toBe(true)
     for (const r of ['Найди репетитора по математике до 2000 рублей в час', 'Find a licensed plumber in Denver', 'Найди поставщиков профессиональной косметики оптом', 'Каждый день ищи, как дешевле всего добраться из Москвы в Казань']) expect(wantsToBuy(r), r).toBe(false)
+    // 12-27 Forta live test: a price limit in words is a purchase too, a rate is not
+    for (const r of ['Find a used Toyota RAV4 under 15000 dollars in Denver, search for 15 minutes', 'used Honda Civic below 12k dollars', 'a sofa under 500 euros in Berlin', 'Найди ноутбук до 60 000 рублей', 'б/у Камри до 1,5 млн руб в Казани']) expect(wantsToBuy(r), r).toBe(true)
+    for (const r of ['Find an English tutor under 30 dollars per hour', 'Найди репетитора до 1500 рублей за занятие', 'a cleaner in Leeds under 20 pounds an hour']) expect(wantsToBuy(r), r).toBe(false)
     expect(doubtfulNo('в одну сторону', 'Победа летают ежедневно от 1 195 ₽')).toBe(true)
     expect(doubtfulNo('one-way', 'Delta: New York to Miami, round trip $140')).toBe(false)
     expect(doubtfulNo('в одну сторону', 'Аэрофлот туда и обратно от 9 800 ₽')).toBe(false)

@@ -12,6 +12,7 @@ import {
   plausibleName,
   SNIPPET_ONLY,
   urlKey,
+  withPersonStatus,
   type Deps,
   type Page,
 } from '../leads/pipeline'
@@ -330,7 +331,7 @@ export class FindRunner {
   }
 
   private async save(run: Run) {
-    await this.deps.store.putRun(run)
+    await this.deps.store.putRun(withPersonStatus(run, await this.deps.store.getRun(run.id)))
   }
 
   private ru(run: Run) {

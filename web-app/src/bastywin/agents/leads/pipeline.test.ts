@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { newRun, withPersonStatus } from './pipeline'
 import { authority, firmWords, foreignGroup, groupKey, groupName, profilePage, otherCountry, resumePage, groupShown, homePage, jobAd, notFound, opensPage, plausibleName, sameWords, sectionOfSite } from './pipeline'
 
 describe('a name that says the model found none (it7 12-25: a lead "N/A" from nhs.uk\'s common cold page)', () => {
@@ -161,3 +162,15 @@ describe('profilePage', () => {
   })
 })
 
+
+describe('a step saving its copy of the run', () => {
+  it("keeps the person's stop or pause made meanwhile (12-27: stopped from the phone, still 'running' after)", () => {
+    const copy = () => ({ ...newRun({ description: 'x', hours: 1, maxLeads: 0 }, 0), status: 'running' as const })
+    const stopped = { ...copy(), status: 'stopped' as const, note: 'by_you' }
+    expect(withPersonStatus(copy(), stopped)).toMatchObject({ status: 'stopped', note: 'by_you' })
+    expect(withPersonStatus(copy(), { ...copy(), status: 'paused' as const }).status).toBe('paused')
+    expect(withPersonStatus(copy(), copy()).status).toBe('running')
+    expect(withPersonStatus({ ...copy(), status: 'done' as const }, stopped).status).toBe('done')
+    expect(withPersonStatus(copy(), undefined).status).toBe('running')
+  })
+})
