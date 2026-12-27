@@ -4,7 +4,7 @@ import { newRun } from '../agents/leads/pipeline'
 import type { Prompt } from '../agents/leads/prompts'
 import type { Lead } from '../agents/leads/types'
 import { askedWriting, checkLetter, teamVoice, voiceNote, writeTaskMessages } from './taskMessages'
-import { offerTwice } from './posts'
+import { checkPost, foreignWords, offerTwice } from './posts'
 
 describe('messages a task asks for', () => {
   it('knows when messages or posts are asked for, and how many', () => {
@@ -301,5 +301,20 @@ describe('the sender\'s voice is said before writing (it10 12-25: «обрати
     expect(voiceNote('Пеку торты и капкейки дома в Туле', true)).toMatch(/без рода/)
     expect(voiceNote('Я мама двоих детей, шью на заказ', true)).toBe('')
     expect(voiceNote("I'm a handyman in Leeds", false)).toBe('')
+  })
+})
+
+describe('a Russian post or letter with English words or «я сам» (it11 12-25 atelier: «ремонту и alterations одежды»)', () => {
+  it('flags both, keeps names with a capital and the messengers', () => {
+    const sender = 'У меня ателье по ремонту одежды в Перми, в Мотовилихе'
+    const g = { name: 'Подслушано Мотовилиха', location: 'Пермь, Мотовилиха' } as Lead
+    const body =
+      'Если брюки стали длинными, их легко подшить за один день, а молнию на куртке можно заменить за час. Я сам занимаюсь ремонтом одежды в Мотовилихе: подшиваю, меняю молнии, делаю alterations по фигуре. Если нужно что-то подогнать, напишите в личные сообщения или в WhatsApp.'
+    const p = checkPost({ title: 'Подшить брюки за день', body }, sender, g).join(' | ')
+    expect(p).toMatch(/English words.*alterations/)
+    expect(p).toMatch(/gender/)
+    expect(foreignWords('Ребёнку можно включить мультфильмы на YouTube, а записаться удобно через whatsapp или telegram — это просто и удобно для всех родителей.', '')).toEqual([])
+    const letter = 'Здравствуйте. Вижу, что вы продаёте ткани в Мотовилихе. Мы делаем alterations и ремонт одежды рядом с вами.\n\nПорекомендуете нас своим покупателям?'
+    expect(checkLetter(letter, 'У нас ателье в Перми, мы шьём и чиним', true, true).join(' ')).toMatch(/English words/)
   })
 })

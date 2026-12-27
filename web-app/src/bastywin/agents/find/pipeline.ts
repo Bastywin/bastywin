@@ -73,6 +73,15 @@ export function searchPage(url: string): boolean {
     return false
   }
 }
+/** A site's own search or category page: a query in the link or "search" in its path. */
+export function searchLike(url: string): boolean {
+  try {
+    const u = new URL(url)
+    return /[?&](?:q|query|cat|search|text|k|keywords?)=/i.test(u.search) || /\/search(?:\/|$|\?)/i.test(u.pathname)
+  } catch {
+    return false
+  }
+}
 const NEVER = /(?:^|\.)(?:wikipedia\.org|wikimedia\.org|youtube\.com|google\.[a-z.]+|bing\.com|duckduckgo\.com|pinterest\.[a-z.]+|tiktok\.com)$/
 
 /** The facts in one line, for reading dates off them. */
@@ -81,6 +90,18 @@ const factLine = (facts: Array<{ label: string; value: string }>) => facts.map((
 /** A town as a key: its first word, so "Москва — Казань", "Москва – Казань" and "Москва, Казань" are one place. */
 export function townKey(location: string): string {
   return (location.toLowerCase().match(/[\p{L}\p{N}]{2,}/u) ?? [''])[0]
+}
+
+/**
+ * Two places written two ways are one when either names the other's town: a street address starts with its number
+ * (it11 12-25: one craigslist RAV4 at "4301 MORRISON RD DENVER CO 80219" and at "Denver, CO", listed twice).
+ */
+export function samePlace(a: string, b: string): boolean {
+  const words = (s: string) => (s.toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) ?? []).filter((w) => !/^\d+$/.test(w))
+  const wa = words(a)
+  const wb = words(b)
+  if (!wa.length || !wb.length || wa[0] === wb[0]) return true
+  return wa.includes(wb[0]) || wb.includes(wa[0])
 }
 
 /** The search for a business a list names without a site: its name, the thing looked for (unless the name says it), the town. */
@@ -1364,7 +1385,10 @@ export class FindRunner {
       location: r.location || existing?.location || '',
       fit: Math.max(r.fit, existing?.fit ?? 0),
       why: best?.why || r.why,
-      url: existing && existing.key.startsWith('list:') && !r.key.startsWith('list:') ? c.url : (existing?.url ?? c.url),
+      // the ad's own page before the search page it was first seen on (it11 12-25: one craigslist RAV4 kept with
+      // "/search/area/denver?cat=cta" after its "/view/d/…" ad came)
+      url:
+        existing && ((existing.key.startsWith('list:') && !r.key.startsWith('list:')) || (searchLike(existing.url) && !searchLike(c.url))) ? c.url : (existing?.url ?? c.url),
       contacts: mergeContacts(existing?.contacts ?? [], r.contacts),
       people: existing?.people ?? [],
       sources: [...new Set([...(existing?.sources ?? []), ...r.sources])],
@@ -1424,7 +1448,7 @@ export class FindRunner {
       if (price !== undefined && lp !== undefined && lp !== price && !sameFare(name, price, lp) && !sameUnit(facts, l.facts)) continue
       if (route) return l
       const lt = townKey(l.location)
-      if (!town || !lt || lt === town || (specific && (asked.has(town) || asked.has(lt)))) return l
+      if (!town || !lt || samePlace(location, l.location) || (specific && (asked.has(town) || asked.has(lt)))) return l
     }
     return undefined
   }

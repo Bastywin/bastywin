@@ -373,7 +373,13 @@ export function firmsDigest(p: Profile, results: Lead[], o: { ru: boolean; good:
   const fits = ok.filter((l) => l.fit >= o.good && !l.unknown?.length)
   // one that meets everything but scored low (no contact on its page) before one with a condition still open (it9
   // 12-25: "ACEITES DEL SUR COOSUR: shipments to the United States" at 54 was not shown, a fruit farm at 72 was)
-  const likely = ok.filter((l) => !fits.includes(l)).sort((a, b) => (a.unknown?.length ?? 0) - (b.unknown?.length ?? 0) || b.fit - a.fit)
+  // otherwise a firm's own page with a contact before a directory row with none (it11 12-25: three ensun.io rows at 53
+  // with no contact listed, Spain Oil at 84 and Acesur, Dcoop with e-mails left out, one condition fewer to confirm)
+  const worth = (l: Lead) =>
+    l.fit + (l.contacts.some((c) => c.type === 'email' || c.type === 'phone') ? 10 : 0) - 8 * (l.unknown?.length ?? 0) - (l.key.startsWith('list:') ? 10 : 0)
+  const likely = ok
+    .filter((l) => !fits.includes(l))
+    .sort((a, b) => Number(Boolean(a.unknown?.length)) - Number(Boolean(b.unknown?.length)) || worth(b) - worth(a))
   const line = (l: Lead, i: number) => {
     const facts = (l.facts ?? [])
       .filter((f) => f.value && !BARE.test(f.value.trim()) && !/price|cost|цен|стоим/i.test(f.label))

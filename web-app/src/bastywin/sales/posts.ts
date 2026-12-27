@@ -71,7 +71,22 @@ const TRADE_STOP = new Set(['котор', 'чтобы', 'хочу', 'нужно'
 const GREETING_TITLE = /^(?:добро пожаловать|привет|здравствуйте|всем привет|welcome|hello|hi\b|greetings)/i
 // a sender who writes as a team ("у нас небольшая компания", "we")
 export const WE = /(?<![\p{L}])(?:у нас|мы|наша|наш|нашей|our|we)(?![\p{L}])/iu
-export const GENDERED = /(?<![\p{L}])(?:буду\s+рад[аы]?|рад[аы]?\s+(?:помочь|познаком)|я\s+(?:готов[аы]?|рад[аы]?)|готов[аы]?\s+помочь)(?![\p{L}])/iu
+// «Я сам занимаюсь ремонтом одежды» (it11 12-25 ru-atelier-district-posts): a man's word for a sender not known to be one
+export const GENDERED = /(?<![\p{L}])(?:буду\s+рад[аы]?|рад[аы]?\s+(?:помочь|познаком)|я\s+(?:готов[аы]?|рад[аы]?|сам[аи]?)|готов[аы]?\s+помочь)(?![\p{L}])/iu
+
+/**
+ * An English word left in a Russian text, one the sender and the group never wrote: «услуги по ремонту и alterations
+ * одежды» (it11 12-25 ru-atelier-district-posts). A name written with a capital (YouTube) and the messengers stay.
+ */
+export function foreignWords(body: string, context: string): string[] {
+  const cyr = (body.match(/[а-яё]/giu) ?? []).length
+  const lat = (body.match(/[a-z]/gi) ?? []).length
+  if (cyr < 3 * lat || cyr < 40) return []
+  const known = new Set((context.toLowerCase().match(/[a-z][a-z'-]{3,}/g) ?? []))
+  const free = /^(?:whatsapp|telegram|viber|instagram|e-?mail|online|wi-?fi|max)$/
+  const out = (body.match(/(?<![\p{L}])[a-z][a-z'-]{3,}(?![\p{L}])/gu) ?? []).filter((w) => !known.has(w) && !free.test(w))
+  return [...new Set(out)].slice(0, 3)
+}
 export const GENDER_GIVEN = /(?<![\p{L}])(?:рад|рада|готов|готова|работал[а]?|сделал[а]?|сама|сам|мастерица|швея|няня|мама|папа)(?![\p{L}])/iu
 
 /** A post for a local group, to its members: one useful line from the trade, who the sender is; facts from the request only. */
@@ -135,6 +150,8 @@ export function checkPost(d: { title: string; body: string }, sender: string, gr
   if (/(?<![\p{L}])буду\s+(?:[\p{L}]+\s+){0,2}?помочь(?![\p{L}])/iu.test(d.body)) problems.push('«буду … помочь» is not Russian: write «с удовольствием помогу»')
   if (GENDERED.test(d.body) && !GENDER_GIVEN.test(sender)) problems.push("it says the sender's gender («рад», «готов»), which is not known: write «с удовольствием помогу», «пишите»")
   if (/\[(?:имя|телефон|адрес|name|phone|address)\]/i.test(d.body)) problems.push('it writes contact details: leave them out, the app adds them')
+  const latin = foreignWords(`${d.title}\n${d.body}`, `${sender}\n${group.name}`)
+  if (latin.length) problems.push(`English words in a Russian post (${latin.join(', ')}): write them in Russian`)
   return problems
 }
 

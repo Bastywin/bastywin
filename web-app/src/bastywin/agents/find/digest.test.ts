@@ -426,6 +426,24 @@ describe('firms: one that meets everything before one still to confirm (it9 12-2
   })
 })
 
+describe('firms: own page with a contact before a directory row (it11 12-25: ensun.io rows above Spain Oil)', () => {
+  it('ranks a contactable firm with two open conditions above a directory row with one', () => {
+    const firm = (name: string, fit: number, unknown: string[], key: string, email = '') =>
+      ({ ...lead(name, '', fit, `https://${name.toLowerCase().replace(/\W+/g, '')}.example`, { facts: [], unknown, meets: unknown.length < 2 ? ['cold-pressed'] : [] }), key, contacts: email ? [{ type: 'email', value: email, source: '', confidence: 'page' }] : [] }) as Lead
+    const text = firmsDigest({ must: ['cold-pressed', 'export to US'] } as Profile, [
+      firm('Coreysa', 53, ['export to US'], 'list:coreysa|spain|'),
+      firm('Mueloliva', 53, ['export to US'], 'list:mueloliva|spain|'),
+      firm('Spain Oil', 84, ['cold-pressed', 'export to US'], 'spainoil.com', 'sales@spainoil.example'),
+      firm('Acesur', 72, ['cold-pressed', 'export to US'], 'acesur.com', 'info@acesur.example'),
+      firm('Albert', 78, ['export to US'], 'aceitesalbert.com', 'aceites@albert.example'),
+    ], { ru: false, good: 60, queries: 3, pages: 9 })
+    const lines = text.split('\n')
+    expect(lines[2]).toContain('Albert')
+    expect(lines[3]).toContain('Spain Oil')
+    expect(lines.findIndex((l) => l.includes('Acesur'))).toBeLessThan(lines.findIndex((l) => l.includes('Coreysa')))
+  })
+})
+
 describe('roubles written «р.» are roubles (it10 12-25: «50 778 р.» "currency not shown")', () => {
   it('compares them with ₽ prices and drops the ad tag from links', () => {
     const text = offerDigest({ must: [] } as unknown as Profile, [

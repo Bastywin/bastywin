@@ -3,7 +3,7 @@ import { MemoryStore } from '../leads/memoryStore'
 import { looksLikeList, newRun, urlKey, type Deps } from '../leads/pipeline'
 import type { Prompt } from '../leads/prompts'
 import type { Hit } from '../leads/types'
-import { FindRunner, GOOD_FIT, lookupQuery, offerName, shopsNotRead, townKey, sameFare, retailHost, productName, dayCell, cellInRange, askedDays, weekdaysRuleOut, sameUnit, originLabel, otherTrade, askedDayPrice, wordless, wordsWithin, fareLike, deniedDate } from './pipeline'
+import { FindRunner, GOOD_FIT, lookupQuery, offerName, shopsNotRead, townKey, samePlace, searchLike, sameFare, retailHost, productName, dayCell, cellInRange, askedDays, weekdaysRuleOut, sameUnit, originLabel, otherTrade, askedDayPrice, wordless, wordsWithin, fareLike, deniedDate } from './pipeline'
 import { placeOf } from '../leads/pipeline'
 import { requestChecks } from './conditions'
 import { aboutPlan, asPlan, firmMust, marketOf, namedMarkets, otherMarket, doubtfulNo, focusText, isDateCond, isRoute, isPreference, latinNames, priceNumber, priceOf, seedQueries, wantsToBuy, allowedOnly } from './prompts'
@@ -549,6 +549,15 @@ describe('the same result written two ways (12-23 run: 21 trains of a daily Mosc
   it('takes a town by its first word', () => {
     for (const l of ['Москва — Казань', 'Москва – Казань', 'Москва, Казань', 'москва - казань']) expect(townKey(l), l).toBe('москва')
     expect(townKey('')).toBe('')
+  })
+
+  it('reads a street address as the town it names (it11 12-25: a craigslist RAV4 twice)', () => {
+    expect(samePlace('4301 MORRISON RD DENVER CO 80219', 'Denver, CO')).toBe(true)
+    expect(samePlace('Denver, CO', '4301 MORRISON RD DENVER CO 80219')).toBe(true)
+    expect(samePlace('Aurora, CO', 'Denver, CO')).toBe(false)
+    expect(samePlace('4301 Main St, Aurora', '4301 Elm St, Denver')).toBe(false)
+    expect(searchLike('https://www.craigslist.org/search/area/denver?cat=cta')).toBe(true)
+    expect(searchLike('https://www.craigslist.org/view/d/denver-2025-toyota-rav4-hybrid-le-awd/e1pG')).toBe(false)
   })
 
   it('keeps one entry for one train and price, and two for two prices', async () => {

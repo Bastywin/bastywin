@@ -5,7 +5,7 @@ import type { SalesCard, WriteSettings } from './types'
 import { channelFor, checkDraft, languageOf, rewritePrompt, writePrompt } from './writer'
 import { communityGroup } from '../agents/leads/clients'
 import { forOffers } from '../agents/leads/contacts'
-import { GENDERED, GENDER_GIVEN, OFFER_STOP, WE, REPLY_WORDS, checkPost, contactLine, inventedNames, offerTwice, postPrompt } from './posts'
+import { GENDERED, GENDER_GIVEN, OFFER_STOP, foreignWords, WE, REPLY_WORDS, checkPost, contactLine, inventedNames, offerTwice, postPrompt } from './posts'
 
 export { checkPost, contactLine, inventedNames, postPrompt } from './posts'
 
@@ -213,6 +213,8 @@ export function checkLetter(body: string, sender: string, partner: boolean, ru: 
   if (WE.test(sender) && (I_SAID.test(text) || (ru && I_BARE.test(text)))) problems.push('the sender is a team («у нас», «мы»): write «мы», never «я» or «моя компания»')
   else if (ru && !WE.test(sender) && (I_PAST.test(text) || I_BARE.test(text))) problems.push("it shows the sender's gender («я увидел», «я сам»), which is not known: write «вижу», «обратили внимание»")
   if (REPLY_WORDS.test(text)) problems.push('it reads like a reply: they wrote nothing to the sender, never "вы упомянули", "you mentioned"')
+  const latin = ru ? foreignWords(text, sender) : []
+  if (latin.length) problems.push(`English words in a Russian letter (${latin.join(', ')}): write them in Russian`)
   // «я готов помочь», «буду рад» for a sender of unknown gender (it10 12-25 bakery: «я готов помочь»; posts were held
   // to it, letters were not)
   if (ru && !WE.test(sender) && !GENDER_GIVEN.test(sender) && GENDERED.test(text) && !problems.some((x) => /gender/.test(x)))
