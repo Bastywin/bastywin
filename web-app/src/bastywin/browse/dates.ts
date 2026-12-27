@@ -116,6 +116,14 @@ export function parseDates(text: string, today = new Date()): TripDates {
   const abs = absolute(text, today)
   let out: Date | undefined = abs[0]?.date
   let back: Date | undefined = abs[1]?.date
+  // a window that began before today and still runs ("December 26th through December 30th" asked on the 27th): its days
+  // ahead this year, not the same days next year (it12 12-27: Kiwi was asked for 2027-12-26 and found nothing; the 30th
+  // stayed 2026 and was dropped as "before the way there"). A year written in the request is kept as written.
+  if (out && back && out.getFullYear() > today.getFullYear() && !text.includes(String(out.getFullYear()))) {
+    const thisYear = new Date(today.getFullYear(), out.getMonth(), out.getDate())
+    const start = addDays(today, 0)
+    if (back >= start && back.getFullYear() === today.getFullYear() && back.getTime() - thisYear.getTime() < 60 * 864e5) out = start
+  }
   const N = String.raw`(\d+|[a-zа-я]+)`
   if (!out) {
     if (/послезавтра|day after tomorrow/.test(t)) out = addDays(today, 2)

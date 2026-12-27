@@ -6,6 +6,13 @@ const today = new Date(2026, 11, 24)
 describe('dates in a request', () => {
   it('reads relative dates (the live scenarios are relative to the run day)', () => {
     expect(parseDates('flights Dubrovnik or Tivat to Milan, out in 2 days, back 4 days later, max 5 h each way', today)).toEqual({ out: '2026-12-26', back: '2026-12-30' })
+    // it12 12-27: a window that began yesterday is its days ahead this year, not next year's
+    const owner = 'Find me tickets from Dubrovnik or Tivat on days December 26th through December 30th to any European city that are under 100 euro.'
+    expect(parseDates(owner, new Date(2026, 11, 27))).toEqual({ out: '2026-12-27', back: '2026-12-30' })
+    expect(parseDates(owner, today)).toEqual({ out: '2026-12-26', back: '2026-12-30' })
+    // the window over: next year's days; a year written stays
+    expect(parseDates(owner, new Date(2026, 11, 31)).out).toBe('2027-12-26')
+    expect(parseDates('tickets on December 26th 2027 through December 30th', new Date(2026, 11, 27)).out).toBe('2027-12-26')
     expect(parseDates('билеты из Тивата в Милан через 2 дня, обратно через 4 дня', today)).toEqual({ out: '2026-12-26', back: '2026-12-30' })
     expect(parseDates('вылет завтра на неделю', today)).toEqual({ out: '2026-12-25', back: '2027-01-01' })
     expect(parseDates('in three days for 5 days', today)).toEqual({ out: '2026-12-27', back: '2027-01-01' })
