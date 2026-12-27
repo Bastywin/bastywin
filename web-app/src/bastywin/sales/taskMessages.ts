@@ -5,7 +5,7 @@ import type { SalesCard, WriteSettings } from './types'
 import { channelFor, checkDraft, languageOf, rewritePrompt, writePrompt } from './writer'
 import { communityGroup } from '../agents/leads/clients'
 import { forOffers } from '../agents/leads/contacts'
-import { GENDERED, GENDER_GIVEN, OFFER_STOP, foreignWords, WE, REPLY_WORDS, checkPost, contactLine, inventedNames, offerTwice, postPrompt } from './posts'
+import { GENDERED, GENDER_GIVEN, OFFER_STOP, foreignWords, WE, REPLY_WORDS, checkPost, contactLine, inventedNames, offerTwice, postPrompt, wrongPerson } from './posts'
 
 export { checkPost, contactLine, inventedNames, postPrompt } from './posts'
 
@@ -210,6 +210,8 @@ export function checkLetter(body: string, sender: string, partner: boolean, ru: 
   if (offer && !namesOffer(text, offer)) problems.push(`it never says what the sender offers (${offer.replace(/[.。]+$/, '').slice(0, 60)}): say it in one plain sentence`)
   const twice = offer ? offerTwice(text, offer) : undefined
   if (twice) problems.push(`it says what the sender offers twice («${twice.slice(0, 80)}»): say it once, in one sentence`)
+  const person = ru ? wrongPerson(text) : undefined
+  if (person) problems.push(`«${person}» is not Russian: to «вы» write «порекомендуете ли вы», «попробуете»`)
   if (WE.test(sender) && (I_SAID.test(text) || (ru && I_BARE.test(text)))) problems.push('the sender is a team («у нас», «мы»): write «мы», never «я» or «моя компания»')
   else if (ru && !WE.test(sender) && (I_PAST.test(text) || I_BARE.test(text))) {
     // the words it used, quoted: told «я увидел» as an example, the writer kept «Обратил внимание» three rounds (it11

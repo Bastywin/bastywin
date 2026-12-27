@@ -8,7 +8,7 @@ import { splitBastywinCards } from './cardBlocks'
 import { MemoryDraftStore } from './draftStore'
 import { actionPrompt, asAction, asDetails, convoText, mergeCard } from './router'
 import type { DraftJob } from './types'
-import { channelFor, checkDraft, DraftRunner, languageOf, leadsToWrite, repeated, SIGNATURE, withSignature, writePrompt } from './writer'
+import { channelFor, checkDraft, DraftRunner, dropSignOff, languageOf, leadsToWrite, repeated, SIGNATURE, withSignature, writePrompt } from './writer'
 import { crc32, makeXlsx, toCsv } from './xlsx'
 
 const lead = (over: Partial<Lead>): Lead => ({
@@ -281,5 +281,15 @@ describe('a draft that says one thing twice (it8 12-25 bakery)', () => {
     expect(repeated(good)).toBeUndefined()
     expect(repeated('Мы хотели бы узнать, как мы можем быть полезны вашим клиентам после ремонта. Это может быть полезно для них.')).toBeUndefined()
     expect(repeated('We fix taps, doors and shelves in Leeds. Most jobs take an hour. Would a fixed price for small jobs help your tenants?')).toBeUndefined()
+  })
+})
+
+describe("the model's own sign-off goes, the signature is put on once (it12 12-27 ru-cleaning-messages)", () => {
+  it('drops «С уважением, Алина, Чистый дом Казань» and a bare name block', () => {
+    const names = ['Алина', 'Чистый дом Казань', 'Алина']
+    expect(dropSignOff('Здравствуйте.\n\nУдобно ли вам?\n\nС уважением,\nАлина, Чистый дом Казань\n\n{{signature}}', names)).toBe('Здравствуйте.\n\nУдобно ли вам?')
+    expect(dropSignOff('Здравствуйте.\n\nУдобно ли вам?\n\nАлина,\nЧистый дом Казань\n\n{{signature}}', names)).toBe('Здравствуйте.\n\nУдобно ли вам?')
+    expect(dropSignOff('Hello.\n\nWould a short call work?\n\nBest regards, Alina', [])).toBe('Hello.\n\nWould a short call work?')
+    expect(dropSignOff('Здравствуйте.\n\nАлина из Чистый дом Казань посоветовала написать. Удобно ли вам?', names)).toBe('Здравствуйте.\n\nАлина из Чистый дом Казань посоветовала написать. Удобно ли вам?')
   })
 })

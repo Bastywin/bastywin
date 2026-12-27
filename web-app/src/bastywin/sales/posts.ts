@@ -72,7 +72,15 @@ const GREETING_TITLE = /^(?:добро пожаловать|привет|здр�
 // a sender who writes as a team ("у нас небольшая компания", "we")
 export const WE = /(?<![\p{L}])(?:у нас|мы|наша|наш|нашей|our|we)(?![\p{L}])/iu
 // «Я сам занимаюсь ремонтом одежды» (it11 12-25 ru-atelier-district-posts): a man's word for a sender not known to be one
-export const GENDERED = /(?<![\p{L}])(?:буду\s+рад[аы]?|рад[аы]?\s+(?:помочь|познаком)|я\s+(?:готов[аы]?|рад[аы]?|сам[аи]?)|готов[аы]?\s+помочь)(?![\p{L}])/iu
+// (plural «готовы», «рады», «сами» says no gender: it12 12-27 Kazan cleaning, «Наши специалисты готовы помочь» flagged)
+export const GENDERED = /(?<![\p{L}])(?:буду\s+рада?|рада?\s+(?:помочь|познаком)|я\s+(?:готова?|рада?|сама?)|готова?\s+помочь)(?![\p{L}])/iu
+/**
+ * «Порекомендуют ли вы…»: a verb of «они» asked of «вы» (it12 12-27 ru-cleaning-messages: «Порекомендуют ли вы нас
+ * своим клиентам или попробуют один раз сами?» in two letters). Returned as written.
+ */
+export function wrongPerson(body: string): string | undefined {
+  return /(?<![\p{L}])(\p{L}{3,}(?:ют|ут|ят|ат)\s+ли\s+вы)(?![\p{L}])/iu.exec(body)?.[1]
+}
 
 /**
  * An English word left in a Russian text, one the sender and the group never wrote: «услуги по ремонту и alterations

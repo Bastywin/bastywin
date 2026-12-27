@@ -4,7 +4,7 @@ import { newRun } from '../agents/leads/pipeline'
 import type { Prompt } from '../agents/leads/prompts'
 import type { Lead } from '../agents/leads/types'
 import { askedWriting, checkLetter, teamVoice, voiceNote, writeTaskMessages } from './taskMessages'
-import { checkPost, foreignWords, offerTwice, postPrompt, senderAsOther, senderNames } from './posts'
+import { GENDERED, checkPost, foreignWords, offerTwice, postPrompt, senderAsOther, senderNames, wrongPerson } from './posts'
 
 describe('messages a task asks for', () => {
   it('knows when messages or posts are asked for, and how many', () => {
@@ -363,5 +363,16 @@ describe("the person's name, not the business's or the places (it12 12-27 ru-ate
     expect(senderAsOther('Брюки можно подшить за день, а молнию заменить за час. Ателье «Иголка» в Мотовилихе делает мелкий ремонт за день, мы работаем у остановки. В Мотовилихе это удобно.', sender)).toBeUndefined()
     const we = 'Если брюки стали длинными, их можно подшить за день, а молнию на куртке заменить за час. Мы ателье «Иголка» в Мотовилихе: подшиваем брюки, меняем молнии, ушиваем платья, мелкий ремонт делаем за день, работаем у остановки. Заходите или пишите, с удовольствием поможем.'
     expect(checkPost({ title: 'Подшить брюки за день', body: we }, sender, g)).toEqual([])
+  })
+})
+
+describe('letters as they will be sent (it12 12-27 ru-cleaning-messages)', () => {
+  it('flags «Порекомендуют ли вы», not plural «готовы»', () => {
+    expect(wrongPerson('Порекомендуют ли вы нас своим клиентам или попробуют один раз сами?')).toBe('Порекомендуют ли вы')
+    expect(wrongPerson('Порекомендуете ли вы нас своим клиентам?')).toBeUndefined()
+    expect(checkLetter('Здравствуйте.\n\nВидим, что вы продаёте новостройки. Мы делаем уборку после ремонта.\n\nПорекомендуют ли вы нас своим клиентам?', 'У нас клининговая компания, мы убираем квартиры', true, true).join(' ')).toContain('is not Russian')
+    expect(GENDERED.test('Наши специалисты готовы помочь с любыми задачами')).toBe(false)
+    expect(GENDERED.test('Я готова помочь')).toBe(true)
+    expect(GENDERED.test('буду рад помочь')).toBe(true)
   })
 })

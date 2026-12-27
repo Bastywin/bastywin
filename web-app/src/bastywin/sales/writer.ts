@@ -3,7 +3,7 @@ import type { Lead, Profile, Run } from '../agents/leads/types'
 import type { JsonSchema, Prompt } from '../agents/leads/prompts'
 import type { Channel, Draft, DraftJob, SalesCard, WriteSettings } from './types'
 import { copiedFrom, exampleQuery, pickExamples, type LibraryHit } from './examples'
-import { REPLY_WORDS, checkPost, contactLine, inventedNames, postPrompt, repeated } from './posts'
+import { REPLY_WORDS, checkPost, contactLine, inventedNames, postPrompt, repeated, wrongPerson } from './posts'
 
 export { repeated }
 
@@ -209,6 +209,8 @@ export function checkDraft(d: { subject: string; title: string; body: string; ho
   if ((body.match(/!/g) ?? []).length > 0 || /!/.test(d.subject + d.title)) problems.push('has exclamation marks')
   const again = repeated(body)
   if (again) problems.push(`says the same thing twice («${again.slice(0, 80)}»): say it once and use the room for something useful to them`)
+  const person = wrongPerson(body)
+  if (person) problems.push(`«${person}» is not Russian: to «вы» write «порекомендуете ли вы», «попробуете»`)
   if (/\[[\p{L} ]{2,30}\]|\{\{(?!signature)[^}]*\}\}|<[A-Z][a-z]+ ?[A-Za-z]*>/u.test(`${d.subject} ${body}`)) {
     problems.push('has a placeholder like [Name]: write real words, or leave it out')
   }
@@ -242,9 +244,39 @@ export function withSignature(body: string, signature: string): string {
     .trim()
 }
 
+const SIGN_OFF = /^(?:с уважением|с наилучшими пожеланиями|всего доброго|всего наилучшего|хорошего дня|best(?: regards| wishes)?|kind regards|regards|warm regards|many thanks|thanks|thank you|cheers|sincerely|yours(?: sincerely| truly)?)[,.!]?$/iu
+/**
+ * The model's own sign-off taken off: «С уважением, Алина, Чистый дом Казань» above {{signature}} put the name in twice
+ * (it12 12-27 ru-cleaning-messages, three letters of four). A sign-off line near the end and what follows it go, or the
+ * last lines that are only the sender's name and firm.
+ */
+export function dropSignOff(body: string, names: string[]): string {
+  const lines = body.replace(new RegExp(SIGNATURE.replace(/[{}]/g, '\\$&'), 'g'), '').trimEnd().split('\n')
+  for (let i = Math.max(1, lines.length - 5); i < lines.length; i++) {
+    const head = lines[i].trim().split(/,\s*/)[0]
+    if (SIGN_OFF.test(lines[i].trim()) || (SIGN_OFF.test(`${head},`) && lines[i].trim().length <= 60)) return lines.slice(0, i).join('\n').trimEnd()
+  }
+  const own = new Set(names.flatMap((n) => n.toLowerCase().replace(/ё/g, 'е').split(/[^\p{L}\p{N}]+/u)).filter((w) => w.length >= 3))
+  const words = (x: string) => x.toLowerCase().replace(/ё/g, 'е').split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3)
+  let end = lines.length
+  while (end > 1 && end > lines.length - 4) {
+    const l = lines[end - 1].trim()
+    if (!l) {
+      end--
+      continue
+    }
+    if (own.size && l.length <= 50 && !/[?？]/.test(l) && words(l).length > 0 && words(l).every((w) => own.has(w))) {
+      end--
+      continue
+    }
+    break
+  }
+  return lines.slice(0, end).join('\n').trimEnd()
+}
+
 /** E-mails, notes and contact-form messages carry the signature line; replies and posts never do. */
-function settleSignature(body: string, channel: Channel): string {
-  const clean = body.replace(new RegExp(`\\s*${SIGNATURE.replace(/[{}]/g, '\\$&')}\\s*`, 'g'), '\n').trim()
+function settleSignature(body: string, channel: Channel, names: string[] = []): string {
+  const clean = dropSignOff(body, names).replace(new RegExp(`\\s*${SIGNATURE.replace(/[{}]/g, '\\$&')}\\s*`, 'g'), '\n').trim()
   return channel === 'reply' || channel === 'post' ? clean : `${clean}\n\n${SIGNATURE}`
 }
 
@@ -316,10 +348,14 @@ export async function writeOne(
       return deps.llm({ ...prompt, maxTokens: prompt.maxTokens + 300 }, signal)
     })
   )
-  let problems = checkDraft(best, lead, channel, siteText, examples)
-  if (problems.length) {
+  // checked as it will be sent: the model's own sign-off off, the signature put on by code
+  const names = [job.card.sender ?? '', job.card.company ?? '', job.signature ?? '']
+  const check = (d: Written) => checkDraft({ ...d, body: dropSignOff(d.body, names) }, lead, channel, siteText, examples)
+  let problems = check(best)
+  // two rounds: it12 12-27 ru-cleaning-messages kept 3 of 4 letters with no question at the end after one
+  for (let i = 0; i < 2 && problems.length; i++) {
     const second = asWritten(await deps.llm(rewritePrompt(prompt, best, problems), signal))
-    const again = checkDraft(second, lead, channel, siteText, examples)
+    const again = check(second)
     if (second.body && again.length <= problems.length) {
       best = second
       problems = again
@@ -336,7 +372,7 @@ export async function writeOne(
     channel,
     to: bestAddress(lead, channel),
     subject: channel === 'email' ? best.subject : '',
-    body: settleSignature(best.body, channel),
+    body: settleSignature(best.body, channel, names),
     hook: best.hook,
     source: lead.url,
     language,
