@@ -88,9 +88,25 @@ const translate = (key: string, options: Record<string, unknown> = {}): string =
   // i18next resolves plural forms via `_one`/`_other` key suffixes when a
   // numeric `count` is passed; several resource keys only exist in that form
   // (e.g. htmlArtifact.unresolvedAssets_one), so try the suffixed key first.
+  // The plural form follows the language's rules (Russian: 1 час, 2 часа, 5 часов, 21 час), then
+  // the English one/other pair, then `_other`.
+  const pluralForm = (count: number): string => {
+    try {
+      return new Intl.PluralRules(language).select(count)
+    } catch {
+      return count === 1 ? 'one' : 'other'
+    }
+  }
   const keysToTry =
     typeof options.count === 'number'
-      ? [`${translationKey}_${options.count === 1 ? 'one' : 'other'}`, translationKey]
+      ? [
+          ...new Set([
+            `${translationKey}_${pluralForm(options.count)}`,
+            `${translationKey}_${options.count === 1 ? 'one' : 'other'}`,
+            `${translationKey}_other`,
+          ]),
+          translationKey,
+        ]
       : [translationKey]
 
   let translation: string | undefined

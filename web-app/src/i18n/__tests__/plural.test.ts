@@ -26,4 +26,23 @@ describe('i18n plural resolution', () => {
       i18n.t('common:htmlArtifact.unresolvedAssets', { count: 2 })
     ).toContain('2 asset references')
   })
+
+  it('follows the language plural rules: Russian one/few/many', () => {
+    i18n.changeLanguage('ru')
+    try {
+      expect(i18n.t('bastywin:agents.hours', { count: 1 })).toBe('1 час')
+      expect(i18n.t('bastywin:agents.hours', { count: 4 })).toBe('4 часа')
+      expect(i18n.t('bastywin:agents.hours', { count: 8 })).toBe('8 часов')
+      expect(i18n.t('bastywin:agents.hours', { count: 21 })).toBe('21 час')
+      expect(i18n.t('bastywin:sales.status.done', { count: 1 })).toBe('Готово: 1 сообщение.')
+      expect(i18n.t('bastywin:sales.status.done', { count: 3 })).toBe('Готово: 3 сообщения.')
+      expect(i18n.t('bastywin:sales.status.done', { count: 12 })).toBe('Готово: 12 сообщений.')
+      // a key with only one/other in Russian still resolves
+      expect(i18n.t('common:close', { count: 5 })).not.toContain('common:')
+    } finally {
+      i18n.changeLanguage('en')
+    }
+    expect(i18n.t('bastywin:sales.status.done', { count: 1 })).toBe('Done: 1 message.')
+    expect(i18n.t('bastywin:agents.hours', { count: 8 })).toBe('8 hours')
+  })
 })

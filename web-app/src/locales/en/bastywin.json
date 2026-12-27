@@ -443,7 +443,8 @@
       "writing": "Writing… {{count}} ready, best leads first.",
       "waiting": "{{count}} ready. Waiting for new leads from the search, then writing to them too.",
       "paused": "Paused, {{count}} ready.",
-      "done": "Done: {{count}} messages.",
+      "done_one": "Done: {{count}} message.",
+      "done_other": "Done: {{count}} messages.",
       "stopped": "Stopped, {{count}} ready.",
       "failed": "Stopped by an error, {{count}} ready."
     },
@@ -496,6 +497,7 @@
     "translatedWith": "Translated with {{name}}"
   },
   "task": {
+    "byEngine": "Results by search engine",
     "create": "Create a task",
     "hint": "A long search: keeps searching the web for the time you choose and collects results in a card here. You can keep chatting, stop it or change the time at any moment.",
     "what": "What to find",

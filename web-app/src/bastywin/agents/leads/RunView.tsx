@@ -226,7 +226,7 @@ export function RunView({ run, onDeleted, compact }: { run: Run; onDeleted?: () 
         </div>
         {Object.keys(run.stats.byEngine).length > 0 && (
           <div className="text-xs text-muted-foreground">
-            {t('bastywin:agents.byEngine')}:{' '}
+            {t(find ? 'bastywin:task.byEngine' : 'bastywin:agents.byEngine')}:{' '}
             {Object.entries(run.stats.byEngine)
               .sort((a, b) => b[1] - a[1])
               .map(([e, n]) => `${e} ${n}`)
