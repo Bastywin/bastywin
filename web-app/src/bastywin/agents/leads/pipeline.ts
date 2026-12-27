@@ -151,6 +151,11 @@ export function groupName(title: string, url: string): string {
   return name || title
 }
 
+/** A person's or a firm's profile page (LinkedIn, Instagram), where no one asks for anything. */
+export function profilePage(url: string): boolean {
+  return /linkedin\.com\/(?:in|company|school)\/|instagram\.com\/(?!p\/|reel\/)[A-Za-z0-9_.]+\/?(?:$|\?)/i.test(url)
+}
+
 /** A Telegram bot: t.me/<name>bot, or "Telegram: Launch @<name>bot". */
 export function isBot(url: string, title = ''): boolean {
   return /(?:t\.me|telegram\.me)\/(?:s\/)?[A-Za-z0-9_]*bot\/?(?:[?#]|$)/i.test(url) || /@[A-Za-z0-9_]*bot\b/i.test(title)
@@ -1523,6 +1528,12 @@ export class LeadRunner {
   }
 
   private async readPosts(run: Run, c: Candidate, page: Page | undefined) {
+    // a profile is no one asking (it12 12-27: a language school's director's LinkedIn profile, found for «посоветуйте
+    // репетитора английского», was listed as a parent looking for a tutor)
+    if (profilePage(c.url)) {
+      await this.log('info', `skipped ${c.url}: a profile, not a post`)
+      return
+    }
     if (!page) {
       // reddit and many forums turn Tor away: the thread itself, as the search showed it, is the lead
       if (c.snippet.trim()) await this.savePost(run, c, c.title.trim(), c.snippet.trim(), '', [], [c.url], `${c.title}\n${c.snippet}`, false, c.guess)

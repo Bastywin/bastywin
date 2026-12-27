@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { authority, firmWords, foreignGroup, groupKey, groupName, otherCountry, resumePage, groupShown, homePage, jobAd, notFound, opensPage, plausibleName, sameWords, sectionOfSite } from './pipeline'
+import { authority, firmWords, foreignGroup, groupKey, groupName, profilePage, otherCountry, resumePage, groupShown, homePage, jobAd, notFound, opensPage, plausibleName, sameWords, sectionOfSite } from './pipeline'
 
 describe('a name that says the model found none (it7 12-25: a lead "N/A" from nhs.uk\'s common cold page)', () => {
   it('is no name', () => {
@@ -147,6 +147,17 @@ describe('groupName', () => {
     expect(groupName('Leeds Mums Group | Facebook', 'https://www.facebook.com/groups/1')).toBe('Leeds Mums Group')
     expect(groupName('МамаЧат | Ростов-на-Дону', 'https://t.me/mamachat_rnd')).toBe('МамаЧат | Ростов-на-Дону')
     expect(groupName('Reddit - Dive into anything', 'https://www.reddit.com/r/Leeds/')).toBe('r/Leeds')
+  })
+})
+
+describe('profilePage', () => {
+  it('is a LinkedIn or Instagram profile, not a post or a thread', () => {
+    expect(profilePage('https://linkedin.com/in/galina-fedorova-24071967')).toBe(true)
+    expect(profilePage('https://www.linkedin.com/company/acme/')).toBe(true)
+    expect(profilePage('https://www.instagram.com/nails_samara/')).toBe(true)
+    expect(profilePage('https://www.instagram.com/p/Cx1/')).toBe(false)
+    expect(profilePage('https://www.linkedin.com/posts/someone_activity-1')).toBe(false)
+    expect(profilePage('https://www.reddit.com/r/Leeds/comments/abc/handyman/')).toBe(false)
   })
 })
 
