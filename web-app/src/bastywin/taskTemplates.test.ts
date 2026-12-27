@@ -12,6 +12,12 @@ describe('ready-made tasks per specialist', () => {
   it('never suggests a lead search in a Buying chat', () => {
     expect(suggestTemplate('find a cheap printer for my customers')).toBe('leads')
     expect(suggestTemplate('find a cheap printer for my customers', ['buying'])).toBe('search')
+    // a tutor wanting pupils is a client search; a parent looking for a tutor is not (owner 12-27, Minsk)
+    expect(suggestTemplate('Я репетитор по математике в Минске. Найди мне учеников.')).toBe('leads')
+    expect(suggestTemplate('Нужны новые ученики по английскому')).toBe('leads')
+    expect(suggestTemplate("I'm a piano teacher in Leeds, find me new students")).toBe('leads')
+    expect(suggestTemplate('Ищу репетитора по математике для ребёнка в Минске')).toBe('search')
+    expect(suggestTemplate('Ищу репетитора для ученика 5 класса')).toBe('search')
     expect(suggestTemplate('следи за ценой на iPhone 15', ['buying'])).toBe('watch')
   })
 })

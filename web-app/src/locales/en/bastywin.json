@@ -4,7 +4,8 @@
     "models": "Models",
     "account": "Account",
     "comms": "Communications",
-    "agents": "Tasks"
+    "agents": "Tasks",
+    "feedback": "Feedback"
   },
   "auth": {
     "title": "Welcome to Bastywin",
@@ -392,7 +393,10 @@
     "logHint": "Everything the agent did, newest first. Search lines show the exact words sent through Tor.",
     "noLeadsYet": "No leads yet: the first ones usually appear within a few minutes.",
     "filter": "Filter leads",
-    "evidence": {"snippet": "not opened: from the search result only", "opened": "page opened, but no price, contact or date on it"},
+    "evidence": {
+      "snippet": "not opened: from the search result only",
+      "opened": "page opened, but no price, contact or date on it"
+    },
     "notOpened": "not checked",
     "message": "Message written from their page",
     "copyMessage": "Copy",
@@ -564,5 +568,89 @@
       }
     },
     "autostart": "Start Bastywin with the computer, so no daily run is missed (it opens minimized)"
+  },
+  "tour": {
+    "skip": "Skip the tour",
+    "back": "Back",
+    "next": "Next",
+    "done": "Done",
+    "againTitle": "Tour of the app",
+    "againText": "The short tour shown at the first start: the main parts, with examples.",
+    "againButton": "Show the tour again",
+    "welcome": {
+      "title": "Welcome to Bastywin",
+      "text": "A one-minute tour of the main parts. Bastywin works on this computer: your chats never leave it."
+    },
+    "model": {
+      "title": "Start here: a model",
+      "text": "Download a model that fits this computer. Bastywin suggests the best one for it; after the download it works without the internet."
+    },
+    "ask": {
+      "title": "Ask anything",
+      "text": "Type or dictate a question here. The answer comes from the model on your computer.",
+      "example": "How do I descale a kettle with citric acid?"
+    },
+    "plus": {
+      "title": "The “+” button: specialists",
+      "text": "Add a specialist to the chat: Sales (finds clients and drafts messages to them), Translation, and specialists with their own library. You can add several.",
+      "example": "Translate this letter into English and keep it polite."
+    },
+    "sales": {
+      "title": "Find clients",
+      "text": "Pick Sales and say what you do and where. Bastywin searches the web for groups, people and partners who need it, shows their contacts and drafts messages. Nothing is sent without you.",
+      "example": "I'm a handyman in Leeds: small repairs, flat-pack furniture, taps, shelves. Find me customers."
+    },
+    "tasks": {
+      "title": "Tasks: buying, tickets, prices",
+      "text": "Under “+” → Tasks, Bastywin keeps searching for as long as you choose, once or every day, and lists offers with prices and links.",
+      "example": "A flight from Dubrovnik to Milan on 27 December, cheapest first; tell me if one drops below €100."
+    },
+    "web": {
+      "title": "Web search: on or off",
+      "text": "Off by default. When on, searches go through Tor, so sites never see your address, and the exact words sent are shown under the answer. One click turns it off."
+    },
+    "specialists": {
+      "title": "Specialists",
+      "text": "Download a specialist's library (survival, repairs and more): it answers from it even without the internet."
+    },
+    "comms": {
+      "title": "Communications",
+      "text": "Your e-mail in one place. A specialist can draft replies; every draft waits for your OK."
+    },
+    "models": {
+      "title": "Models",
+      "text": "Download or change models. Bigger ones answer better, but more slowly."
+    },
+    "feedback": {
+      "title": "Feedback",
+      "text": "Tell us what to improve, what broke or what you liked. Only what you type is sent, with the app version and language."
+    },
+    "again": {
+      "title": "Settings",
+      "text": "Language, privacy and this tour: Settings → General → “Show the tour again”."
+    }
+  },
+  "feedback": {
+    "title": "Feedback",
+    "intro": "What should we improve, what did not work, what did you like? We read every message.",
+    "kindLabel": "What is it about",
+    "kind": {
+      "idea": "Idea",
+      "problem": "Problem",
+      "praise": "Praise",
+      "other": "Other"
+    },
+    "placeholder": {
+      "idea": "What would make Bastywin better for you?",
+      "problem": "What happened, and what did you expect? (Please don't paste private details.)",
+      "praise": "What did you like?",
+      "other": "Write anything."
+    },
+    "privacy": "Sent to the Bastywin team: only the text you type here, its kind, the app version ({{version}}) and the interface language ({{lang}}). Not your chats, searches, files or account.",
+    "send": "Send",
+    "sending": "Sending…",
+    "thanks": "Thank you! Your message reached the Bastywin team.",
+    "another": "Write another",
+    "close": "Close"
   }
 }

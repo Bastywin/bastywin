@@ -45,6 +45,11 @@ export function templateById(id: TaskTemplateId): TaskTemplate {
  * The ready-made task that fits a request best, for "Create a task" under an answer (the person can change all of
  * it): every day > nonstop > a price watch (tickets, fares, "watch the price") > clients (not in a Buying chat) > a search.
  */
+// pupils, students or patients wanted by the one who teaches or treats them: «Я репетитор по математике в Минске. Найди
+// мне учеников» was offered a plain search (owner 12-27); «ищу репетитора для ученика» (a parent) stays a search
+const WANTED_PEOPLE =
+  /(?<![\p{L}])(?:найди|найдите|найти|нужны|нужно|ищу|привлечь|набрать|find|get|need|looking\s+for)\s+(?:(?:мне|себе|новых|новые|ещё|еще|побольше|me|new|more)\s+){0,2}(?:учени\p{L}*|студент\p{L}*|пациент\p{L}*|students|pupils|patients)(?![\p{L}])/iu
+
 export function suggestTemplate(text: string, specialistIds: string[] = []): TaskTemplateId {
   const q = text.toLowerCase()
   if (/каждый день|ежедневно|every day|each day|\bdaily\b/.test(q)) return 'daily'
@@ -54,6 +59,6 @@ export function suggestTemplate(text: string, specialistIds: string[] = []): Tas
   if (/дёшев|дешев|недорог|\bcheap|\bbargain/.test(q) && /недел|\bfor (a|one|the|this|next|a whole) week\b|\bfor \d+ days\b|в течение \d+ (дн|дней)/.test(q)) return 'watch'
   if (/билет|авиабилет|\bрейс|\btickets?\b|\bflights?\b|\bfares?\b|(следи|отслеживай|\bwatch|\btrack).{0,30}(цен|price)/.test(q)) return 'watch'
   // a Buying chat is about buying: "for my customers" there is not a lead search
-  if (!specialistIds.includes('buying') && /клиент|покупател|заказчик|\bclients?\b|\bcustomers?\b|\bbuyers?\b|\bleads\b/.test(q)) return 'leads'
+  if (!specialistIds.includes('buying') && (/клиент|покупател|заказчик|\bclients?\b|\bcustomers?\b|\bbuyers?\b|\bleads\b/.test(q) || WANTED_PEOPLE.test(q))) return 'leads'
   return 'search'
 }

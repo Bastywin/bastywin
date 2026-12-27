@@ -228,6 +228,16 @@ export const SCENARIOS: Scenario[] = [
     good: 'Shops or listings selling a 45 cm Bosch dishwasher with delivery in Kazan (or all of Russia), with a price.',
   },
   {
+    // owner 12-27 09:04 CET: «It was [a parent] looking for a teacher» (the Minsk case): a parent's search
+    id: 'ru-math-parent-minsk',
+    template: 'search',
+    lang: 'ru',
+    kind: 'find',
+    request: 'Ищу репетитора по математике для ребёнка в Минске',
+    expect: { minResults: 5, minUseful: 3 },
+    good: 'Maths tutors for a school child in Minsk (or online for Minsk), each with a link and a price per lesson when shown (BYN); their contact; tutor boards (repetitors.info, kufar, profi-type) read for real tutors, not a list page as one tutor.',
+  },
+  {
     id: 'ru-math-tutor',
     template: 'search',
     lang: 'ru',

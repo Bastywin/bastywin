@@ -29,7 +29,8 @@ import {
   type SettingsIconHandle,
 } from '@/components/animated-icon/settings'
 import { type BlocksIconHandle } from '../animated-icon/blocks'
-import { IconBrain, IconMessages, IconSparkles, IconUser } from '@tabler/icons-react'
+import { IconBrain, IconMessageHeart, IconMessages, IconSparkles, IconUser } from '@tabler/icons-react'
+import { useFeedback } from '@/bastywin/feedback'
 import {
   BotIcon,
   type BotIconHandle,
@@ -152,10 +153,18 @@ const getNavMainItems = (
     icon: IconUser,
     testId: 'bw-nav-account',
   },
+  // owner 12-27: "a visible feedback form where people can leave feedback"
+  {
+    title: 'bastywin:nav.feedback',
+    icon: IconMessageHeart,
+    onClick: () => useFeedback.getState().setOpen(true),
+    testId: 'bw-nav-feedback',
+  },
   {
     title: 'common:settings',
     url: route.settings.general,
     animatedIcon: SettingsIcon,
+    testId: 'bw-nav-settings',
   },
 ]
 

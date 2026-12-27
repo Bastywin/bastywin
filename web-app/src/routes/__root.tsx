@@ -26,6 +26,8 @@ import LlamacppOomListener from '@/containers/dialogs/LlamacppOomListener'
 import MissingDependenciesDialog from '@/containers/dialogs/MissingDependenciesDialog'
 import { AuthGate } from '@/bastywin/components/AuthGate'
 import { BannerStrip } from '@/bastywin/components/BannerStrip'
+import { Tour } from '@/bastywin/components/Tour'
+import { FeedbackDialog } from '@/bastywin/components/FeedbackDialog'
 
 export const Route = createRootRoute({
   component: RootLayout,
@@ -73,7 +75,9 @@ const AppLayout = () => {
             </div>
           </div>
         </SidebarInset>
-
+        {/* first-run tour and the feedback form (owner 12-27) */}
+        <Tour />
+        <FeedbackDialog />
       </SidebarProvider>
     </div>
   )

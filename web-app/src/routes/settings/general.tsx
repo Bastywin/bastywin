@@ -28,6 +28,7 @@ import { SystemEvent } from '@/types/events'
 import { Input } from '@/components/ui/input'
 import { useHardware } from '@/hooks/useHardware'
 import LanguageSwitcher from '@/containers/LanguageSwitcher'
+import { useTour } from '@/bastywin/tour'
 import { isRootDir } from '@/utils/path'
 import { relaunchAfterSave } from '@/lib/coworkSync'
 const TOKEN_VALIDATION_TIMEOUT_MS = 10_000
@@ -253,6 +254,15 @@ function General() {
               <CardItem
                 title={t('common:language')}
                 actions={<LanguageSwitcher />}
+              />
+              <CardItem
+                title={t('bastywin:tour.againTitle')}
+                description={t('bastywin:tour.againText')}
+                actions={
+                  <Button variant="outline" size="sm" onClick={() => useTour.getState().start()} data-testid="bw-tour-again">
+                    {t('bastywin:tour.againButton')}
+                  </Button>
+                }
               />
             </Card>
 

@@ -54,6 +54,9 @@ async function call<T>(
 }
 
 export const api = {
+  // no session sent: feedback carries no account (owner RULE 12-23), only what bastywin/feedback.ts puts in it
+  sendFeedback: (body: { text: string; kind: string; version: string; lang: string }) =>
+    call<{ ok: true; id: number }>('/api/v1/feedback', { method: 'POST', body }),
   startLogin: (email: string, lang: string, consent: boolean) =>
     call<{ ok: true; ttl_minutes: number }>('/api/v1/auth/start', {
       method: 'POST',
