@@ -276,7 +276,8 @@ export function authority(name: string, url: string): boolean {
 /** A "not found" page: "404", "Страница не найдена", "Page not found". */
 export function notFound(title: string): boolean {
   // an expired or parked site is not there either (it10 12-25: "Squarespace - Website Expired" kept as a partner)
-  return /(?<![\d.,])404(?![\d.,])|не найден[аo]?|page not found|not found|запрошенная страница|website expired|(?:domain|account) (?:has )?(?:expired|been suspended)|domain (?:is )?for sale|(?:сайт|домен|аккаунт)\s+(?:заблокирован|не оплачен|продаётся|продается)|срок (?:регистрации|оплаты) (?:домена|хостинга)/i.test(title)
+  // a bot check is no page either (it12 12-27: kazan.awdb.ru's «Antibot Cloud» kept as a Kazan firm)
+  return /(?<![\d.,])404(?![\d.,])|не найден[аo]?|page not found|not found|запрошенная страница|website expired|antibot|anti-bot|just a moment|attention required|ddos-guard|checking your browser|проверка браузера|вы не робот|доступ ограничен|access denied|(?:domain|account) (?:has )?(?:expired|been suspended)|domain (?:is )?for sale|(?:сайт|домен|аккаунт)\s+(?:заблокирован|не оплачен|продаётся|продается)|срок (?:регистрации|оплаты) (?:домена|хостинга)/i.test(title)
 }
 
 /** A name that is only the site's own address, for a page below its home: "big-book-relax.ru" for /svadebnye-agentstva/. */
@@ -1256,7 +1257,7 @@ export class LeadRunner {
       await this.log('info', `${c.url}: named ${answer.name!.slice(0, 40)}, the page is about ${renamed.slice(0, 40)}`)
       answer.name = renamed
     }
-    if (!plausibleName(answer.name, `${c.title} ${c.url} ${text}`)) return
+    if (!plausibleName(answer.name, `${c.title} ${c.url} ${text}`) || notFound(answer.name ?? '')) return
     if (looksLikeSeller({ title: `${answer.name} ${answer.what ?? ''}`, url: c.url, snippet: '' }, run.profile!.sellerWords)) return
     if (vendorLead(`${answer.name} ${answer.what ?? ''}`, run.profile!)) {
       await this.log('info', `skipped ${c.url}: a vendor (${(answer.what ?? '').slice(0, 60)})`)

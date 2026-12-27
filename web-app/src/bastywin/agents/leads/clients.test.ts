@@ -3,7 +3,7 @@ import { advertises, asksForTrade, childAudience, redditAge, communityGroup, com
 import type { Profile } from './types'
 import { cleanProfile, namesPlace, partnerName, textInArea } from './places'
 import { seedQueries } from './prompts'
-import { answerPlace, categoryTitle, elsewherePage, searchResults, entryName, firmWords, handleOf, isBot, namedCommunity, namesDomain, sameTown, sameWords, townInName } from './pipeline'
+import { answerPlace, categoryTitle, elsewherePage, notFound, searchResults, entryName, firmWords, handleOf, isBot, namedCommunity, namesDomain, sameTown, sameWords, townInName } from './pipeline'
 
 const base = (p: Partial<Profile>): Profile => ({
   offer: '',
@@ -482,5 +482,15 @@ describe("a site's category named as one firm (it12 12-27 ru-nails-clients: prof
     expect(categoryTitle('Свадебный салон «Фиеста»')).toBe(false)
     expect(categoryTitle('Мамы Самары')).toBe(false)
     expect(categoryTitle('Leeds Wedding Planners Ltd')).toBe(false)
+  })
+})
+
+describe('a bot check is no page (it12 12-27: «Antibot Cloud» kept as a Kazan firm)', () => {
+  it('is skipped like a missing page', () => {
+    expect(notFound('Antibot Cloud')).toBe(true)
+    expect(notFound('Just a moment...')).toBe(true)
+    expect(notFound('Проверка браузера')).toBe(true)
+    expect(notFound('АК БАРС Недвижимость')).toBe(false)
+    expect(notFound('Altera')).toBe(false)
   })
 })
