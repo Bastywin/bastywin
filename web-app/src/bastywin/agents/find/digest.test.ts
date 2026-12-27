@@ -526,3 +526,19 @@ describe('it12 12-27: a firm only an article names is not shown beside firms wit
     expect(firmsDigest(pb, rows.slice(2), { ru: false, good: 60, queries: 7, pages: 93 })).toContain('Branche')
   })
 })
+
+describe('it12 12-27: a model year far newer than others at the same money is doubted', () => {
+  it('notes it and lists it after the others', () => {
+    const pc = { must: ['used Toyota RAV4', 'under $22,000'] } as Profile
+    const car = (name: string, price: string, url: string) => lead(name, price, 80, url, { facts: [{ label: 'price', value: price }], meets: ['used Toyota RAV4', 'under $22,000'] })
+    const text = offerDigest(pc, [
+      car('2025 Toyota RAV4 Hybrid LE AWD (Natl)', '$16,950', 'https://craigslist.example/1'),
+      car('2019 Toyota RAV4 LE', '$16,895', 'https://autolist.example/2'),
+      car('2019 Toyota RAV4 XLE', '$17,900', 'https://autolist.example/3'),
+      car('2020 Toyota RAV4', '$21,723', 'https://cars.example/4'),
+    ], { ru: false, good: 60, queries: 12, pages: 113 })
+    expect(text).toContain('2025 Toyota RAV4 Hybrid LE AWD (Natl) — $16,950 · far newer than others at the same price')
+    expect(text.indexOf('2025 Toyota')).toBeGreaterThan(text.indexOf('2020 Toyota'))
+    expect(text).not.toMatch(/2019 Toyota RAV4 LE — \$16,895 · far newer/)
+  })
+})

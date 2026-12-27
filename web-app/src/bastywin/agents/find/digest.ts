@@ -178,7 +178,19 @@ export function offerDigest(
   // (a fare is left alone: a row with a departure or a time on the way)
   const timedRow = (l: Lead) => (l.facts ?? []).some((f) => /depart|arriv|flight|duration|вылет|прил[её]т|отправ|в пути/i.test(f.label))
   const low = new Set(p.checks?.trip ? [] : results.filter((l) => !odd.has(l) && !timedRow(l) && farBelow(l, results)))
-  const doubt = (l: Lead) => (low.has(l) ? 1 : 0)
+  // a model year far newer than others' at the same money (it12 12-27 en-used-rav4: a 2025 RAV4 Hybrid at $16,950 among
+  // 2019s at $16,895-21,723, third "meeting everything"): a misread price or a bait, checked on the page
+  const yearOf = (l: Lead) => Number(`${l.name}`.match(/(?<!\d)(19[89]\d|20[0-4]\d)(?!\d)/)?.[1] ?? 0)
+  const newer = new Set(
+    p.checks?.trip
+      ? []
+      : results.filter((l) => {
+          const y = yearOf(l)
+          const c = cost(l)
+          return y > 0 && c < Infinity && results.filter((m) => m !== l && yearOf(m) > 0 && yearOf(m) <= y - 4 && cost(m) < Infinity && cost(m) >= c * 0.95).length >= 2
+        })
+  )
+  const doubt = (l: Lead) => (low.has(l) || newer.has(l) ? 1 : 0)
   const good = results
     .filter((l) => l.fit >= o.good && !l.differs?.length && !odd.has(l))
     .sort((a, b) => apart(a) - apart(b) || doubt(a) - doubt(b) || cost(a) - cost(b) || b.fit - a.fit)
@@ -259,7 +271,11 @@ export function offerDigest(
       ? ru
         ? ' · намного дешевле остальных — проверьте на странице: ошибка в цене, повреждение или обман'
         : ' · far cheaper than the others, check the page: a misread price, damage or a bait'
-      : ''
+      : newer.has(l)
+        ? ru
+          ? ' · намного новее других за те же деньги — проверьте на странице: ошибка в цене или приманка'
+          : ' · far newer than others at the same price, check the page: a misread price or a bait'
+        : ''
     const note = odd.has(l)
       ? ru
         ? ' · цена не похожа на настоящую — проверьте на странице'
