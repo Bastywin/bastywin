@@ -455,3 +455,18 @@ asked currency, bicycle = bike, helmet = accessory), a113532.
 | en-flight-watch | PASS | 18 Jan 10 fares: Frontier EWR→MIA 107 €, American JFK/EWR→MIA 182 € direct (3h 15m), "12 more, longer" | — | — |
 
 ### it11 by hand: 20 of 20 PASS or PASS with notes (5 clean PASS, 15 with notes); it10 19/20 (4 clean, 15 with notes, 1 FAIL). Plateau rule met: two rounds ≥17 within one case, no FAIL left. Fixes made while grading (947c693, b350c90 and the next commit) go into it13; it12 runs 18b4830 (partner letter plan) and the 12-25 find fixes.
+
+## it12 (18b4830 + the 12-25 find fixes), started 07:45 UTC 12-27, BW_DIRECT=1, 20 cases, par 4. New bar (owner 08:59 CET 12-27): release waits until most answers are clean PASS and the gains level off
+### batch 1 (shopping)
+| case | verdict | what it gave | why not a top agent's answer | fix |
+|---|---|---|---|---|
+| ru-winter-tyres | PASS with notes | 13 sets of 205/55 R16 priced each and for four: SAILUN Ice Blazer WST3 ≈ 20 164 ₽, CONTYRE Arctic ice 2 ≈ 21 172 ₽ (WB cards); MIRAGE ≈ 16 500 ₽ and a used Blizzak VRX2 in Novosibirsk ≈ 18 000 ₽ under "may fit" | an all-season SAILUN 4SEASONS first among winter tyres (the plan searched «б/у шины», so winter was no condition); summer tyres on drom kept; «(было 4500)» beside 4 500 ₽ | 8286673 (withSort, checkSeason, same price is no "was") |
+| ru-buy-dishwasher | PASS with notes | 18 Bosch 45 cm machines with delivery from 40 703 ₽ (WB SPV2IKX10E), each its own card link | "may fit" rows carry page noise («Цена с картой Яндекс Пэй 37363 ₽ вместо 37 363 ₽, Рейтинг товара…»); the same SPV2IKX10E at 37 363 ₽ on Yandex Market not pointed out | 8286673 (tidyFact) |
+| ru-bike-week | PASS with notes | WB adult Stels 4 350 ₽ and a folding adult bike 5 000 ₽; a BMX in Nizhny 6 900 ₽ | «Акб для электровелосипеда» (a battery) under "meets every condition"; komissionki rows link a category page and say «Состояние неизвестно. Доступность неизвестна. Место продажи неизвестно» | 8286673 (forPart finds the thing inside a longer word; tidyFact) |
+| en-bike-week | PASS with notes | 4 Manchester bikes £65–80 with ad links (Gumtree: Mountain Bike £65 Old Trafford, Ridgeback Comet £75 Astley, GT £80 Radcliffe) | only 4 (27 in it11): 35 eBay rows came with no price or place; the Boardman row links Vivastreet's category page | — (to watch in it13) |
+
+### owner's Minsk cases (08:59 CET 12-27), run beside it12 at 1e382d6/02e1b1f
+| case | verdict | what it gave | why not a top agent's answer | fix |
+|---|---|---|---|---|
+| ru-math-tutor-minsk | PASS with notes (weak) | Подслушано Минск, Mamy_Belarusi / momsmayak / mamskii_4at chats, ФОРУМ Родителей Минска, Мамский чат, School 194's VK group, БЭБИУМ; 23 cards | 6 flea markets (one for phones), kindergartens as first partners (one Russian МАДОУ), document numbers 3737695040925 shown as a centre's phones, «mamskii_4at - t.me» as a name; no parent asking now, no tutor boards (kufar, onliner) | 8286673 (school subject = pupils: parents' groups, no kindergartens, no flea-market search; long numbers without + are no phones) |
+| ru-math-parent-minsk | FAIL | the model's "3 best": Математики.бел, two repetit tutors, no price, phone or link; one prepares for ОГЭ/ЕГЭ (Russian exams); "choose what fits your needs" | the 101 cards held Minsk tutors with prices and phones (zoon 15–20 Br, kufar 25 р., yandex maps 30–75 Br) | 8286673 (every kind answered by code with price, phone, link); still open: Russian exams for a Belarus request, cheapest good ones first |
