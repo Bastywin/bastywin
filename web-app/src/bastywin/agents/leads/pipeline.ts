@@ -168,6 +168,18 @@ export function searchResults(url: string): boolean {
   }
 }
 
+/**
+ * A site's category of many, named as one: a plural trade and a town («Организаторы свадеб в Самаре» on profi.ru,
+ * it12 12-27 ru-nails-clients, kept as a partner firm; "Wedding planners in Leeds").
+ */
+export function categoryTitle(name: string): boolean {
+  const n = name.trim().replace(/\s*[|—–-]\s*[^|—–-]{0,40}$/, '').trim()
+  return (
+    /^[А-ЯЁ][а-яё]{3,}(?:ы|и)\s+(?:[а-яё-]+\s+){0,3}в\s+(?:г\.\s*)?[А-ЯЁ][а-яё-]+$/u.test(n) ||
+    /^(?:(?:[Tt]he\s+)?(?:[Bb]est|[Tt]op)\s+(?:\d+\s+)?)?[A-Za-z][a-z]+(?:\s+[a-z]+){0,2}(?:s|men)\s+(?:in|near)\s+[A-Z][a-z]+(?:,?\s+[A-Z]{2})?$/u.test(n)
+  )
+}
+
 export function answerPlace(location: string | undefined): string | undefined {
   const l = (location ?? '').trim()
   return l.length >= 3 && knownCity(l) ? l : undefined
@@ -1218,6 +1230,10 @@ export class LeadRunner {
     // свадеб" page got a letter as one firm (it11 12-25 bakery)
     if (searchResults(c.url)) {
       await this.log('info', `skipped ${c.url}: a site's search results, not one business`)
+      return
+    }
+    if (categoryTitle(answer.name ?? '') || categoryTitle(c.title)) {
+      await this.log('info', `skipped ${c.url}: a site's category («${(answer.name ?? c.title).slice(0, 50)}»), not one business`)
       return
     }
     // its own location decides; the page's words only when it gives none (it6 12-24: a Tolyatti wedding agency's

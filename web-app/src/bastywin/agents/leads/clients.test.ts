@@ -3,7 +3,7 @@ import { advertises, asksForTrade, childAudience, redditAge, communityGroup, com
 import type { Profile } from './types'
 import { cleanProfile, namesPlace, partnerName, textInArea } from './places'
 import { seedQueries } from './prompts'
-import { answerPlace, elsewherePage, searchResults, entryName, firmWords, handleOf, isBot, namedCommunity, namesDomain, sameTown, sameWords, townInName } from './pipeline'
+import { answerPlace, categoryTitle, elsewherePage, searchResults, entryName, firmWords, handleOf, isBot, namedCommunity, namesDomain, sameTown, sameWords, townInName } from './pipeline'
 
 const base = (p: Partial<Profile>): Profile => ({
   offer: '',
@@ -468,5 +468,19 @@ describe("a group in the area by its case forms and handles (it12 12-27: «По�
     expect(textInArea('Telegram: View @shabashkavrn', ['воронеж'])).toBe(true)
     expect(textInArea('Telegram: View @voronej_podslushal', ['воронеж'])).toBe(true)
     expect(textInArea('Telegram: View @podslushanokrd', ['краснодар'])).toBe(true)
+  })
+})
+
+describe("a site's category named as one firm (it12 12-27 ru-nails-clients: profi.ru «Организаторы свадеб в Самаре» as a partner)", () => {
+  it('is a plural trade and a town, not a firm', () => {
+    expect(categoryTitle('Организаторы свадеб в Самаре')).toBe(true)
+    expect(categoryTitle('Салоны красоты в Самаре — Профи')).toBe(true)
+    expect(categoryTitle('Wedding planners in Leeds')).toBe(true)
+    expect(categoryTitle('Top 10 handymen in Leeds')).toBe(true)
+    expect(categoryTitle('Тридесятое царство, Агентство счастливых событий')).toBe(false)
+    expect(categoryTitle('RYABOV EVENT')).toBe(false)
+    expect(categoryTitle('Свадебный салон «Фиеста»')).toBe(false)
+    expect(categoryTitle('Мамы Самары')).toBe(false)
+    expect(categoryTitle('Leeds Wedding Planners Ltd')).toBe(false)
   })
 })
