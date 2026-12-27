@@ -98,24 +98,36 @@ export function postOpening(body: string): string {
 }
 
 /**
- * The sender written of by name, as someone else (it12 12-27 ru-tutor-parent-posts: «Ольга занимается онлайн…» and
- * «Ольга занимается обучением английскому…» in one post, «Я занимаюсь… Ольга занимается преподаванием…» in another):
- * the sender writes the post, so a name of theirs followed by a verb about them, or said twice, is returned.
+ * The sender's own name: «Я Ольга», «меня зовут Ольга», "I'm Olga", or a part of their text that is only one or two
+ * capitalised words (the card's "Наталья" beside «Ателье «Иголка»»). A business's name and the places are not it.
  */
-export function senderAsOther(body: string, sender: string, group = ''): string | undefined {
-  const g = group.toLowerCase().replace(/ё/g, 'е')
-  const names = [...new Set(sender.match(new RegExp(`(?<![\\p{L}])${CAP}`, 'gu')) ?? [])].filter(
-    (n) => !g.includes(stemOf(n)) && !/^(?:Я|Мы|Меня|Это|Английск|Telegram|WhatsApp|Viber|Instagram|ВКонтакте)/u.test(n)
-  )
-  for (const n of names) {
+export function senderNames(sender: string): string[] {
+  const out = new Set<string>()
+  for (const m of sender.matchAll(new RegExp(`(?:^|[\\s,.!])(?:[Яя]|[Мм]еня зовут|I'?m|I am|[Mm]y name is)\\s+(${CAP})`, 'gu'))) out.add(m[1])
+  // a sentence's first part ("Наталья, Ателье «Иголка»"), never a place after a comma ("в Мотовилихе, Пермь:")
+  for (const part of sender.split(/[.;\n]\s*/)) {
+    const t = part.split(/[,:]/)[0].trim()
+    if (new RegExp(`^${CAP}(?:\\s+${CAP})?$`, 'u').test(t)) for (const w of t.split(/\s+/)) out.add(w)
+  }
+  return [...out].filter((n) => !/^(?:Ателье|Студия|Салон|Пекарня|Кондитерская|Компания|Школа|Центр|Клуб|Мастерская|Студии|Атель|Studio|Salon|Bakery|Company|School|Centre|Center|Club|Telegram|WhatsApp|Viber|Instagram|ВКонтакте)/u.test(n))
+}
+
+/**
+ * The sender written of by name, as someone else (it12 12-27 ru-tutor-parent-posts: «Ольга занимается онлайн…» and
+ * «Ольга занимается обучением английскому…» in one post, «Я занимаюсь… Ольга занимается преподаванием…» in another;
+ * ru-atelier-district-posts: «Наталья работает в ателье», «Наталья говорит, что мы можем…»): the sender writes the
+ * post, so their name followed by a verb about them, or said twice, is returned.
+ */
+export function senderAsOther(body: string, sender: string): string | undefined {
+  for (const n of senderNames(sender)) {
     const st = stemOf(n)
     const said = (body.match(new RegExp(`(?<![\\p{L}])${st}\\p{L}{0,3}(?![\\p{L}])`, 'giu')) ?? []).filter((w) => /^[A-ZА-ЯЁ]/u.test(w))
     if (said.length >= 2) return `${n} … ${n}`
     const third = new RegExp(
-      `(?:^|[.!?\\n,;—-]\\s*)(${n}\\s+(?:\\p{L}+\\s+)?(?:\\p{L}+(?:ется|ится|ает|яет|ует|ит|ет|ёт)|[a-z]+s))(?![\\p{L}])`,
+      `(?:^|[.!?\\n,;—-]\\s*)(${n}\\s+(?:из\\s+\\p{L}+\\s+)?(?:\\p{L}+\\s+)?(?:\\p{L}+(?:ется|ится|ает|яет|ует|ит|ет|ёт)|[a-z]+s))(?![\\p{L}])`,
       'u'
     ).exec(body)
-    if (third && !/^(?:это|is|was)$/iu.test(third[1].split(/\s+/)[1] ?? '')) return third[1]
+    if (third) return third[1]
   }
   return undefined
 }
@@ -181,7 +193,7 @@ export function checkPost(d: { title: string; body: string }, sender: string, gr
   if (trade.length && !trade.some((w) => openStems.has(w))) problems.push(`the first lines are not about the sender's trade: open with a practical tip about ${trade.slice(0, 4).join(', ')}`)
   const same = earlier.find((b) => repeated(`${postOpening(b)}\n${opening}`) !== undefined)
   if (same) problems.push(`opens with the tip the post for another group gave («${postOpening(same).slice(0, 80)}»): give a different tip`)
-  const other = senderAsOther(d.body, sender, `${group.name} ${group.location ?? ''}`)
+  const other = senderAsOther(d.body, sender)
   if (other) problems.push(`writes of the sender as someone else («${other.slice(0, 60)}»): the sender writes the post, so write «я» (or «мы»), and their name once at most`)
   if (GREETING_TITLE.test(d.title.trim())) problems.push('the title is a greeting: name the tip or the offer')
   // it9 12-25 ru-atelier-district-posts: «Буду с удовольствием помочь»

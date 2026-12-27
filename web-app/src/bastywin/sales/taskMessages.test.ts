@@ -4,7 +4,7 @@ import { newRun } from '../agents/leads/pipeline'
 import type { Prompt } from '../agents/leads/prompts'
 import type { Lead } from '../agents/leads/types'
 import { askedWriting, checkLetter, teamVoice, voiceNote, writeTaskMessages } from './taskMessages'
-import { checkPost, foreignWords, offerTwice, postPrompt, senderAsOther } from './posts'
+import { checkPost, foreignWords, offerTwice, postPrompt, senderAsOther, senderNames } from './posts'
 
 describe('messages a task asks for', () => {
   it('knows when messages or posts are asked for, and how many', () => {
@@ -331,15 +331,15 @@ describe('the sender writes the post, and each group gets its own tip (it12 12-2
   it('flags «Ольга занимается…» and the name twice, keeps «Я Ольга,»', () => {
     const third =
       'Когда ребенок занят, попробуйте игровые элементы в онлайн-занятиях. Я занимаюсь английским для детей 7–14 лет онлайн и работаю через разговор и игры, без зубрежки. Ольга занимается преподаванием через игры и разговор, первое занятие посвящено знакомству.'
-    expect(senderAsOther(third, sender, g.name)).toMatch(/^Ольга занимается/)
+    expect(senderAsOther(third, sender)).toMatch(/^Ольга занимается/)
     expect(checkPost({ title: 'Игры на занятиях английским', body: third }, sender, g).join(' | ')).toContain('writes of the sender as someone else')
     const twice = 'Игры помогают запоминать английские слова без зубрёжки. Ольга, онлайн и у себя дома. Пишите, Ольга.'
-    expect(senderAsOther(twice, sender, g.name)).toBe('Ольга … Ольга')
+    expect(senderAsOther(twice, sender)).toBe('Ольга … Ольга')
     const good =
       'Английские слова лучше запоминаются в игре: назовите вместе с ребёнком предметы на кухне по-английски. Я Ольга, занимаюсь английским с детьми 7–14 лет онлайн и у себя дома, через игры и разговор, без зубрёжки.'
-    expect(senderAsOther(good, sender, g.name)).toBeUndefined()
-    expect(senderAsOther('Olga teaches English to kids online. I help with homework too.', 'English for kids. Olga', '')).toMatch(/^Olga teaches/)
-    expect(senderAsOther('Ростов-на-Дону живёт своей жизнью, а дети учат английский.', sender, '')).toBeUndefined()
+    expect(senderAsOther(good, sender)).toBeUndefined()
+    expect(senderAsOther('Olga teaches English to kids online. I help with homework too.', 'English for kids. Olga')).toMatch(/^Olga teaches/)
+    expect(senderAsOther('Ростов-на-Дону живёт своей жизнью, а дети учат английский.', sender)).toBeUndefined()
   })
   it('gives the writer the tips other groups got, and flags the same tip again', () => {
     const first = 'Если ребенок устал от учебников, предложите ему игру со словами: назовите предметы в комнате по-английски. Я Ольга, занимаюсь английским с детьми.'
@@ -349,5 +349,19 @@ describe('the sender writes the post, and each group gets its own tip (it12 12-2
     expect(postPrompt(sender, g, 'Russian').user).not.toContain('Posts for other groups')
     const again = 'Если ребенок устал от учебников, предложите ему игру со словами по-английски. Я Ольга, занимаюсь английским онлайн и у себя дома, через игры и разговор.'
     expect(checkPost({ title: 'Игра со словами', body: again }, sender, g, '', [first]).join(' | ')).toContain('opens with the tip the post for another group gave')
+  })
+})
+
+describe("the person's name, not the business's or the places (it12 12-27 ru-atelier-district-posts: «Наталья говорит, что мы можем…»)", () => {
+  const sender = 'Ателье по ремонту одежды в Мотовилихе, Пермь: подшить брюки, заменить молнию, ушить платье. мелкий ремонт делаем за день, работаем у остановки. Наталья, Ателье «Иголка»'
+  const g = { name: 'Подслушано Мотовилиха', location: 'Пермь, Мотовилиха' } as Lead
+  it('finds Наталья, flags her in the third person, keeps «Ателье «Иголка» делает»', () => {
+    expect(senderNames(sender)).toEqual(['Наталья'])
+    expect(senderNames('Я Ольга, репетитор английского в Ростове-на-Дону')).toEqual(['Ольга'])
+    expect(senderAsOther('Брюки можно подшить за день. Наталья из ателье предлагает услуги по подшиванию.', sender)).toMatch(/^Наталья из ателье предлагает/)
+    expect(senderAsOther('Брюки можно подшить за день. Наталья говорит, что мы можем решить это быстро.', sender)).toMatch(/^Наталья говорит/)
+    expect(senderAsOther('Брюки можно подшить за день, а молнию заменить за час. Ателье «Иголка» в Мотовилихе делает мелкий ремонт за день, мы работаем у остановки. В Мотовилихе это удобно.', sender)).toBeUndefined()
+    const we = 'Если брюки стали длинными, их можно подшить за день, а молнию на куртке заменить за час. Мы ателье «Иголка» в Мотовилихе: подшиваем брюки, меняем молнии, ушиваем платья, мелкий ремонт делаем за день, работаем у остановки. Заходите или пишите, с удовольствием поможем.'
+    expect(checkPost({ title: 'Подшить брюки за день', body: we }, sender, g)).toEqual([])
   })
 })
