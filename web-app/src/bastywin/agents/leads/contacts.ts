@@ -7,8 +7,10 @@ import type { Contact, ContactType } from './types'
 
 const EMAIL = /(?:mailto:)?([a-z0-9][a-z0-9._%+-]{0,63}@[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?)*\.[a-z]{2,24})/gi
 /** Obfuscated forms people use against spam: name [at] site [dot] com, name(at)site.com, имя собака site.ru */
+// a plain "." takes no spaces around it: prose such as "start at once. It is" is no address (it12 12-27: off@once.it,
+// fuss@all.he and year@university.his read from a Leeds agency's article, and a message was written to the first)
 const EMAIL_OBFUSCATED =
-  /([a-z0-9][a-z0-9._%+-]{0,63})\s*(?:\[at\]|\(at\)|\{at\}|\sat\s|\[собака\]|\(собака\)|\sсобака\s)\s*([a-z0-9-]{1,63}(?:\s*(?:\[dot\]|\(dot\)|\{dot\}|\sdot\s|\.)\s*[a-z0-9-]{1,63})*\s*(?:\[dot\]|\(dot\)|\{dot\}|\sdot\s|\.)\s*[a-z]{2,24})\b/gi
+  /([a-z0-9][a-z0-9._%+-]{0,63})\s*(?:\[at\]|\(at\)|\{at\}|\sat\s|\[собака\]|\(собака\)|\sсобака\s)\s*([a-z0-9-]{1,63}(?:(?:\s*(?:\[dot\]|\(dot\)|\{dot\})\s*|\sdot\s|\.)[a-z0-9-]{1,63})*(?:\s*(?:\[dot\]|\(dot\)|\{dot\})\s*|\sdot\s|\.)[a-z]{2,24})\b/gi
 const PHONE = /(?:tel:|\+|\b00)?\(?\d[\d\s().-]{6,18}\d/g
 const PHONE_CONTEXT = /(tel|phone|fon|телефон|тел|call|mobile|моб|whatsapp|позвон|ruf|téléphone|teléfono|\+)/i
 

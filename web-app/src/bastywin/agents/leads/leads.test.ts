@@ -15,6 +15,11 @@ describe('contacts from page text', () => {
     expect(emails('Write to jane.doe@uchidenver.com or e@gmail.com or you@site.com; real: lou@lerougarou.com')).toEqual(['lou@lerougarou.com'])
   })
 
+  it('reads no address out of prose with "at" and a full stop (it12: off@once.it from "off at once. It")', () => {
+    expect(emails('They sort it off at once. It saves fuss at all. He studied that year at university. His firm grew.')).toEqual([])
+    expect(emails('Mail: office at leedsfix.co.uk or jobs (at) leedsfix (dot) co (dot) uk')).toEqual(expect.arrayContaining(['office@leedsfix.co.uk', 'jobs@leedsfix.co.uk']))
+  })
+
   it('takes phone numbers only next to a phone word or with +, not years or prices', () => {
     const t = 'Tel: (030) 123 45 67. Call +7 916 555-12-34. Founded 1998-2004. Price 1 250 000 rub. Mobile 0049 171 2345678'
     const p = phones(t)
