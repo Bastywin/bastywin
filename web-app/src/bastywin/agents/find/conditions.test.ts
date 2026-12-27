@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { serviceOffer, pickupNear, checkDates, checkNamed, partName, echoes, unechoed, checkPrice, checkTrip, checkYear, codeVerdict, datesIn, isTripCond, namedTokens, priceLimit, requestChecks, requestDates, requestTrip, routeInUrl, withChecks, yearMin, requestSpecs, checkSpec, requestAudience, checkAudience, requestState, checkState, isStateCond, headingSays, requestQuantity, checkQuantity, requestDuration, checkDuration, durationsIn, requestMode, checkMode, isModeCond, requestNear, checkNear, requestBack, isBack, backChecks, dateEvidence, otherCabin, siblingKind, dateInUrl, averagePrice, clockClash } from './conditions'
-import { asPlan, isDateCond, offerMust, requestQuery, seedQueries, specificItem } from './prompts'
+import { serviceOffer, pickupNear, checkDates, checkNamed, partName, echoes, unechoed, checkPrice, checkTrip, checkYear, codeVerdict, datesIn, isTripCond, namedTokens, priceLimit, requestChecks, requestDates, requestTrip, routeInUrl, withChecks, yearMin, requestSpecs, checkSpec, requestAudience, checkAudience, requestState, checkState, isStateCond, headingSays, requestQuantity, checkQuantity, requestDuration, checkDuration, durationsIn, requestMode, checkMode, isModeCond, requestNear, checkNear, requestBack, isBack, backChecks, dateEvidence, otherCabin, siblingKind, dateInUrl, averagePrice, clockClash, checkSeason } from './conditions'
+import { asPlan, isDateCond, offerMust, requestQuery, seedQueries, specificItem, withSort } from './prompts'
 
 const OWNER = 'Find me tickets from Dubrovnik or Tivat on days December 26th through December 30th to any European city that are under 100 euro.'
 
@@ -810,5 +810,30 @@ describe('a route a link names in words (it11 12-25: "Tivat to Milan €103" on 
     const ny = requestTrip('One-way flight from New York to Miami on January 10')!
     expect(checkTrip(ny, routeInUrl('https://mistakefares.co/new-york-to-miami-flights-ewr/'))).not.toBe('no')
     expect(routeInUrl('https://www.booking.com/flights/route/city-to-city/')).toBe('')
+  })
+})
+
+describe('it12 12-27: a sort the request names, a part for the thing', () => {
+  it('a sort of the thing the plan searches without is a condition (winter tyres)', () => {
+    const d = 'Нужны зимние шины 205/55 R16, комплект из 4 штук, можно б/у, в Новосибирске. Где дешевле всего?'
+    expect(withSort('зимние шины', ['205/55 R16', 'комплект из 4 штук'], ['б/у шины', 'продажа шин'], d)).toEqual(['зимние', '205/55 R16', 'комплект из 4 штук'])
+    // a kind's own name, searched whole every time, stays the kind
+    expect(withSort('посудомоечная машина', ['шириной 45 см', 'Bosch'], ['посудомоечная машина Bosch', 'посудомоечная машина 45 см'], 'Посудомоечная машина Bosch 45 см')).toEqual(['шириной 45 см', 'Bosch'])
+    // a wish is no condition; an English "used" neither
+    expect(withSort('недорогой велосипед', ['взрослый'], ['велосипед б/у'], 'Ищу недорогой велосипед')).toEqual(['взрослый'])
+    expect(withSort('used adult bicycle', ['under £80'], ['second hand bike'], 'used is fine')).toEqual(['under £80'])
+  })
+  it('reads a season off the offer: another season is a no', () => {
+    expect(checkSeason('зимние', 'SAILUN/Шины всесезонные 205 55R16 94V XL ATREZZO 4SEASONS')).toBe('no')
+    expect(checkSeason('зимние', 'Cordiant Gravity летние, 2024 год')).toBe('no')
+    expect(checkSeason('зимние', 'SAILUN/Шины зимние 205 55R16 94T Ice Blazer WST3')).toBe('yes')
+    expect(checkSeason('зимние', 'Шины 205/55 R16')).toBeUndefined()
+    expect(checkSeason('205/55 R16', 'Шины всесезонные')).toBeUndefined()
+    expect(codeVerdict('зимние', undefined, isDateCond, [], [], 'Шины всесезонные 205/55 R16')).toBe('no')
+  })
+  it('a part named for a longer word of the thing is a part', () => {
+    const d = 'Ищу велосипед очень дёшево: взрослый, можно б/у, в Нижнем Новгороде, до 7000 рублей.'
+    expect(partName('Акб для электровелосипеда wenbox 1260WH', d)).toBe('Акб')
+    expect(partName('Велосипед для взрослых Stels', d)).toBeUndefined()
   })
 })

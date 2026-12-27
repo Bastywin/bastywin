@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { firmsDigest, offerDigest, sameOffer, shownUrl } from './digest'
+import { firmsDigest, offerDigest, sameOffer, shownUrl, tidyFact } from './digest'
 import { requestChecks } from './conditions'
 import type { Lead, Profile } from '../leads/types'
 
@@ -145,7 +145,7 @@ describe('a purchase is answered with prices and links, by code (owner 12-24: co
       differs: ['December 26–30'],
     })
     const text = offerDigest(p, [l], { ru: false, good: 60, queries: 1, pages: 1 })
-    expect(text).toContain('Ryanair flight — $39 · Roundtrip flight departing Mon, Aug 3 from Dubrovnik to Rome, returning Mon, Aug 31, priced at $39 · not December 26–30')
+    expect(text).toContain('Ryanair flight — $39 · Roundtrip flight departing Mon, Aug 3 from Dubrovnik to Rome, returning Mon, Aug 31 · not December 26–30')
     expect(text).not.toContain('Recommended')
   })
 })
@@ -465,5 +465,49 @@ describe('one offer from its card and a category page is listed once (it11 12-25
     expect(text).not.toContain('Возможно, подходят')
     const other = lead('American Airlines: EWR→MIA 12:20–15:39', '182 €', 70, 'https://k.example/2')
     expect(sameOffer(lead('American Airlines: EWR→MIA 06:00–09:15', '182 €', 70, 'https://k.example/1'), other)).toBe(false)
+  })
+})
+
+describe('it12 12-27: notes that say nothing go; a service is answered with its price', () => {
+  it('keeps only the sentences of a note that tell something', () => {
+    expect(tidyFact('Цена 3 900 ₽. Состояние неизвестно. Доступность неизвестна. Место продажи неизвестно', '3 900 ₽')).toBe('')
+    expect(tidyFact('Цена с картой Яндекс Пэй 37363 ₽ вместо 37 363 ₽, Рейтинг товара: 5.0 из 5 Оценок: (1) · 22 купили 5.0 (1) ·…', '37363 ₽')).toBe('')
+    expect(tidyFact('£35. Condition: good to fair condition. Availability: unknown.', '£35')).toBe('Condition: good to fair condition.')
+    expect(tidyFact('Шипованная зимняя резина. Цена с картой Яндекс Пэй 4125 ₽ вместо 4 125 ₽', '4125 ₽')).toBe('Шипованная зимняя резина.')
+    expect(tidyFact('possible deliver if local', '£65')).toBe('possible deliver if local')
+  })
+  it('an offer row shows no junk and no "was" of the same price', () => {
+    const p0 = { must: ['взрослый'] } as Profile
+    const a = lead('Велосипед Stels Navigator 750', '3 900 ₽', 70, 'https://komissionki.ru/x', {
+      facts: [{ label: 'цена', value: '3 900 ₽' }, { label: 'описание', value: 'Цена 3 900 ₽. Состояние неизвестно. Доступность неизвестна.' }],
+      meets: ['взрослый'],
+      history: [{ at: 0, facts: [{ label: 'цена', value: '3900' }] }],
+    })
+    const text = offerDigest(p0, [a], { ru: true, good: 60, queries: 1, pages: 1 })
+    expect(text).toContain('1. Велосипед Stels Navigator 750 — 3 900 ₽ — https://komissionki.ru/x')
+    expect(text).not.toMatch(/неизвест|было/)
+  })
+  it("a service's rows carry their price; with no conditions the heading says best matches; a platform's home page is no answer", () => {
+    const pt = { must: [], fields: ['цена', 'опыт'] } as unknown as Profile
+    const tutor = lead('Математики.бел', '75 Br', 82, 'https://yandex.by/maps/org/matematiki_bel/134890126549/', {
+      location: 'ул. Притыцкого, 97, Минск',
+      facts: [{ label: 'цена', value: '75 Br' }, { label: 'опыт', value: 'Стаж 25 лет' }],
+      contacts: [{ type: 'phone', value: '+375296342465', source: 'x', confidence: 'page' }],
+    })
+    const platform = lead('Preply', '18 $', 64, 'https://preply.com', { facts: [{ label: 'цена', value: 'USD' }] })
+    const text = firmsDigest(pt, [tutor, platform], { ru: true, good: 60, queries: 3, pages: 48 })
+    expect(text).toContain('Лучше всего подходят: 1.')
+    expect(text).toContain('1. Математики.бел (ул. Притыцкого, 97, Минск) · 75 Br · Стаж 25 лет · +375296342465 — https://yandex.by/maps/org/matematiki_bel/134890126549/')
+    expect(text).not.toMatch(/по всем условиям/)
+    expect(text.indexOf('Preply')).toBeGreaterThan(text.indexOf('Похоже'))
+    // a price glued by the page is spaced, a sentence with a number is no price, the same price seen before is no change
+    const t2 = firmsDigest(pt, [
+      lead('Сергиенко В.О.', '30 Br90 мин', 80, 'https://yandex.by/maps/org/1/', { location: 'Минск', facts: [{ label: 'цена', value: '30 Br90 мин' }] }),
+      lead('Тягушева И. А.', '', 80, 'https://yandex.by/maps/org/2/', { location: 'Минск', facts: [{ label: 'цена', value: 'актуальна при покупке абонемента на 8 занятий' }] }),
+      lead('Математики.бел', '', 82, 'https://yandex.by/maps/org/3/', { location: 'Минск', facts: [{ label: 'цена', value: '75 Br' }], history: [{ at: 0, facts: [{ label: 'цена', value: '75 Br1 ак.час' }] }] }),
+    ], { ru: true, good: 60, queries: 3, pages: 48 })
+    expect(t2).toContain('Сергиенко В.О. (Минск) · 30 Br 90 мин —')
+    expect(t2).toContain('Тягушева И. А. (Минск) —')
+    expect(t2).toContain('Математики.бел (Минск) · 75 Br —')
   })
 })

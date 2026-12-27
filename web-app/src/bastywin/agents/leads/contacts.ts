@@ -85,6 +85,10 @@ export function phones(text: string): string[] {
     const digits = raw.replace(/^tel:/, '').replace(/[^\d+]/g, '')
     const n = digits.replace(/\D/g, '').length
     if (n < 7 || n > 15) continue
+    // written without "+", a number longer than any national one (11 digits) is a document or account number, unless
+    // it starts with a country code at that country's length (it12 12-27 Minsk: 3737695040925 and 021025061125 were a
+    // social centre's "phones")
+    if (!explicit && n > 11 && !LENGTHS.some(([code, lens]) => `+${digits}`.startsWith(code) && lens.includes(n))) continue
     // a directory shows a number cut short until one clicks "show" ("+7 950 911-83-..", it8 12-25: +795091183 was
     // written to): a country whose numbers have one length must have it, and a number followed by dots or xx is cut
     if (!fullLength(digits.startsWith('00') ? '+' + digits.slice(2) : digits)) continue

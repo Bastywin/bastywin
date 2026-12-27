@@ -638,7 +638,11 @@ function forPart(name: string, request: string): string | undefined {
   const low = request.toLowerCase().replace(/ё/g, 'е')
   const stem = (w: string) => w.toLowerCase().replace(/ё/g, 'е').slice(0, Math.max(4, Math.min(5, w.length - 1)))
   const first = m[1].split(/\s+/)[0]
-  return low.includes(stem(m[2])) && !low.includes(stem(first)) ? m[1] : undefined
+  // the thing inside a longer word counts too: «Акб для электровелосипеда» for «велосипед» (it12 12-27: an e-bike
+  // battery "met every condition" of a cheap bike)
+  const thing = m[2].toLowerCase().replace(/ё/g, 'е')
+  const named = low.includes(stem(m[2])) || (low.match(/\p{L}{5,}/gu) ?? []).some((w) => thing.includes(stem(w)))
+  return named && !low.includes(stem(first)) ? m[1] : undefined
 }
 
 export function partName(name: string, request: string): string | undefined {
@@ -1285,6 +1289,22 @@ export function dateEvidence(text: string, r: DateRange): string {
  * The code's own answer for a condition, or undefined when the model's answer stands. `own` is the offer's own words
  * (its name and note): the model, the year and the make are read off them, never off the rest of a list page.
  */
+/**
+ * A season asked ("зимние" of winter tyres) by the offer's own words: another season named is a no, the asked one a yes
+ * (it12 12-27 ru-winter-tyres: «Шины всесезонные … 4SEASONS» came first among winter tyres). Not a season: undefined.
+ */
+const SEASONS: Array<{ ask: RegExp; yes: RegExp; no: RegExp }> = [
+  { ask: /^(?:зимн\p{L}*|winter)$/iu, yes: /зимн|winter|шипован|липучк|studded|snow/iu, no: /всесезон|летн|all[\s-]?season|summer|4\s?seasons/iu },
+  { ask: /^(?:летн\p{L}*|summer)$/iu, yes: /летн|summer/iu, no: /зимн|всесезон|winter|all[\s-]?season|шипован|studded/iu },
+  { ask: /^(?:всесезон\p{L}*|all[\s-]?season)$/iu, yes: /всесезон|all[\s-]?season|4\s?seasons/iu, no: /(?<![\p{L}])(?:зимн|летн)|(?<![\p{L}])(?:winter|summer)/iu },
+]
+export function checkSeason(cond: string, own: string): Verdict | undefined {
+  const s = SEASONS.find((x) => x.ask.test(cond.trim()))
+  if (!s || !own) return undefined
+  if (s.no.test(own)) return 'no'
+  return s.yes.test(own) ? 'yes' : undefined
+}
+
 export function codeVerdict(
   cond: string,
   checks: Checks | undefined,
@@ -1295,6 +1315,9 @@ export function codeVerdict(
   page = '',
   heading = ''
 ): Verdict | undefined {
+  // a season (winter tyres): the offer's own words, a yes or a no only
+  const season = checkSeason(cond, own)
+  if (season) return season
   if (!checks) return undefined
   if (checks.price && isPriceCond(cond)) return checkPrice(checks.price, ...priceTexts)
   if (checks.dates && isDate(cond)) {

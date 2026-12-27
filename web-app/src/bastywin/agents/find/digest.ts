@@ -94,6 +94,41 @@ export function shownUrl(url: string): string {
 const SET_WORDS = /комплект|набор|(?<!\d)[2-9]\s*(?:шт|штук|pcs|pieces|tyres|tires)|set of|(?<![\p{L}])пар[аы]?(?![\p{L}])|\bpair\b|\b[2-9]\s*x\b/iu
 const BARE = /^(?:yes|no|true|false|unknown|n\/a|none|да|нет|неизвестно|не указано|не указан[аоы]?|-|—)$/i
 
+/**
+ * A note of several sentences keeps the ones that tell the reader something: "Состояние неизвестно. Доступность
+ * неизвестна", the price said again, a rating or a count of buyers go (it12 12-27: «3 900 ₽ · Цена 3 900 ₽. Состояние
+ * неизвестно. Доступность неизвестна. Место продажи неизвестно»; «Цена с картой Яндекс Пэй 37363 ₽ вместо 37 363 ₽,
+ * Рейтинг товара: 5.0 из 5 Оценок: (1) · 22 купили»).
+ */
+const EMPTY_PART = /неизвест|не указан|нет данных|не сообща|unknown|not\s+(?:stated|given|shown|specified|known|listed)|n\/a/i
+const RATING_PART = /рейтинг|оцен(?:ок|ки|ка)|отзыв|купили|покупк|ratings?|reviews?|stars?|bought|sold(?![\p{L}])/iu
+/** The first number of a price, digits only ("75 Br1 ак.час" and "75 Br" are both 75). */
+const firstNumber = (s: string) => (s.match(/\d[\d\s.,]*\d|\d/)?.[0] ?? '').replace(/\D/g, '')
+/** A price as the page glued it, spaced: "30 Br90 мин" is "30 Br 90 мин". */
+const spaced = (s: string) => s.replace(/\s{2,}/g, ' ').replace(/(Br|BYN|руб\.?|р\.|₽|\$|€|£)(?=\d)/g, '$1 ').trim()
+
+export function tidyFact(value: string, price = ''): string {
+  const digits = (t: string) => t.replace(/\D/g, '')
+  const p = digits(price)
+  // the price again: "Цена 3 900 ₽.", "Price: £75 OR OFFERS ABOVE", "priced at $39", a bare "£35."
+  const again = (t: string) =>
+    Boolean(p) && (t.match(/\d[\d\s.,]*\d|\d/g) ?? []).some((n) => digits(n) === p) && (/цен|price|стоим|cost/i.test(t) || !/\p{L}{4,}/u.test(t))
+  const empty = (t: string) => !t || EMPTY_PART.test(t) || RATING_PART.test(t) || again(t)
+  return value
+    .replace(/\s+/g, ' ')
+    .split(/(?<=[.!?])\s+|\s+·\s+/u)
+    .map((sentence) => {
+      const t = sentence.trim().replace(/\s*·?\s*…$/, '')
+      // clause by clause: "… 37363 ₽ вместо 37 363 ₽, Рейтинг товара: 5.0" keeps none, a route keeps all but its price
+      const clauses = t.split(/,\s+/)
+      const kept = clauses.filter((c) => !empty(c.trim()))
+      return kept.length === clauses.length ? t : kept.join(', ').replace(/[,;:]$/, '')
+    })
+    .filter(Boolean)
+    .join(' ')
+    .trim()
+}
+
 const offerWords = (s: string) =>
   new Set(
     s
@@ -190,13 +225,16 @@ export function offerDigest(
     const facts = (l.facts ?? [])
       // a field the model answered with a bare "yes" or "unknown" says nothing to the reader (it6: "· yes")
       .filter((f) => f.value && !BARE.test(f.value.trim()) && f.value !== priceOf(l.facts)?.value && !/price|cost|fare|цен|стоим|тариф/i.test(f.label) && !GROUND_FACT.test(f.label))
+      .map((f) => tidyFact(f.value, shown).slice(0, 60))
+      .filter(Boolean)
       .slice(0, 2)
-      .map((f) => f.value.slice(0, 60))
     if (!facts.length && l.what) {
-      const own = ownWords(l.what, l.name)
+      const own = tidyFact(ownWords(l.what, l.name), shown)
       if (own) facts.push(own)
     }
-    const was = l.history?.length ? priceOf(l.history[l.history.length - 1].facts)?.value : undefined
+    const was0 = l.history?.length ? priceOf(l.history[l.history.length - 1].facts)?.value : undefined
+    // a price seen before that is the same number is no change ("4 500₽ (было 4500)", it12 12-27)
+    const was = was0 && shown && firstNumber(was0) === firstNumber(shown) ? undefined : was0
     const fresh =
       o.since === undefined
         ? ''
@@ -370,25 +408,48 @@ export function firmsDigest(p: Profile, results: Lead[], o: { ru: boolean; good:
   const ru = o.ru
   const must = (p.must ?? []).join(', ')
   const ok = results.filter((l) => !l.differs?.length)
-  const fits = ok.filter((l) => l.fit >= o.good && !l.unknown?.length)
+  // a whole platform's home page, no place of its own, among people (preply.com among Minsk tutors, it12 12-27) is no
+  // answer itself; a firm's own site is its home page
+  const siteHome = (l: Lead) => {
+    if (p.resultKind === 'business' || p.resultKind === 'offer') return false
+    if (l.location?.trim() || l.contacts.some((c) => c.type === 'email' || c.type === 'phone')) return false
+    try {
+      return new URL(l.url).pathname.replace(/\/+$/, '') === ''
+    } catch {
+      return false
+    }
+  }
+  const fits = ok.filter((l) => l.fit >= o.good && !l.unknown?.length && !siteHome(l))
   // one that meets everything but scored low (no contact on its page) before one with a condition still open (it9
   // 12-25: "ACEITES DEL SUR COOSUR: shipments to the United States" at 54 was not shown, a fruit farm at 72 was)
   // otherwise a firm's own page with a contact before a directory row with none (it11 12-25: three ensun.io rows at 53
   // with no contact listed, Spain Oil at 84 and Acesur, Dcoop with e-mails left out, one condition fewer to confirm)
   const worth = (l: Lead) =>
-    l.fit + (l.contacts.some((c) => c.type === 'email' || c.type === 'phone') ? 10 : 0) - 8 * (l.unknown?.length ?? 0) - (l.key.startsWith('list:') ? 10 : 0)
+    l.fit + (l.contacts.some((c) => c.type === 'email' || c.type === 'phone') ? 10 : 0) - 8 * (l.unknown?.length ?? 0) - (l.key.startsWith('list:') ? 10 : 0) - (siteHome(l) ? 30 : 0)
   const likely = ok
     .filter((l) => !fits.includes(l))
     .sort((a, b) => Number(Boolean(a.unknown?.length)) - Number(Boolean(b.unknown?.length)) || worth(b) - worth(a))
+  // a service's price when the plan asks one ("75 Br", "30 Br за 90 мин": it12 12-27, a parent's maths tutor in Minsk
+  // got three names with no price, phone or link)
+  const priced = (p.fields ?? []).some((f) => /price|cost|fee|rate|цен|стоим|тариф/i.test(f))
   const line = (l: Lead, i: number) => {
+    // a price starts with its number ("от 57 руб/час"; not «актуальна при покупке абонемента на 8 занятий»); "30 Br90
+    // мин" glued by the page is "30 Br 90 мин"
+    const value = priced ? priceOf(l.facts)?.value : undefined
+    const shown = value && /^\D{0,6}\d/.test(value.trim()) ? spaced(value) : undefined
     const facts = (l.facts ?? [])
       .filter((f) => f.value && !BARE.test(f.value.trim()) && !/price|cost|цен|стоим/i.test(f.label))
+      .map((f) => tidyFact(f.value, shown).slice(0, 70))
+      .filter(Boolean)
       .slice(0, 2)
-      .map((f) => f.value.slice(0, 70))
     if (!facts.length && l.what) {
-      const own = ownWords(l.what, l.name)
+      const own = tidyFact(ownWords(l.what, l.name), shown)
       if (own) facts.push(own)
     }
+    // a price changed since the last day (a daily search)
+    const was = shown && l.history?.length ? priceOf(l.history[l.history.length - 1].facts)?.value : undefined
+    const changed = was && firstNumber(was) !== firstNumber(shown!) ? (ru ? ` (было ${spaced(was)})` : ` (was ${spaced(was)})`) : ''
+    if (shown) facts.unshift(`${shown.slice(0, 50)}${changed}`)
     const contact = l.contacts.find((c) => c.type === 'email') ?? l.contacts.find((c) => c.type === 'phone')
     const fresh = o.since !== undefined && l.foundAt >= o.since ? (ru ? ' · НОВОЕ' : ' · NEW') : ''
     const open = l.unknown?.length ? (ru ? ` · уточнить: ${l.unknown.join(', ')}` : ` · to confirm: ${l.unknown.join(', ')}`) : ''
@@ -396,7 +457,16 @@ export function firmsDigest(p: Profile, results: Lead[], o: { ru: boolean; good:
   }
   const out: string[] = []
   if (fits.length) {
-    out.push(ru ? `Подходят по всем условиям${must ? ` (${must})` : ''}: ${fits.length}.` : `Meet every condition${must ? ` (${must})` : ''}: ${fits.length}.`)
+    // no conditions to meet: the best matches, not "every condition" of none
+    out.push(
+      !must
+        ? ru
+          ? `Лучше всего подходят: ${fits.length}.`
+          : `Best matches: ${fits.length}.`
+        : ru
+          ? `Подходят по всем условиям (${must}): ${fits.length}.`
+          : `Meet every condition (${must}): ${fits.length}.`
+    )
     out.push(...fits.slice(0, 5).map(line))
   } else {
     out.push(ru ? `Ни один не подтверждает все условия${must ? ` (${must})` : ''}.` : `None confirms every condition${must ? ` (${must})` : ''}.`)

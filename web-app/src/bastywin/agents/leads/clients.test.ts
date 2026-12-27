@@ -254,6 +254,15 @@ describe("a children's service searches the parents' own groups first (it6 12-24
     expect(communityQueries(false, 'Leeds', undefined, 'kids')[0]).toBe('Leeds parents facebook group')
     expect(communityQueries(true, 'Самара', 'Кировский')[0]).toBe('Кировский район Самара группа')
   })
+  it("a school subject's tutor teaches pupils, their age unsaid; their parents' groups, no flea market (it12 12-27 Minsk)", () => {
+    expect(childAudience('Я репетитор по математике в Минске. Найди мне учеников.')).toBe('school')
+    expect(childAudience('Репетитор по физике для студентов вузов')).toBeUndefined()
+    expect(childAudience('Я репетитор по английскому для взрослых')).toBeUndefined()
+    const q = communityQueries(true, 'Минск', undefined, childAudience('Я репетитор по математике в Минске. Найди мне учеников.'))
+    expect(q[0]).toBe('родители школьников Минск вконтакте')
+    expect(q.some((x) => x.startsWith('барахолка'))).toBe(false)
+    expect(communityQueries(true, 'Самара')).toContain('барахолка Самара вконтакте')
+  })
 })
 
 describe('a district named by its own name (it7 12-25: an atelier "в Мотовилихе" got only Perm-wide groups and another district\'s)', () => {

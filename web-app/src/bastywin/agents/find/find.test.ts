@@ -197,7 +197,8 @@ describe('daily tasks (owner 12-22: "every day for the next week, look for a way
     expect(day2.status).toBe('done')
     expect(day2.note).toBe('schedule')
     expect(day2.summaries).toHaveLength(2)
-    expect(day2.summary).toContain('changed her price')
+    // written by code since it12 12-27: the price and the one before it
+    expect(day2.summary).toContain('1700 rub (was 1500 rub)')
     const anna = (await store.leads(run.id)).find((l) => l.name === 'Anna Ivanova')!
     expect(anna.facts![0].value).toBe('1700 rub')
     expect(anna.history![0].facts[0].value).toBe('1500 rub')

@@ -19,7 +19,7 @@ import { searchPlaces } from '../leads/places'
 import { redditAge } from '../leads/clients'
 import type { Candidate, Contact, Hit, Lead, Profile, Run, RunEvent } from '../leads/types'
 import { runsOn } from '../../browse/dates'
-import { aboutPlan, anglesPrompt, asPlan, doubtfulNo, focusText, isRoute, isDateCond, isRu, otherMarket, offerMust, planWords, wantsToBuy, listPrompt, moneyIn, readFacts, placeQueries, planPrompt, priceOf, resultPrompt, seedQueries, summaryPrompt, triagePrompt, withPrice } from './prompts'
+import { aboutPlan, anglesPrompt, asPlan, doubtfulNo, focusText, isRoute, isDateCond, isRu, otherMarket, offerMust, planWords, wantsToBuy, listPrompt, moneyIn, readFacts, placeQueries, planPrompt, priceOf, resultPrompt, seedQueries, triagePrompt, withPrice, withSort } from './prompts'
 import { nextDaily } from './schedule'
 import { GROUND_FACT, datesIn, inRange, type DateRange, averagePrice, backChecks, dateInUrl, otherCabin, serviceOffer, siblingKind, pickupNear, checkNear, isUsed, checkAudience, checkDates, checkPrice, checkTrip, codeChecked, codeVerdict, echoes, isBack, isPriceCond, partName, routeInUrl, unechoed, type Checks, type Verdict } from './conditions'
 import { blockPage, botPageQuery, queryKey, uselessQuery } from './queries'
@@ -354,6 +354,8 @@ export class FindRunner {
         plan.fields = [this.ru(run) ? 'цена' : 'price', ...(plan.fields ?? [])].slice(0, 4)
       }
     }
+    // a sort the request names and the searches drop is a condition of an offer ("зимние" of winter tyres)
+    if (plan.resultKind === 'offer') plan.must = withSort(plan.item ?? '', plan.must ?? [], [...plan.segments, ...(plan.keywords ?? [])], run.brief.description)
     run.profile = plan
     await this.save(run)
     await this.log('info', `looking for: ${plan.item} · ${plan.segments.join('; ')}${plan.areas.length ? ` · in ${plan.areas.join('; ')}` : ''}${plan.must?.length ? ` · must: ${plan.must.join('; ')}` : ''}`)
@@ -593,21 +595,11 @@ export class FindRunner {
       await this.save(fresh)
       return text
     }
-    // a purchase: the offers with their prices and links; firms: each with its place, contact and link. Written by code
-    // (nothing to invent)
-    if (run.profile.resultKind === 'offer' || run.profile.resultKind === 'business') {
-      const o = { ru: this.ru(run), good: GOOD_FIT, since: run.schedule ? since : undefined, queries: run.stats.queries, pages: run.stats.pages, blocked: [...this.blockedHosts, ...this.notRead] }
-      const text = run.profile.resultKind === 'offer' ? offerDigest(run.profile, pool, o) : firmsDigest(run.profile, pool, o)
-      const fresh = await this.run()
-      fresh.summary = text
-      if (fresh.schedule) fresh.summaries = [...(fresh.summaries ?? []), { at: this.deps.now(), text }]
-      await this.save(fresh)
-      return text
-    }
-    const earlier = run.summaries?.length ? run.summaries[run.summaries.length - 1].text : undefined
-    const prompt = summaryPrompt(run.profile, results, this.ru(run) ? 'ru' : 'en', run.schedule ? { since, earlier } : undefined)
-    const text = String(await this.deps.llm(prompt)).trim()
-    if (!text) return undefined
+    // a purchase: the offers with their prices and links; firms and people: each with its place, price, contact and
+    // link. Written by code (nothing to invent). The model's "3 best" named a parent three maths tutors with no price,
+    // phone or link and closed with "choose what fits your needs" (it12 12-27 Minsk, resultKind 'any')
+    const o = { ru: this.ru(run), good: GOOD_FIT, since: run.schedule ? since : undefined, queries: run.stats.queries, pages: run.stats.pages, blocked: [...this.blockedHosts, ...this.notRead] }
+    const text = run.profile.resultKind === 'offer' ? offerDigest(run.profile, pool, o) : firmsDigest(run.profile, pool, o)
     const fresh = await this.run()
     fresh.summary = text
     if (fresh.schedule) fresh.summaries = [...(fresh.summaries ?? []), { at: this.deps.now(), text }]

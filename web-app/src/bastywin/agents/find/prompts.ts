@@ -104,6 +104,33 @@ export function offerMust(item: string, must: string[], description?: string, pl
 }
 
 /**
+ * A sort of the thing the request names and the plan's own searches leave out ("зимние" of "зимние шины", searched as
+ * «б/у шины», «продажа шин»): a condition, or an all-season tyre "meets every condition" (it12 12-27 ru-winter-tyres:
+ * the conditions were only "205/55 R16, комплект из 4 штук"). Russian adjectives only, as the request writes them; a
+ * word of price or state ("недорогой", "новый") is a wish, and an English "used" is no must.
+ */
+const ADJ_RU = /^[а-яё]{4,}(?:ые|ие|ый|ий|ой|ая|яя|ое|ее|ую|юю|ых|их)$/u
+const WISH_RU = /^(?:нов|недорог|дешев|дешёв|подерж|бюджет|хорош|лучш|качеств|люб|нужн|прост|обычн|удобн|надежн|надёжн|красив|отличн)/u
+export function withSort(item: string, must: string[], searches: string[], description: string): string[] {
+  const words = item.toLowerCase().split(/\s+/).filter(Boolean)
+  if (words.length < 2) return must
+  const desc = description.toLowerCase()
+  const said = must.join(' ').toLowerCase()
+  const add = words.filter(
+    (w) =>
+      ADJ_RU.test(w) &&
+      !WISH_RU.test(w) &&
+      desc.includes(w.slice(0, Math.max(4, w.length - 3))) &&
+      !said.includes(stem5(w)) &&
+      searches.some((q) => {
+        const low = q.toLowerCase()
+        return !low.includes(stem5(w)) && words.some((o) => o !== w && low.includes(stem5(o)))
+      })
+  )
+  return add.length ? [...add, ...must].slice(0, 5) : must
+}
+
+/**
  * A firm or a person is not checked for the kind it was found as: "olive oil" among the conditions of olive-oil
  * suppliers was left "unknown" on every producer by the small model (it8 12-25: none met every condition). A
  * condition whose words are all the item's, naming no brand, model or size, goes.

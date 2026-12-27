@@ -1,5 +1,5 @@
 import type { Profile } from './types'
-import { isCountry, peopleSegment } from './places'
+import { isCountry, peopleSegment, schoolSubject } from './places'
 
 /**
  * Who counts as a client of a business that serves private people (a manicurist, a handyman, a baker).
@@ -261,7 +261,8 @@ const KIDS = /(?<![\p{L}])(?:дет(?:и|ей|ям|ьми|ск\p{L}*)|ребён
 
 /** Whose parents a request's service is for, by its own words: school pupils, younger children, or neither. */
 export function childAudience(request: string): 'school' | 'kids' | undefined {
-  if (!KIDS.test(request) && !/школьник|pupil/i.test(request)) return undefined
+  // a school subject's tutor teaches school pupils, their age unsaid (it12 12-27 Minsk: no parents' groups searched)
+  if (!KIDS.test(request) && !/школьник|pupil/i.test(request)) return schoolSubject(request) ? 'school' : undefined
   return SCHOOL.test(request) ? 'school' : 'kids'
 }
 
@@ -292,7 +293,9 @@ export function communityQueries(ru: boolean, town: string, district?: string, a
             : [`подслушано ${district}`, `${district} ${town} группа вконтакте`, `${district} чат telegram`]),
         `подслушано ${town}`,
         `мамы ${town} чат`,
-        `барахолка ${town} вконтакте`,
+        // a flea market is where neighbours sell things; parents look for a children's service in their own groups
+        // (it12 12-27 Minsk: 7 of a maths tutor's 17 groups were flea markets, one for mobile phones)
+        ...(audience ? [] : [`барахолка ${town} вконтакте`]),
       ]
     : [...parents, ...(district ? [`${district} ${town} neighbors facebook group`, `${district} ${town} community group`] : []), `${town} moms facebook group`, `${town} community facebook group`]
 }

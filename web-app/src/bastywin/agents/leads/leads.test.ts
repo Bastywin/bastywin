@@ -39,6 +39,8 @@ describe('contacts from page text', () => {
     expect(phones('Телефон: +7 950 911-83-63, +7 950 911-83')).toEqual(['+79509118363'])
     expect(phones('тел. +7 (4872) 52-03-.. показать')).toEqual([])
     expect(phones('Call +44 113 496 0000 or +1 212 555 0199')).toEqual(['+441134960000', '+12125550199'])
+    // it12 12-27 Minsk: document numbers beside «тел.» were a centre's phones; a plain 375… number of its length stays
+    expect(phones('тел. 3737695040925, тел. 021025061125, тел. 375173738133, тел. 8 017 373-77-35')).toEqual(['375173738133', '80173737735'])
   })
 
   it('puts mailboxes for job seekers and robots last, and never offers to them (it8 12-25: hr@abdev.ru)', () => {
