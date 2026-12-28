@@ -1,0 +1,17 @@
+import type { Run } from './types'
+
+/**
+ * Only one search uses the model at a time: starting another pauses the working one "for its turn" (`waiting`).
+ * When a run ends by itself or is stopped, the run that has waited longest goes on; a run the person paused does not
+ * hand its turn on (they wanted the computer quiet). Before 12-28 a run paused this way stayed paused for good: from
+ * the phone, "find X" then "find Y" left X paused and its results never came (real-app test of 0.1.16).
+ */
+export function nextInTurn(
+  runs: ReadonlyArray<Pick<Run, 'id' | 'status' | 'waiting' | 'createdAt'>>,
+  ended: { id: string; status: Run['status'] } | undefined,
+): string | undefined {
+  if (!ended || ended.status === 'paused' || ended.status === 'running') return undefined
+  const waiting = runs.filter((r) => r.id !== ended.id && r.status === 'paused' && r.waiting)
+  waiting.sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0))
+  return waiting[0]?.id
+}

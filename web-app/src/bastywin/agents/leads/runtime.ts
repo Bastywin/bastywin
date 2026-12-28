@@ -18,6 +18,7 @@ import { readPage } from '../../pageRead'
 import { autostartAfterTasks } from '@/bastywin/autostart'
 import { parseModelJson, withJsonRetry } from './llmRetry'
 import { taskBrowse } from '../../browse/taskBrowse'
+import { nextInTurn } from './turns'
 
 /**
  * Runs Lead Finder searches inside the app: the person's local model, private search through Tor, storage on
@@ -198,13 +199,17 @@ export async function profileRun(runId: string): Promise<Run> {
   return (await leadStore.getRun(run.id))!
 }
 
-/** Starts (or continues) a run's work; another working run is paused first. */
+/** Starts (or continues) a run's work; another working run waits for its turn (turns.ts). */
 export async function startRun(runId: string, profile?: Profile): Promise<void> {
   if (useLeadAgent.getState().active && useLeadAgent.getState().active !== runId) {
-    await pauseRun(useLeadAgent.getState().active!)
+    await pauseForTurn(useLeadAgent.getState().active!)
   }
   const run = await leadStore.getRun(runId)
   if (!run) return
+  if (run.waiting) {
+    delete run.waiting
+    await leadStore.putRun(run)
+  }
   const deps = makeDeps(run.model)
   // a Long search task (brief.mode 'find') shares storage, card and controls, with its own pipeline
   const runner = run.brief.mode === 'find' ? new FindRunner(deps, runId) : new LeadRunner(deps, runId)
@@ -257,6 +262,11 @@ export async function startRun(runId: string, profile?: Profile): Promise<void> 
       interrupted = undefined
       const r = await leadStore.getRun(id)
       if (r?.status === 'paused') void startRun(id)
+    } else if (!useLeadAgent.getState().active) {
+      // a run that another one paused when it started goes on now
+      const ended = await leadStore.getRun(runId)
+      const next = nextInTurn(await leadStore.allRuns(), ended && { id: ended.id, status: ended.status })
+      if (next) void startRun(next)
     }
   }
 }
@@ -307,6 +317,17 @@ async function setStatus(runId: string, status: Run['status'], note?: string) {
 
 /** Pause: keeps everything, continues later from the same place. */
 export const pauseRun = (runId: string) => setStatus(runId, 'paused')
+
+/** Paused because another run takes the model: it goes on by itself when that run is over (turns.ts). */
+async function pauseForTurn(runId: string) {
+  const run = await leadStore.getRun(runId)
+  if (!run) return
+  run.status = 'paused'
+  run.waiting = true
+  await leadStore.putRun(run)
+  if (useLeadAgent.getState().active === runId) controller?.abort()
+  await refresh()
+}
 /** Stop: "that's enough"; the leads found so far stay. */
 export async function stopRun(runId: string) {
   await setStatus(runId, 'stopped', 'by_you')
@@ -337,7 +358,10 @@ export async function resumeAgents(): Promise<void> {
   watchSchedules()
   if (await hasDailyTasks()) await keepAppResident(true)
   const working = useLeadAgent.getState().runs.find((r) => r.status === 'running')
+  // nothing was working when the app closed, but a run waited for its turn: it goes on now
+  const waiting = working ? undefined : nextInTurn(useLeadAgent.getState().runs, { id: '', status: 'done' })
   if (working && !useLeadAgent.getState().active) void startRun(working.id)
+  else if (waiting && !useLeadAgent.getState().active) void startRun(waiting)
   // a task closed while its plan was being written: plan it again (it starts by itself)
   else {
     const planning = useLeadAgent.getState().runs.find((r) => r.status === 'profiling' && r.brief.mode === 'find')

@@ -254,7 +254,7 @@ async function run(cmd: RemoteCommand, ru: boolean, said: string) {
       if (!run) continue
       const st = run.status
       if (st === 'done' && r.reported) continue
-      lines.push(`• ${r.text.slice(0, 80)} — ${statusWord(st, ru)}${run.stats.leads ? (ru ? `, найдено ${run.stats.leads}` : `, ${run.stats.leads} found`) : ''}`)
+      lines.push(`• ${r.text.slice(0, 80)} — ${statusWord(st === 'paused' && run.waiting ? 'waiting' : st, ru)}${run.stats.leads ? (ru ? `, найдено ${run.stats.leads}` : `, ${run.stats.leads} found`) : ''}`)
     }
     return send(lines.length ? lines.join('\n') : say.nothing(ru))
   }
@@ -312,6 +312,7 @@ async function jobsState(): Promise<string | undefined> {
     lines.push(
       `- ${what} "${r.text.slice(0, 120)}": ${run.status}` +
         (run.status === 'review' || run.status === 'profiling' ? ' (working out who to look for; starts by itself)' : '') +
+        (run.status === 'paused' && run.waiting ? ' (waiting while another search runs; goes on by itself after it)' : '') +
         `, ${run.stats.leads} found so far` +
         (left ? `, about ${left} min left` : '') +
         (ended ? (r.reported ? ', results were sent in this chat' : ', results are being sent') : '')
@@ -360,6 +361,8 @@ function statusWord(st: string, ru: boolean): string {
     running: ['идёт', 'running'],
     scheduled: ['по расписанию', 'scheduled'],
     paused: ['на паузе', 'paused'],
+    // paused only while another search has the model: goes on by itself after it (agents/leads/turns.ts)
+    waiting: ['ждёт очереди, продолжится после текущей', 'waiting its turn, goes on after the current one'],
     done: ['готово', 'done'],
     stopped: ['остановлена', 'stopped'],
     failed: ['не получилось', 'failed'],

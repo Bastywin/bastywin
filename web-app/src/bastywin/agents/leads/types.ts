@@ -120,6 +120,8 @@ export type Run = {
   brief: Brief
   profile?: Profile
   status: RunStatus
+  /** Paused only because another run took the model: goes on by itself when that one is over (turns.ts). */
+  waiting?: boolean
   /** Why it stopped or failed, in plain words. */
   note?: string
   stats: RunStats
