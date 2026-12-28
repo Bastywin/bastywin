@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import en from '../locales/en/bastywin.json'
 import ru from '../locales/ru/bastywin.json'
-import { TOUR_STEPS, inMode, nextStep, placeCard, useTour, type TourMode } from './tour'
+import { TOUR_STEPS, inMode, nextStep, placeCard, shownSteps, useTour, type TourMode } from './tour'
 import { FEEDBACK_KINDS, feedbackBody } from './feedback'
 
 describe('first-run tour (owner 12-27: arrows, click through, the interface language)', () => {
@@ -114,5 +114,33 @@ describe('feedback form sends only what was typed (owner RULE 12-23)', () => {
       expect(loc.feedback.privacy).toMatch(/\{\{version\}\}/)
       expect(loc.nav.feedback).toBeTruthy()
     }
+  })
+})
+
+describe('tour counter', () => {
+  const step = (id: string) => TOUR_STEPS.find((s) => s.id === id)!
+  const label = (id: string, counted: Set<string>, mode: TourMode = 'main') => {
+    const shown = shownSteps(mode, step(id), counted)
+    return `${shown.indexOf(step(id)) + 1} / ${shown.length}`
+  }
+
+  it('keeps one total through the first-run tour when the model card is shown (12-28 real-app test)', () => {
+    const main = TOUR_STEPS.filter((s) => inMode(s, 'main'))
+    const withModel = new Set(['model'])
+    const n = main.length
+    // no model yet: the model card was on screen from the first card on, so every card counts it
+    const labels = main.map((s) => label(s.id, withModel))
+    expect(labels[0]).toBe(`1 / ${n}`)
+    expect(labels[1]).toBe(`2 / ${n}`)
+    expect(labels[2]).toBe(`3 / ${n}`)
+    expect(new Set(labels.map((l) => l.split(' / ')[1])).size).toBe(1)
+    expect(new Set(labels).size).toBe(n)
+  })
+
+  it('leaves the model card out of the count when it never showed (a model is there)', () => {
+    const none = new Set<string>()
+    const main = TOUR_STEPS.filter((s) => inMode(s, 'main') && !s.optional)
+    expect(label('welcome', none)).toBe(`1 / ${main.length}`)
+    expect(label(main[main.length - 1].id, none)).toBe(`${main.length} / ${main.length}`)
   })
 })

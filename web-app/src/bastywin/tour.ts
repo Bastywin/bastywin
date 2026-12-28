@@ -81,6 +81,15 @@ export const useTour = create<TourState>()(
   )
 )
 
+/**
+ * The cards counted in "n / total": the mode's steps, plus an optional step once its control has been on screen in
+ * this run (the model card while there is no model yet). Counting it only while it was the current card made the
+ * first-run tour read "1 / 12", "2 / 13", "2 / 12" (12-28 real-app test).
+ */
+export function shownSteps(mode: TourMode, current: TourStep, counted: ReadonlySet<string>, steps = TOUR_STEPS): TourStep[] {
+  return steps.filter((x) => inMode(x, mode) && (!x.optional || x === current || counted.has(x.id)))
+}
+
 /** The next step to show from `from` going `dir`: past steps of another mode and optional steps whose control is not on screen. */
 export function nextStep(from: number, dir: 1 | -1, onScreen: (target: string) => boolean, steps = TOUR_STEPS, mode: TourMode = 'all'): number {
   const skip = (s: TourStep) => !inMode(s, mode) || (s.optional && !(s.target && onScreen(s.target)))

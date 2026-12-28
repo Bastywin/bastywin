@@ -4,7 +4,7 @@ import { useTranslation } from '@/i18n/react-i18next-compat'
 import { Button } from '@/components/ui/button'
 import { useSidebar } from '@/components/ui/sidebar'
 import { route } from '@/constants/routes'
-import { TOUR_STEPS, inMode, nextStep, placeCard, useTour, type Box } from '../tour'
+import { TOUR_STEPS, inMode, nextStep, placeCard, shownSteps, useTour, type Box } from '../tour'
 
 const CARD_W = 340
 const find = (testId: string) => document.querySelector<HTMLElement>(`[data-testid="${testId}"]`)
@@ -33,6 +33,8 @@ export function Tour() {
   const [cardH, setCardH] = useState(220)
   /** the step whose control was scrolled into view (once, so the person can scroll on) */
   const scrolled = useRef('')
+  /** optional steps whose control was on screen in this run: they count in "n / total" until the tour closes */
+  const counted = useRef(new Set<string>())
   const s = TOUR_STEPS[Math.min(step, TOUR_STEPS.length - 1)]
 
   // the first launch after signing in
@@ -111,12 +113,16 @@ export function Tour() {
     return () => window.removeEventListener('keydown', key)
   }, [open, move, finish])
 
-  if (!open || !s) return null
+  if (!open || !s) {
+    counted.current.clear()
+    return null
+  }
+  for (const x of TOUR_STEPS) if (x.optional && x.target && inMode(x, mode) && visible(find(x.target))) counted.current.add(x.id)
   const width = Math.min(CARD_W, view.width - 24)
   const pad = 6
   const lit = box && { top: box.top - pad, left: box.left - pad, width: box.width + pad * 2, height: box.height + pad * 2 }
   const at = placeCard(lit, view, { width, height: cardH })
-  const shown = TOUR_STEPS.filter((x) => inMode(x, mode) && (!x.optional || x === s))
+  const shown = shownSteps(mode, s, counted.current)
   const index = shown.indexOf(s) + 1
   const last = nextStep(step, 1, (id) => visible(find(id)), TOUR_STEPS, mode) >= TOUR_STEPS.length
   const guideSteps = TOUR_STEPS.filter((x) => x.phoneGuide).length
