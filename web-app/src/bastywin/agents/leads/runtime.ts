@@ -18,7 +18,7 @@ import { readPage } from '../../pageRead'
 import { autostartAfterTasks } from '@/bastywin/autostart'
 import { parseModelJson, withJsonRetry } from './llmRetry'
 import { taskBrowse } from '../../browse/taskBrowse'
-import { nextInTurn } from './turns'
+import { nextInTurn, pausedForTurn } from './turns'
 
 /**
  * Runs Lead Finder searches inside the app: the person's local model, private search through Tor, storage on
@@ -322,9 +322,11 @@ export const pauseRun = (runId: string) => setStatus(runId, 'paused')
 async function pauseForTurn(runId: string) {
   const run = await leadStore.getRun(runId)
   if (!run) return
-  run.status = 'paused'
-  run.waiting = true
-  await leadStore.putRun(run)
+  const next = pausedForTurn(run.status)
+  if (next) {
+    Object.assign(run, next)
+    await leadStore.putRun(run)
+  }
   if (useLeadAgent.getState().active === runId) controller?.abort()
   await refresh()
 }

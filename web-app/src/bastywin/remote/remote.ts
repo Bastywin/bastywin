@@ -253,7 +253,8 @@ async function run(cmd: RemoteCommand, ru: boolean, said: string) {
       const run = await leadStore.getRun(r.runId)
       if (!run) continue
       const st = run.status
-      if (st === 'done' && r.reported) continue
+      // a finished search whose results were already sent is not news any more
+      if (['done', 'stopped', 'failed'].includes(st) && r.reported) continue
       lines.push(`• ${r.text.slice(0, 80)} — ${statusWord(st === 'paused' && run.waiting ? 'waiting' : st, ru)}${run.stats.leads ? (ru ? `, найдено ${run.stats.leads}` : `, ${run.stats.leads} found`) : ''}`)
     }
     return send(lines.length ? lines.join('\n') : say.nothing(ru))

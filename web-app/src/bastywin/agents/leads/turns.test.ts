@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { nextInTurn } from './turns'
+import { nextInTurn, pausedForTurn } from './turns'
 
 const run = (id: string, status: 'paused' | 'running' | 'done' | 'stopped' | 'failed', waiting?: boolean, createdAt = 0) => ({ id, status, waiting, createdAt })
 
@@ -24,5 +24,17 @@ describe('a search paused for another one goes on afterwards (12-28 phone test: 
   })
   it('a stopped run is not waiting any more', () => {
     expect(nextInTurn([run('x', 'stopped', true)], { id: 'y', status: 'done' })).toBeUndefined()
+  })
+})
+
+describe('what a new search does to the one working now', () => {
+  it('a running search waits for its turn', () => {
+    expect(pausedForTurn('running')).toEqual({ status: 'paused', waiting: true })
+  })
+  it('a search the person just stopped stays stopped (it still held the model for a moment; 12-28)', () => {
+    expect(pausedForTurn('stopped')).toBeUndefined()
+    expect(pausedForTurn('done')).toBeUndefined()
+    expect(pausedForTurn('failed')).toBeUndefined()
+    expect(pausedForTurn('paused')).toBeUndefined()
   })
 })

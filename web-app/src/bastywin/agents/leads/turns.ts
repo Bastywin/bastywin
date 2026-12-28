@@ -15,3 +15,12 @@ export function nextInTurn(
   waiting.sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0))
   return waiting[0]?.id
 }
+
+/**
+ * What another run's start does to the run working now: a running one waits for its turn; one that has just been
+ * stopped (or ended) keeps that status. The stopped run still holds the model until its current step returns, and
+ * a search started in that moment turned "stopped" back into "paused" (12-28 phone test: "stop", then a new search).
+ */
+export function pausedForTurn(status: Run['status']): { status: 'paused'; waiting: true } | undefined {
+  return status === 'running' ? { status: 'paused', waiting: true } : undefined
+}
