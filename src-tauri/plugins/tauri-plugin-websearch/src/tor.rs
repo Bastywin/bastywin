@@ -419,8 +419,16 @@ pub async fn ready_port(wait: Duration) -> Result<u16, String> {
     }
 }
 
-/// Where the liveness check connects through Tor: DuckDuckGo's onion address (no exit relay involved).
-const CHECK_HOST: &str = "duckduckgogg42xjoc72x3sjasowoarfbgcmvfimaftt6twagswzczad.onion";
+/// Where the liveness check connects through Tor: the search engines private search asks (DuckDuckGo's and
+/// Startpage's onion addresses, and Bing through an exit relay). Any one answering means search can work:
+/// an onion service that is slow or unreachable for a while must not make the button say "no internet"
+/// while Tor itself is fine (seen 12-28 on a Tor running for hours: the DuckDuckGo onion timed out, the
+/// open web through the same Tor answered in a second).
+const CHECK_HOSTS: [&str; 3] = [
+    "duckduckgogg42xjoc72x3sjasowoarfbgcmvfimaftt6twagswzczad.onion",
+    "startpagel6srwcjlue4zgq3zevrujfaow726kjytqbbjyrswwmjzcqd.onion",
+    "www.bing.com",
+];
 
 /// Tor can reach the internet right now. A connected Tor still says "ready" after the network is gone, so
 /// the web search button asks this: a SOCKS connect through Tor to one of the search engines, nothing sent
@@ -439,10 +447,27 @@ pub async fn check(timeout: Duration) -> bool {
             Err(_) => return false,
         }
     };
-    tokio::time::timeout(timeout, socks_connect(port, CHECK_HOST, 443, "bastywin-check"))
-        .await
-        .map(|r| r.is_ok())
-        .unwrap_or(false)
+    // All at once; the first that opens answers (true), and false only when none opens within the time.
+    let (tx, mut rx) = tokio::sync::mpsc::channel::<bool>(CHECK_HOSTS.len());
+    for host in CHECK_HOSTS {
+        let tx = tx.clone();
+        tokio::spawn(async move {
+            let dest_port = if host.starts_with("startpage") { 80 } else { 443 };
+            let ok = socks_connect(port, host, dest_port, "bastywin-check").await.is_ok();
+            let _ = tx.send(ok).await;
+        });
+    }
+    drop(tx);
+    tokio::time::timeout(timeout, async {
+        while let Some(ok) = rx.recv().await {
+            if ok {
+                return true;
+            }
+        }
+        false
+    })
+    .await
+    .unwrap_or(false)
 }
 
 /// A bare SOCKS5 CONNECT (RFC 1928, login per RFC 1929), closed as soon as Tor says it is open.
