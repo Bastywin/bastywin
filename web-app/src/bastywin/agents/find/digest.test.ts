@@ -439,7 +439,19 @@ describe('firms: one that meets everything before one still to confirm (it9 12-2
     const firm = (name: string, fit: number, unknown: string[]) => lead(name, '', fit, `https://${name.toLowerCase().replace(/\W+/g, '')}.example`, { facts: [], unknown, meets: unknown.length ? [] : ['export to US'] })
     const text = firmsDigest({ must: ['export to US'] } as Profile, [firm('Caparros', 72, ['export to US']), firm('COOSUR', 54, []), firm('Coreysa', 59, ['export to US'])], { ru: false, good: 60, queries: 3, pages: 9 })
     const lines = text.split('\n')
-    expect(lines[2]).toContain('COOSUR')
+    // 12-28: it meets every condition, so it is said so (not «none confirms every condition»), and comes first
+    expect(lines[0]).toBe('1 meet the conditions (export to US), but the place or details are not confirmed on their pages; check:')
+    expect(lines[1]).toContain('COOSUR')
+    expect(text).not.toContain('None confirms')
+    expect(lines[2]).toBe('Likely fits; confirm with them:')
+  })
+  it('12-28 phone demo: Istanbul hotels under 100 euros, each condition confirmed, scored under 60', () => {
+    const hotel = (name: string, price: string) => lead(name, price, 54, `https://booking.example/${encodeURIComponent(name)}`, { facts: [{ label: 'цена', value: price }], unknown: [], meets: ['до 100 евро за ночь'] })
+    const text = firmsDigest({ must: ['до 100 евро за ночь'] } as Profile, [hotel('Diamond Beyazit Hotel', '€ 53.86'), hotel('Hotel Esve Istanbul', '€ 63.18')], { ru: true, good: 60, queries: 1, pages: 7 })
+    expect(text).not.toContain('Ни один не подтверждает')
+    expect(text.split('\n')[0]).toBe('Условия (до 100 евро за ночь) выполнены у 2, но место или детали не подтверждены на их страницах — проверьте:')
+    expect(text).toContain('Diamond Beyazit Hotel')
+    expect(text).not.toContain('Похоже, подходят')
   })
 })
 

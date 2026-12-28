@@ -575,12 +575,25 @@ export function firmsDigest(p: Profile, results: Lead[], o: { ru: boolean; good:
           : `Meet every condition (${must}): ${fits.length}.`
     )
     out.push(...fits.slice(0, 5).map(line))
-  } else {
+  }
+  // every condition confirmed, a low score all the same (the place not seen on the page, a list's entry without a page
+  // of its own): said as it is, not «none confirms every condition» (12-28 phone demo: Istanbul hotels at 53-97 euros,
+  // each "✓ до 100 евро за ночь" in the app, were reported as «Ни один не подтверждает все условия»)
+  const sure = !fits.length && must ? likely.filter((l) => !l.unknown?.length).slice(0, 5) : []
+  if (sure.length) {
+    out.push(
+      ru
+        ? `Условия (${must}) выполнены у ${sure.length}, но место или детали не подтверждены на их страницах — проверьте:`
+        : `${sure.length} meet the conditions (${must}), but the place or details are not confirmed on their pages; check:`
+    )
+    out.push(...sure.map(line))
+  } else if (!fits.length) {
     out.push(ru ? `Ни один не подтверждает все условия${must ? ` (${must})` : ''}.` : `None confirms every condition${must ? ` (${must})` : ''}.`)
   }
-  if (likely.length && fits.length < 5) {
+  const rest = likely.filter((l) => !sure.includes(l))
+  if (rest.length && fits.length + sure.length < 5) {
     out.push(ru ? 'Похоже, подходят — уточните у них:' : 'Likely fits; confirm with them:')
-    out.push(...likely.slice(0, Math.max(3, 5 - fits.length)).map(line))
+    out.push(...rest.slice(0, Math.max(3, 5 - fits.length - sure.length)).map(line))
   }
   const blocked = [...new Set(o.blocked ?? [])].slice(0, 6)
   if (blocked.length) out.push(ru ? `Не прочитаны (сайт не пустил): ${blocked.join(', ')}.` : `Not read (the site refused the visit): ${blocked.join(', ')}.`)

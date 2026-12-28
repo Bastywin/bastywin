@@ -27,6 +27,7 @@ import { blockPage, botPageQuery, queryKey, uselessQuery } from './queries'
 import { firmsDigest, oddPrice, offerDigest } from './digest'
 import { entryLink } from './links'
 import { money, shopDigest } from '../../browse/recipes/shops'
+import { namesPlace } from './place'
 
 /**
  * Long search: a task started from a chat answer ("Create a task", owner 12-22) that searches the web for a
@@ -1124,11 +1125,7 @@ export class FindRunner {
   }
 
   private inPlace(run: Run, text: string): boolean {
-    const low = text.toLowerCase()
-    return [...run.profile!.areas, run.brief.area ?? ''].some((a) => {
-      const w = a.toLowerCase().split(',')[0].trim()
-      return w.length > 2 && low.includes(w)
-    })
+    return [...run.profile!.areas, run.brief.area ?? ''].some((a) => namesPlace(a, text))
   }
 
   /** A list, rating or forum thread: the single results it names, with what it says about them. */
