@@ -31,6 +31,7 @@ import { MarkdownTable } from '@/components/MarkdownTable'
 import { externalHref, openExternalUrl } from '@/lib/externalLink'
 import { openAnswerLink } from '@/bastywin/reader'
 import { stripFollowups } from '@/bastywin/followups'
+import { localSourcesLine } from '@/bastywin/sourcesLine'
 import { BastywinCard } from '@/bastywin/sales/cards'
 import { splitBastywinCards } from '@/bastywin/sales/cardBlocks'
 import {
@@ -343,7 +344,7 @@ function RenderMarkdownComponent({
     () =>
       linkifyWebCitations(
         // Bastywin: an answer's followups block is buttons under it, never text (answers saved before the split)
-        isStreaming ? effectiveContent : normalizeLatex(isUser ? effectiveContent : stripFollowups(effectiveContent))
+        isStreaming ? effectiveContent : normalizeLatex(isUser ? effectiveContent : localSourcesLine(stripFollowups(effectiveContent)))
       ),
     [effectiveContent, isStreaming, isUser]
   )

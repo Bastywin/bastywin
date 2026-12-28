@@ -361,6 +361,8 @@
     "searches": "Searches",
     "pages": "Pages read",
     "timeLeft": "Time left",
+    "hoursShort": "h",
+    "minutesShort": "min",
     "statusLabel": "Status",
     "byEngine": "Leads by search engine",
     "status": {

@@ -365,6 +365,8 @@
     "searches": "Поисков",
     "pages": "Прочитано страниц",
     "timeLeft": "Осталось",
+    "hoursShort": "ч",
+    "minutesShort": "мин",
     "statusLabel": "Состояние",
     "byEngine": "Клиенты по поисковикам",
     "status": {

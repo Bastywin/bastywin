@@ -17,6 +17,7 @@ import type { Prompt } from '../agents/leads/prompts'
 import type { ChatLine } from '../sales/router'
 import { taskHint } from '../tasks'
 import { durationOf } from './commands'
+import { localSourcesLine } from '../sourcesLine'
 
 export type { ChatLine }
 
@@ -187,10 +188,13 @@ export function asRoute(x: unknown, specs: SpecRoute[]): Route {
 /** Removes what only the app shows (job cards, follow-up buttons) from an answer sent to the phone. */
 export function forPhone(text: string): string {
   return (
-    text
-      .replace(/```(?:bastywin-[a-z]+|followups)\n[\s\S]*?```/g, '')
-      // the same buttons written without the fence or left open by a small model (12-28 real-app test)
-      .replace(/(^|\n)[ \t]*(?:```)?[ \t]*followups[ \t]*\n[\s\S]*$/i, '')
+    // the "Sources:" line in the answer's language, judged on the answer without its buttons
+    localSourcesLine(
+      text
+        .replace(/```(?:bastywin-[a-z]+|followups)\n[\s\S]*?```/g, '')
+        // the same buttons written without the fence or left open by a small model (12-28 real-app test)
+        .replace(/(^|\n)[ \t]*(?:```)?[ \t]*followups[ \t]*\n[\s\S]*$/i, '')
+    )
       // a messenger shows markdown as typed: list marks become bullets, bold and headings plain text
       .replace(/^[ \t]*[*-][ \t]+/gm, '• ')
       .replace(/^#{1,6}[ \t]+/gm, '')

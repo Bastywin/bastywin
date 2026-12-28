@@ -833,6 +833,10 @@
   },
   "composer": {
     "addControls": "Add attachments and controls",
+    "addDocs": "Add documents or files",
+    "addImages": "Add Images",
+    "addVideo": "Add Video",
+    "indexingDocs": "Indexing documents...",
     "assistant": "Assistant",
     "allTools": "All Tools",
     "samplingParameters": "Sampling parameters",

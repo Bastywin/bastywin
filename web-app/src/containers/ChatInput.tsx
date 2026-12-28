@@ -2500,7 +2500,7 @@ const ChatInput = memo(function ChatInput({
                                 onClick={() => void openImagePicker()}
                               >
                                 <IconPhoto size={18} />
-                                <span>Add Images</span>
+                                <span>{t('common:composer.addImages')}</span>
                               </DropdownMenuItem>
                             )}
                             {audioSupported && (
@@ -2518,7 +2518,7 @@ const ChatInput = memo(function ChatInput({
                                 onClick={() => void openVideoPicker()}
                               >
                                 <IconVideo size={18} />
-                                <span>Add Video</span>
+                                <span>{t('common:composer.addVideo')}</span>
                               </DropdownMenuItem>
                             )}
                             {/* RAG document attachments - desktop-only via dialog; shown when feature enabled */}
@@ -2533,8 +2533,8 @@ const ChatInput = memo(function ChatInput({
                               )}
                               <span>
                                 {ingestingDocs
-                                  ? 'Indexing documents...'
-                                  : 'Add documents or files'}
+                                  ? t('common:composer.indexingDocs')
+                                  : t('common:composer.addDocs')}
                               </span>
                             </DropdownMenuItem>
                           </>

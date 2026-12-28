@@ -222,7 +222,7 @@ export function RunView({ run, onDeleted, compact }: { run: Run; onDeleted?: () 
           <Stat label={t('bastywin:agents.contacts')} value={String(run.stats.contacts)} />
           <Stat label={t('bastywin:agents.searches')} value={String(run.stats.queries)} />
           <Stat label={t('bastywin:agents.pages')} value={String(run.stats.pages)} />
-          {working && run.deadline && <Stat label={t('bastywin:agents.timeLeft')} value={fmtLeft(left)} />}
+          {working && run.deadline && <Stat label={t('bastywin:agents.timeLeft')} value={fmtLeft(left, t('bastywin:agents.hoursShort'), t('bastywin:agents.minutesShort'))} />}
         </div>
         {Object.keys(run.stats.byEngine).length > 0 && (
           <div className="text-xs text-muted-foreground">
@@ -335,9 +335,9 @@ export function RunView({ run, onDeleted, compact }: { run: Run; onDeleted?: () 
   )
 }
 
-function fmtLeft(ms: number) {
+function fmtLeft(ms: number, h: string, min: string) {
   const m = Math.round(ms / 60000)
-  return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`
+  return m >= 60 ? `${Math.floor(m / 60)} ${h} ${m % 60} ${min}` : `${m} ${min}`
 }
 
 function Stat({ label, value, testId }: { label: string; value: string; testId?: string }) {

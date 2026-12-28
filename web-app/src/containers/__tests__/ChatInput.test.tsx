@@ -968,7 +968,7 @@ describe('ChatInput', () => {
   // all. A document can still go into the prompt as text.
   describe('document attachments', () => {
     const attachDocs = () =>
-      screen.getByText('Add documents or files').closest('button')!
+      screen.getByText('common:composer.addDocs').closest('button')!
 
     it('stay available for a model that cannot call tools', () => {
       selectedModelOverride = {
