@@ -43,7 +43,18 @@ export const PHONE_RULES = [
 ].join('\n')
 
 /** A multi-turn answer from the local model: the system text, the conversation, and the reference before the last question. */
-export async function chatAnswer(system: string, lines: ChatLine[], model?: string, reference?: string, earlier: ChatLine[] = []): Promise<string> {
+/**
+ * `languageLine: false` for a translation: "ANSWER LANGUAGE: English" after "Translate into Russian: ..." made Gemma
+ * E2B echo the English text (12-28 real-app test, reproduced on the model; without the line it translates).
+ */
+export async function chatAnswer(
+  system: string,
+  lines: ChatLine[],
+  model?: string,
+  reference?: string,
+  earlier: ChatLine[] = [],
+  opts: { languageLine?: boolean } = {},
+): Promise<string> {
   const id = localModelId(model)
   if (!id) throw new Error('no local model is installed')
   const engine = EngineManager.instance().get(LLAMACPP) as unknown as {
@@ -56,7 +67,10 @@ export async function chatAnswer(system: string, lines: ChatLine[], model?: stri
     { role: 'system', content: earlier.length ? `${system}\n\n${recallBlock(earlier)}` : system },
     ...recent.map((l, i) => ({
       role: l.role,
-      content: i === last && l.role === 'user' ? `${reference ? `${reference}\n\n---\nQUESTION:\n` : ''}${l.text}\n\n${answerLanguageLine(l.text)}` : l.text,
+      content:
+        i === last && l.role === 'user'
+          ? `${reference ? `${reference}\n\n---\nQUESTION:\n` : ''}${l.text}${opts.languageLine === false ? '' : `\n\n${answerLanguageLine(l.text)}`}`
+          : l.text,
     })),
   ]
   const res = await engine.chat({
@@ -116,7 +130,8 @@ export async function respond(route: Route, lines: ChatLine[], threadId: string,
   if (route === 'translate') {
     const reply = await translateTurn(threadId, lines, model)
     if (reply) return { text: reply, runs: [] }
-    return { text: await chatAnswer(specSystem(specialistById(TRANSLATE_ID), ru), lines, model), runs: [] }
+    // no translation model: the Translation specialist on the chat model; the target language is the one they asked for
+    return { text: await chatAnswer(specSystem(specialistById(TRANSLATE_ID), ru), lines, model, undefined, [], { languageLine: false }), runs: [] }
   }
   if (route.startsWith('spec:')) {
     const id = route.slice(5)

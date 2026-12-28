@@ -104,5 +104,11 @@ describe('answers', () => {
     translateTurn.mockResolvedValueOnce(undefined)
     await respond('translate', said('what does "Bitte nicht stören" mean?'), 't1')
     expect(chat.mock.calls[0][0].messages[0].content).toMatch(/^INSTRUCTIONS OF translate/)
+    // no "ANSWER LANGUAGE: English" after "translate into Russian": the small model then echoed the English (12-28)
+    translateTurn.mockResolvedValueOnce(undefined)
+    await respond('translate', said('Translate into Russian: the meeting is moved to Friday at ten in the morning.'), 't1')
+    const last = chat.mock.calls[1][0].messages.at(-1).content
+    expect(last).toBe('Translate into Russian: the meeting is moved to Friday at ten in the morning.')
+    expect(last).not.toMatch(/ANSWER LANGUAGE/)
   })
 })
