@@ -36,7 +36,9 @@ export type OpenedPage = Page & { url?: string; links?: Array<{ url: string; tex
 
 export interface TaskBrowse {
   open(url: string): Promise<OpenedPage>
-  begin(run: Run, store: LeadStore, signal: AbortSignal, log: (line: string) => void): Promise<void>
+  /** What it did, for the task's counters: the searches typed into sites and the pages read (12-28: a tyre task kept
+   * 29 shop offers and still said "Searches: 0, pages read: 0"). */
+  begin(run: Run, store: LeadStore, signal: AbortSignal, log: (line: string) => void): Promise<BeginCount | void>
   end(run: Run, store: LeadStore, signal: AbortSignal | undefined, log: (line: string) => void): Promise<void>
 }
 
@@ -52,6 +54,8 @@ export type TaskBrowseOptions = {
   /** The shop visits for a purchase (default: the country's shop list); tests pass their own. */
   shops?: (deps: BrowseDeps, q: BuyQuery) => Promise<BuyResult>
 }
+
+export type BeginCount = { queries: number; pages: number }
 
 type Ctx = { runId: string; store: LeadStore; lang: 'en' | 'ru'; opts: TaskPageOptions; trip?: TripAsk; signal?: AbortSignal; log: (line: string) => void }
 
@@ -269,6 +273,7 @@ export function taskBrowse(o: TaskBrowseOptions): { browse: TaskBrowse; book: Pa
       if (!trip && kind === 'offer' && (run.brief.watch || wantsToBuy(run.brief.description))) return shopStep(run, text, store, signal, log, lang)
       if (!trip) return
       ctx.trip = trip
+      const count: BeginCount = { queries: 0, pages: 0 }
       const place = !trip.toKind || trip.toKind === 'place'
       // only one place can be typed into a ticket site's form: "any European city" leaves those sites to the search
       if (place) ctx.opts = { ...ctx.opts, route: routeAsk(trip) }
@@ -288,21 +293,26 @@ export function taskBrowse(o: TaskBrowseOptions): { browse: TaskBrowse; book: Pa
           const deps = await o.deps(trace, lang, signal)
           const r = await searchRasp(deps, rasp)
           const kept = await keepResults(store, run.id, raspResults(r.trips, lang), `${trip.from} → ${trip.to}`, RASP, (o.now ?? Date.now)())
+          count.queries++
+          if (!r.blocked.length) count.pages++
           log(`${RASP}: ${kept} trips kept${r.blocked.length ? ` (blocked: ${r.blocked.map((b) => b.why).join('; ')})` : ''}`)
         } catch (e) {
           log(`${RASP} not read: ${String((e as Error)?.message ?? e).slice(0, 120)}`)
         }
-        if (signal.aborted) return
+        if (signal.aborted) return count
       }
-      if (trip.transport !== 'flight' && trip.transport !== 'any') return
+      if (trip.transport !== 'flight' && trip.transport !== 'any') return count
       try {
         const deps = await o.deps(trace, lang, signal)
         const r = await tripFlights(deps, trip)
         const kept = await keepResults(store, run.id, r.results, `${trip.from} → ${trip.to}`, 'kiwi.com', (o.now ?? Date.now)())
+        count.queries++
+        if (!r.result?.blocked.length) count.pages++
         log(`kiwi.com: ${kept} fares kept${r.note ? ` (${r.note})` : ''}${r.result?.blocked.length ? ` (blocked: ${r.result.blocked.map((b) => b.why).join('; ')})` : ''}`)
       } catch (e) {
         log(`kiwi.com not read: ${String((e as Error)?.message ?? e).slice(0, 120)}`)
       }
+      return count
     },
 
     async end(run, store, signal, log) {
@@ -313,7 +323,7 @@ export function taskBrowse(o: TaskBrowseOptions): { browse: TaskBrowse; book: Pa
   }
 
   /** A purchase in any task: the country's shop list (browse/recipes/shops.ts), offers kept as results. */
-  async function shopStep(run: Run, text: string, store: LeadStore, signal: AbortSignal, log: (line: string) => void, lang: 'en' | 'ru') {
+  async function shopStep(run: Run, text: string, store: LeadStore, signal: AbortSignal, log: (line: string) => void, lang: 'en' | 'ru'): Promise<BeginCount | void> {
     let product = (run.profile?.item ?? '').trim() || productOf(text)
     let maxPrice = maxPriceOf(text)?.value
     if (o.llm) {
@@ -334,6 +344,8 @@ export function taskBrowse(o: TaskBrowseOptions): { browse: TaskBrowse; book: Pa
       const kept = await keepResults(store, run.id, shopResults(r, lang), product, 'shops', (o.now ?? Date.now)())
       const blocked = r.reads.filter((x) => x.status !== 'ok').map((x) => `${x.shop.host}: ${x.why ?? x.status}`)
       log(`shops of ${q.country}: ${kept} offers kept${blocked.length ? `; not read: ${blocked.join('; ')}` : ''}`)
+      // each shop is one search typed into its own box; the ones that answered are pages read
+      return { queries: r.reads.length, pages: r.reads.filter((x) => x.status === 'ok').length }
     } catch (e) {
       log(`shops not read: ${String((e as Error)?.message ?? e).slice(0, 120)}`)
     }

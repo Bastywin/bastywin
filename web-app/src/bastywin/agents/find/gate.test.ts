@@ -63,6 +63,8 @@ describe('a site window\'s fares meet the same checks (it2 12-24: US–Dubrovnik
           ],
           runId: run.id,
         })
+        // the ticket sites' own searches count (12-28: a tyre task with 29 shop offers said "Searches: 0, pages read: 0")
+        return { queries: 2, pages: 2 }
       },
       end: async () => undefined,
     }
@@ -105,6 +107,9 @@ describe('a site window\'s fares meet the same checks (it2 12-24: US–Dubrovnik
     expect(by('e')?.facts?.find((f) => f.label === 'price')?.value).toBe('38 €')
     expect(by('e')?.history?.[0]?.facts.find((f) => f.label === 'price')?.value).toBe('37 €')
     expect(store.events.some((e) => e.text.includes('over the price limit ($660)'))).toBe(true)
+    const done = await store.getRun(run.id)
+    expect(done!.stats.queries).toBeGreaterThanOrEqual(2)
+    expect(done!.stats.pages).toBeGreaterThanOrEqual(2)
   })
 })
 

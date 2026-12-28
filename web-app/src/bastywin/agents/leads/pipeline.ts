@@ -827,7 +827,12 @@ export class LeadRunner {
       if (run.status !== 'running') return run
       if (!began && this.deps.browse) {
         began = true
-        await this.deps.browse.begin(run, this.deps.store, signal, (t) => void this.log('read', t))
+        const did = await this.deps.browse.begin(run, this.deps.store, signal, (t) => void this.log('read', t))
+        if (did && (did.queries || did.pages)) {
+          run.stats.queries += did.queries
+          run.stats.pages += did.pages
+          await this.save(run)
+        }
       }
       if (run.deadline && this.deps.now() >= run.deadline) return this.finish(run, 'time')
       if (run.brief.maxLeads > 0 && run.stats.leads >= run.brief.maxLeads) return this.finish(run, 'leads')

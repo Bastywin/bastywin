@@ -416,10 +416,14 @@ export class FindRunner {
       if (run.brief.shops && this.deps.shops) return this.shopRun(run, signal)
       if (!began && this.deps.browse) {
         began = true
-        await this.deps.browse.begin(run, this.gated(run), signal, (t) => {
+        const did = await this.deps.browse.begin(run, this.gated(run), signal, (t) => {
           for (const h of shopsNotRead(t)) this.notRead.add(h)
           void this.log('read', t)
         })
+        if (did) {
+          run.stats.queries += did.queries
+          run.stats.pages += did.pages
+        }
         await this.recount(run)
       }
       if (run.deadline && this.deps.now() >= run.deadline) return run.schedule ? this.endDay(run) : this.finish(run, 'time')
