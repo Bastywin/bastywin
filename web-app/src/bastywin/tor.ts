@@ -47,7 +47,7 @@ export async function torStatus(): Promise<TorStatus> {
 }
 
 /** Follows Tor while it downloads or connects, for the progress shown on the web search button. */
-function pollWhileStarting(onReady: () => void): void {
+function pollWhileStarting(onReady: (ok: boolean) => void): void {
   if (polling) return
   polling = true
   const tick = async () => {
@@ -59,7 +59,9 @@ function pollWhileStarting(onReady: () => void): void {
       }
       // "ready" only says Tor started; with the internet cut (12-23 offline test: tor.exe blocked) it still says
       // so, and the app went "online" for a whole offline run: ask whether it reaches the web first
-      if (s.state === 'ready' && (await invoke<boolean>('plugin:websearch|tor_check').catch(() => false))) onReady()
+      // the answer goes back either way: "still connecting" (null) must end as online or offline, never stay unknown
+      if (s.state === 'ready') onReady(await invoke<boolean>('plugin:websearch|tor_check').catch(() => false))
+      else if (s.state === 'failed') onReady(false)
     } catch {
       /* engine not up yet: the next online check tries again */
     }
@@ -72,7 +74,13 @@ function pollWhileStarting(onReady: () => void): void {
  * The private search path is ready. Starts Tor when it is not running (downloading it the first time), and
  * reports progress through `useTor` until it is ready.
  */
-export async function torReady(onReady: () => void): Promise<boolean> {
+/**
+ * Whether private search can be used now: true (connected and reaching the web), false (failed, or connected but
+ * reaching nothing), null while Tor is still downloading or starting: not known yet, which is not "offline" (12-28 demo
+ * recording: the button said "Web search paused (offline)" for a few seconds between "Connecting privately 95%" and
+ * "Private web search on").
+ */
+export async function torReady(onReady: (ok: boolean) => void): Promise<boolean | null> {
   let s: TorStatus
   try {
     s = await torStatus()
@@ -92,7 +100,7 @@ export async function torReady(onReady: () => void): Promise<boolean> {
       })
   }
   pollWhileStarting(onReady)
-  return false
+  return s.state === 'failed' ? false : null
 }
 
 /** What the web search button says while private search gets ready, as an i18n key and its values. */

@@ -53,11 +53,12 @@ function setOnline(ok: boolean): void {
   if (typeof document !== 'undefined') document.documentElement.dataset.bwOnline = String(ok)
 }
 
-async function probe(): Promise<boolean> {
+/** true / false, or null while private search's Tor is still getting ready (not known yet). */
+async function probe(): Promise<boolean | null> {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return false
   if (isPrivateSearch(useWebSearchConfig.getState().searchProvider)) {
-    return torReady(() => {
-      if (useWebSearchConfig.getState().webSearchEnabled) setOnline(true)
+    return torReady((ok) => {
+      if (useWebSearchConfig.getState().webSearchEnabled) setOnline(ok)
     })
   }
   const url = probeUrl()
@@ -86,6 +87,11 @@ export async function checkOnline(force = false): Promise<boolean> {
   if (!inFlight) {
     inFlight = probe()
       .then((ok) => {
+        if (ok === null) {
+          // Tor still connecting: not known yet, so the button keeps saying "connecting", never "offline"
+          useOnline.setState({ online: null, checkedAt: Date.now() })
+          return false
+        }
         setOnline(ok)
         return ok
       })

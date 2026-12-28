@@ -301,7 +301,7 @@ const ChatInput = memo(function ChatInput({
   const torGettingReady = privateSearch
     ? (torProgress(torStatus) ??
       (webSearchEnabled && webUnchecked && !torFailed
-        ? { key: 'bastywin:privacy.torConnecting', values: { percent: 0 } }
+        ? { key: 'bastywin:privacy.torConnecting', values: { percent: torStatus?.state === 'ready' ? 100 : 0 } }
         : undefined))
     : undefined
   useEffect(() => {

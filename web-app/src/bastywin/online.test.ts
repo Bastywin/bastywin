@@ -2,6 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useWebSearchConfig } from '@/hooks/useWebSearchConfig'
 import { checkOnline, probeUrl, refreshWebSearchActive, useOnline, webSearchActive } from './online'
 
+const torReadyMock = vi.fn()
+vi.mock('./tor', () => ({ torReady: (cb: () => void) => torReadyMock(cb), torStatus: vi.fn() }))
+
 const fetchMock = vi.fn()
 
 describe('web search only with internet', () => {
@@ -63,5 +66,18 @@ describe('web search only with internet', () => {
     expect(await checkOnline(true)).toBe(false)
     useWebSearchConfig.setState({ endpoints: { searxng: 'http://192.168.1.5:8080' } })
     expect(probeUrl()).toBe('http://192.168.1.5:8080')
+  })
+
+  it('private search still connecting is "not known yet", never "offline" (12-28: the button flashed "paused (offline)")', async () => {
+    useWebSearchConfig.setState({ searchProvider: 'private' })
+    torReadyMock.mockResolvedValueOnce(null)
+    expect(await checkOnline(true)).toBe(false)
+    expect(useOnline.getState().online).toBeNull()
+    torReadyMock.mockResolvedValueOnce(true)
+    expect(await checkOnline(true)).toBe(true)
+    expect(useOnline.getState().online).toBe(true)
+    torReadyMock.mockResolvedValueOnce(false)
+    expect(await checkOnline(true)).toBe(false)
+    expect(useOnline.getState().online).toBe(false)
   })
 })
