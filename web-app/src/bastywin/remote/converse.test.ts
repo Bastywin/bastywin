@@ -11,7 +11,11 @@ const translateTurn = vi.fn()
 vi.mock('../translate/runtime', () => ({ translateTurn: (...a: unknown[]) => translateTurn(...a) }))
 const packContext = vi.fn()
 vi.mock('../retrieval', () => ({ packContext: (...a: unknown[]) => packContext(...a) }))
-vi.mock('../chat', () => ({ LLAMACPP: 'llamacpp', specialistInstructions: (s: { id: string }) => `INSTRUCTIONS OF ${s.id}` }))
+vi.mock('../chat', async () => {
+  // the real specialist instructions end with the app's follow-up buttons rule
+  const f = await vi.importActual<typeof import('../followups')>('../followups')
+  return { LLAMACPP: 'llamacpp', specialistInstructions: (s: { id: string }, lang: 'en' | 'ru') => `INSTRUCTIONS OF ${s.id}\n\n${f.FOLLOWUPS_RULE[lang]}` }
+})
 const SPECS = [
   { id: 'survival', name: { en: 'Survival', ru: 'Выживание' }, description: { en: 'water, food, first aid', ru: '' } },
   { id: 'sales', name: { en: 'Sales', ru: 'Продажи' }, description: { en: 'customers', ru: '' } },
@@ -75,6 +79,8 @@ describe('answers', () => {
     expect(packContext).toHaveBeenCalledWith(['survival'], 'Как очистить воду?', 't1')
     const msgs = chat.mock.calls[0][0].messages
     expect(msgs[0].content).toMatch(/^INSTRUCTIONS OF survival\n\n/)
+    // no follow-up buttons in a messenger (12-28: the small model wrote them as plain text)
+    expect(msgs[0].content).not.toMatch(/followups/)
     expect(msgs[1].content).toMatch(/^REFERENCE MATERIAL \.\.\.\n\n---\nQUESTION:\nКак очистить воду\?\n\nANSWER LANGUAGE: Russian/)
   })
 

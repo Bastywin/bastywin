@@ -82,6 +82,9 @@ describe('answers for the phone', () => {
   it('drops the app-only cards and buttons', () => {
     expect(forPhone(answer)).toBe('Started a 1-hour search.')
     expect(forPhone('## Water\nI can:\n\n*   **boil** it\n- filter it\n  * use tablets\n\n2 * 3 = 6')).toBe('Water\nI can:\n\n• boil it\n• filter it\n• use tablets\n\n2 * 3 = 6')
+    // written without the fence, or left open (12-28 real-app test)
+    expect(forPhone('Keep water.\n\nSources: The 24-hour experiment\n\nfollowups\nКак сохранить воду?\nЧто делать?')).toBe('Keep water.\n\nSources: The 24-hour experiment')
+    expect(forPhone('Keep water.\n```followups\n- more\n- less')).toBe('Keep water.')
   })
   it('reads the job ids from the cards', () => {
     expect(cardIds(answer, 'leads')).toEqual(['r123'])

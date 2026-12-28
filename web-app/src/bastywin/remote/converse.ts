@@ -7,7 +7,7 @@ import { EngineManager } from '@janhq/core'
 import { askModel, addTask, localModelId } from '../agents/leads/runtime'
 import { answerLanguageLine } from '../answerLang'
 import { LLAMACPP, specialistInstructions } from '../chat'
-import { ONE_VERSION } from '../followups'
+import { FOLLOWUPS_RULE, ONE_VERSION } from '../followups'
 import { packContext } from '../retrieval'
 import { salesTurn } from '../sales/runtime'
 import { SALES_ID } from '../sales/specialist'
@@ -88,7 +88,10 @@ export async function chatAnswer(
 const lang = (s: string) => (/[А-Яа-яЁё]/.test(s) ? 'ru' : 'en') as 'ru' | 'en'
 
 function specSystem(spec: Specialist | undefined, ru: boolean): string {
-  return spec ? `${specialistInstructions(spec, ru ? 'ru' : 'en', true)}\n\n${PHONE_RULES}` : PHONE_RULES
+  if (!spec) return PHONE_RULES
+  // the app's follow-up buttons do not exist in a messenger: without the rule the model does not write them
+  const own = specialistInstructions(spec, ru ? 'ru' : 'en', true).replace(FOLLOWUPS_RULE[ru ? 'ru' : 'en'], '').trim()
+  return `${own}\n\n${PHONE_RULES}`
 }
 
 export type Turn = {

@@ -189,6 +189,8 @@ export function forPhone(text: string): string {
   return (
     text
       .replace(/```(?:bastywin-[a-z]+|followups)\n[\s\S]*?```/g, '')
+      // the same buttons written without the fence or left open by a small model (12-28 real-app test)
+      .replace(/(^|\n)[ \t]*(?:```)?[ \t]*followups[ \t]*\n[\s\S]*$/i, '')
       // a messenger shows markdown as typed: list marks become bullets, bold and headings plain text
       .replace(/^[ \t]*[*-][ \t]+/gm, '• ')
       .replace(/^#{1,6}[ \t]+/gm, '')
