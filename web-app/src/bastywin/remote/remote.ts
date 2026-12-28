@@ -335,7 +335,8 @@ async function conversation(): Promise<string> {
   }
   const model = localModelId()
   if (!model) throw new Error('no local model is installed')
-  const thread = await threads.createThread({ id: model, provider: 'llamacpp' }, 'Bastyon', undefined)
+  // named after the messenger in use (it was always "Bastyon", also for Forta Chat)
+  const thread = await threads.createThread({ id: model, provider: 'llamacpp' }, SERVICE[s.service].title, undefined)
   threads.updateThread(thread.id, { metadata: { ...(thread.metadata ?? {}), bastywin: { remote: true } } })
   save({ threadId: thread.id, route: undefined })
   return thread.id
