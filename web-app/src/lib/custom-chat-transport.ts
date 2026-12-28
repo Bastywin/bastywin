@@ -88,6 +88,8 @@ import { toast } from 'sonner'
 import { i18n } from '@/i18n/react-i18next-compat'
 import { isSalesThread, salesState, salesTurn } from '@/bastywin/sales/runtime'
 import { isTranslateThread, translateState, translateTurn } from '@/bastywin/translate/runtime'
+import { translateTargetLine } from '@/bastywin/translate/target'
+import { useGeneralSetting } from '@/hooks/useGeneralSetting'
 import { leadsTaskReply, taskContext, taskOf, taskReply } from '@/bastywin/tasks'
 import { addRun, addTask, askModel, profileRun } from '@/bastywin/agents/leads/runtime'
 import { browseReply } from '@/bastywin/browse/app'
@@ -1731,6 +1733,11 @@ export class CustomChatTransport implements ChatTransport<UIMessage> {
     const salesLine = isSalesThread(threadId) ? await salesState(threadId).catch(() => undefined) : undefined
     // Bastywin Translation specialist: the latest transcript of this chat, so "what is said at 02:15" can be answered.
     const mediaLine = isTranslateThread(threadId) ? await translateState(threadId, 6000, false).catch(() => undefined) : undefined
+    // Bastywin Translation specialist: a text with no language named gets its target from the app (12-28: Gemma E2B
+    // repeated a Russian text unchanged in an English app instead of asking)
+    const targetLine = isTranslateThread(threadId)
+      ? translateTargetLine(this.lastUserMessage ?? '', useGeneralSetting.getState().currentLanguage === 'ru' ? 'ru' : 'en')
+      : ''
     const libraryBlock = await specialistContext(threadId, this.lastUserMessage).catch(() => undefined)
     // Bastywin: a website the person linked (or typed: "rioja.com") is read through Tor and goes in with their
     // message, so "write an e-mail to this business" uses what the site says
@@ -1747,6 +1754,7 @@ export class CustomChatTransport implements ChatTransport<UIMessage> {
       [
         salesLine ? `STATE OF THIS CHAT (from the app): ${salesLine}` : '',
         mediaLine ? `VIDEOS AND RECORDINGS IN THIS CHAT (from the app): ${mediaLine}` : '',
+        targetLine,
         libraryBlock ?? '',
       ].filter(Boolean).join('\n\n') || undefined
     ))
