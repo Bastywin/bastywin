@@ -71,6 +71,26 @@ describe('messages to leads on the phone', () => {
     expect(t).toContain('Check: says one thing twice')
     expect(t).not.toContain('{{signature}}')
   })
+  it('a group by its own name, no subject over a post, the check in Russian for a Russian chat (12-30 phone run 8)', () => {
+    const t = draftText(
+      {
+        leadName: 'Подслушано Пермь | Overheard Perm | № 4963460462 ПП/OP - это самый молодежный паблик Пермского края. 2026 | ВКонтакте',
+        to: 'https://vk.com/overheardperm59',
+        subject: 'Совет по уходу за ногтями',
+        body: 'Нанесите крем для рук перед сном.',
+        problems: ["the first lines are not about the sender's trade: open with a practical tip about маник, салон"],
+        channel: 'post',
+      },
+      '',
+      true
+    )
+    expect(t.split('\n')[0]).toBe('Сообщение для «Подслушано Пермь» (https://vk.com/overheardperm59):')
+    expect(t).not.toContain('Тема:')
+    expect(t).not.toMatch(/sender's trade/)
+    expect(t).toContain('Прочитайте перед отправкой: проверка нашла недочёты')
+    // an e-mail keeps its subject
+    expect(draftText({ leadName: 'Ноготок', to: 'a@b.ru', subject: 'Партнёрство', body: 'Добрый день.', problems: [], channel: 'email' }, '', true)).toContain('Тема: Партнёрство')
+  })
   it('tells the phone where the messages go, without the app card', () => {
     expect(say.draftsStarted(PHONE_DRAFTS, true)).toMatch(/Первые 3 пришлю сюда/)
     expect(say.draftsStarted(PHONE_DRAFTS, false)).not.toMatch(/card/i)

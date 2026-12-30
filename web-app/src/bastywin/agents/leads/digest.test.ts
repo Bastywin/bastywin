@@ -59,3 +59,15 @@ describe('people found by a job title are people at firms, not people looking (i
     expect(ru).toContain('Ищут: mashalovegrisha.')
   })
 })
+
+describe('the summary names first the lead the messages start with (12-30 phone run 8)', () => {
+  it('same fit: the one found first, as sales/writer.ts leadsToWrite orders them', () => {
+    const text = leadsDigest(run('person'), [
+      lead({ kind: 'group', name: 'Подслушано Пермь | ВКонтакте', location: 'Пермь', fit: 60, foundAt: 200 }),
+      lead({ kind: 'group', name: 'mama_permi', location: 'Пермь', fit: 60, foundAt: 100 }),
+      lead({ kind: 'group', name: 'Мотовилиха live', location: 'Пермь', fit: 72, foundAt: 300 }),
+    ], true)
+    expect(text).toContain('Сообщества: Мотовилиха live (Пермь); mama_permi (Пермь); Подслушано Пермь (Пермь).')
+  })
+})
+

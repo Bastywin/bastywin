@@ -57,6 +57,13 @@ describe('which message each lead gets', () => {
     const page = 'Агентство недвижимости "Альтера", Казань, улица Вишневского, 59 — услуги, специалисты, режим работы и отзывы клиентов ",""),fpm_attr){fpm_attr[prop]=fpm_randomString(10);var regex=new RegExp("fpm-"+prop,"g"),fpm_modul_text=fpm_modul_text.replace(regex,fpm_attr[prop])}document.head.insertAdjacentHTML("beforeend",fpm_modul_text); for (var i=0;i<this.length;i++) if (this[i] && the.value) return'
     expect(languageOf(page, '', 'Russian')).toBe('Russian')
     expect(languageOf('We clean flats after a renovation, and the price is fixed for the whole job', '', 'Russian')).toBe('English')
+    // a VK page with the site's English menus around a Russian group (12-30 phone run 8): the sender's Russian
+    // (the group's name first, as writePost reads it: 28% Cyrillic)
+    const vk = 'Подслушано Пермь | Overheard Perm | № 4963460462 ПП/OP - это самый молодежный паблик Пермского края. 2026 | ВКонтакте Follow the community Posts Members Photos Show all Links Contacts This is the best public of the region, join us and you will see what is going on in the city. Log in Sign up Show more'
+    expect(languageOf(vk, '', 'Russian')).toBe('Russian')
+    expect(languageOf(vk)).toBe('English')
+    // the page alone, all English: English
+    expect(languageOf(vk.slice(vk.indexOf('Follow')), '', 'Russian')).toBe('English')
   })
 })
 

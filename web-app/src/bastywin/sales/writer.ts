@@ -83,6 +83,10 @@ export function languageOf(text0: string, asked?: string, fallback?: string): st
   if (!letters) return fallback ?? 'English'
   const cyr = (letters.match(/[Ѐ-ӿ]/g) ?? []).length
   if (cyr / letters.length > 0.3) return /[іїєґ]/i.test(text) ? 'Ukrainian' : 'Russian'
+  // a Russian sender to a page a sixth of it in Cyrillic: no page in another language (12-30 phone run 8: the VK
+  // group «Подслушано Пермь | Overheard Perm», its page with the site's English menus, got a post with an English
+  // contact line)
+  if ((fallback === 'Russian' || fallback === 'Ukrainian') && cyr / letters.length >= 0.15) return fallback
   const counts = new Map(STOPWORDS.map(([lang, re]) => [lang, (text.match(re) ?? []).length]))
   let best = 'English'
   let bestN = 0
@@ -444,7 +448,8 @@ async function writePost(deps: Pick<WriterDeps, 'llm' | 'now'>, job: DraftJob, p
   // «Мы занимаемся без навязчивой рекламы»)
   const sender = cardSender(job.card, profile)
   // the group's own words; too few of them, the sender's language (it13 12-27: Telegram's page words made a post English)
-  const said = groupText(lead)
+  // its name too: «Подслушано Пермь | Overheard Perm» (12-30 phone run 8)
+  const said = `${lead.name} ${groupText(lead)}`
   const language = languageOf(said.replace(/[^\p{L}]/gu, '').length >= 30 ? said : sender, job.settings.language, languageOf(sender))
   // the model writes the tip; who the sender is comes from the card, their own words (posts.ts aboutSender); a post
   // asked in another language than the card's is written whole by the model, as before
@@ -470,7 +475,9 @@ async function writePost(deps: Pick<WriterDeps, 'llm' | 'now'>, job: DraftJob, p
   // what the members read: said once, and never in a language the sender does not write
   best = { ...best, body: tidyPost(best.body, earlier) }
   if (otherTongue(best.body, sender)) return undefined
-  const ru = language === 'Russian' || language === 'Ukrainian'
+  // who the sender is and how to reach them in the language the post came out in (12-30 phone run 8: a Russian tip
+  // ended «Message me directly or call [phone].»)
+  const ru = /^(?:Russian|Ukrainian)$/.test(languageOf(best.body, '', language))
   const about = aboutSender({ description: job.card.description || profile?.offer, difference: job.card.difference, sender: job.card.sender, company: job.card.company }, ru)
   return {
     id: `${job.id}|${lead.key}`,

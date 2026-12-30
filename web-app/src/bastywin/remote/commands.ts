@@ -4,6 +4,7 @@
  */
 import { TASK_DEFAULT_HOURS, durationText } from '../tasks'
 import { withSignature } from '../sales/writer'
+import { shortName } from '../sales/taskMessages'
 import type { Draft } from '../sales/types'
 
 export type RemoteCommand =
@@ -175,10 +176,22 @@ export const say = {
 export const PHONE_DRAFTS = 3
 
 /** One written message as the phone shows it: who it is for, where to send it, the text with the signature. */
-export function draftText(d: Pick<Draft, 'leadName' | 'to' | 'subject' | 'body' | 'problems'>, signature: string, ru: boolean): string {
-  const head = ru ? `Сообщение для «${d.leadName}»` : `Message for "${d.leadName}"`
+/**
+ * A message to a lead as the phone shows it. 12-30 real-app phone run 8: «Сообщение для «Подслушано Пермь | Overheard
+ * Perm | № 4963460462 ПП/OP - это самый молодежный паблик Пермского края. 2026 | ВКонтакте»», «Тема:» over a VK post,
+ * and «Проверьте: the first lines are not about the sender's trade: open with…» (the check's words are written for
+ * the model, in English). Now: the group by its own name, a subject for an e-mail only, and for a Russian chat the
+ * check said in Russian (its details stay in the app).
+ */
+export function draftText(d: Pick<Draft, 'leadName' | 'to' | 'subject' | 'body' | 'problems'> & { channel?: Draft['channel'] }, signature: string, ru: boolean): string {
+  const name = shortName(d.leadName)
+  const head = ru ? `Сообщение для «${name}»` : `Message for "${name}"`
   const to = d.to ? ` (${d.to})` : ''
-  const subject = d.subject?.trim() ? `${ru ? 'Тема' : 'Subject'}: ${d.subject.trim()}\n\n` : ''
-  const check = d.problems?.length ? `\n\n${ru ? 'Проверьте' : 'Check'}: ${d.problems.join('; ')}` : ''
+  const subject = d.subject?.trim() && (!d.channel || d.channel === 'email') ? `${ru ? 'Тема' : 'Subject'}: ${d.subject.trim()}\n\n` : ''
+  const check = d.problems?.length
+    ? ru
+      ? '\n\nПрочитайте перед отправкой: проверка нашла недочёты, подробно — в приложении.'
+      : `\n\nCheck: ${d.problems.join('; ')}`
+    : ''
   return `${head}${to}:\n\n${subject}${withSignature(d.body, signature)}${check}`
 }

@@ -11,7 +11,9 @@ import type { Lead, Run } from './types'
  */
 export function leadsDigest(run: Run, leads: Lead[], ru: boolean): string {
   const partner = (l: Lead) => l.why.startsWith(partnerNote(true)) || l.why.startsWith(partnerNote(false))
-  const byFit = [...leads].sort((a, b) => b.fit - a.fit)
+  // as the messages are written (sales/writer.ts leadsToWrite): «напиши первому из найденных» is the first named here
+  // (12-30 phone run 8: the summary named @mama_permi first, the message went to «Подслушано Пермь», same fit)
+  const byFit = [...leads].sort((a, b) => b.fit - a.fit || a.foundAt - b.foundAt)
   const groups = byFit.filter((l) => l.kind === 'group')
   const partners = byFit.filter((l) => l.kind !== 'group' && partner(l))
   // one who asks for it was found for a segment of people ("people looking for …", «клиенты, ищущие …»); one found by
