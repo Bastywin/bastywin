@@ -266,6 +266,9 @@ export async function transcribe(pcm: Float32Array, language = 'auto'): Promise<
     vad: await voicePath(VOICE_FILES[1].name),
     language,
   })
+  // how long hearing took, the model's load included (12-30 phone test: a 3 s voice note took 175 s after the model
+  // had unloaded, 20-50 s while it stayed loaded): only the time, never the words
+  console.info(`[bastywin] speech heard: ${(pcm.length / SAMPLE_RATE).toFixed(1)} s of audio in ${res.ms} ms`)
   return res.text.trim()
 }
 
