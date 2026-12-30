@@ -94,6 +94,12 @@ describe('messages to leads on the phone', () => {
   it('tells the phone where the messages go, without the app card', () => {
     expect(say.draftsStarted(PHONE_DRAFTS, true)).toMatch(/Первые 3 пришлю сюда/)
     expect(say.draftsStarted(PHONE_DRAFTS, false)).not.toMatch(/card/i)
+    // as many as they asked for (12-30 phone run 8: «первому» was told «Первые 3»)
+    expect(say.draftsStarted(PHONE_DRAFTS, true, 1)).toBe('Пишу сообщение первому из найденных клиентов и пришлю его сюда, когда будет готово. Сам я ничего не отправляю.')
+    expect(say.draftsStarted(PHONE_DRAFTS, true, 2)).toMatch(/^Пишу 2 сообщения лучшим из найденных клиентов и пришлю их сюда/)
+    expect(say.draftsStarted(PHONE_DRAFTS, true, 10)).toMatch(/^Пишу 10 сообщений найденным клиентам, начиная с лучших\. Первые 3 пришлю сюда/)
+    expect(say.draftsStarted(PHONE_DRAFTS, true, 21)).toMatch(/^Пишу 21 сообщение /)
+    expect(say.draftsStarted(PHONE_DRAFTS, false, 1)).toMatch(/^Writing a message to the first lead found/)
   })
 })
 

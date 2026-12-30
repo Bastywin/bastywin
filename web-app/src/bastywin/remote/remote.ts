@@ -356,7 +356,11 @@ async function converse(said: string, ru: boolean) {
     if (route === 'search') await send(say.started(said.trim().slice(0, 160), turn.hours ?? 1, ru) + queue)
     else if (runs.some((r) => r.kind === 'leads')) await send(say.leadsStarted(ru) + queue)
     // the app's reply points at its card, which a phone does not have
-    else if (runs.some((r) => r.kind === 'drafts')) await send(say.draftsStarted(PHONE_DRAFTS, ru))
+    else if (runs.some((r) => r.kind === 'drafts')) {
+      // how many they asked for: «первому» is one message, not "the first 3"
+      const job = await draftStore.getJob(runs.find((r) => r.kind === 'drafts')!.runId).catch(() => undefined)
+      await send(say.draftsStarted(PHONE_DRAFTS, ru, job?.settings.count ?? 0))
+    }
     else await send(runs.length ? `${phone}\n\n${say.willReport(ru)}` : phone || say.noAnswer(ru))
   } catch (e) {
     await send(say.failed(String((e as Error)?.message ?? e).slice(0, 200), ru))

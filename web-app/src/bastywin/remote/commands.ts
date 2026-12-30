@@ -158,10 +158,20 @@ export const say = {
     ru
       ? 'Ищу клиентов: сначала пойму, кто у вас покупает, затем поиск пойдёт на компьютере. Результаты пришлю сюда.'
       : 'Looking for customers: first I work out who buys from you, then the search runs on the computer. I will send the results here.',
-  draftsStarted: (n: number, ru: boolean) =>
-    ru
-      ? `Пишу сообщения найденным клиентам, начиная с лучших. Первые ${n} пришлю сюда по мере готовности, остальные будут в приложении. Сам я ничего не отправляю.`
-      : `Writing messages to the leads found, best first. I will send the first ${n} here as they are ready; the rest will be in the app. I never send anything myself.`,
+  // `count`: how many the person asked for (sales/router.ts; «первому» = 1, 0 = all). 12-30 real-app phone run 8:
+  // «Напиши короткое сообщение первому из найденных клиентов» was told «Первые 3 пришлю сюда»
+  draftsStarted: (n: number, ru: boolean, count = 0) =>
+    count === 1
+      ? ru
+        ? 'Пишу сообщение первому из найденных клиентов и пришлю его сюда, когда будет готово. Сам я ничего не отправляю.'
+        : 'Writing a message to the first lead found; I will send it here when it is ready. I never send anything myself.'
+      : count > 1 && count <= n
+        ? ru
+          ? `Пишу ${count} ${messagesRu(count)} лучшим из найденных клиентов и пришлю их сюда по мере готовности. Сам я ничего не отправляю.`
+          : `Writing ${count} messages to the best leads found; I will send them here as they are ready. I never send anything myself.`
+        : ru
+          ? `Пишу ${count > 1 ? `${count} ${messagesRu(count)}` : 'сообщения'} найденным клиентам, начиная с лучших. Первые ${n} пришлю сюда по мере готовности, остальные будут в приложении. Сам я ничего не отправляю.`
+          : `Writing ${count > 1 ? `${count} messages` : 'messages'} to the leads found, best first. I will send the first ${n} here as they are ready; the rest will be in the app. I never send anything myself.`,
   willReport: (ru: boolean) => (ru ? 'Когда закончу, пришлю результаты сюда. «статус» — что идёт, «стоп» — остановить.' : 'I will send the results here when it is done. "status" shows what is running, "stop" stops it.'),
   noAnswer: (ru: boolean) => (ru ? 'Не получилось ответить. Спросите, пожалуйста, иначе.' : 'I could not answer that. Could you ask another way?'),
   help: (ru: boolean) =>
@@ -174,6 +184,13 @@ export const say = {
 
 /** Messages to leads that go to the phone, the best leads first; the rest are in the app's card. */
 export const PHONE_DRAFTS = 3
+
+/** «сообщение», «сообщения», «сообщений» for a number. */
+function messagesRu(n: number): string {
+  const d = n % 10
+  const h = n % 100
+  return d === 1 && h !== 11 ? 'сообщение' : d >= 2 && d <= 4 && (h < 12 || h > 14) ? 'сообщения' : 'сообщений'
+}
 
 /** One written message as the phone shows it: who it is for, where to send it, the text with the signature. */
 /**
