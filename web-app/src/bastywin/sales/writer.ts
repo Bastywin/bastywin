@@ -439,6 +439,9 @@ export function cardSender(card: SalesCard, profile: Profile | undefined, note =
     .join('. ')
 }
 
+/** A language written in Cyrillic letters. */
+const cyrillic = (language: string) => /^(?:Russian|Ukrainian|Belarusian|Bulgarian|Serbian|Macedonian|Kazakh|Kyrgyz|Tajik|Mongolian)$/i.test(language)
+
 /**
  * A group's post, as the task writer writes it (sales/posts.ts): a tip from the sender's trade, who the sender is,
  * how to reach them; rewritten at most twice; one that still invents a name is not kept.
@@ -450,7 +453,12 @@ async function writePost(deps: Pick<WriterDeps, 'llm' | 'now'>, job: DraftJob, p
   // the group's own words; too few of them, the sender's language (it13 12-27: Telegram's page words made a post English)
   // its name too: «Подслушано Пермь | Overheard Perm» (12-30 phone run 8)
   const said = `${lead.name} ${groupText(lead)}`
-  const language = languageOf(said.replace(/[^\p{L}]/gu, '').length >= 30 ? said : sender, job.settings.language, languageOf(sender))
+  const own = languageOf(sender)
+  const read = languageOf(said.replace(/[^\p{L}]/gu, '').length >= 30 ? said : sender, job.settings.language, own)
+  // a post in another script than the sender's, not asked for, is the page's menus speaking (12-30 phone run 11: «Мамы
+  // Перми» on t.me, its page «You can view and join … right away», got an English post, then left out as written in
+  // another language than the sender's)
+  const language = (job.settings.language?.trim() || cyrillic(read) === cyrillic(own)) ? read : own
   // the model writes the tip; who the sender is comes from the card, their own words (posts.ts aboutSender); a post
   // asked in another language than the card's is written whole by the model, as before
   const split = language === languageOf(sender)
@@ -477,7 +485,8 @@ async function writePost(deps: Pick<WriterDeps, 'llm' | 'now'>, job: DraftJob, p
   if (names.length) return skipped(job, lead, deps.now(), `skipped: invents names (${names.join(', ')})`)
   // what the members read: said once, and never in a language the sender does not write
   best = { ...best, body: tidyPost(best.body, earlier) }
-  if (otherTongue(best.body, sender)) return skipped(job, lead, deps.now(), 'skipped: written in another language than the sender\'s')
+  // the language meant: the sender's, or the one asked («напиши им на английском» is no other tongue)
+  if (cyrillic(language) ? otherTongue(best.body, 'я') : otherTongue(best.body, 'I')) return skipped(job, lead, deps.now(), `skipped: written in another language than ${language}`)
   // who the sender is and how to reach them in the language the post came out in (12-30 phone run 8: a Russian tip
   // ended «Message me directly or call [phone].»)
   const ru = /^(?:Russian|Ukrainian)$/.test(languageOf(best.body, '', language))

@@ -354,3 +354,34 @@ describe('a card letter that advises the recipient (it12 12-27 handyman: "you mi
     expect(p.join(' ')).toContain('advises them')
   })
 })
+
+describe('a post in the sender\'s language unless another is asked (12-30 phone run 11: «Мамы Перми» got an English post)', () => {
+  const card = { description: 'Маникюрный салон в Мотовилихе, Пермь: маникюр, покрытие гель-лаком' }
+  const group = lead({ key: 'g', kind: 'group', fit: 80, name: 'Мамы Перми', url: 'https://t.me/mama_permi', contacts: [], people: [], what: '', excerpt: 'Telegram: View @mama_permi. You can view and join @mama_permi right away. If you have Telegram, you can contact the channel right away. Download Telegram' })
+  it("writes a Telegram channel's post in Russian for a Russian sender, though its page is the site's English", async () => {
+    const store = new MemoryDraftStore()
+    const job: DraftJob = { id: 'jt', threadId: 't', runId: 'r1', createdAt: 0, status: 'writing', card, settings: { channel: 'auto', count: 1, kinds: [] }, signature: '', written: 0 }
+    await store.putJob(job)
+    const prompts: Prompt[] = []
+    const llm = async (p: Prompt) => {
+      prompts.push(p)
+      return /Write in Russian/.test(p.system)
+        ? { title: 'Как сохранить покрытие дольше', body: 'Чтобы гель-лак держался дольше, надевайте перчатки, когда моете посуду или убираетесь с бытовой химией. Вода и моющие средства размягчают покрытие по краям, и оно начинает отслаиваться уже через неделю.' }
+        : { title: 'Keep your manicure longer', body: 'Wear gloves when you wash the dishes: water and detergents soften the coating at the edges and it starts to peel after a week.' }
+    }
+    await new DraftRunner({ llm, store, run: async () => ({ id: 'r1', status: 'done' }) as Run, leads: async () => [group], now: () => 5, sleep: async () => undefined }, 'jt').loop(new AbortController().signal)
+    const [d] = await store.drafts('jt')
+    expect(prompts[0].system).toContain('Write in Russian')
+    expect(d.body).toContain('гель-лак')
+    expect(d.problems?.some((x) => /skipped/.test(x))).not.toBe(true)
+  })
+  it('keeps an English post the person asked for', async () => {
+    const store = new MemoryDraftStore()
+    const job: DraftJob = { id: 'je', threadId: 't', runId: 'r1', createdAt: 0, status: 'writing', card, settings: { channel: 'auto', count: 1, kinds: [], language: 'English' }, signature: '', written: 0 }
+    await store.putJob(job)
+    const llm = async () => ({ title: 'Keep your manicure longer', body: 'Wear rubber gloves when you wash the dishes or clean with household chemicals: water and detergents soften the gel coating at its edges, and it starts to peel within a week. Dry your hands well after washing them.' })
+    await new DraftRunner({ llm, store, run: async () => ({ id: 'r1', status: 'done' }) as Run, leads: async () => [group], now: () => 5, sleep: async () => undefined }, 'je').loop(new AbortController().signal)
+    const [d] = await store.drafts('je')
+    expect(d.body).toContain('rubber gloves')
+  })
+})
