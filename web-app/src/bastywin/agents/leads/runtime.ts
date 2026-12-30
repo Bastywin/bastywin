@@ -19,7 +19,7 @@ import { readPage } from '../../pageRead'
 import { autostartAfterTasks } from '@/bastywin/autostart'
 import { parseModelJson, withJsonRetry } from './llmRetry'
 import { taskBrowse } from '../../browse/taskBrowse'
-import { nextInTurn, pausedForTurn } from './turns'
+import { nextInTurn, pausedForTurn, resumedDeadline } from './turns'
 
 /**
  * Runs Lead Finder searches inside the app: the person's local model, private search through Tor, storage on
@@ -207,8 +207,11 @@ export async function startRun(runId: string, profile?: Profile): Promise<void> 
   }
   const run = await leadStore.getRun(runId)
   if (!run) return
-  if (run.waiting) {
+  if (run.waiting || run.pausedAt) {
+    // the time it waited is not taken from its own (turns.ts)
+    if (run.status === 'paused') run.deadline = resumedDeadline(run, Date.now())
     delete run.waiting
+    delete run.pausedAt
     await leadStore.putRun(run)
   }
   const deps = makeDeps(run.model)
@@ -311,6 +314,7 @@ async function setStatus(runId: string, status: Run['status'], note?: string) {
   if (!run) return
   run.status = status
   if (note) run.note = note
+  if (status === 'paused') run.pausedAt = Date.now()
   await leadStore.putRun(run)
   if (useLeadAgent.getState().active === runId) controller?.abort()
   await refresh()
@@ -325,7 +329,7 @@ async function pauseForTurn(runId: string) {
   if (!run) return
   const next = pausedForTurn(run.status)
   if (next) {
-    Object.assign(run, next)
+    Object.assign(run, next, { pausedAt: Date.now() })
     await leadStore.putRun(run)
   }
   if (useLeadAgent.getState().active === runId) controller?.abort()

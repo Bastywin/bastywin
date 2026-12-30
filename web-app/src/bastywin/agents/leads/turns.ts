@@ -24,3 +24,13 @@ export function nextInTurn(
 export function pausedForTurn(status: Run['status']): { status: 'paused'; waiting: true } | undefined {
   return status === 'running' ? { status: 'paused', waiting: true } : undefined
 }
+
+/**
+ * The deadline of a paused run when it goes on: moved by the time it waited. A run paused for its turn kept its
+ * deadline and ended at once when its turn came (12-30 phone test: "find train tickets, 15 minutes", then "find
+ * clients, 15 minutes": the ticket search worked 2 minutes and reported 1 result).
+ */
+export function resumedDeadline(run: Pick<Run, 'deadline' | 'pausedAt'>, now: number): number | undefined {
+  if (!run.deadline || !run.pausedAt || now <= run.pausedAt) return run.deadline
+  return run.deadline + (now - run.pausedAt)
+}

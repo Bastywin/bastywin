@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { nextInTurn, pausedForTurn } from './turns'
+import { nextInTurn, pausedForTurn, resumedDeadline } from './turns'
 
 const run = (id: string, status: 'paused' | 'running' | 'done' | 'stopped' | 'failed', waiting?: boolean, createdAt = 0) => ({ id, status, waiting, createdAt })
 
@@ -36,5 +36,16 @@ describe('what a new search does to the one working now', () => {
     expect(pausedForTurn('done')).toBeUndefined()
     expect(pausedForTurn('failed')).toBeUndefined()
     expect(pausedForTurn('paused')).toBeUndefined()
+  })
+})
+
+describe('a paused search keeps its own time (12-30 phone test: a 15-minute search worked 2 minutes)', () => {
+  it('moves the deadline on by the time it waited', () => {
+    const min = 60_000
+    // started at 0 for 15 minutes, paused at 2 for its turn, goes on at 17: 13 minutes are still its own
+    expect(resumedDeadline({ deadline: 15 * min, pausedAt: 2 * min }, 17 * min)).toBe(30 * min)
+    expect(resumedDeadline({ deadline: 15 * min }, 17 * min)).toBe(15 * min)
+    expect(resumedDeadline({ pausedAt: 2 * min }, 17 * min)).toBeUndefined()
+    expect(resumedDeadline({ deadline: 15 * min, pausedAt: 20 * min }, 17 * min)).toBe(15 * min)
   })
 })

@@ -122,6 +122,8 @@ export type Run = {
   status: RunStatus
   /** Paused only because another run took the model: goes on by itself when that one is over (turns.ts). */
   waiting?: boolean
+  /** When it was paused (by the person or for its turn): the deadline moves on by the time it waited (turns.ts). */
+  pausedAt?: number
   /** Why it stopped or failed, in plain words. */
   note?: string
   stats: RunStats
