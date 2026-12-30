@@ -164,6 +164,20 @@ describe('a trip inside Russia and its neighbours: Yandex Schedules read by addr
   })
 })
 
+describe('the request\'s own day, not one in its context (phone runs 9-10 12-30: «на субботу» was searched on Friday)', () => {
+  it('reads the trip from the request; the chat before it does not change the day', async () => {
+    const engine = new FixtureEngine([{ match: (u) => u.startsWith('https://rasp.yandex.ru/search/train/'), file: 'rasp-train-minsk-grodno.html' }])
+    const llm = async () => ({ from: [{ name: 'Минск', city: 'Minsk', country: 'Belarus' }], to: { name: 'Гродно', city: 'Grodno', country: 'Belarus', kind: 'place' } })
+    const tb = taskBrowse({ deps: (trace) => deps(engine, trace), llm, now: () => at })
+    const store = new MemoryStore()
+    const run = newRun({ description: 'билет на поезд из Минска в Гродно 27 декабря', context: 'Найди билет на поезд из Минска в Гродно на 25 декабря', hours: 0.5, maxLeads: 0, mode: 'find' }, at)
+    run.profile = { offer: '', sellerWords: [], summary: '', buyerKind: 'both', segments: ['поезд'], roles: [], triggers: [], areas: ['Минск', 'Гродно'], languages: [], keywords: [], exclude: [], item: 'билет на поезд', must: [], fields: ['цена'], resultKind: 'offer' }
+    await store.putRun(run)
+    await tb.browse.begin(run, tb.store(store), new AbortController().signal, () => undefined)
+    expect(engine.opened.map((o) => o.url)).toEqual([raspUrl('train', 'Минск', 'Гродно', '2026-12-27')])
+  })
+})
+
 describe('shop offers as task results (it6 12-24)', () => {
   it('a listing whose title does not state the size asked comes after the sure ones, and says so', () => {
     const q = { product: 'посудомоечная машина Bosch 45 см', country: 'RU', text: 'посудомоечная машина Bosch 45 см' }

@@ -267,7 +267,12 @@ export function taskBrowse(o: TaskBrowseOptions): { browse: TaskBrowse; book: Pa
       // a trip is tickets or fares: not a search for people
       if (!find || run.brief.shops || kind === 'person') return
       const text = [run.brief.context ?? '', run.brief.description].join('\n').trim()
-      const trip = await tripOf(text, run.profile?.areas ?? [], new Date((o.now ?? Date.now)()), o.llm).catch(() => undefined)
+      // the request's own words first: the chat before it only when they are no trip ("search again, cheaper") (phone
+      // runs 9-10 12-30: «… на субботу» was searched on Friday 1 January, the day of «на эту пятницу» in its context)
+      const today = new Date((o.now ?? Date.now)())
+      const trip =
+        (await tripOf(run.brief.description, run.profile?.areas ?? [], today, o.llm).catch(() => undefined)) ??
+        (run.brief.context?.trim() ? await tripOf(text, run.profile?.areas ?? [], today, o.llm).catch(() => undefined) : undefined)
       if (signal.aborted) return
       // buying something: the shops of the person's country are visited too, each offer with its own price and link
       if (!trip && kind === 'offer' && (run.brief.watch || wantsToBuy(run.brief.description))) return shopStep(run, text, store, signal, log, lang)
