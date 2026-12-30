@@ -130,7 +130,13 @@ describe('passages that do not fit the situation are left out before the answer'
     const block = (await specialistContext('t3', 'Я порезал руку ножом, кровь идёт сильно', async () => ({ helpful: [2] }))) ?? ''
     expect(block).toContain('Source: Bleeding control')
     expect(block).not.toContain('Hand-to-hand')
-    expect(await specialistContext('t3', 'Я порезал руку ножом, кровь идёт сильно', async () => ({ helpful: [] }))).toBeUndefined()
+    // none fits: no passage, no sources line; the answer from the model's own knowledge, the urgent steps first
+    const none = (await specialistContext('t3', 'Я порезал руку ножом, кровь идёт сильно', async () => ({ helpful: [] }))) ?? ''
+    expect(none).toContain('No passage of the offline library fits')
+    expect(none).toContain('hurt or in danger right now')
+    expect(none).not.toContain('Hand-to-hand')
+    expect(none).not.toContain('Bleeding control')
+    expect(block).toContain('hurt or in danger right now')
     // a failed check keeps them all
     const kept = (await specialistContext('t3', 'Я порезал руку ножом', async () => { throw new Error('engine down') })) ?? ''
     expect(kept).toContain('Hand-to-hand')
@@ -157,5 +163,14 @@ describe('a follow-up is answered in the sense of the question before it', () =>
     expect(block).toContain('THE QUESTION BELOW CONTINUES the person\'s previous question «Как сделать воду из реки безопасной для питья?»')
     expect((await packContext(['survival'], 'Как обеззаразить воду без кипячения?', 't5', 'Как развести костёр?')) ?? '').not.toContain('CONTINUES')
     expect((await packContext(['survival'], 'А если нет огня?', 't5', '')) ?? '').not.toContain('CONTINUES')
+  })
+  it('says it also when no passage fits the follow-up', async () => {
+    state.threads = { t6: { metadata: { bastywin: { specialistIds: ['survival'] } } } }
+    state.installed = { survival: { collection: 'c-surv' } }
+    state.hits = [{ text: '[Minimizing health risk] Wash your hands often with soap.', score: 0.6, file_id: 'h' }]
+    const { packContext } = await import('./retrieval')
+    const block = (await packContext(['survival'], 'А если через десять минут кровь всё ещё идёт?', 't6', 'Я порезал руку ножом, кровь идёт сильно', async () => ({ helpful: [] }))) ?? ''
+    expect(block).toContain('CONTINUES the person\'s previous question «Я порезал руку ножом, кровь идёт сильно»')
+    expect(block).not.toContain('Wash your hands')
   })
 })

@@ -68,7 +68,7 @@ export function fitPrompt(question: string, passages: string[]): Prompt {
   return {
     system: [
       'You check passages found in an offline library before an assistant answers a question with them.',
-      `Keep a passage only if it helps with the person's own situation as the question describes it. A passage about another situation (another danger, task, activity or place) does not help, even when it shares words with the question: for "how do I make river water safe to drink?", a passage on fishing in rivers does not help; one on boiling, filtering or disinfecting water does.`,
+      `Keep a passage only if it helps with the person's own situation as the question describes it. A passage about another situation (another danger, task, activity or place) does not help, even when it shares words with the question: for "how do I make river water safe to drink?", a passage on fishing in rivers does not help; one on boiling, filtering or disinfecting water does. A passage set in another place does not help either: for "how do I keep warm sleeping outdoors in winter?", one on keeping a house warm in a power cut (sealing doors, a wood stove) does not.`,
       'Answer only with JSON: {"helpful": [the numbers of the passages that help]}, or {"helpful": []} when none does.',
     ].join('\n'),
     user: `QUESTION:\n${question.trim()}\n\nPASSAGES:\n${list.join('\n\n')}`,
@@ -139,14 +139,18 @@ export async function packContext(
     if (kept.length < reference.length) console.info('[bastywin] library passages that do not fit the question left out:', reference.length - kept.length)
     reference = kept
   }
-  if (!reference.length && !examples.length) return undefined
   const out: string[] = []
+  // none of the passages fits (the check left them all out): the answer comes from the model's own knowledge, still
+  // concrete and still read as the follow-up it is (12-30 real-app phone test: «А если через десять минут кровь всё
+  // ещё не останавливается?» lost its sense with no block at all)
+  if (!reference.length && !examples.length) {
+    if (!judge || !hits.some((h) => !isWritingExample(h.text))) return undefined
+    if (continues) out.push(continuesLine(continues), '')
+    out.push(OWN_KNOWLEDGE, DANGER_NOW, /[А-Яа-яЁё]/.test(question) ? ANSWER_LENGTH.ru : ANSWER_LENGTH.en, answerLanguageLine(question))
+    return out.join('\n')
+  }
   // a small model answered «А если нет огня?» after a question on river water with how to keep warm (12-30 phone test)
-  if (continues)
-    out.push(
-      `THE QUESTION BELOW CONTINUES the person's previous question «${continues.slice(0, 300)}»: answer it in that sense (for example, "and for a child?" after a question on a fever means a child's fever).`,
-      ''
-    )
+  if (continues) out.push(continuesLine(continues), '')
   if (reference.length) {
     out.push(
       `REFERENCE MATERIAL from the "${name}" knowledge ${withPacks.length > 1 ? 'packs' : 'pack'} (offline library). Each passage starts with a "Source:" line naming where it comes from.`,
@@ -156,6 +160,7 @@ export async function packContext(
       // 12-23 offline test: "the library does not cover it" followed by vague advice helped nobody; a passage that
       // does not fit the situation (an indoor blackout tip for a night outdoors) misled the answer
       'Use a passage only where it fits the person\'s situation. Where none fits, answer from your own knowledge, concretely and correctly, without saying what the library lacks. When something can hurt someone (health, fire, gas, money, the law), name the specific danger and the rule that avoids it. If you used passages, end the answer with one short line "Sources:" listing their titles, each once; do not name sources anywhere else in the answer: nothing in brackets after sentences or list items.',
+      DANGER_NOW,
       '',
       reference.map((h) => passageBlock(h.text)).join('\n\n---\n\n'),
       ''
@@ -180,6 +185,17 @@ export async function packContext(
   out.push(answerLanguageLine(question))
   return out.join('\n')
 }
+
+const continuesLine = (previous: string) =>
+  `THE QUESTION BELOW CONTINUES the person's previous question «${previous.slice(0, 300)}»: answer it in that sense (for example, "and for a child?" after a question on a fever means a child's fever).`
+
+const OWN_KNOWLEDGE =
+  'No passage of the offline library fits this question. Answer from your own knowledge, concretely and correctly, without saying what the library lacks and without a "Sources:" line. When something can hurt someone (health, fire, gas, money, the law), name the specific danger and the rule that avoids it.'
+
+// 12-30 real-app phone test: «Я порезал руку ножом, кровь идёт сильно» got «Часто мойте руки с мылом» and «оцените
+// ситуацию», and its follow-up only «продолжайте давить» — no raising the hand, no more cloth on top, no tourniquet
+const DANGER_NOW =
+  'When the person is hurt or in danger right now, give the steps in the order to do them, each with the concrete how (where and how hard to press and for how long, what to raise, cool or cover, what not to do), then the sign that means calling emergency help (112 in Europe and Russia, 911 in North America); leave out advice that does not help at this moment.'
 
 /**
  * A library passage as the model reads it: "Source: <title>" on its own line, then the text. Packs store a
