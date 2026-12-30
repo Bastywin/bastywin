@@ -18,7 +18,7 @@ import { TRANSLATE_ID } from '../translate/specialist'
 import type { Specialist } from '../types'
 import { durationOf } from './commands'
 import { recallBlock } from './memory'
-import { cheapestHint } from './results'
+import { cheapestCaveat, cheapestHint } from './results'
 import { cardIds, decideRoute, recentLines, type ChatLine, type Route, type SpecRoute } from './router'
 
 /** Specialists with an installed library the router may pick (Sales and Translation have routes of their own). */
@@ -156,5 +156,7 @@ export async function respond(route: Route, lines: ChatLine[], threadId: string,
   }
   // "which of them is the cheapest?": the lowest price in the results, read by code (results.ts)
   const checked = cheapestHint(lines, last) || undefined
-  return { text: await chatAnswer(withJobs(PHONE_RULES, jobs), lines, model, checked, earlier), runs: [] }
+  const text = await chatAnswer(withJobs(PHONE_RULES, jobs), lines, model, checked, earlier)
+  const caveat = checked ? cheapestCaveat(checked, text, ru) : ''
+  return { text: caveat ? `${text}\n\n${caveat}` : text, runs: [] }
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cheapestHint } from './results'
+import { cheapestCaveat, cheapestHint } from './results'
 import { forPhone, type ChatLine } from './router'
 
 const rav4: ChatLine = {
@@ -35,5 +35,22 @@ describe('phone text', () => {
   it('drops single *italic* marks, keeps a lone star', () => {
     expect(forPhone('This is *really* important. 5 * 3 = 15, *note')).toBe('This is really important. 5 * 3 = 15, *note')
     expect(forPhone('* first\n* second')).toBe('• first\n• second')
+  })
+})
+
+describe('the warning on the cheapest entry', () => {
+  const report = {
+    role: 'assistant' as const,
+    text: 'Готово: «Найди билеты на поезд из Москвы в Казань на эту пятницу подешевле. Ищи 15 минут.»\n\nНичего не выполняет все условия.\nБлижайшие, но страница не подтверждает всё:\n1. 232М — 221 ₽ · 01:14 · 28 марта · цена не похожа на настоящую — проверьте на странице — https://www.tutu.ru/poezda/Moskva/Kazan/\n2. 202Й — 346 ₽ · 10:23 · 31 декабря · цена не похожа на настоящую — проверьте на странице — https://www.tutu.ru/poezda/Moskva/Kazan/',
+  }
+  const q = 'Какой из найденных билетов самый дешёвый, и во сколько отправляется поезд?'
+  it('is added when the answer left it out (12-30 phone run 7)', () => {
+    const hint = cheapestHint([report, { role: 'user', text: q }], q)
+    expect(hint).toContain('232М — 221 ₽')
+    expect(cheapestCaveat(hint, 'Самый дешевый билет — 232М — 221 ₽. Поезд отправляется 01:14.', true)).toBe(
+      'Но цена у него не похожа на настоящую — проверьте её на странице: https://www.tutu.ru/poezda/Moskva/Kazan/'
+    )
+    expect(cheapestCaveat(hint, 'Самый дешёвый — 232М за 221 ₽, но проверьте цену на странице.', true)).toBe('')
+    expect(cheapestCaveat('CHECKED BY CODE …: entry 1: 024Г 22:10 — от 1 980 ₽', 'Самый дешёвый — 024Г.', true)).toBe('')
   })
 })

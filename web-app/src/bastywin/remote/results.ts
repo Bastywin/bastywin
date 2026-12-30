@@ -50,5 +50,20 @@ export function cheapestHint(lines: ChatLine[], question: string): string {
   if (priced.length < 2) return ''
   const low = priced.reduce((a, b) => (b.eur < a.eur ? b : a))
   const cut = low.text.length > 260 ? `${low.text.slice(0, 260)} …` : low.text
-  return `CHECKED BY CODE in the results above: the lowest price is entry ${low.n}: ${cut}\nName this one as the cheapest, with its price as written.`
+  return `CHECKED BY CODE in the results above: the lowest price is entry ${low.n}: ${cut}\nName this one as the cheapest, with its price, date and time as written, and say any warning its entry carries.`
+}
+
+/** The warnings the results put on a price or an offer (agents/find/digest.ts): the answer must not leave them out. */
+const WARNING = /цена не похожа на настоящую|намного новее других за те же деньги|the price looks wrong|far newer than others at the same price/i
+
+/**
+ * The line to add when the answer named the cheapest entry without the warning on it. 12-30 phone run 7: «Самый
+ * дешевый билет — 232М — 221 ₽» for an entry marked «цена не похожа на настоящую — проверьте на странице».
+ */
+export function cheapestCaveat(hint: string, answer: string, ru: boolean): string {
+  if (!WARNING.test(hint) || /провер|не похож|ненастоящ|check|looks wrong|not real/i.test(answer)) return ''
+  const url = hint.match(/https?:\/\/\S+/)?.[0]?.replace(/[.,;)»]+$/, '')
+  return ru
+    ? `Но цена у него не похожа на настоящую — проверьте её на странице${url ? `: ${url}` : '.'}`
+    : `But its price looks wrong — check it on the page${url ? `: ${url}` : '.'}`
 }
