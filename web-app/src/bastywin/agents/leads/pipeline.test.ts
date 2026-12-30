@@ -172,5 +172,9 @@ describe('a step saving its copy of the run', () => {
     expect(withPersonStatus(copy(), copy()).status).toBe('running')
     expect(withPersonStatus({ ...copy(), status: 'done' as const }, stopped).status).toBe('done')
     expect(withPersonStatus(copy(), undefined).status).toBe('running')
+    // paused for another search's turn: still waiting for it after the step's save, with its pause time
+    const turn = withPersonStatus(copy(), { ...copy(), status: 'paused' as const, waiting: true, pausedAt: 1234 })
+    expect(turn).toMatchObject({ status: 'paused', waiting: true, pausedAt: 1234 })
+    expect(withPersonStatus({ ...copy(), waiting: true }, { ...copy(), status: 'paused' as const, pausedAt: 99 })).not.toHaveProperty('waiting')
   })
 })

@@ -1709,6 +1709,12 @@ export function withPersonStatus(copy: Run, stored: Run | undefined): Run {
   if (copy.status === 'running' && stored && (stored.status === 'stopped' || stored.status === 'paused')) {
     copy.status = stored.status
     copy.note = stored.note
+    // paused for its turn: the mark that makes it go on by itself and the time it paused go with the status (12-30
+    // phone run 6: a ticket search paused for a client search was saved "paused" without them and never went on)
+    if (stored.waiting) copy.waiting = stored.waiting
+    else delete copy.waiting
+    if (stored.pausedAt) copy.pausedAt = stored.pausedAt
+    else delete copy.pausedAt
   }
   return copy
 }
