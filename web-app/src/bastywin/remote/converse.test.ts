@@ -27,7 +27,7 @@ vi.mock('../store', () => ({
   specialistById: (id: string) => SPECS.find((s) => s.id === id),
 }))
 
-import { PHONE_RULES, chooseRoute, respond, specRoutes } from './converse'
+import { PHONE_RULES, chooseRoute, dropRepeats, respond, specRoutes } from './converse'
 import type { ChatLine } from './router'
 
 const said = (text: string, before: ChatLine[] = []): ChatLine[] => [...before, { role: 'user', text }]
@@ -129,5 +129,60 @@ describe('answers', () => {
     const last = chat.mock.calls[1][0].messages.at(-1).content
     expect(last).toBe('Translate into Russian: the meeting is moved to Friday at ten in the morning.')
     expect(last).not.toMatch(/ANSWER LANGUAGE/)
+  })
+})
+
+describe('an answer says each thing once', () => {
+  it('drops a line the answer already said and keeps the list numbers in order (12-30 phone run 8)', () => {
+    const said = [
+      '1. Остановите кровотечение. Приложите чистую ткань или марлю к ране и надавите прямо на порезанное место.',
+      '2. Примите меры для предотвращения инфекции. Часто мойте руки с мылом.',
+      '3. При угрозе инфекции, будьте внимательны к чистоте окружающей среды.',
+      '',
+      'При угрозе серьезной травмы или кровотечения:',
+      '',
+      '1. Немедленно наберите 112.',
+      '2. Остановите кровотечение: приложите чистую ткань или марлю к ране и сильно надавите.',
+      '3. При угрозе инфекции, будьте внимательны к чистоте окружающей среды!',
+      '4. Если кровотечение не останавливается, приложите что-то выше раны, чтобы уменьшить приток крови.',
+      '5. Часто мойте руки с мылом.',
+    ].join('\n')
+    const out = dropRepeats(said).split('\n')
+    expect(out.filter((l) => l.includes('чистоте окружающей среды'))).toHaveLength(1)
+    expect(out.filter((l) => l.includes('мойте руки'))).toHaveLength(1)
+    // «сильно надавите» says one more thing: it stays
+    expect(out.filter((l) => l.includes('марлю'))).toHaveLength(2)
+    expect(out.slice(6)).toEqual([
+      '1. Немедленно наберите 112.',
+      '2. Остановите кровотечение: приложите чистую ткань или марлю к ране и сильно надавите.',
+      '3. Если кровотечение не останавливается, приложите что-то выше раны, чтобы уменьшить приток крови.',
+    ])
+    expect(out[0]).toMatch(/^1\. Остановите/)
+  })
+
+  it('keeps lines that only look alike: other numbers, short lines, different steps', () => {
+    // real run 5 answer: one pattern, other numbers and words
+    const ways = [
+      '• Использование хлорного отбеливателя: добавьте 2–4 капли на 1 литр воды и дайте постоять 30–45 минут.',
+      '• Использование йода: добавьте 5–10 капель 2% на 1 литр воды и дайте постоять 30–45 минут.',
+      '• Use bleach: add it to the water and wait.',
+      '• Use iodine: add it to the water and wait.',
+      '2. 2013 Toyota RAV4 XLE AWD — $11,394 · Denver, CO · 159,913 mi · the link opens the site list — https://www.cargurus.com/a',
+      '3. 2013 Toyota RAV4 Limited AWD — $14,997 · Denver, CO · 115,797 mi · the link opens the site list — https://www.cargurus.com/a',
+    ].join('\n')
+    expect(dropRepeats(ways)).toBe(ways)
+    const steps = ['1. Boil the water for 1 minute.', '2. At altitude, boil the water for 3 minutes.', '3. Let it cool.', '4. Let it cool down.', '5. Keep pressing on the wound for 10 minutes.', '6. Keep the hand raised above the heart.'].join('\n')
+    expect(dropRepeats(steps)).toBe(steps)
+  })
+
+  it('a library answer and a plain answer on the phone come without the repeats', async () => {
+    const twice = { choices: [{ message: { content: '1. Press hard on the wound with a clean cloth.\n2. Call 112.\n3. Press hard on the wound with a clean cloth!' } }] }
+    packContext.mockResolvedValueOnce('REFERENCE')
+    chat.mockResolvedValueOnce(twice)
+    const lib = await respond('spec:survival', [{ role: 'user', text: 'I cut my hand, it bleeds a lot. What do I do?' }], 't1')
+    expect(lib.text).toBe('1. Press hard on the wound with a clean cloth.\n2. Call 112.')
+    chat.mockResolvedValueOnce(twice)
+    const plain = await respond('chat', [{ role: 'user', text: 'I cut my hand, it bleeds a lot. What do I do?' }], 't1')
+    expect(plain.text).toBe('1. Press hard on the wound with a clean cloth.\n2. Call 112.')
   })
 })

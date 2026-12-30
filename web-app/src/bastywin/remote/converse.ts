@@ -88,6 +88,44 @@ export async function chatAnswer(
 
 const lang = (s: string) => (/[А-Яа-яЁё]/.test(s) ? 'ru' : 'en') as 'ru' | 'en'
 
+// a line's words, without its list number and punctuation; numbers stay ("1 minute" is not "3 minutes")
+const lineWords = (line: string) =>
+  line
+    .toLowerCase()
+    .replace(/^\s*(?:\d{1,2}[.)]|[-•*])\s*/, '')
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .split(/\s+/)
+    .filter((w) => w.length > 2 || /\d/.test(w))
+
+/**
+ * An answer without the lines it already said, the list numbers kept in order. 12-30 real-app phone run 8: «Я порезал
+ * руку ножом, кровь идёт сильно» got five steps, then «При угрозе серьезной травмы:» and five more, two of them the
+ * first list again («Остановите кровотечение: приложите чистую ткань…», «При угрозе инфекции, будьте внимательны…»
+ * word for word) — read aloud on a phone, the person hears it twice. A line of 4+ words is a repeat only when one
+ * earlier line has every word of it: lines made on one pattern stay («хлорного отбеливателя: 2–4 капли…» and «йода:
+ * 5–10 капель…», result rows with their own prices and links, «…сильно надавите» after «…надавите»).
+ */
+export function dropRepeats(text: string): string {
+  const seen: Array<Set<string>> = []
+  const out: string[] = []
+  let shift = 0
+  for (const line of text.split('\n')) {
+    const num = /^(\s*)(\d{1,2})([.)]\s)/.exec(line)
+    if (num && num[2] === '1') shift = 0
+    const words = new Set(lineWords(line))
+    if (words.size >= 4) {
+      const repeat = seen.some((s) => [...words].every((w) => s.has(w)))
+      if (repeat) {
+        if (num) shift++
+        continue
+      }
+      seen.push(words)
+    }
+    out.push(num && shift ? `${num[1]}${Number(num[2]) - shift}${num[3]}${line.slice(num[0].length)}` : line)
+  }
+  return out.join('\n').replace(/\n{3,}/g, '\n\n').trim()
+}
+
 function specSystem(spec: Specialist | undefined, ru: boolean): string {
   if (!spec) return PHONE_RULES
   // the app's follow-up buttons do not exist in a messenger: without the rule the model does not write them
@@ -152,11 +190,11 @@ export async function respond(route: Route, lines: ChatLine[], threadId: string,
     const users = lines.filter((l) => l.role === 'user')
     const before = previousRoute === route && users.length > 1 ? users[users.length - 2].text : ''
     const reference = await packContext([id], last, threadId, before, (p) => askModel(p, model)).catch(() => undefined)
-    return { text: await chatAnswer(withJobs(specSystem(specialistById(id), ru), jobs), lines, model, reference, earlier), runs: [] }
+    return { text: dropRepeats(await chatAnswer(withJobs(specSystem(specialistById(id), ru), jobs), lines, model, reference, earlier)), runs: [] }
   }
   // "which of them is the cheapest?": the lowest price in the results, read by code (results.ts)
   const checked = cheapestHint(lines, last) || undefined
-  const text = await chatAnswer(withJobs(PHONE_RULES, jobs), lines, model, checked, earlier)
+  const text = dropRepeats(await chatAnswer(withJobs(PHONE_RULES, jobs), lines, model, checked, earlier))
   const caveat = checked ? cheapestCaveat(checked, text, ru) : ''
   return { text: caveat ? `${text}\n\n${caveat}` : text, runs: [] }
 }
