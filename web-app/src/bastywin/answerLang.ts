@@ -15,7 +15,10 @@ export function questionLanguage(question: string): 'Russian' | 'English' | unde
 
 export function answerLanguageLine(question: string): string {
   const lang = questionLanguage(question)
-  if (lang === 'Russian') return 'ANSWER LANGUAGE: Russian. Write the whole answer in Russian (Отвечай только по-русски), even if the passages are in English.'
+  // one form of address (12-30 phone run 10: «Приложи чистую ткань … и надавите сильно»; on the model 3 of 8 answers
+  // to the bleeding question mixed «ты» into «вы», 0 of 8 with this sentence; 4 of 15 and 0 of 15 over five questions)
+  if (lang === 'Russian')
+    return 'ANSWER LANGUAGE: Russian. Write the whole answer in Russian (Отвечай только по-русски), even if the passages are in English. К человеку в этом чате обращайся на «вы» во всём ответе: «приложите», «поднимите», «позвоните» — не «приложи».'
   if (lang === 'English') return 'ANSWER LANGUAGE: English. Write the whole answer in English.'
   return 'ANSWER LANGUAGE: the language of the question below. Write the whole answer in that language.'
 }
