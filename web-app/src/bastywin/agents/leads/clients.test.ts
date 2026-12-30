@@ -58,6 +58,18 @@ describe('who is a client of a local service (ru14: nail studios and handyman gr
     expect(rivalText('Подслушано Мотовилиха. Новости района, вопросы соседей', ta)).toBe(false)
   })
 
+  it('drops tutors and language clubs for an English tutor (it15 12-30 ru-tutor-parent-posts)', () => {
+    const tutor = base({ offer: 'Обучение английскому языку для школьников', sellerKinds: ['репетитор английского', 'школьная подготовка'], areas: ['Ростов-на-Дону'] })
+    const tt = tradeStems(tutor, 'Я репетитор по английскому для детей в Ростове-на-Дону.')
+    expect(rivalText('Александр Викторович Репетитор по математике и физике', tt)).toBe(true)
+    expect(rivalText('Разговорный клуб английского / Chat & Play with Polina, Wednesday at 19:00', tt)).toBe(true)
+    expect(rivalText('Языковой клуб @iClubRostov, семейные классы', tt)).toBe(true)
+    expect(rivalText('ищу репетитора по английскому для себя, подскажите хорошего ну и конечно цена', tt)).toBe(false)
+    expect(rivalText('Мамы Ростова На Дону. Группа для обсуждений, советов, знакомств', tt)).toBe(false)
+    expect(rivalText('Мамы Ростова: кружки, секции и репетиторы для детей', tt)).toBe(false)
+    expect(rivalText('Афиша для детей Ростова. Лучшие события, обзор кружков и секций, где выбрать репетитора', tt)).toBe(false)
+  })
+
   it('tells a handyman\'s ad from a client asking', () => {
     const th = tradeStems(handy, HANDY)
     expect(advertises('Муж на час. ВОРОНЕЖ. Одиноким и не замужнем женщинам, которым нужно поменять сантехнику, розетки, собрать мебель', th)).toBe(true)

@@ -77,9 +77,15 @@ const PROVIDER =
 /**
  * A business whose kind word is a trade that serves people ("Швейное ателье", «Ваш личный портной», a barber's
  * «парикмахерская»): read only when the text does not ask for it (it15 12-30 ru-atelier-district-posts: «Ваш личный
- * портной · Швейное ателье» was listed as one who looks for an atelier). Only behind a word of the seller's own trade.
+ * портной · Швейное ателье» was listed as one who looks for an atelier; ru-tutor-parent-posts: «Александр Викторович ·
+ * Репетитор по математике и физике» as one who looks for an English tutor, «Разговорный клуб английского» and «Языковой
+ * клуб» as parents' groups). Only behind a word of the seller's own trade.
  */
-const KIND_WORD = /ателье|(?<![\p{L}])портн(?:ой|ого|ые|ых|иха|ихи)(?![\p{L}])|швейн\p{L}*\s+(?:ателье|мастерск|цех|студи)|парикмахерск|автосервис|шиномонтаж|химчистк|(?<![\p{L}])(?:atelier|tailors?|tailoring|seamstress|barbershop)(?![\p{L}])/iu
+const KIND_WORD = /ателье|(?<![\p{L}])портн(?:ой|ого|ые|ых|иха|ихи)(?![\p{L}])|швейн\p{L}*\s+(?:ателье|мастерск|цех|студи)|парикмахерск|автосервис|шиномонтаж|химчистк|(?<![\p{L}])репетитор(?:ы)?(?![\p{L}])|языков\p{L}*\s+(?:клуб|школ|центр|студи)|разговорн\p{L}*\s+клуб|(?<![\p{L}])(?:atelier|tailors?|tailoring|seamstress|barbershop|tutors?)(?![\p{L}])|(?:language|speaking|conversation)\s+(?:club|school|cent(?:re|er))/iu
+/** Mothers', parents', neighbours' groups and flea markets list «кружки, репетиторы» for their members: no rivals. */
+const PEOPLE_GROUP = /мам[аыочи]|родител|сосед|подслушано|барахолк|(?<![\p{L}])(?:parents?|moms|mums|mothers|neighbou?rs?|flea)(?![\p{L}])/iu
+/** Its own kind in its name or first words ("Швейное ателье", «Репетитор по математике»), not a list of what members ask. */
+const ownKind = (text: string) => KIND_WORD.test(text.slice(0, 80)) && !PEOPLE_GROUP.test(text.slice(0, 80))
 /** Asks for it: a client, not a seller. */
 const ASKS =
   /ищу|ищем|нужен|нужна|нужно|нужны|посоветуйте|подскажите|порекомендуйте|кто (?:может|делает|сделает|знает)|где (?:найти|можно)|looking for|need (?:a|an|someone|help)|recommend|anyone know|who can|can anyone/i
@@ -106,7 +112,7 @@ export function rivalText(text: string, trade: string[]): boolean {
   if (!trade.length || !namesTrade(text, trade)) return false
   if (ORDERS.test(text)) return false
   if (ASKS.test(text.slice(0, 400)) && !PROVIDER.test(text.slice(0, 120))) return false
-  return PROVIDER.test(text) || KIND_WORD.test(text) || GUILD.test(text) || forTrade(text.slice(0, 200), trade) || madeToOrder(text.slice(0, 120), trade)
+  return PROVIDER.test(text) || ownKind(text) || GUILD.test(text) || forTrade(text.slice(0, 200), trade) || madeToOrder(text.slice(0, 120), trade)
 }
 
 /**
