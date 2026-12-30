@@ -308,6 +308,9 @@ describe('the quickest trip and the close ones (it6 12-24: 18-27 h connections r
     expect(air).not.toContain('Ещё')
     const train = offerDigest(trip, [fare('Поезд 001', '2 000 ₽', '8h'), fare('Поезд 333', '2 500 ₽', '30h')], { ru: true, good: 60, queries: 3, pages: 9 })
     expect(train).toContain('Ещё 1: каждый не дешевле одного из вариантов выше и намного дольше в пути (2 500 ₽, 30 ч).')
+    // «от» fares (12-30 phone run 8: «(3 653 от ₽, 17 ч 39 мин)»)
+    const from = offerDigest(trip, [fare('082И', 'от 961 ₽', '11h 12m'), fare('Поезд 333', 'от 3 653 ₽', '17h 39m')], { ru: true, good: 60, queries: 3, pages: 9 })
+    expect(from).toContain('(от 3 653 ₽, 17 ч 39 мин)')
   })
   it('a price in other money or none named comes after the rest (it8 12-25: rupees among euro fares)', () => {
     const text = offerDigest(

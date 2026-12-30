@@ -376,12 +376,14 @@ export function offerDigest(
   const worseLine = (worse: Lead[]) => {
     const prices = worse.map(cost)
     const times = worse.map(longest)
-    const shown = priceOf(worse[0].facts)?.value ?? ''
+    // «от 3 653 ₽»: «от» before the amounts, the sign after (12-30 phone run 8: «3 653 от ₽»)
+    const from = /^\s*(от|from|ab|desde|dès|da)\s+/iu.exec(priceOf(worse[0].facts)?.value ?? '')
+    const shown = (priceOf(worse[0].facts)?.value ?? '').slice(from?.[0].length ?? 0)
     const unit = shown.replace(/[\d\s.,]+/g, ' ').trim()
     const range = (a: number, b: number, f: (x: number) => string) => (a === b ? f(a) : `${f(a)}–${f(b)}`)
     const amounts = range(Math.min(...prices), Math.max(...prices), (x) => groups(x, ru))
     // the sign where the price has it: "$815", "157 €"
-    const spend = unit && shown.trim().startsWith(unit) ? `${unit}${amounts}` : amounts + (unit ? ` ${unit}` : '')
+    const spend = (from ? `${from[1]} ` : '') + (unit && shown.trim().startsWith(unit) ? `${unit}${amounts}` : amounts + (unit ? ` ${unit}` : ''))
     const time = range(Math.min(...times), Math.max(...times), hours)
     return ru
       ? `Ещё ${worse.length}: каждый не дешевле одного из вариантов выше и намного дольше в пути (${spend}, ${time}).`
