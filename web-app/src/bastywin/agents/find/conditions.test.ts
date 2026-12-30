@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { serviceOffer, pickupNear, checkDates, checkNamed, partName, echoes, unechoed, checkPrice, checkTrip, checkYear, codeVerdict, datesIn, isTripCond, namedTokens, priceLimit, requestChecks, requestDates, requestTrip, routeInUrl, withChecks, yearMin, requestSpecs, checkSpec, requestAudience, checkAudience, requestState, checkState, isStateCond, headingSays, requestQuantity, checkQuantity, requestDuration, checkDuration, durationsIn, requestMode, checkMode, isModeCond, requestNear, checkNear, requestBack, isBack, backChecks, dateEvidence, otherCabin, siblingKind, dateInUrl, averagePrice, clockClash, checkSeason, ownSays } from './conditions'
+import { serviceOffer, pickupNear, checkDates, checkNamed, partName, echoes, unechoed, checkPrice, checkTrip, checkYear, codeVerdict, datesIn, isTripCond, namedTokens, priceLimit, requestChecks, requestDates, requestTrip, routeInUrl, withChecks, yearMin, requestSpecs, checkSpec, requestAudience, checkAudience, requestState, checkState, isStateCond, headingSays, requestQuantity, checkQuantity, requestDuration, checkDuration, durationsIn, requestMode, checkMode, isModeCond, requestNear, checkNear, requestBack, isBack, backChecks, dateEvidence, otherCabin, siblingKind, dateInUrl, averagePrice, clockClash, checkSeason, ownSays, runsOnlyOn } from './conditions'
 import { asPlan, isDateCond, offerMust, requestQuery, seedQueries, specificItem, withSort } from './prompts'
 
 const OWNER = 'Find me tickets from Dubrovnik or Tivat on days December 26th through December 30th to any European city that are under 100 euro.'
@@ -954,5 +954,22 @@ describe("a link's day in another year", () => {
     expect(linkYearOff(ny, '30.12.2026', 'December 30 to January 2', wed)).toBe(false)
     expect(linkYearOff(ny, '01.01.2027', 'December 30 to January 2', wed)).toBe(false)
     expect(linkYearOff(ny, '31.12.2027', 'December 30 to January 2', wed)).toBe(true)
+  })
+})
+
+describe("a fare's own day, not the days its train runs (12-30 phone run 11: rasp.ru's 31 December fare given for 2 January)", () => {
+  const checks = { dates: { from: '01-02', to: '01-02', text: '2 января' } }
+  const row = 'Поезд 130Х 00:20 13 ч 7 м в пути 13:27 31 дек, чт Москва Казанская Москва 31 дек, чт Казань Пасс Казань 31 декабря, 1, 2, 3, 4 января и в др. дни Купе от 1 810 ₽'
+  it('a priced row whose own day is another: the asked day is not confirmed', () => {
+    expect(runsOnlyOn(row, checks.dates)).toBe(true)
+    expect(codeVerdict('2 января', checks, isDateCond, ['цена: от 1 810 ₽', row], ['от 1 810 ₽', row], row)).toBe('unknown')
+  })
+  it('the row on the asked day itself, a schedule with no price, a list with no own day: as before', () => {
+    const own = row.replace(/31 дек, чт/g, '02 янв, сб')
+    expect(runsOnlyOn(own, checks.dates)).toBe(false)
+    expect(codeVerdict('2 января', checks, isDateCond, ['цена: от 1 810 ₽', own], ['от 1 810 ₽', own], own)).toBe('yes')
+    expect(codeVerdict('2 января', checks, isDateCond, ['', row], ['', row], row)).toBe('yes')
+    const list = 'Москва — Казань 00:20 Отправление 31 декабря, 1, 2, 3, 4 января · от 1 574 ₽'
+    expect(codeVerdict('2 января', checks, isDateCond, ['цена: от 1 574 ₽', list], ['от 1 574 ₽', list], list)).toBe('yes')
   })
 })

@@ -178,6 +178,23 @@ export function datesIn(text: string): string[] {
   return out
 }
 
+// «… 31 декабря, 1, 2, 3, 4 января и в др. дни», "… and other days": the days a schedule runs
+const RUNS_TAIL = /\s*,?\s*(?:и|and)\s+(?:в\s+|on\s+)?(?:др\.?|други[ех]|other)\s+(?:дн\p{L}*|days?)/iu
+/**
+ * The asked days are only among the days a train runs ("… и в др. дни"), and the text's own day, the one its price is
+ * for, is another (rasp.ru: «31 дек, чт … 31 декабря, 1, 2, 3, 4 января и в др. дни»).
+ */
+export function runsOnlyOn(text: string, r: DateRange): boolean {
+  const tail = RUNS_TAIL.exec(text)
+  if (!tail) return false
+  const before = text.slice(0, tail.index)
+  const list = new RegExp(`(?:\\d{1,2}\\s+${MONTH_WORD}\\s*,\\s*)?\\d{1,2}(?:\\s*(?:,|и|and|–|-)\\s*\\d{1,2})*\\s+${MONTH_WORD}\\.?$`, 'iu').exec(before.slice(-160))
+  if (!list) return false
+  const runs = datesIn(list[0])
+  const own = datesIn(before.slice(0, before.length - list[0].length) + text.slice(tail.index + tail[0].length))
+  return runs.some((d) => inRange(d, r)) && own.length > 0 && !own.some((d) => inRange(d, r))
+}
+
 export function inRange(mmdd: string, r: DateRange): boolean {
   return r.from <= r.to ? mmdd >= r.from && mmdd <= r.to : mmdd >= r.from || mmdd <= r.to
 }
@@ -1450,7 +1467,12 @@ export function codeVerdict(
   if (checks.dates && isDate(cond)) {
     // the facts and notes the model wrote (the first two texts) lose its guesses and the request written back; the page
     // itself (a third) is read as it is
-    const v = checkDates(checks.dates, ...dateTexts.map((t, i) => (i < 2 ? dateEvidence(t, checks.dates!) : t)))
+    const texts = dateTexts.map((t, i) => (i < 2 ? dateEvidence(t, checks.dates!) : t))
+    const v = checkDates(checks.dates, ...texts)
+    // a fare whose own day is another, the asked day only among the days the train runs (12-30 phone run 11, rasp.ru:
+    // «130Х 00:20 … 31 дек, чт … 31 декабря, 1, 2, 3, 4 января и в др. дни · от 1 810 ₽» was given as the 2 January
+    // fare): the page does not say that day's price
+    if (v === 'yes' && /\d/.test(priceTexts[0] ?? '') && texts.some((t) => runsOnlyOn(t, checks.dates!))) return 'unknown'
     // a list headed with the asked days ("TIV Departures | Sat, Dec 26, 2026") lists flights on them; an entry's own
     // other date still decides, and a heading's other date ("Seen 23 Dec") says nothing
     return v === 'unknown' && heading && checkDates(checks.dates, heading) === 'yes' ? 'yes' : v
