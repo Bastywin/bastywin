@@ -109,9 +109,10 @@ export type Turn = {
  * to leads, a translation by the translation model); when that says "just answer", their specialist answers.
  */
 /** The live status of jobs started from this chat, for answers to "how is my search going?". */
+// 12-30 real-app phone test: «Как там поиск билетов? Сколько уже нашлось?» got only «На данный момент найдено 1 вариант»
 export function withJobs(system: string, jobs?: string): string {
   if (!jobs) return system
-  return `${system}\n\nJobs started from this chat, their status right now:\n${jobs}\nWhen they ask how a job is going or what it found, answer from this status (results come in their own message when a job ends). Never promise to check later or to do something no job is doing.`
+  return `${system}\n\nJobs started from this chat, their status right now:\n${jobs}\nWhen they ask how a job is going or what it found, answer from this status in one or two sentences: whether it is working, waiting for its turn or finished, how many it has found so far and about how long is left. Results come in their own message when a job ends. Never promise to check later or to do something no job is doing.`
 }
 
 /**
