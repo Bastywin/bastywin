@@ -144,7 +144,7 @@ export async function salesTurn(threadId: string, lines: ChatLine[], modelId?: s
   const known = meta.card ?? { description: '' }
   const facts = await askModel(detailsPrompt(lines, known), modelId)
   const settings = action === 'write_messages' ? await askModel(settingsPrompt(last || request), modelId) : undefined
-  const details = asDetails(facts, known, settings, last || request)
+  const details = asDetails(facts, known, settings, last || request, lines.filter((l) => l.role === 'user').map((l) => l.text).join('\n'))
   setSalesMeta(threadId, { card: details.card })
 
   if (action === 'find_leads') {

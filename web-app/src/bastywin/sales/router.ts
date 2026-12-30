@@ -148,8 +148,10 @@ export function mergeCard(known: SalesCard, fromChat: Partial<SalesCard>): Sales
   return out
 }
 
-export function asDetails(x: unknown, known: SalesCard, settings?: unknown, request = ''): JobDetails {
-  const o = (x ?? {}) as Record<string, unknown>
+export function asDetails(x: unknown, known: SalesCard, settings?: unknown, request = '', chat?: string): JobDetails {
+  const o = { ...((x ?? {}) as Record<string, unknown>) }
+  // who sends and from what firm: only as the chat wrote them
+  if (chat !== undefined) for (const k of ['sender', 'company', 'signature'] as const) if (said(o[k]) && !inChat(said(o[k]), chat)) delete o[k]
   const w = (settings ?? {}) as Record<string, unknown>
   const num = (v: unknown) => (Number.isFinite(Number(v)) ? Math.max(0, Math.round(Number(v))) : 0)
   const kinds = Array.isArray(w.kinds) ? (w.kinds.filter((k) => k === 'business' || k === 'person' || k === 'group') as LeadKind[]) : []
@@ -180,7 +182,21 @@ function languageAsked(w: Record<string, unknown>, request: string): string | un
   const norm = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
   const q = norm(words)
   const r = norm(request)
-  return q && q !== r && q.split(' ').length <= 4 && ` ${r} `.includes(` ${q} `) ? lang : undefined
+  // and the words name a language (phone run 10 12-30: «Напиши короткое сообщение первому из найденных клиентов»
+  // gave language English, the quoted words «короткое сообщение»; the post was then written whole by the model)
+  return q && q !== r && q.split(' ').length <= 4 && ` ${r} `.includes(` ${q} `) && LANGUAGE_WORD.test(q) ? lang : undefined
+}
+
+const LANGUAGE_WORD =
+  /english|russian|german|spanish|french|italian|portuguese|chinese|japanese|korean|arabic|turkish|ukrainian|polish|dutch|hebrew|hindi|serbian|croatian|czech|greek|romanian|bulgarian|swedish|finnish|norwegian|danish|hungarian|vietnamese|thai|indonesian|persian|georgian|armenian|kazakh|uzbek|belarusian|latvian|lithuanian|estonian|английск|русск|немецк|испанск|французск|итальянск|португальск|китайск|японск|корейск|арабск|турецк|украинск|польск|голландск|нидерландск|иврит|хинди|сербск|хорватск|чешск|греческ|румынск|болгарск|шведск|финск|норвежск|датск|венгерск|вьетнамск|тайск|индонезийск|персидск|грузинск|армянск|казахск|узбекск|белорусск|латышск|литовск|эстонск|по-\p{L}+ски/iu
+
+/** A name the chat never wrote is the model's ("Person" for a sender nobody named, 12-30 phone run 10). */
+function inChat(value: string, chat: string): boolean {
+  // by the first five letters: a name or firm is declined in the chat («салона», «Натальи»)
+  const words = (t: string) => (t.toLowerCase().match(/[\p{L}\d]+/gu) ?? []).map((w) => w.slice(0, 5))
+  const have = new Set(words(chat))
+  const own = words(value)
+  return own.length > 0 && own.every((w) => have.has(w))
 }
 
 /** A job only when the model can quote the words that ask for it: a small model's guess alone never starts hours of work. */

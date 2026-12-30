@@ -256,6 +256,15 @@ describe('the Sales router', () => {
     expect(asDetails({}, known, { language: 'English', language_words: 'напиши им сообщения' }, 'напиши им сообщения').write.language).toBeUndefined()
     expect(asDetails({}, known, { language: 'English', language_words: 'English' }, 'now write emails to the top 10').write.language).toBeUndefined()
     expect(asDetails({}, known, { language: 'Spanish', language_words: 'Spanish' }, 'write to all of them in Spanish!').write.language).toBe('Spanish')
+    // the quoted words must name the language (phone run 10 12-30: «короткое сообщение» gave English)
+    const first = 'Напиши короткое сообщение первому из найденных клиентов.'
+    expect(asDetails({}, known, { language: 'English', language_words: 'короткое сообщение' }, first).write.language).toBeUndefined()
+    expect(asDetails({}, known, { language: 'English', language_words: 'на английском' }, 'Напиши им на английском').write.language).toBe('English')
+    // a sender or firm the chat never wrote is the model's (phone run 10: sender «Person»)
+    const chat = 'Найди клиентов для моего маникюрного салона в Перми в районе Мотовилиха.\n' + first
+    expect(asDetails({ description: 'маникюрный салон', sender: 'Person', company: 'Салон Мотовилиха' }, known, undefined, first, chat).card).toMatchObject({ description: 'маникюрный салон', company: 'Салон Мотовилиха' })
+    expect(asDetails({ description: 'маникюрный салон', sender: 'Person' }, known, undefined, first, chat).card.sender).toBeUndefined()
+    expect(asDetails({ sender: 'Наталья' }, known, undefined, first, 'Меня зовут Наталья, ателье').card.sender).toBe('Наталья')
     expect(asAction({ action: 'write_messages', request: 'write them emails' }).action).toBe('write_messages')
     // a job needs the words that ask for it
     expect(asAction({ action: 'find_leads', request: '' }).action).toBe('answer')
