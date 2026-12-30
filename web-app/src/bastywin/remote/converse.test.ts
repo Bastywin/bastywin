@@ -27,7 +27,7 @@ vi.mock('../store', () => ({
   specialistById: (id: string) => SPECS.find((s) => s.id === id),
 }))
 
-import { PHONE_RULES, chooseRoute, dropRepeats, respond, specRoutes } from './converse'
+import { PHONE_RULES, chooseRoute, dropRepeats, respond, specRoutes, unsafeStep } from './converse'
 import type { ChatLine } from './router'
 
 const said = (text: string, before: ChatLine[] = []): ChatLine[] => [...before, { role: 'user', text }]
@@ -220,5 +220,16 @@ describe('a search that continues the one before is searched in full (12-30 phon
     const t = await respond('search', [{ role: 'user', text: 'Поищи ещё билеты на этот же поезд, но на субботу. Ищи десять минут.' }], 't1', undefined, undefined, [], 'chat', 'Найди билеты на поезд из Москвы в Казань на эту пятницу подешевле. Ищи 15 минут.')
     expect(addTask.mock.calls[0][0]).toMatchObject({ text: 'Найди билеты на поезд из Москвы в Казань на субботу подешевле.', hours: 0.25 })
     expect(t.request).toBe('Найди билеты на поезд из Москвы в Казань на субботу подешевле.')
+  })
+})
+
+describe('a first-aid step the wrong way round is written again (12-30: «не давите слишком сильно» for heavy bleeding)', () => {
+  it('finds «press lightly» in an answer to bleeding, nothing else', () => {
+    const q = 'Я порезал руку ножом, кровь идёт сильно. Что мне делать прямо сейчас?'
+    expect(unsafeStep(q, '1. Прижмите её к ране, но не давите слишком сильно, чтобы не повредить ткани')).toContain('Firm, steady pressure')
+    expect(unsafeStep(q, 'Не давите сильно на порез.')).toBeDefined()
+    expect(unsafeStep('My cut is bleeding a lot', "Hold a cloth on it but don't press too hard.")).toBeDefined()
+    expect(unsafeStep(q, '1. Прижмите чистую ткань к ране и сильно надавите, держите 10 минут.')).toBeUndefined()
+    expect(unsafeStep('Обжёг руку кипятком', 'Не давите на волдырь сильно.')).toBeUndefined()
   })
 })

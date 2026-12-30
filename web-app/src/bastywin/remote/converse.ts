@@ -113,6 +113,29 @@ export const PHONE_RULES = [
  * `languageLine: false` for a translation: "ANSWER LANGUAGE: English" after "Translate into Russian: ..." made Gemma
  * E2B echo the English text (12-28 real-app test, reproduced on the model; without the line it translates).
  */
+/**
+ * A first-aid step an answer gave the wrong way round, as the line to write it again by; undefined when there is none.
+ * 12-30, Gemma on the bleeding question: «Прижмите её к ране, но не давите слишком сильно» in about 1 answer of 16,
+ * whatever the prompt said about pressing (the danger line asks how hard to press; "firmly" there changed nothing).
+ */
+export function unsafeStep(question: string, answer: string): string | undefined {
+  const bleeding = /кровотеч|кровь\s+(?:идёт|идет|течёт|течет|хлещет|не\s+останавлива)|кровит|bleed/i.test(question)
+  const lightly = /не\s+(?:надавливайте|давите|нажимайте|прижимайте)(?:\s+[\p{L}]+){0,3}?\s+(?:сильно|крепко|туго)|(?:don'?t|do not)\s+press(?:\s+\w+){0,3}?\s+(?:hard|firmly|tight)/iu
+  if (bleeding && lightly.test(answer))
+    return 'CHECK OF YOUR LAST ANSWER: it told the person not to press hard on the bleeding wound. Firm, steady pressure on the wound is what stops bleeding. Write the answer again, the same steps, without telling them to press lightly.'
+  return undefined
+}
+
+/** chatAnswer, written once more when it gives a first-aid step the wrong way round (unsafeStep). */
+async function safeAnswer(system: string, lines: ChatLine[], model?: string, reference?: string, earlier: ChatLine[] = []): Promise<string> {
+  const answer = await chatAnswer(system, lines, model, reference, earlier)
+  const last = [...lines].reverse().find((l) => l.role === 'user')?.text ?? ''
+  const fix = unsafeStep(last, answer)
+  if (!fix) return answer
+  const again = await chatAnswer(`${system}\n\n${fix}`, lines, model, reference, earlier)
+  return again
+}
+
 export async function chatAnswer(
   system: string,
   lines: ChatLine[],
@@ -269,11 +292,11 @@ export async function respond(
     const users = lines.filter((l) => l.role === 'user')
     const before = previousRoute === route && users.length > 1 ? users[users.length - 2].text : ''
     const reference = await packContext([id], last, threadId, before, (p) => askModel(p, model)).catch(() => undefined)
-    return { text: dropRepeats(await chatAnswer(withJobs(specSystem(specialistById(id), ru), jobs), lines, model, reference, earlier)), runs: [] }
+    return { text: dropRepeats(await safeAnswer(withJobs(specSystem(specialistById(id), ru), jobs), lines, model, reference, earlier)), runs: [] }
   }
   // "which of them is the cheapest?": the lowest price in the results, read by code (results.ts)
   const checked = cheapestHint(lines, last) || undefined
-  const text = dropRepeats(await chatAnswer(withJobs(PHONE_RULES, jobs), lines, model, checked, earlier))
+  const text = dropRepeats(await safeAnswer(withJobs(PHONE_RULES, jobs), lines, model, checked, earlier))
   const caveat = checked ? cheapestCaveat(checked, text, ru) : ''
   return { text: caveat ? `${text}\n\n${caveat}` : text, runs: [] }
 }
