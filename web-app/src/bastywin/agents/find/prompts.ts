@@ -380,7 +380,7 @@ function coded(c: Checks): string[] {
   return [c.audience?.cond, c.quantity?.cond, c.duration?.cond, c.mode?.cond, ...(c.specs ?? []).map((sp) => sp.cond)].filter((x): x is string => Boolean(x))
 }
 
-export function asPlan(x: unknown, brief: Brief): Profile {
+export function asPlan(x: unknown, brief: Brief, today = new Date()): Profile {
   const o = (x ?? {}) as Record<string, unknown>
   const kinds = list(o.kinds, 5).filter((k) => !genericKind(k))
   const said = String(o.item ?? '').trim()
@@ -394,7 +394,7 @@ export function asPlan(x: unknown, brief: Brief): Profile {
   const named = latinNames(brief.description, `${item} ${asked.join(' ')}`)
   const places = list(o.places, 6).filter((a) => isPlace(a) && !/^(online|anywhere|везде|онлайн|интернет)$/i.test(a) && !/^(?:any|любо)/i.test(a))
   const named0 = [...(named.length ? [named.join(' ')] : []), ...asked.filter((m) => !isPreference(m) && !allowed(m))]
-  const checks = requestChecks(brief.description, named0, item, places, allowed)
+  const checks = requestChecks(brief.description, named0, item, places, allowed, today)
   // who a thing is for is a condition of a purchase ("взрослый велосипед"), not of a tutor "для ребёнка"
   if (checks.audience && rk !== 'offer' && !brief.watch && !wantsToBuy(brief.description)) delete checks.audience
   const conds = withChecks(named0, checks, isDateCond)

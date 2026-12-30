@@ -350,7 +350,7 @@ export class FindRunner {
       await this.log('info', `${s.keep ? 'keep looking' : 'price watch'}: ${s.product} · shops of ${s.country}${s.maxPrice ? ` · up to ${s.maxPrice}` : ''}`)
       return this.start()
     }
-    const plan = asPlan(await this.deps.llm(planPrompt(run.brief)), run.brief)
+    const plan = asPlan(await this.deps.llm(planPrompt(run.brief)), run.brief, new Date(this.deps.now()))
     if (signal?.aborted) return run
     if (!plan.areas.length && run.brief.area?.trim()) plan.areas = [run.brief.area.trim()]
     if (run.brief.watch || wantsToBuy(run.brief.description)) {

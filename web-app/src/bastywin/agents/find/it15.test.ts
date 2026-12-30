@@ -90,3 +90,18 @@ describe('it15 ru-math-parent-minsk: no conditions asked, tutors on one list pag
     expect(text).not.toMatch(/Мария Николаевна[^\n]*ссылка ведёт на список/)
   })
 })
+
+describe('a trip day named by a word is a condition (12-30 phone run 8)', () => {
+  it('«на эту пятницу» on Wednesday 30 December is 1 January, checked on every fare; a service «сегодня» is no date', async () => {
+    const { asPlan } = await import('./prompts')
+    const today = new Date(2026, 11, 30, 12)
+    const brief = { description: 'Найди билеты на поезд из Москвы в Казань на эту пятницу подешевле.', hours: 0.25, maxLeads: 0 }
+    const plan = asPlan({ item: 'билеты на поезд', kinds: ['билеты на поезд'], must: ['поездом'], places: ['Москва', 'Казань'], resultKind: 'offer' }, brief, today)
+    expect(plan.checks?.dates).toEqual({ from: '01-01', to: '01-01', text: '1 января' })
+    expect(plan.must).toContain('1 января')
+    const next = asPlan({ item: 'train tickets', kinds: ['train tickets'], must: [], places: [], resultKind: 'offer' }, { description: 'Find train tickets from London to Leeds next Saturday', hours: 1, maxLeads: 0 }, today)
+    expect(next.checks?.dates?.text).toBe('January 9')
+    const plumber = asPlan({ item: 'сантехник', kinds: ['сантехник'], must: [], places: ['Пермь'], resultKind: 'business' }, { description: 'Найди сантехника в Перми, который приедет сегодня', hours: 1, maxLeads: 0 }, today)
+    expect(plumber.checks?.dates).toBeUndefined()
+  })
+})

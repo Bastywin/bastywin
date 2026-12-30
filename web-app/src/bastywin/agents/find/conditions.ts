@@ -9,6 +9,7 @@
  */
 
 import { kiwiPlace } from '../../browse/recipes/kiwi'
+import { parseDates } from '../../browse/dates'
 import { isCountry } from '../leads/places'
 import { namesPlace } from './place'
 
@@ -101,6 +102,19 @@ export function requestDates(text: string): DateRange | undefined {
   }
   const one = datesIn(t)
   return one.length ? done(one[0], one[0]) : undefined
+}
+
+/**
+ * A trip's day the request names by a word, not a date: «на эту пятницу», "next Saturday", «завтра», «через 2 дня»
+ * (browse/dates.ts parseDates, which also picks the trip's sites). 12-30 real-app phone run 8: «билеты на поезд из
+ * Москвы в Казань на эту пятницу» was searched on train sites, but no date was a condition: 19 trains from a route page
+ * with no date on it («Выбрать дату») were listed as meeting every condition.
+ */
+export function dayByWord(text: string, today: Date): DateRange | undefined {
+  const out = parseDates(text, today).out
+  if (!out) return undefined
+  const mmdd = out.slice(5)
+  return { from: mmdd, to: mmdd, text: rangeText(mmdd, mmdd, /[А-Яа-яЁё]/.test(text)) }
 }
 
 // the return of a trip as a request writes it: "coming back on December 31", "returning Jan 3", "обратно 30 или 31 декабря"
@@ -1237,10 +1251,10 @@ export function headingSays(spec: Spec, heading: string): boolean {
 }
 
 /** What code can check in a request: its price limit, dates, trip, earliest year and the things it names. */
-export function requestChecks(description: string, must: string[], item = '', places: string[] = [], allowed?: (word: string) => boolean): Checks {
+export function requestChecks(description: string, must: string[], item = '', places: string[] = [], allowed?: (word: string) => boolean, today = new Date()): Checks {
   const price = priceLimit(description) ?? must.map(priceLimit).find(Boolean)
-  const dates = requestDates(description) ?? requestDates(must.filter((m) => datesIn(m).length).join(' - '))
   const trip = requestTrip(description)
+  const dates = requestDates(description) ?? requestDates(must.filter((m) => datesIn(m).length).join(' - ')) ?? (trip ? dayByWord(description, today) : undefined)
   // a return asked for: the outbound days are those before it ("going on 27 or 28, coming back on 31")
   const back = trip?.to.length ? requestBack(description) : undefined
   const year = yearMin(description)
