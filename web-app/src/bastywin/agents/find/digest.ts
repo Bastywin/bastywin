@@ -20,6 +20,23 @@ export function oddPrice(l: Lead, all: Lead[], cost?: (l: Lead) => number): bool
   return others.own * 20 < median
 }
 
+/** The least a seat costs anywhere, by money: under it a fare is a misread figure (a tax, a part of a fare, a coupon). */
+const FARE_FLOOR: Record<string, number> = { rub: 600, eur: 8, usd: 8, gbp: 7, try: 150, pln: 30, uah: 250, inr: 700 }
+
+/**
+ * A fare under the least a seat costs and under a third of the cheaper quarter of the run's other fares (it13 and
+ * it14 ru-tickets-watch: S7 Moscow-Kazan "от 271 ₽", 11 h 55 min with a change, among fares from 1 694 ₽). A real
+ * cheap fare (Ryanair at €9.99 among €60-100) stays.
+ */
+export function oddFare(l: Lead, all: Lead[]): boolean {
+  const p = priceOf(l.facts)
+  if (!p) return false
+  const floor = FARE_FLOOR[money(p.value)]
+  if (floor === undefined || p.price >= floor) return false
+  const others = sameMoney(l, all)
+  return !!others && p.price < others.list[Math.floor(others.list.length / 4)] / 3
+}
+
 /**
  * The prices of the run's other offers in this offer's money, lowest first, and this offer's own; with `cost`, what
  * each costs for the asked quantity (it13 12-27 ru-winter-tyres: tyres at 4 125 ₽ each were "far cheaper" than sets
@@ -176,6 +193,8 @@ export function listLink(l: Lead, all: Lead[]): boolean {
   // a car site's search pages by their own path: cargurus' "/Cars/s-Used-Toyota-RAV4-Under-20000-Denver-d306_…" (it13
   // 12-27 en-used-rav4: "meets every condition" with that link), autotrader's "/cars-for-sale/…" without a car's id
   if (/\/Cars\/[sl]-/i.test(u.pathname) || (/\/cars-for-sale\//i.test(u.pathname) && !/vehicle|\d{8,}/i.test(u.pathname))) return true
+  // carsforsale.com's town list "/cars-for-sale-in-denver-co-L106905" (it14 12-30 en-used-rav4: "meets every condition")
+  if (/\/(?:used-)?cars-for-sale-in-[a-z-]+(?:-[lL]\d+)?\/?$/i.test(u.pathname)) return true
   const key = (x: string) => x.replace(/[#?].*$/, '').replace(/\/+$/, '').toLowerCase()
   if (all.some((m) => m !== l && key(m.url) === key(l.url) && m.name.trim().toLowerCase() !== l.name.trim().toLowerCase())) return true
   const host = u.hostname.replace(/^www\./, '')
@@ -199,7 +218,7 @@ export function offerDigest(
   const single = (l: Lead) =>
     Boolean(q && priceOf(l.facts) && !(l.meets ?? []).includes(q.cond) && ((l.unknown ?? []).includes(q.cond) || !SET_WORDS.test(`${l.name} ${l.what ?? ''}`)))
   const cost = (l: Lead) => (priceOf(l.facts)?.price ?? Infinity) * (single(l) ? q!.n : 1)
-  const odd = new Set(results.filter((l) => oddPrice(l, results, cost)))
+  const odd = new Set(results.filter((l) => oddPrice(l, results, cost) || (p.checks?.trip && oddFare(l, results))))
   // the money most offers are in; a price in other money, or in none named, is not compared with them and comes after
   // (it8 12-25 en-flight-watch: "20452" and "₹20452" from an Indian site among euro fares)
   const tally = new Map<string, number>()
@@ -514,12 +533,45 @@ export function otherSubject(l: Lead, item: string): boolean {
   return !ok.some((x) => has(t, x)) && SUBJECTS.some((x) => !ok.includes(x) && has(t, x))
 }
 
+/** A firm's phones (last nine digits) and e-mails: the same in two entries means one firm. */
+function reachKeys(l: Lead): string[] {
+  return l.contacts
+    .filter((c) => c.type === 'phone' || c.type === 'email')
+    .map((c) => (c.type === 'phone' ? c.value.replace(/\D/g, '').slice(-9) : c.value.trim().toLowerCase()))
+    .filter((k) => k.includes('@') || k.length >= 7)
+}
+
+/**
+ * One firm under several names: entries with the same phone or e-mail are one, shown once under the best of them,
+ * the others named after it (it14 12-30 en-olive-oil-suppliers: ibericaol.com's brands Maestro de Oliva, Señorita,
+ * Olive Line and Olive Fan, one phone in Alcoy, were four of the five "suppliers").
+ */
+export function oneFirm(leads: Lead[]): { kept: Lead[]; also: Map<Lead, string[]> } {
+  const seen = new Map<string, Lead>()
+  const also = new Map<Lead, string[]>()
+  const dropped = new Set<Lead>()
+  for (const l of [...leads].sort((a, b) => b.fit - a.fit)) {
+    const keys = reachKeys(l)
+    const first = keys.map((k) => seen.get(k)).find(Boolean)
+    if (first) {
+      const names = also.get(first) ?? []
+      if (l.name.trim().toLowerCase() !== first.name.trim().toLowerCase() && !names.includes(l.name.trim())) names.push(l.name.trim())
+      also.set(first, names)
+      dropped.add(l)
+      continue
+    }
+    for (const k of keys) seen.set(k, l)
+  }
+  return { kept: leads.filter((l) => !dropped.has(l)), also }
+}
+
 export function firmsDigest(p: Profile, results: Lead[], o: { ru: boolean; good: number; since?: number; queries: number; pages: number; blocked?: string[] }): string {
   const ru = o.ru
   const where = (p.areas ?? []).join(' ')
   const exams = (l: Lead) => otherExams(l, where)
   const must = (p.must ?? []).join(', ')
-  const ok = results.filter((l) => !l.differs?.length && !otherSubject(l, p.item ?? ''))
+  const firms = oneFirm(results.filter((l) => !l.differs?.length && !otherSubject(l, p.item ?? '')))
+  const ok = firms.kept
   // a whole platform's home page, no place of its own, among people (preply.com among Minsk tutors, it12 12-27) is no
   // answer itself; a firm's own site is its home page
   const siteHome = (l: Lead) => {
@@ -566,8 +618,14 @@ export function firmsDigest(p: Profile, results: Lead[], o: { ru: boolean; good:
     // мин" glued by the page is "30 Br 90 мин"
     const value = priced ? priceOf(l.facts)?.value : undefined
     const shown = value && /^\D{0,6}\d/.test(value.trim()) ? spaced(value) : undefined
+    const contact = l.contacts.find((c) => c.type === 'email') ?? l.contacts.find((c) => c.type === 'phone')
+    // the contact is shown once, not also as a fact ("+34 96 552 35 11 · 34965523511")
+    const isContact = (v: string) => {
+      const d = v.replace(/\D/g, '')
+      return l.contacts.some((c) => (c.type === 'phone' && d.length >= 7 && c.value.replace(/\D/g, '').endsWith(d.slice(-9))) || (c.type === 'email' && v.toLowerCase().includes(c.value.toLowerCase())))
+    }
     const facts = (l.facts ?? [])
-      .filter((f) => f.value && !BARE.test(f.value.trim()) && !/price|cost|цен|стоим/i.test(f.label))
+      .filter((f) => f.value && !BARE.test(f.value.trim()) && !/price|cost|цен|стоим/i.test(f.label) && !isContact(f.value))
       .map((f) => tidyFact(f.value, shown).slice(0, 70))
       .filter(Boolean)
       .slice(0, 2)
@@ -580,11 +638,12 @@ export function firmsDigest(p: Profile, results: Lead[], o: { ru: boolean; good:
     const was = shown && l.history?.length ? priceOf(l.history[l.history.length - 1].facts)?.value : undefined
     const changed = was && firstNumber(was) !== firstNumber(shown!) ? (ru ? ` (было ${spaced(was)})` : ` (was ${spaced(was)})`) : ''
     if (shown) facts.unshift(`${shown.slice(0, 50)}${changed}`)
-    const contact = l.contacts.find((c) => c.type === 'email') ?? l.contacts.find((c) => c.type === 'phone')
+    const others = firms.also.get(l)
+    const named = others?.length ? (ru ? ` (те же контакты: ${others.slice(0, 4).join(', ')})` : ` (same contacts: ${others.slice(0, 4).join(', ')})`) : ''
     const fresh = o.since !== undefined && l.foundAt >= o.since ? (ru ? ' · НОВОЕ' : ' · NEW') : ''
     const open0 = l.unknown?.length ? (ru ? ` · уточнить: ${l.unknown.join(', ')}` : ` · to confirm: ${l.unknown.join(', ')}`) : ''
     const open = exams(l) ? `${open0}${ru ? ' · готовит к ОГЭ/ЕГЭ — это экзамены России, про ЦЭ/ЦТ не сказано' : " · prepares for ОГЭ/ЕГЭ (Russia's exams), says nothing of ЦЭ/ЦТ"}` : open0
-    return `${i + 1}. ${l.name.trim()}${l.location ? ` (${l.location.trim().slice(0, 50)})` : ''}${facts.length ? ` · ${facts.join(' · ')}` : ''}${contact ? ` · ${contact.value}` : ''}${open}${fresh} — ${shownUrl(l.url)}`
+    return `${i + 1}. ${l.name.trim()}${named}${l.location ? ` (${l.location.trim().slice(0, 50)})` : ''}${facts.length ? ` · ${facts.join(' · ')}` : ''}${contact ? ` · ${contact.value}` : ''}${open}${fresh} — ${shownUrl(l.url)}`
   }
   const out: string[] = []
   if (fits.length) {
