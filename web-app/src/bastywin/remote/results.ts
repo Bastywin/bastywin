@@ -11,12 +11,30 @@ import type { ChatLine } from './router'
 const ASKS_CHEAPEST =
   /\b(?:cheapest|lowest[-\s]priced?|lowest price|least expensive|best price)\b|сам(?:ый|ая|ое|ые|ого|ую)\s+(?:дешёв|дешев|недорог|выгодн)\p{L}*|дешевле\s+(?:всего|всех)|(?:минимальн|наименьш|самую\s+низк|самая\s+низк)\p{L}*\s+цен/iu
 
+/** Any warning a results line carries (agents/find/digest.ts): a wrong-looking price, a far newer car, times that clash, a list link. */
+const WARNING_IN = /проверьте|check the page|check it|find it there|найдите там|не подтвержден|not confirmed/i
+
 /** A job report sent to the phone (remote.ts endedText). */
 const REPORT = /^(?:Готово|Done|Остановлено|Stopped)\s*:/
 
 /** The numbered entries of a report ("1. Name — € 49.50 ..."). */
 function entries(report: string): Array<{ n: string; text: string }> {
   return [...report.matchAll(/^\s*(\d{1,2})[.)]\s+(.+)$/gm)].map((m) => ({ n: m[1], text: m[2].trim() }))
+}
+
+/**
+ * The entries of a report's first list: those that meet every condition (or, when none does, those that may). The
+ * lists after it are prices on other dates, ways back, offers not confirmed (phone run 9 12-30: «Самый дешевый билет —
+ * 130Х — от 1190 ₽» was a price under «Цены этого маршрута на другие даты» for a Friday the list above priced 1 683 ₽).
+ */
+function firstList(report: string): Array<{ n: string; text: string }> {
+  const out: Array<{ n: string; text: string }> = []
+  for (const line of report.split('\n')) {
+    const m = line.match(/^\s*(\d{1,2})[.)]\s+(.+)$/)
+    if (m) out.push({ n: m[1], text: m[2].trim() })
+    else if (out.length && line.trim()) break
+  }
+  return out
 }
 
 /** The report the question is about: the one sharing most words with it, the newest on a tie. */
@@ -40,17 +58,24 @@ export function cheapestHint(lines: ChatLine[], question: string): string {
   if (!ASKS_CHEAPEST.test(question)) return ''
   const report = reportFor(lines, question)
   if (!report) return ''
-  const priced = entries(report)
+  const first = firstList(report)
+  const later = entries(report).length > first.length
+  const priced = first
     .map((e) => {
       const p = priceIn(e.text)
       const eur = p ? moneyTotal([e.text], 'EUR') : undefined
       return p && eur ? { ...e, eur: eur.amount } : undefined
     })
     .filter((e): e is { n: string; text: string; eur: number } => !!e)
-  if (priced.length < 2) return ''
+  // one priced entry is the answer only when other lists could be taken for it
+  if (!priced.length || (priced.length < 2 && !later)) return ''
   const low = priced.reduce((a, b) => (b.eur < a.eur ? b : a))
   const cut = low.text.length > 260 ? `${low.text.slice(0, 260)} …` : low.text
-  return `CHECKED BY CODE in the results above: the lowest price is entry ${low.n}: ${cut}\nName this one as the cheapest, with its price, date and time as written, and say any warning its entry carries.`
+  // a warning only when the entry has one (run 9: «Внимание: этот билет может быть не самым удобным по времени
+  // отправления» for an entry with none)
+  const warn = WARNING_IN.test(cut) ? ', and say the warning its entry carries' : '; add no warning or advice of your own'
+  const others = later ? '\nThe lists after the first one are other dates, the way back or offers not confirmed: never the cheapest.' : ''
+  return `CHECKED BY CODE in the results above: the lowest price is entry ${low.n} of the first list: ${cut}\nName this one as the cheapest, with its price, date and time as written${warn}.${others}`
 }
 
 /** The warnings the results put on a price or an offer (agents/find/digest.ts): the answer must not leave them out. */

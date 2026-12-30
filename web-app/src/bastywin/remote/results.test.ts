@@ -18,7 +18,7 @@ const tickets: ChatLine = {
 describe('the cheapest of the results, checked by code', () => {
   it('names the lowest price, not the first entry (12-27 live test: $7,694 named over $6,199)', () => {
     const h = cheapestHint([{ role: 'user', text: 'Find a used RAV4' }, rav4, { role: 'user', text: 'Which of them is the cheapest RAV4?' }], 'Which of them is the cheapest RAV4?')
-    expect(h).toContain('entry 2: 2012 Toyota RAV4 Base — $6,199')
+    expect(h).toContain('entry 2 of the first list: 2012 Toyota RAV4 Base — $6,199')
   })
   it('takes the report the question is about', () => {
     const lines = [rav4, tickets]
@@ -28,6 +28,34 @@ describe('the cheapest of the results, checked by code', () => {
   it('stays out of other questions and of lists without prices', () => {
     expect(cheapestHint([rav4], 'Which one has the fewest miles?')).toBe('')
     expect(cheapestHint([{ role: 'assistant', text: 'Done: «x»\n\n1. A — https://a\n2. B — https://b' }], 'which is the cheapest?')).toBe('')
+  })
+})
+
+describe('the cheapest is from the first list (phone run 9 12-30: «от 1190 ₽» was a price on other dates)', () => {
+  it('leaves out prices on other dates', () => {
+    const report = {
+      role: 'assistant' as const,
+      text: [
+        'Готово: «Найди билеты на поезд из Москвы в Казань на эту пятницу подешевле. Ищи 15 минут.»',
+        '',
+        'Подходят по всем условиям (на эту пятницу, 1 января): 10. Сначала самые дешёвые:',
+        '1. raspisanija.ru: 130Х Москва — Казань · Казанский вокзал Казань-Пасс. 00:20–13:27 — 1 683 ₽ — https://raspisanija.ru/train/130h-moskva-kazan/',
+        '2. raspisanija.ru: 056М Москва — Екатеринбург · Казанский вокзал 13:15–00:27 — 1 727 ₽ — https://raspisanija.ru/train/056m-moskva-ekaterinburg/',
+        'Цены этого маршрута на другие даты:',
+        '1. 130Х — от 1190 ₽ · Указано время отправления 00:20, прибытие 13:27. · не 1 января — https://rasp.ru/moskva_kazanskaya_stantsiya/kazan/train',
+        'Запросов: 1, прочитано страниц: 8.',
+      ].join('\n'),
+    }
+    const q = 'Какой из найденных билетов самый дешевый и во сколько отправляется поезд?'
+    const h = cheapestHint([report, { role: 'user', text: q }], q)
+    expect(h).toContain('entry 1 of the first list: raspisanija.ru: 130Х Москва — Казань')
+    expect(h).toContain('1 683 ₽')
+    expect(h).not.toContain('1190')
+    expect(h).toContain('never the cheapest')
+    expect(h).toContain('add no warning or advice of your own')
+    // one entry in the first list is still named when other lists follow
+    const one = { role: 'assistant' as const, text: report.text.split('\n').filter((l) => !l.startsWith('2. ')).join('\n') }
+    expect(cheapestHint([one, { role: 'user', text: q }], q)).toContain('1 683 ₽')
   })
 })
 
