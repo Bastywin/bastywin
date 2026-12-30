@@ -27,7 +27,7 @@ vi.mock('../store', () => ({
   specialistById: (id: string) => SPECS.find((s) => s.id === id),
 }))
 
-import { PHONE_RULES, chooseRoute, dropRepeats, respond, specRoutes, unsafeStep } from './converse'
+import { PHONE_RULES, chooseRoute, dropRepeats, respond, specRoutes, unsafeStep, vyForms } from './converse'
 import type { ChatLine } from './router'
 
 const said = (text: string, before: ChatLine[] = []): ChatLine[] => [...before, { role: 'user', text }]
@@ -231,5 +231,18 @@ describe('a first-aid step the wrong way round is written again (12-30: «не �
     expect(unsafeStep('My cut is bleeding a lot', "Hold a cloth on it but don't press too hard.")).toBeDefined()
     expect(unsafeStep(q, '1. Прижмите чистую ткань к ране и сильно надавите, держите 10 минут.')).toBeUndefined()
     expect(unsafeStep('Обжёг руку кипятком', 'Не давите на волдырь сильно.')).toBeUndefined()
+  })
+})
+
+describe('a Russian answer on «вы» throughout (12-30 phone run 12: «наложи второй слой» after «Приложите»)', () => {
+  it('writes the «ты» advice verbs it knows as «вы», capitals and reflexives kept; other words stay', () => {
+    expect(vyForms('3. Поднимите руку.\n4. Если кровотечение не останавливается, наложи второй слой ткани поверх первой.')).toBe(
+      '3. Поднимите руку.\n4. Если кровотечение не останавливается, наложите второй слой ткани поверх первой.'
+    )
+    expect(vyForms('Держи руку выше сердца. Укройся курткой и обратись к врачу.')).toBe('Держите руку выше сердца. Укройтесь курткой и обратитесь к врачу.')
+    expect(vyForms('Сядь, ляг и позвони 112.')).toBe('Сядьте, лягте и позвоните 112.')
+    // already «вы», nouns that look alike, English: unchanged
+    expect(vyForms('Приложите салфетку. Держите её 10 минут. Положение руки — выше сердца.')).toBe('Приложите салфетку. Держите её 10 минут. Положение руки — выше сердца.')
+    expect(vyForms('Keep the hand raised.')).toBe('Keep the hand raised.')
   })
 })

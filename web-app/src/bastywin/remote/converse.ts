@@ -131,9 +131,37 @@ async function safeAnswer(system: string, lines: ChatLine[], model?: string, ref
   const answer = await chatAnswer(system, lines, model, reference, earlier)
   const last = [...lines].reverse().find((l) => l.role === 'user')?.text ?? ''
   const fix = unsafeStep(last, answer)
-  if (!fix) return answer
+  if (!fix) return vyForms(answer)
   const again = await chatAnswer(`${system}\n\n${fix}`, lines, model, reference, earlier)
-  return again
+  return vyForms(again)
+}
+
+// the advice verbs a step is written with, as said to one person on «ты»
+const TY_IMPERATIVE = new Set(
+  (
+    'наложи приложи положи подложи уложи подними приподними прижми нажми держи удерживай позвони вызови сделай возьми ' +
+    'проверь промой обработай перевяжи оберни закрой накрой сними оставь используй найди разведи собери построй пей ешь ' +
+    'иди смотри следи жди подожди наблюдай избегай помни запомни попробуй напиши скажи спроси открой включи выключи ' +
+    'убери зафиксируй наклони опусти согни вытри протри промокни смени замени добавь вскипяти кипяти процеди налей вылей ' +
+    'позови попроси дыши сядь ляг выпей съешь надень укрой укутай согрей охлади приготовь прими продолжай ' +
+    'укройся согрейся оставайся постарайся обратись свяжись переоденься вернись укутайся двигайся спрячься держись садись ' +
+    'ложись успокойся умойся'
+  ).split(' ')
+)
+
+/**
+ * A Russian answer's steps on «вы» throughout: a «ты» imperative among «вы» ones written as «вы» (12-30 phone run 12:
+ * «4. … наложи второй слой» after «Приложите», «Поднимите»; Gemma does it in about 1 answer of 12 whatever the
+ * «вы» line says). Only the advice verbs it knows; «укройся» → «укройтесь».
+ */
+export function vyForms(text: string): string {
+  if (!/[а-яё]{3}/i.test(text)) return text
+  return text.replace(/(?<![\p{L}-])[А-ЯЁа-яё]+(?![\p{L}-])/gu, (w) => {
+    const low = w.toLowerCase()
+    if (!TY_IMPERATIVE.has(low)) return w
+    const vy = /(?:ся|сь)$/.test(low) ? `${low.slice(0, -2)}тесь` : `${low}те`
+    return w[0] === w[0].toUpperCase() ? vy[0].toUpperCase() + vy.slice(1) : vy
+  })
 }
 
 export async function chatAnswer(
