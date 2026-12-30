@@ -161,6 +161,8 @@ export async function packContext(
       // does not fit the situation (an indoor blackout tip for a night outdoors) misled the answer
       'Use a passage only where it fits the person\'s situation. Where none fits, answer from your own knowledge, concretely and correctly, without saying what the library lacks. When something can hurt someone (health, fire, gas, money, the law), name the specific danger and the rule that avoids it. If you used passages, end the answer with one short line "Sources:" listing their titles, each once; do not name sources anywhere else in the answer: nothing in brackets after sentences or list items.',
       DANGER_NOW,
+      // 12-30 real-app phone test: «Кипячение.» with no time, though the passage gives it
+      "Keep each step's numbers from the passages (how long, how much, how hot, how far): a step without its number is no instruction.",
       '',
       reference.map((h) => passageBlock(h.text)).join('\n\n---\n\n'),
       ''

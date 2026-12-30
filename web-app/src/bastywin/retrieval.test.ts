@@ -137,6 +137,7 @@ describe('passages that do not fit the situation are left out before the answer'
     expect(none).not.toContain('Hand-to-hand')
     expect(none).not.toContain('Bleeding control')
     expect(block).toContain('hurt or in danger right now')
+    expect(block).toContain("Keep each step's numbers")
     // a failed check keeps them all
     const kept = (await specialistContext('t3', 'Я порезал руку ножом', async () => { throw new Error('engine down') })) ?? ''
     expect(kept).toContain('Hand-to-hand')
