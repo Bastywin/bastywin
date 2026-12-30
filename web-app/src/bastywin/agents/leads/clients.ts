@@ -74,6 +74,12 @@ export function titleOfTrade(title: string, profile: Profile): boolean {
 // в области корпоративного обучения иностранным языкам» passed as an English tutor's clients)
 const PROVIDER =
   /кондитерск|пекарн|связаться со мной|студи|салон|мастер(?!-?класс)|служб|сервис|услуг|выезд|вызов|запис|прайс|цены|стоимост|портфолио|опыт работы|работаем|делаю|выполня|принимаю|предлагаю|гарантия|без посредник|муж на час|(?<![\p{L}])курс(?:ы|ов|ах)?(?![\p{L}])|открыт\p{L}* набор|набор в (?:нов\p{L}* )?групп|обучени\p{L}* (?:иностранн|язык|англ|детей|взросл)|в подарок|пробн\p{L}* (?:заняти|урок)|studio|salon|master|service|repair|book now|booking|appointment|call us|our team|price list|we offer|years of experience|licensed|insured|(?<![\p{L}])courses?(?![\p{L}])|enrol|trial lesson/iu
+/**
+ * A business whose kind word is a trade that serves people ("Швейное ателье", «Ваш личный портной», a barber's
+ * «парикмахерская»): read only when the text does not ask for it (it15 12-30 ru-atelier-district-posts: «Ваш личный
+ * портной · Швейное ателье» was listed as one who looks for an atelier). Only behind a word of the seller's own trade.
+ */
+const KIND_WORD = /ателье|(?<![\p{L}])портн(?:ой|ого|ые|ых|иха|ихи)(?![\p{L}])|швейн\p{L}*\s+(?:ателье|мастерск|цех|студи)|парикмахерск|автосервис|шиномонтаж|химчистк|(?<![\p{L}])(?:atelier|tailors?|tailoring|seamstress|barbershop)(?![\p{L}])/iu
 /** Asks for it: a client, not a seller. */
 const ASKS =
   /ищу|ищем|нужен|нужна|нужно|нужны|посоветуйте|подскажите|порекомендуйте|кто (?:может|делает|сделает|знает)|где (?:найти|можно)|looking for|need (?:a|an|someone|help)|recommend|anyone know|who can|can anyone/i
@@ -100,7 +106,7 @@ export function rivalText(text: string, trade: string[]): boolean {
   if (!trade.length || !namesTrade(text, trade)) return false
   if (ORDERS.test(text)) return false
   if (ASKS.test(text.slice(0, 400)) && !PROVIDER.test(text.slice(0, 120))) return false
-  return PROVIDER.test(text) || GUILD.test(text) || forTrade(text.slice(0, 200), trade) || madeToOrder(text.slice(0, 120), trade)
+  return PROVIDER.test(text) || KIND_WORD.test(text) || GUILD.test(text) || forTrade(text.slice(0, 200), trade) || madeToOrder(text.slice(0, 120), trade)
 }
 
 /**

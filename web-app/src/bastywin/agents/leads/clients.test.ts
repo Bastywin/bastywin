@@ -48,6 +48,16 @@ describe('who is a client of a local service (ru14: nail studios and handyman gr
     expect(rivalText('Воронеж. Спасибо, что приняли меня в группу! Дорогие воронежцы', th)).toBe(false)
   })
 
+  it('drops an atelier that names only its kind (it15 12-30: «Ваш личный портной · Швейное ателье» as one who looks)', () => {
+    const atelier = base({ offer: 'Ремонт одежды по индивидуальным заказам', sellerKinds: ['ремонт одежды', 'ателье по шитью', 'пошив на заказ'], areas: ['Пермь', 'Мотовилиха'] })
+    const ta = tradeStems(atelier, 'У меня ателье по ремонту одежды в Перми, в Мотовилихе.')
+    expect(rivalText('Ваш личный портной Швейное ателье', ta)).toBe(true)
+    // one who asks for it is a client
+    expect(rivalText('Посоветуйте хорошее ателье в Мотовилихе, нужно подшить брюки', ta)).toBe(false)
+    expect(rivalText('Ищу портного, чтобы ушить платье к выпускному', ta)).toBe(false)
+    expect(rivalText('Подслушано Мотовилиха. Новости района, вопросы соседей', ta)).toBe(false)
+  })
+
   it('tells a handyman\'s ad from a client asking', () => {
     const th = tradeStems(handy, HANDY)
     expect(advertises('Муж на час. ВОРОНЕЖ. Одиноким и не замужнем женщинам, которым нужно поменять сантехнику, розетки, собрать мебель', th)).toBe(true)
