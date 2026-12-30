@@ -51,6 +51,10 @@ describe('remote commands: what the message is', () => {
   it('answers in the language of the message', () => {
     expect(say.started('найди шины', 1, true)).toContain('Ищу до 1 ч')
     expect(say.started('find tyres', 0.5, false)).toContain('up to 30 min')
+    // less than the shortest search: said (12-30 phone run 8: «Ищи десять минут» -> «Ищу до 15 мин»)
+    expect(durationOf('Поищи ещё билеты на этот же поезд, но на субботу. Ищи десять минут.')).toMatchObject({ hours: 0.25, shorter: true })
+    expect(durationOf('Ищи пятнадцать минут').shorter).toBeUndefined()
+    expect(say.started('поищи билеты', 0.25, true, true)).toContain('Ищу до 15 мин (короче поиск не бывает) и пришлю')
     expect(say.oneAtATime('Найди билеты на поезд', true)).toContain('«Найди билеты на поезд» подождёт и продолжится сам')
     expect(say.oneAtATime('find train tickets', false)).toContain('"find train tickets" waits and goes on by itself')
   })

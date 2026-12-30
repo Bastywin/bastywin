@@ -41,7 +41,7 @@ import {
   type PollResult,
 } from './bastyonScripts'
 import { FORTA_URL, fortaPollScript, fortaSendScript, fortaTypingScript } from './fortaScripts'
-import { PHONE_DRAFTS, draftText, isRu, jobsAbout, leftText, minutesLeft, readCommand, say, shortText, type RemoteCommand } from './commands'
+import { PHONE_DRAFTS, draftText, durationOf, isRu, jobsAbout, leftText, minutesLeft, readCommand, say, shortText, type RemoteCommand } from './commands'
 
 const KEY = 'bw-remote'
 const POLL_MS = 12_000
@@ -353,7 +353,7 @@ async function converse(said: string, ru: boolean) {
     save({ route, runs: [...loadRemote().runs, ...runs].slice(-30) })
     const phone = forPhone(turn.text)
     const queue = working ? `\n\n${say.oneAtATime(shortText(working), ru)}` : ''
-    if (route === 'search') await send(say.started(said.trim().slice(0, 160), turn.hours ?? 1, ru) + queue)
+    if (route === 'search') await send(say.started(said.trim().slice(0, 160), turn.hours ?? 1, ru, Boolean(durationOf(said).shorter)) + queue)
     else if (runs.some((r) => r.kind === 'leads')) await send(say.leadsStarted(ru) + queue)
     // the app's reply points at its card, which a phone does not have
     else if (runs.some((r) => r.kind === 'drafts')) {

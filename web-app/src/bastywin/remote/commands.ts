@@ -61,7 +61,11 @@ function hoursOf(m: RegExpExecArray): number | undefined {
 }
 
 /** The time a message asks for, and the message without it ("find a flat for 2 hours" -> 2, "find a flat"). */
-export function durationOf(text: string): { hours?: number; rest: string } {
+/**
+ * `shorter`: asked for less than the shortest search (15 min, as the app's own choices: tasks.ts TASK_HOURS), which it
+ * runs instead (12-30 phone run 8: «Ищи десять минут» was told «Ищу до 15 мин», no word why).
+ */
+export function durationOf(text: string): { hours?: number; rest: string; shorter?: boolean } {
   const m = DURATION.exec(text)
   if (!m) return { rest: text.trim() }
   const h = hoursOf(m)
@@ -71,7 +75,7 @@ export function durationOf(text: string): { hours?: number; rest: string } {
     .replace(/\s{2,}/g, ' ')
     .replace(/^[\s,.;:]+|[\s,;:]+$/g, '')
     .trim()
-  return { hours: Math.min(24, Math.max(0.25, h)), rest: rest || text.trim() }
+  return { hours: Math.min(24, Math.max(0.25, h)), rest: rest || text.trim(), ...(h < 0.25 ? { shorter: true } : {}) }
 }
 
 const STATUS = /^\s*(status|tasks?|what'?s (?:up|running)|статус|задачи|что там|как (?:там|дела)[\s\w]*)\s*[?!.]*\s*$/i
@@ -134,10 +138,10 @@ export function readCommand(message: string): RemoteCommand | undefined {
 
 /** Answers sent to the chat (short: they are read on a phone). */
 export const say = {
-  started: (text: string, hours: number, ru: boolean) =>
+  started: (text: string, hours: number, ru: boolean, shorter = false) =>
     ru
-      ? `Принято: «${text}». Ищу до ${durationText(hours, 'ru')} и пришлю лучшее сюда. «статус» — что сейчас идёт, «стоп» — остановить.`
-      : `Got it: "${text}". Searching for up to ${durationText(hours, 'en')}; I'll send the best results here. "status" shows what is running, "stop" stops it.`,
+      ? `Принято: «${text}». Ищу до ${durationText(hours, 'ru')}${shorter ? ' (короче поиск не бывает)' : ''} и пришлю лучшее сюда. «статус» — что сейчас идёт, «стоп» — остановить.`
+      : `Got it: "${text}". Searching for up to ${durationText(hours, 'en')}${shorter ? ' (the shortest a search can be)' : ''}; I'll send the best results here. "status" shows what is running, "stop" stops it.`,
   // one search uses the model at a time: starting one pauses the one working (agents/leads/turns.ts); said, so the
   // person knows why the first one is quiet (12-30 phone test: train tickets, then clients)
   oneAtATime: (other: string, ru: boolean) =>
