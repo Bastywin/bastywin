@@ -97,6 +97,9 @@ export function phones(text: string): string[] {
     if (/^[\s-]*(?:[.…*xхXХ]{2,}|…)/.test(text.slice(at + raw.length, at + raw.length + 4))) continue
     // dates, years and ranges look like numbers too
     if (/^(19|20)\d{2}[-.](19|20)?\d{2}/.test(raw.trim())) continue
+    // a day, a month and a year: "08032025", "08.03.2025" (it14 12-30 ru-nails-clients: a firm's "phone" 08032025 next
+    // to its real +7 846 number on an employer review page)
+    if (!explicit && /^(?:0[1-9]|[12]\d|3[01])[.\-/\s]?(?:0[1-9]|1[0-2])[.\-/\s]?(?:19|20)\d{2}$/.test(raw.trim())) continue
     out.add(digits.startsWith('00') ? '+' + digits.slice(2) : digits)
   }
   return [...out]

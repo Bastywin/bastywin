@@ -43,6 +43,10 @@ describe('contacts from page text', () => {
   it('drops a phone number a directory cut short (it8 12-25: +795091183)', () => {
     expect(phones('Телефон: +7 950 911-83-63, +7 950 911-83')).toEqual(['+79509118363'])
     expect(phones('тел. +7 (4872) 52-03-.. показать')).toEqual([])
+    // a date by the phone is no phone (it14 12-30)
+    expect(phones('Телефон: 08032025, +7 846 202-00-65')).toEqual(['+78462020065'])
+    expect(phones('тел. 08.03.2025')).toEqual([])
+    expect(phones('тел. 8 (846) 202-00-65')).toEqual(['88462020065'])
     expect(phones('Call +44 113 496 0000 or +1 212 555 0199')).toEqual(['+441134960000', '+12125550199'])
     // it12 12-27 Minsk: document numbers beside «тел.» were a centre's phones; a plain 375… number of its length stays
     expect(phones('тел. 3737695040925, тел. 021025061125, тел. 375173738133, тел. 8 017 373-77-35')).toEqual(['375173738133', '80173737735'])
