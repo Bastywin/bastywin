@@ -13,7 +13,7 @@ vi.mock('./online', () => ({ webSearchActive: () => false }))
 vi.mock('./store', () => ({ specialistById: () => undefined, useBastywin: { getState: () => ({ installed: state.installed }) } }))
 vi.mock('./chat', () => ({ ANSWER_LENGTH: { en: 'short', ru: 'кратко' }, MORE_DETAIL: { en: 'm', ru: 'м' } }))
 
-import { fitPrompt, fitting, isFollowUp, isWritingExample, passageBlock, searchText, sharpest, specialistContext } from './retrieval'
+import { fitPrompt, fits, isFollowUp, isWritingExample, passageBlock, searchText, sharpest, specialistContext } from './retrieval'
 
 describe('fewer, sharper library passages', () => {
   it('keeps the best passage and close runners-up, at most three', () => {
@@ -105,23 +105,20 @@ describe('passages that do not fit the situation are left out before the answer'
   const fight = '[Hand-to-hand fighting: vulnerable targets] Strike the hand holding the knife, then escape.'
   const bleed = '[Bleeding control] Press hard on the wound with a clean cloth for 10 minutes without lifting it.'
 
-  it('asks the local model with the passages numbered, titles as "Source:" lines', () => {
-    const p = fitPrompt('Я порезал руку ножом, кровь идёт сильно', [fight, bleed])
-    expect(p.user).toContain('[1] Source: Hand-to-hand fighting: vulnerable targets')
-    expect(p.user).toContain('[2] Source: Bleeding control')
-    expect(p.schema).toBeDefined()
+  it('asks the local model about one passage, its title as a "Source:" line, the need named first', () => {
+    const p = fitPrompt('Я порезал руку ножом, кровь идёт сильно', fight)
+    expect(p.user).toContain('PASSAGE:\nSource: Hand-to-hand fighting: vulnerable targets')
+    expect(p.user).not.toContain('Bleeding control')
+    expect(p.system).toMatch(/what the person needs right now/)
+    expect((p.schema as { required: string[] }).required).toEqual(['need', 'about', 'helps'])
   })
 
-  it('keeps the numbers it named; keeps all when its answer is not a list', () => {
-    expect(fitting([fight, bleed], { helpful: [2] })).toEqual([bleed])
-    expect(fitting([fight, bleed], { helpful: [] })).toEqual([])
-    expect(fitting([fight, bleed], { helpful: [7, '2'] })).toEqual([bleed])
-    expect(fitting([fight, bleed], undefined)).toEqual([fight, bleed])
-    expect(fitting([fight, bleed], 'no json')).toEqual([fight, bleed])
-    // each passage named, then judged (fitPrompt); one not listed is left out
-    expect(fitting([fight, bleed], { passages: [{ n: 1, about: 'fighting', helps: false }, { n: 2, about: 'bleeding', helps: true }] })).toEqual([bleed])
-    expect(fitting([fight, bleed], { passages: [{ n: 2, about: 'bleeding', helps: true }] })).toEqual([bleed])
-    expect(fitting([fight, bleed], { passages: [] })).toEqual([])
+  it('leaves a passage out only on a plain "helps": false', () => {
+    expect(fits({ need: 'first aid for a cut', about: 'fighting', helps: false })).toBe(false)
+    expect(fits({ need: 'first aid for a cut', about: 'bleeding control', helps: true })).toBe(true)
+    expect(fits(undefined)).toBe(true)
+    expect(fits('no json')).toBe(true)
+    expect(fits({ helps: 'no' })).toBe(true)
   })
 
   it('the block carries only the passages kept, and nothing when none fits', async () => {
@@ -131,11 +128,11 @@ describe('passages that do not fit the situation are left out before the answer'
       { text: fight, score: 0.62, file_id: 'f' },
       { text: bleed, score: 0.6, file_id: 'b' },
     ]
-    const block = (await specialistContext('t3', 'Я порезал руку ножом, кровь идёт сильно', async () => ({ helpful: [2] }))) ?? ''
+    const block = (await specialistContext('t3', 'Я порезал руку ножом, кровь идёт сильно', async (p) => ({ need: 'stop the bleeding', about: '…', helps: p.user.includes('Bleeding control') }))) ?? ''
     expect(block).toContain('Source: Bleeding control')
     expect(block).not.toContain('Hand-to-hand')
     // none fits: no passage, no sources line; the answer from the model's own knowledge, the urgent steps first
-    const none = (await specialistContext('t3', 'Я порезал руку ножом, кровь идёт сильно', async () => ({ helpful: [] }))) ?? ''
+    const none = (await specialistContext('t3', 'Я порезал руку ножом, кровь идёт сильно', async () => ({ need: 'stop the bleeding', about: '…', helps: false }))) ?? ''
     expect(none).toContain('No passage of the offline library fits')
     expect(none).toContain('hurt or in danger right now')
     expect(none).not.toContain('Hand-to-hand')
@@ -179,7 +176,7 @@ describe('a follow-up is answered in the sense of the question before it', () =>
     const asked: string[] = []
     const model = async (p: { system: string; user: string }) => {
       asked.push(p.user)
-      return /follow-up question/.test(p.system) ? { question: 'Как сделать воду из реки безопасной для питья без огня?' } : { helpful: [1] }
+      return /follow-up question/.test(p.system) ? { question: 'Как сделать воду из реки безопасной для питья без огня?' } : { need: 'safe water without fire', about: 'bleach', helps: true }
     }
     const block = (await packContext(['survival'], 'А если нет огня?', 't7', 'Как сделать воду из реки безопасной для питья?', model)) ?? ''
     expect(block).toContain('In full it asks: «Как сделать воду из реки безопасной для питья без огня?»')
@@ -196,7 +193,7 @@ describe('a follow-up is answered in the sense of the question before it', () =>
     state.installed = { survival: { collection: 'c-surv' } }
     state.hits = [{ text: '[Minimizing health risk] Wash your hands often with soap.', score: 0.6, file_id: 'h' }]
     const { packContext } = await import('./retrieval')
-    const block = (await packContext(['survival'], 'А если через десять минут кровь всё ещё идёт?', 't6', 'Я порезал руку ножом, кровь идёт сильно', async () => ({ helpful: [] }))) ?? ''
+    const block = (await packContext(['survival'], 'А если через десять минут кровь всё ещё идёт?', 't6', 'Я порезал руку ножом, кровь идёт сильно', async () => ({ need: 'stop the bleeding', about: '…', helps: false }))) ?? ''
     expect(block).toContain('CONTINUES the person\'s previous question «Я порезал руку ножом, кровь идёт сильно»')
     expect(block).not.toContain('Wash your hands')
   })

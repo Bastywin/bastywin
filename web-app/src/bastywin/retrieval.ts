@@ -60,37 +60,25 @@ export async function specialistContext(threadId: string | undefined, question: 
  * as the right one (12-30 real-app phone test: "I cut my hand with a knife, it bleeds a lot" got a passage on
  * hand-to-hand fighting, which the answer then named as a source). The local model reads the titles and openings.
  */
-export function fitPrompt(question: string, passages: string[]): Prompt {
-  const list = passages.map((t, i) => {
-    const b = passageBlock(t)
-    return `[${i + 1}] ${b.length > 600 ? `${b.slice(0, 600)} …` : b}`
-  })
+export function fitPrompt(question: string, passage: string): Prompt {
+  const b = passageBlock(passage)
   return {
     system: [
-      'You check passages found in an offline library before an assistant answers a question with them.',
-      // each passage named first, then judged, in few words: the app's small model (Gemma 4 E2B) kept a house-heating
-      // passage for a night in the forest when asked for a list of numbers, and with long examples of what fits; it
-      // left it out with this (12-30 probe on the app's model: 10 of 11 right against 9 of 11)
-      "For each passage, first say in a few words what it is about, then whether it tells the person what to do in their own situation as the question describes it. A passage on another situation, on another place (a house for a night outdoors), or on preventing a problem they already have does not.",
-      'Answer only with JSON: {"passages": [{"n": the passage number, "about": "a few words", "helps": true or false}]}.',
+      'You check a passage found in an offline library before an assistant answers a question with it.',
+      // one passage at a time, the person's need named first: with three passages in one answer the app's small model
+      // (Gemma 4 E2B) kept «escape principles in fighting» for a deep knife cut and left out the fire-making passages
+      // for «как развести огонь без спичек»; this way it was right 11 times of 12 against 9 (12-30 probe on the
+      // Survival pack's real passages, rel probe3/judge2-probe.test.ts)
+      'First say in a few words what the person needs right now, from the question. Then say in a few words what the passage is about, then whether it gives what the person needs: steps they can follow in their own situation. A passage on another situation, on another place (a house for a night outdoors), on fighting, on buying or packing supplies, or on preventing a problem they already have does not.',
+      'Answer only with JSON: {"need": "a few words", "about": "a few words", "helps": true or false}.',
     ].join('\n'),
-    user: `QUESTION:\n${question.trim()}\n\nPASSAGES:\n${list.join('\n\n')}`,
+    user: `QUESTION:\n${question.trim()}\n\nPASSAGE:\n${b.length > 600 ? `${b.slice(0, 600)} …` : b}`,
     schema: {
       type: 'object',
-      properties: {
-        passages: {
-          type: 'array',
-          maxItems: passages.length,
-          items: {
-            type: 'object',
-            properties: { n: { type: 'integer', minimum: 1, maximum: passages.length }, about: { type: 'string', maxLength: 80 }, helps: { type: 'boolean' } },
-            required: ['n', 'about', 'helps'],
-          },
-        },
-      },
-      required: ['passages'],
+      properties: { need: { type: 'string', maxLength: 80 }, about: { type: 'string', maxLength: 80 }, helps: { type: 'boolean' } },
+      required: ['need', 'about', 'helps'],
     },
-    maxTokens: 60 + 40 * passages.length,
+    maxTokens: 100,
     temperature: 0,
   }
 }
@@ -120,16 +108,9 @@ export function standaloneOf(answer: unknown): string {
   return typeof q === 'string' && q.trim().length >= 5 && q.trim().length <= 400 ? q.trim() : ''
 }
 
-/** The passages the check kept; all of them when its answer is not a list of their numbers. */
-export function fitting<T>(hits: T[], answer: unknown): T[] {
-  const o = typeof answer === 'object' && answer ? (answer as { helpful?: unknown; passages?: unknown }) : undefined
-  // {"passages": [{"n", "about", "helps"}]} (fitPrompt), or the older {"helpful": [numbers]}
-  const list = Array.isArray(o?.passages)
-    ? (o!.passages as Array<{ n?: unknown; helps?: unknown }>).filter((p) => p && p.helps === true).map((p) => p.n)
-    : o?.helpful
-  if (!Array.isArray(list)) return hits
-  const keep = new Set(list.map((n) => Number(n)).filter((n) => Number.isInteger(n) && n >= 1 && n <= hits.length))
-  return hits.filter((_, i) => keep.has(i + 1))
+/** Whether the check kept the passage: only a plain "helps": false leaves it out (no answer or broken JSON keeps it). */
+export function fits(answer: unknown): boolean {
+  return !(typeof answer === 'object' && answer && (answer as { helps?: unknown }).helps === false)
 }
 
 /** The reference block from the libraries of these specialists (those with an installed pack) for a question. */
@@ -180,7 +161,8 @@ export async function packContext(
   const examples = hits.filter((h) => isWritingExample(h.text))
   let reference = hits.filter((h) => !isWritingExample(h.text))
   if (judge && reference.length) {
-    const kept = fitting(reference, await judge(fitPrompt(lookFor, reference.map((h) => h.text))).catch(() => undefined))
+    const kept: typeof reference = []
+    for (const h of reference) if (fits(await judge(fitPrompt(lookFor, h.text)).catch(() => undefined))) kept.push(h)
     if (kept.length < reference.length) console.info('[bastywin] library passages that do not fit the question left out:', reference.length - kept.length)
     reference = kept
   }
