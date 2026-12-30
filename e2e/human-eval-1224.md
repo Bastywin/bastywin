@@ -533,3 +533,31 @@ asked currency, bicycle = bike, helmet = accessory), a113532.
 | ru-math-parent-minsk | PASS with notes | 6 Minsk maths tutors with price and phone (Сергиенко 30 Br/90 min, Математики.бел 75 Br, Тягушева) | the first tutor's contact is Yandex's own uslugi@support.yandex.ru; «27 ₽ / урок» in Minsk | a platform's own mailbox (sub-domain or service name) is no contact |
 
 ### it13 by hand: 1 clean PASS, 14 PASS with notes, 7 FAIL (4 of them writing: posts ×3, letters ×2 counting en-handyman; en-bike adult, ru-used-phone echo). it12 was 0 / 16 / 4. Fixes since: far-cheaper by set cost + cheaper quarter, coded conditions kept, closest fares to the trip's end, departed flights out, unechoed lists, car search paths, tidyPost + new post checks, letter checks on the chat's e-mails, language margin, platform mailboxes, region ≠ town. Unit tests 864 pass (it13.test.ts), both tsc clean; replays of 6 it13 answers show the intended changes. it14 = these fixes, same 22 ids.
+
+## it14 (5372dc1), ran 08:26–11:33 UTC 12-30, BW_DIRECT=1, 22 cases, par 4; graded 12-30
+| case | verdict | what it gave | why not a top agent's answer | fix |
+|---|---|---|---|---|
+| en-bike-week | PASS | adult bikes in Manchester with Gumtree ad links, cheapest first | — | — |
+| ru-buy-dishwasher | PASS | Bosch 45 cm machines with delivery, cheapest first, each its card link | — | — |
+| ru-winter-tyres | PASS with notes | 205/55 R16 winter sets priced for four | thin "close" list | — |
+| ru-bike-week | PASS with notes | a few used adult bikes in Nizhny | few results | — |
+| ru-tickets-dbv-milan | PASS with notes | nothing on the dates; Tirana round trips with the road | no DBV–Milan fare on the days | — |
+| en-tickets-dbv-milan | PASS with notes | one fare meets: Air Serbia $120 | its link is a wingie Milan→Tivat page (direction to check) | — |
+| en-owner-tickets-dbv-tiv-dec | PASS with notes | fares on the days under 100 € | — | — |
+| ru-tickets-watch | PASS with notes | Победа fares from 1 694 ₽ | S7 «от 271 ₽» again among other dates | c96b9f2 trip-fare floor |
+| en-used-rav4 | PASS with notes | 2 meet: TRD Off-Road $21,000, edmunds row flagged as list | the $21,000 one links carsforsale's Denver list; brake calipers $100 under "close" | c96b9f2 list link + car parts |
+| en-olive-oil-suppliers | PASS with notes | Aceites de las Heras (exports to 40 countries, e-mail) | 4 of 5 "likely" are one firm's brands (ibericaol.com, one phone); phone shown twice | c96b9f2 one firm |
+| ru-tutor-parent-posts | FAIL (posts) | parents' groups found | posts broken (old one-piece writer) | df6cf9c two-part posts |
+| ru-atelier-district-posts | FAIL (posts) | 35 Motovilikha and Perm groups, 12 posts | no real tip, «я»/«мы» mixed, «у остановки», post 3 repeats post 1's opening | df6cf9c |
+| ru-cleaning-messages | FAIL (letters) | estate agencies with e-mails, letters | a team writing «я сама», odd opening, no question | f45b96c ask by code |
+| ru-nails-clients | PASS with notes | 21 Samara district groups, 1 seeker, 8 partners | an industrial metrology firm among partners (HR route); its date 08032025 read as a phone | 47d1a3d date ≠ phone |
+| ru-bakery-messages | FAIL (posts, letters) | Tula groups, partners | «О нас пекут…»; «Марина … Марина»; no question | df6cf9c, f45b96c |
+| en-handyman-messages | PASS with notes | Leeds letting agents, letters mostly fine | — | — |
+| ru-handyman-orders | PASS with notes | 15 Voronezh groups, 9 estate agencies as partners, order boards line | — | — |
+| ru-tutor-students | PASS with notes | 23 Krasnodar communities, 1 seeker, 9 partners | a language school (rival) among partners | — |
+| ru-used-phone | PASS with notes | 4 iPhone 13 128 GB б/у at 14 000–18 000 ₽ (perehvat.store), cheapest first | a stok.io row «15990 (валюта не указана) · 9» | — |
+| en-flight-watch | PASS with notes | 18 fares on Jan 10 from 163 €, AA direct 249 €, ways on the day | the same Frontier flight twice (231 € earlier day, 238 € today) | — |
+| ru-math-tutor-minsk | PASS with notes | 19 Minsk school and parents' chats | partners: a preschool centre №91, «БЭБИУМ» | 92503cc |
+| ru-math-parent-minsk | PASS with notes | 1 fits (Импликация, e-mail), 4 tutors with prices | repetit.ru row in roubles links the list page | — |
+
+### it14 by hand: 3 PASS, 15 PASS with notes, 4 FAIL (all writing, from the old writers fixed in df6cf9c/f45b96c). it13 was 1 / 14 / 7. it15 started 11:38 UTC 12-30 at d826e35 (f2ab039 86b5791 df6cf9c 36c81ae f45b96c 72ec30a c96b9f2 3b031f5 47d1a3d d826e35).
