@@ -15,10 +15,12 @@ export function questionLanguage(question: string): 'Russian' | 'English' | unde
 
 export function answerLanguageLine(question: string): string {
   const lang = questionLanguage(question)
-  // one form of address (12-30 phone run 10: «Приложи чистую ткань … и надавите сильно»; on the model 3 of 8 answers
-  // to the bleeding question mixed «ты» into «вы», 0 of 8 with this sentence; 4 of 15 and 0 of 15 over five questions)
+  // one form of address (12-30 phone run 10: «Приложи чистую ткань … и надавите сильно»). On the model, the bleeding
+  // question: «ты» in 8 of 24 answers, 2 of 24 with this sentence. Its examples are no first-aid verbs: with «приложите»
+  // («apply») 4 of 16 answers said «не давите слишком сильно», against 1 of 16 without the sentence; with these, 2 of 24
+  // as without it
   if (lang === 'Russian')
-    return 'ANSWER LANGUAGE: Russian. Write the whole answer in Russian (Отвечай только по-русски), even if the passages are in English. К человеку в этом чате обращайся на «вы» во всём ответе: «приложите», «поднимите», «позвоните» — не «приложи».'
+    return 'ANSWER LANGUAGE: Russian. Write the whole answer in Russian (Отвечай только по-русски), even if the passages are in English. К человеку в этом чате обращайся на «вы» во всём ответе: «сделайте», «возьмите», «проверьте» — не «сделай».'
   if (lang === 'English') return 'ANSWER LANGUAGE: English. Write the whole answer in English.'
   return 'ANSWER LANGUAGE: the language of the question below. Write the whole answer in that language.'
 }
