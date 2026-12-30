@@ -64,6 +64,8 @@ describe('who is a client of a local service (ru14: nail studios and handyman gr
     expect(rivalText('Александр Викторович Репетитор по математике и физике', tt)).toBe(true)
     expect(rivalText('Разговорный клуб английского / Chat & Play with Polina, Wednesday at 19:00', tt)).toBe(true)
     expect(rivalText('Языковой клуб @iClubRostov, семейные классы', tt)).toBe(true)
+    expect(rivalText('Modern English-центр Современного Английского Языка Учебный центр', tt)).toBe(true)
+    expect(rivalText('МБОУ СОШ №100 Школа, углублённое изучение английского языка', tt)).toBe(false)
     expect(rivalText('ищу репетитора по английскому для себя, подскажите хорошего ну и конечно цена', tt)).toBe(false)
     expect(rivalText('Мамы Ростова На Дону. Группа для обсуждений, советов, знакомств', tt)).toBe(false)
     expect(rivalText('Мамы Ростова: кружки, секции и репетиторы для детей', tt)).toBe(false)

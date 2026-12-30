@@ -79,9 +79,10 @@ const PROVIDER =
  * «парикмахерская»): read only when the text does not ask for it (it15 12-30 ru-atelier-district-posts: «Ваш личный
  * портной · Швейное ателье» was listed as one who looks for an atelier; ru-tutor-parent-posts: «Александр Викторович ·
  * Репетитор по математике и физике» as one who looks for an English tutor, «Разговорный клуб английского» and «Языковой
- * клуб» as parents' groups). Only behind a word of the seller's own trade.
+ * клуб» as parents' groups; ru-tutor-students: «Modern English-центр Современного Английского Языка · Учебный центр» as a
+ * partner). Only behind a word of the seller's own trade.
  */
-const KIND_WORD = /ателье|(?<![\p{L}])портн(?:ой|ого|ые|ых|иха|ихи)(?![\p{L}])|швейн\p{L}*\s+(?:ателье|мастерск|цех|студи)|парикмахерск|автосервис|шиномонтаж|химчистк|(?<![\p{L}])репетитор(?:ы)?(?![\p{L}])|языков\p{L}*\s+(?:клуб|школ|центр|студи)|разговорн\p{L}*\s+клуб|(?<![\p{L}])(?:atelier|tailors?|tailoring|seamstress|barbershop|tutors?)(?![\p{L}])|(?:language|speaking|conversation)\s+(?:club|school|cent(?:re|er))/iu
+const KIND_WORD = /ателье|(?<![\p{L}])портн(?:ой|ого|ые|ых|иха|ихи)(?![\p{L}])|швейн\p{L}*\s+(?:ателье|мастерск|цех|студи)|парикмахерск|автосервис|шиномонтаж|химчистк|(?<![\p{L}])репетитор(?:ы)?(?![\p{L}])|языков\p{L}*\s+(?:клуб|школ|центр|студи)|разговорн\p{L}*\s+клуб|учебн\p{L}*\s+центр|центр\p{L}*\s+(?:современн\p{L}*\s+)?(?:английск|иностранн)|(?<![\p{L}])english[-\s]+(?:центр|школ|клуб)|(?<![\p{L}])(?:atelier|tailors?|tailoring|seamstress|barbershop|tutors?)(?![\p{L}])|(?:language|speaking|conversation)\s+(?:club|school|cent(?:re|er))/iu
 /** Mothers', parents', neighbours' groups and flea markets list «кружки, репетиторы» for their members: no rivals. */
 const PEOPLE_GROUP = /мам[аыочи]|родител|сосед|подслушано|барахолк|(?<![\p{L}])(?:parents?|moms|mums|mothers|neighbou?rs?|flea)(?![\p{L}])/iu
 /** Its own kind in its name or first words ("Швейное ателье", «Репетитор по математике»), not a list of what members ask. */
