@@ -176,7 +176,9 @@ export function sameOffer(a: Lead, b: Lead): boolean {
 }
 
 // sites of many ads whose ad pages carry a number; a path there without one is a list (a town's or a model's)
-const AD_SITES = /(?:^|\.)(?:autolist\.com|cars\.com|cargurus\.com|autotrader\.(?:com|co\.uk)|edmunds\.com|carfax\.com|truecar\.com|carmax\.com|gumtree\.com|ebay\.[a-z.]+|craigslist\.org|avito\.ru|drom\.ru|auto\.ru|youla\.ru|kufar\.by|av\.by|olx\.[a-z.]+|vivastreet\.co\.uk|preloved\.co\.uk)$/i
+// barahla's «/122.html» is its bikes list for a town (it15 12-30 ru-bike-week: a Moscow e-bike ad read off the Nizhny
+// list, linked to the list); its ads, vkupiprodai's and farpost's carry an id of 7 digits or more
+const AD_SITES = /(?:^|\.)(?:autolist\.com|cars\.com|cargurus\.com|autotrader\.(?:com|co\.uk)|edmunds\.com|carfax\.com|truecar\.com|carmax\.com|gumtree\.com|ebay\.[a-z.]+|craigslist\.org|avito\.ru|drom\.ru|auto\.ru|youla\.ru|kufar\.by|av\.by|olx\.[a-z.]+|vivastreet\.co\.uk|preloved\.co\.uk|barahla\.net|vkupiprodai\.ru|farpost\.ru)$/i
 /**
  * The link opens a site's list, not this item (it12 12-27 en-used-rav4: two RAV4s "meeting every condition" both linked
  * autolist's Denver RAV4 page, a third cars.com's Denver search): a query or "search" in it, the same link for two
