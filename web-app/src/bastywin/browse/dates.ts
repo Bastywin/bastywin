@@ -1,7 +1,7 @@
 /**
  * Dates in a request, worked out by code (the small model is bad at calendar sums): "27.12", "27 декабря",
  * "Dec 27", "2026-12-27", "in 2 days", "через 2 дня", "tomorrow", "back 4 days later", "обратно через 4 дня",
- * "на 4 дня". A date already past this year means next year.
+ * "на 4 дня", «на эту пятницу», "next Saturday", «обратно в воскресенье». A date already past this year means next year.
  */
 
 export const isoDay = (d: Date): string => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -111,6 +111,31 @@ function absolute(text: string, today: Date): Found[] {
 
 export type TripDates = { out?: string; back?: string; /** Other days allowed ("27 или 28 декабря"). */ outAlso?: string[]; backAlso?: string[] }
 
+/**
+ * A weekday named as a day to go (or to come back, after `from`): «в пятницу», «на эту пятницу», «в следующую субботу»,
+ * "on Friday", "this Friday", "next Saturday". The coming one (today counts); "next"/«следующ…» is a week later. 12-30
+ * phone run 7: «билеты на поезд из Москвы в Казань на эту пятницу» had no date, so it was no trip, and «подешевле» sent
+ * it to the shops (Ozon, DNS) instead of the ticket sites.
+ */
+const RU_DAY_ACC = ['воскресенье', 'понедельник', 'вторник', 'среду', 'четверг', 'пятницу', 'субботу']
+const EN_DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']
+const WEEKDAY = new RegExp(
+  String.raw`(?:(?<!\p{L})(?:в|во|на)\s+(?:(эт[уо]т?|ближайш\p{L}*|следующ\p{L}*)\s+)?(${RU_DAY_ACC.join('|')})(?!\p{L}))|(?:(?<!\p{L})(?:on\s+)?(?:(this|next|coming)\s+)?(${EN_DAYS.join('|')})(?!\p{L}|'))`,
+  'giu'
+)
+function weekdayDates(t: string, today: Date): Array<{ date: Date; at: number }> {
+  const out: Array<{ date: Date; at: number }> = []
+  for (const m of t.matchAll(WEEKDAY)) {
+    const ru = m[2] ? RU_DAY_ACC.indexOf(m[2]) : -1
+    const day = ru >= 0 ? ru : EN_DAYS.indexOf((m[4] ?? '').toLowerCase())
+    if (day < 0) continue
+    const next = /^(следующ|next)/i.test(m[1] ?? m[3] ?? '')
+    const ahead = (day - today.getDay() + 7) % 7
+    out.push({ date: addDays(today, ahead + (next ? 7 : 0)), at: m.index ?? 0 })
+  }
+  return out
+}
+
 export function parseDates(text: string, today = new Date()): TripDates {
   const t = text.toLowerCase().replace(/ё/g, 'е')
   const abs = absolute(text, today)
@@ -134,6 +159,14 @@ export function parseDates(text: string, today = new Date()): TripDates {
       const n = m ? num(m[1]) : undefined
       if (n !== undefined && !/(обратно|back|return|возвра)[^.]{0,20}$/.test(t.slice(0, m!.index))) out = addDays(today, n)
     }
+  }
+  // «на эту пятницу … обратно в воскресенье»: the first weekday is the way there, one after a word for the return the way back
+  const days = weekdayDates(t, today)
+  const isBack = (at: number) => /(обратно|назад|back|return|возвра)[^.]{0,20}$/.test(t.slice(0, at))
+  if (!out) out = days.find((d) => !isBack(d.at))?.date
+  if (out && !back) {
+    const home = days.find((d) => isBack(d.at))
+    if (home) back = home.date < out ? addDays(home.date, 7) : home.date
   }
   if (out && !back) {
     // "back 4 days later", "обратно через 4 дня", "return after 4 days", "4 days later", "на 4 дня", "for 4 days"

@@ -73,3 +73,26 @@ describe('weekdays a row runs on (12-25, it9 ru-tickets-watch, avia.tutu.ru/f/)'
     expect(runsOn('все рейсы среднего класса', '2027-01-10')).toBeUndefined()
   })
 })
+
+describe('a weekday named as the day to go', () => {
+  // Wednesday 30 December 2026
+  const wed = new Date(2026, 11, 30)
+  it('is the coming one; "next" is a week later; one after a return word is the way back', () => {
+    // 12-30 phone run 7: no date, so no trip, so the shops (Ozon, DNS) were searched for train tickets
+    expect(parseDates('Найди билеты на поезд из Москвы в Казань на эту пятницу подешевле.', wed)).toEqual({ out: '2027-01-01' })
+    expect(parseDates('поезд Москва — Казань в пятницу', wed).out).toBe('2027-01-01')
+    expect(parseDates('билеты на среду', wed).out).toBe('2026-12-30')
+    expect(parseDates('в следующую субботу', wed).out).toBe('2027-01-09')
+    expect(parseDates('flights London to Rome this Friday', wed).out).toBe('2027-01-01')
+    expect(parseDates('a bus on Monday', wed).out).toBe('2027-01-04')
+    expect(parseDates('next Saturday', wed).out).toBe('2027-01-09')
+    expect(parseDates('туда в пятницу, обратно в воскресенье', wed)).toEqual({ out: '2027-01-01', back: '2027-01-03' })
+    expect(parseDates('out on Friday, back on Monday', wed)).toEqual({ out: '2027-01-01', back: '2027-01-04' })
+  })
+  it('leaves weekdays that are no day to go alone', () => {
+    expect(parseDates('trains run on Fridays', wed).out).toBeUndefined()
+    expect(parseDates('Friday\'s timetable', wed).out).toBeUndefined()
+    // a calendar date wins
+    expect(parseDates('в пятницу 8 января', wed).out).toBe('2027-01-08')
+  })
+})
