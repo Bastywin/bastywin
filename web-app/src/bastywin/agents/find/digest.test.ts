@@ -197,19 +197,21 @@ describe("a trip's ways on the asked days with no fare (it6 12-24: exa.ai's Dubr
   it('a way with no fare that meets everything is listed once, among the ways (12-30 phone run 11: 024М twice)', () => {
     const train = {
       must: ['поездом', '2 января'],
-      checks: { trip: { from: ['Москва'], to: ['Казань'] }, dates: { from: '01-02', to: '01-02', text: '2 января' } },
+      checks: { trip: { from: ['Москвы'], to: ['Казань'] }, dates: { from: '01-02', to: '01-02', text: '2 января' } },
     } as unknown as Profile
     const text = offerDigest(
       train,
       [
         lead('Поезд 130Х', 'от 1 810 ₽', 80, 'https://rasp.ru/moskva/kazan_pass_stantsiya/train', { meets: ['поездом', '2 января'] }),
-        lead('024М скорый', '', 80, 'https://traintickets.ru/raspisanie/poezd_024_moskva_-_kazan', { facts: [], what: 'Москва Казанский вокзал 23:00 → Казань-Пасс 11:52', meets: ['поездом', '2 января'] }),
+        lead('024М скорый', '', 80, 'https://traintickets.ru/raspisanie/poezd_024_moskva_-_kazan', { facts: [], what: 'Москва Казанский вокзал 23:00 → Казань-Пасс 11:52', location: 'Москва Казанский вокзал', meets: ['поездом', '2 января'] }),
       ],
       { ru: true, good: 60, queries: 3, pages: 9 }
     )
     expect(text).toContain('Подходят по всем условиям (поездом, 2 января): 1.')
     expect(text.match(/024М/g)?.length).toBe(1)
-    expect(text.slice(text.indexOf('Как можно добраться'))).toContain('1. 024М скорый')
+    expect(text.slice(text.indexOf('Как можно добраться'))).toContain('1. 024М скорый · ')
+    // the trip «из Москвы»: «Москва Казанский вокзал» is its start, not where the train goes
+    expect(text).not.toContain('→ Москва Казанский вокзал')
   })
   it('a non-trip purchase has no such part', () => {
     const text = offerDigest(p, [lead('kiwi.com fare', '', 50, 'https://kiwi.example/', { facts: [] })], { ru: false, good: 60, queries: 3, pages: 9 })

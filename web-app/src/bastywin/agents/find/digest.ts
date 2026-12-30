@@ -1,7 +1,7 @@
 import type { Lead, Profile } from '../leads/types'
 import { namesPlace } from './place'
 import { isDateCond, priceOf } from './prompts'
-import { GROUND_FACT, clockClash, durationsIn, moneyTotal, namesTripEnd, routeInUrl, unechoed } from './conditions'
+import { GROUND_FACT, clockClash, durationsIn, moneyTotal, namesTripEnd, namesTripPlace, routeInUrl, unechoed } from './conditions'
 
 // «50 778 р.» is roubles (it10 12-25: shown as "currency not shown")
 const money = (v: string) =>
@@ -411,7 +411,8 @@ export function offerDigest(
     // a place of the trip's start is where it leaves from, not where it goes (it13 12-27: "AA 1196 → New York (JFK)"
     // for a flight to Miami)
     const loc = l.location?.trim() ?? ''
-    const start = Boolean(loc && p.checks?.trip?.from.some((f) => namesPlace(f, loc)))
+    // (12-30 phone run 11: «024М скорый → Москва Казанский вокзал», the trip from «Москвы») a start in any case form
+    const start = Boolean(loc && p.checks?.trip?.from.some((f) => namesPlace(f, loc) || namesTripPlace(f, loc)))
     const where = loc && !start && !l.name.toLowerCase().includes(loc.toLowerCase()) ? ` → ${loc}` : ''
     return `${i + 1}. ${l.name.trim()}${where}${l.what ? ` · ${ownWords(l.what, l.name) || l.what.slice(0, 120)}` : ''} — ${shownUrl(l.url)}`
   }

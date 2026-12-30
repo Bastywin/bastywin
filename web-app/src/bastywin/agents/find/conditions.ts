@@ -413,6 +413,9 @@ function placeAt(low: string, place: string): number {
   return at.every((i) => i >= 0) ? Math.min(...at) : -1
 }
 
+/** Whether a text names a trip's place by its word stems, in any case form («из Москвы» names «Москва Казанский вокзал»). */
+export const namesTripPlace = (place: string, text: string): boolean => placeAt(text.toLowerCase(), place) >= 0
+
 /**
  * Whether an offer's own words fit the trip: 'yes' when it names a start (and an end, if the trip has ends) with the
  * start first; 'no' when it names a place of the trip only the wrong way round ("London - Dubrovnik", "to Dubrovnik")
