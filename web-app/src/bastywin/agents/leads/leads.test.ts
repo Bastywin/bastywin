@@ -15,6 +15,7 @@ describe('contacts from page text', () => {
     expect(emails('Write to jane.doe@uchidenver.com or e@gmail.com or you@site.com; real: lou@lerougarou.com')).toEqual(['lou@lerougarou.com'])
     // a site builder's own mailbox (it15 12-30: a bridal salon's letter went to team@tilda.cc)
     expect(emails('Сайт создан на Tilda: team@tilda.cc. Пишите нам: salon@melanietula.ru')).toEqual(['salon@melanietula.ru'])
+    expect(emails('Email: filler@godaddy.com Phone: 0113 240 8404, lettings@smartpropertiesleeds.co.uk')).toEqual(['lettings@smartpropertiesleeds.co.uk'])
   })
 
   it('reads no address out of prose with "at" and a full stop (it12: off@once.it from "off at once. It")', () => {

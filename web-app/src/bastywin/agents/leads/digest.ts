@@ -1,6 +1,6 @@
 import { shortName } from '../../sales/taskMessages'
 import { districtOf, partnerNote } from './clients'
-import { asksGroupsOnly, servesPrivatePeople } from './places'
+import { asksGroupsOnly, peopleSegment, servesPrivatePeople } from './places'
 import { boardsLine } from './boards'
 import type { Lead, Run } from './types'
 
@@ -14,7 +14,12 @@ export function leadsDigest(run: Run, leads: Lead[], ru: boolean): string {
   const byFit = [...leads].sort((a, b) => b.fit - a.fit)
   const groups = byFit.filter((l) => l.kind === 'group')
   const partners = byFit.filter((l) => l.kind !== 'group' && partner(l))
-  const people = byFit.filter((l) => l.kind === 'person' && !partner(l))
+  // one who asks for it was found for a segment of people ("people looking for …", «клиенты, ищущие …»); one found by
+  // a job title (it15 12-30 en-handyman-messages: LinkedIn property managers and a furniture store were "Looking") is
+  // a person at a firm to write to
+  const asking = (l: Lead) => !l.why.trim() || peopleSegment(l.why.split(' · ')[0])
+  const people = byFit.filter((l) => l.kind === 'person' && !partner(l) && asking(l))
+  const staff = byFit.filter((l) => l.kind === 'person' && !partner(l) && !asking(l))
   const firms = byFit.filter((l) => l.kind === 'business' && !partner(l))
   const names = (list: Lead[]) =>
     list
@@ -26,6 +31,7 @@ export function leadsDigest(run: Run, leads: Lead[], ru: boolean): string {
     groups.length ? (ru ? `сообществ для поста: ${groups.length}` : `groups to post in: ${groups.length}`) : '',
     people.length ? (ru ? `людей, которые ищут: ${people.length}` : `people looking: ${people.length}`) : '',
     firms.length ? (ru ? `компаний: ${firms.length}` : `businesses: ${firms.length}`) : '',
+    staff.length ? (ru ? `людей в компаниях, кому написать: ${staff.length}` : `people at firms to write to: ${staff.length}`) : '',
     partners.length ? (ru ? `партнёров, которые могут присылать клиентов: ${partners.length}` : `partners who can send clients: ${partners.length}`) : '',
   ].filter(Boolean)
   if (!counts.length) return ru ? 'Ничего подходящего не нашлось.' : 'Nothing that fits was found.'
@@ -38,6 +44,7 @@ export function leadsDigest(run: Run, leads: Lead[], ru: boolean): string {
   const shownGroups = district ? [...groups.filter(ownPart), ...groups.filter((l) => !ownPart(l))] : groups
   if (groups.length) lines.push(`${ru ? 'Сообщества' : 'Groups'}: ${names(shownGroups)}.`)
   if (firms.length) lines.push(`${ru ? 'Компании' : 'Businesses'}: ${names(firms)}.`)
+  if (staff.length) lines.push(`${ru ? 'В компаниях' : 'At firms'}: ${names(staff)}.`)
   if (partners.length) lines.push(`${ru ? 'Партнёры' : 'Partners'}: ${names(partners)}.`)
   const posts = leads.filter((l) => l.message && l.message.channel === 'post').length
   const letters = leads.filter((l) => l.message && l.message.channel !== 'post').length

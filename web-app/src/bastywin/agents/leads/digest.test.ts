@@ -42,3 +42,20 @@ describe('a district request names the district groups first (it11 12-25 nails: 
     expect(text).toContain('Сообщества: Подслушано Кировский район Самара (Самара, Кировский); psamara (Самара); Мамы Самары (Самара) и ещё 1.')
   })
 })
+
+describe('people found by a job title are people at firms, not people looking (it15 12-30 en-handyman-messages)', () => {
+  it('puts LinkedIn property managers under "At firms" and keeps askers under "Looking"', () => {
+    const r = { id: 'r', brief: { description: "I'm a handyman in Leeds", mode: 'leads' }, profile: { buyerKind: 'both', segments: [], areas: ['Leeds'], sellerKinds: ['handyman'], offer: 'small repairs' } } as unknown as Run
+    const text = leadsDigest(r, [
+      lead({ kind: 'person', name: 'Sarah Dunwell', location: 'Leeds', fit: 41, why: 'property managers and HOAs · Leeds' }),
+      lead({ kind: 'person', name: 'Ellie Harvey', location: 'Leeds', fit: 39, why: 'property manager · Leeds' }),
+      lead({ kind: 'person', name: 'Tom from Headingley', location: 'Leeds', fit: 60, why: 'people looking for small home repair and assembly services' }),
+    ], false)
+    expect(text).toContain('people looking: 1')
+    expect(text).toContain('Looking: Tom from Headingley (Leeds).')
+    expect(text).toContain('people at firms to write to: 2')
+    expect(text).toContain('At firms: Sarah Dunwell (Leeds); Ellie Harvey (Leeds).')
+    const ru = leadsDigest(r, [lead({ kind: 'person', name: 'mashalovegrisha', fit: 65, why: 'клиенты, ищущие обучение английскому языку для школьников' })], true)
+    expect(ru).toContain('Ищут: mashalovegrisha.')
+  })
+})

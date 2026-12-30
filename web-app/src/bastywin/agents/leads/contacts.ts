@@ -38,6 +38,9 @@ const IGNORED_EMAIL_PARTS = [
   '@flexbe.com',
   '@lpgenerator.ru',
   '@readymag.com',
+  // GoDaddy's site builder's placeholder (it15 12-30 en-handyman-messages: filler@godaddy.com for a Leeds letting firm)
+  'filler@godaddy.com',
+  '@godaddysites.com',
   '@2x',
   '.png',
   '.jpg',
