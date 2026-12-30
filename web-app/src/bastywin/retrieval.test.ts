@@ -13,7 +13,7 @@ vi.mock('./online', () => ({ webSearchActive: () => false }))
 vi.mock('./store', () => ({ specialistById: () => undefined, useBastywin: { getState: () => ({ installed: state.installed }) } }))
 vi.mock('./chat', () => ({ ANSWER_LENGTH: { en: 'short', ru: 'кратко' }, MORE_DETAIL: { en: 'm', ru: 'м' } }))
 
-import { fitPrompt, fits, isFollowUp, isWritingExample, passageBlock, searchText, sharpest, specialistContext } from './retrieval'
+import { fitPrompt, fits, homeForOutdoors, isFollowUp, isWritingExample, passageBlock, searchText, sharpest, specialistContext } from './retrieval'
 
 describe('fewer, sharper library passages', () => {
   it('keeps the best passage and close runners-up, at most three', () => {
@@ -144,6 +144,50 @@ describe('passages that do not fit the situation are left out before the answer'
     // a failed check keeps them all
     const kept = (await specialistContext('t3', 'Я порезал руку ножом', async () => { throw new Error('engine down') })) ?? ''
     expect(kept).toContain('Hand-to-hand')
+  })
+})
+
+describe('a question outdoors gets no passage on a home or a power outage', () => {
+  const outage = '[Staying warm in a cold-weather outage: sealing drafts and microclimates (Prepare Your Home for a Sudden Grid-Down)] Close off rooms you do not use.'
+  const igloo = '[Compost water heater and the urban igloo (Prepare Your Home for a Sudden Grid-Down)] A tent indoors keeps heat.'
+  const campfire = '[Practising off-grid cooking: camping, wood stoves and campfires (Prepare Your Home for a Sudden Grid-Down)] Spread the embers out.'
+  const fire = '[Starting a fire without matches: friction, flint and steel (Surviving Doomsday)] Use a bow drill.'
+
+  it('by the passage title, not the book name, and only when the question is outdoors and not about a home', () => {
+    const forest = 'How do I stay warm at night in the forest if I have no tent?'
+    expect(homeForOutdoors(forest, outage)).toBe(true)
+    expect(homeForOutdoors(forest, igloo)).toBe(true)
+    expect(homeForOutdoors(forest, campfire)).toBe(false)
+    expect(homeForOutdoors(forest, fire)).toBe(false)
+    expect(homeForOutdoors('Как согреться ночью в лесу без палатки?', outage)).toBe(true)
+    expect(homeForOutdoors('Мы в походе в горах, как не замёрзнуть?', outage)).toBe(true)
+    expect(homeForOutdoors('How do I keep my home warm during a winter power outage?', outage)).toBe(false)
+    expect(homeForOutdoors('Как согреться в доме зимой, если отключили свет?', outage)).toBe(false)
+    expect(homeForOutdoors('I live near the forest, the power is out: how do I keep warm indoors?', outage)).toBe(false)
+    expect(homeForOutdoors('Как развести огонь без спичек?', outage)).toBe(false)
+    // «город» is not «горы», «лесник» not «лес»
+    expect(homeForOutdoors('Как согреться в городе?', outage)).toBe(false)
+  })
+
+  it('leaves them out before the check; none left: the answer from own knowledge', async () => {
+    state.threads = { t9: { metadata: { bastywin: { specialistIds: ['survival'] } } } }
+    state.installed = { survival: { collection: 'c-surv' } }
+    state.hits = [
+      { text: outage, score: 0.6, file_id: 'o' },
+      { text: igloo, score: 0.59, file_id: 'i' },
+    ]
+    const asked: string[] = []
+    const judge = async (p: { user: string }) => (asked.push(p.user), { need: 'stay warm outdoors', about: 'warmth', helps: true })
+    const none = (await specialistContext('t9', 'How do I stay warm at night in the forest if I have no tent?', judge)) ?? ''
+    expect(asked).toEqual([])
+    expect(none).toContain('No passage of the offline library fits')
+    expect(none).not.toContain('outage')
+    state.hits = [{ text: outage, score: 0.6, file_id: 'o' }, { text: campfire, score: 0.59, file_id: 'c' }]
+    const some = (await specialistContext('t9', 'How do I stay warm at night in the forest if I have no tent?', judge)) ?? ''
+    expect(some).toContain('Source: Practising off-grid cooking')
+    expect(some).not.toContain('cold-weather outage')
+    const home = (await specialistContext('t9', 'How do I keep my home warm during a winter power outage?', judge)) ?? ''
+    expect(home).toContain('Source: Staying warm in a cold-weather outage')
   })
 })
 

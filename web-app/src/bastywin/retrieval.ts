@@ -113,6 +113,27 @@ export function fits(answer: unknown): boolean {
   return !(typeof answer === 'object' && answer && (answer as { helps?: unknown }).helps === false)
 }
 
+// a person outdoors: in a forest, the mountains, a tent or on a hike
+const OUTDOORS =
+  /(?<![\p{L}])(?:forest|woods|wilderness|mountains?|tent|hik(?:e|ing)|camping|outdoors|in the wild|лес|лесу|леса|лесом|тайг\p{L}*|гор(?:ах|ы)|палатк\p{L}*|поход\p{L}*|на природе|в поле)(?![\p{L}])/iu
+// …unless the question is about a home all the same
+const AT_HOME = /(?<![\p{L}])(?:home|house|flat|apartment|indoors?|outage|power cut|blackout|дом\p{L}*|квартир\p{L}*|отключ\p{L}*|электричеств\p{L}*)(?![\p{L}])/iu
+// a passage title on a home or a power outage ("off-grid" cooking on a campfire is not one)
+const HOME_TITLE = /outage|grid[- ]down|grid collapse|power grid|without power|no power|(?<![\p{L}])(?:home|homes|house|household|indoors?|urban|apartment)(?![\p{L}])/iu
+
+/**
+ * A passage on a home or a power outage for a person outdoors, by its title (before the book's name in brackets).
+ * 12-30 real-app phone run 8: «How do I stay warm at night in the forest if I have no tent?» kept «Staying warm in a
+ * cold-weather outage: sealing drafts and microclimates» through the local model's check (it read "warm"), and the
+ * answer told the person what helps "indoors" and cited it; the Survival pack is mostly about homes in a grid-down.
+ */
+export function homeForOutdoors(question: string, passage: string): boolean {
+  if (!OUTDOORS.test(question) || AT_HOME.test(question)) return false
+  const m = /^\s*\[([^\]\n]{1,200})\]/.exec(passage)
+  const title = m ? m[1].replace(/\s*\([^()]*\)\s*$/, '') : passage.slice(0, 100)
+  return HOME_TITLE.test(title)
+}
+
 /** The reference block from the libraries of these specialists (those with an installed pack) for a question. */
 /**
  * `previous`: the question before this one when the caller knows it belongs to the same topic (the phone chat mixes
@@ -160,6 +181,9 @@ export async function packContext(
     .join('", "')
   const examples = hits.filter((h) => isWritingExample(h.text))
   let reference = hits.filter((h) => !isWritingExample(h.text))
+  const outdoors = reference.filter((h) => !homeForOutdoors(lookFor, h.text))
+  if (outdoors.length < reference.length) console.info('[bastywin] home and power-outage passages left out for a question outdoors:', reference.length - outdoors.length)
+  reference = outdoors
   if (judge && reference.length) {
     const kept: typeof reference = []
     for (const h of reference) if (fits(await judge(fitPrompt(lookFor, h.text)).catch(() => undefined))) kept.push(h)
