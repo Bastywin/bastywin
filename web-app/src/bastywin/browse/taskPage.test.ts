@@ -3,8 +3,10 @@ import { FixtureEngine, fixtureClock } from './__tests__/fixtureEngine'
 import { Trace, stepLine } from './trace'
 import type { BrowseDeps } from './engine'
 import type { SnapField } from './types'
-import { dateForms, dateInRow, datedRouteUrl, departuresExtract, formRows, readTaskPage, routeFields, routeWords, type RawRow, ownLinks } from './taskPage'
+import { clickDay, dateForms, dateInRow, datedRouteUrl, departuresExtract, formRows, readTaskPage, routeFields, routeWords, type RawRow, ownLinks } from './taskPage'
 import { taskBrowse } from './taskBrowse'
+// @ts-expect-error jsdom ships no types here; only tests use it
+import { JSDOM } from 'jsdom'
 import { MemoryStore } from '../agents/leads/memoryStore'
 import { newRun } from '../agents/leads/pipeline'
 
@@ -96,6 +98,29 @@ describe('a page a task found, read in a site window', () => {
     expect(p.route?.departures.map((d) => `${d.date} ${d.dep} ${d.price}`)).toEqual(['2027-01-02 00:20 1690', '2027-01-02 22:05 2380'])
     expect(trace.steps.map((s) => s.text)).toContain('2 departures for Москва → Казань on its page for 02.01.2027 (left out: 1 on other dates)')
     expect(p.content).toContain('02.01 · Отправление 2 января')
+  })
+
+  it("a calendar day by its short label, a whole day only (12-30 run 11: rasp.ru's «02 янв. сб» buttons)", () => {
+    const page = (labels: string[]) => {
+      const dom = new JSDOM(`<body>${labels.map((l) => `<button aria-label="${l}">${l.slice(0, 2)}</button>`).join('')}</body>`)
+      const clicked: string[] = []
+      dom.window.document.querySelectorAll('button').forEach((b: Element) => b.addEventListener('click', () => clicked.push(b.getAttribute('aria-label') ?? '')))
+      return { doc: dom.window.document as Document, clicked, win: dom.window }
+    }
+    const d = dateForms('2027-01-02')
+    const g = globalThis as unknown as { MouseEvent?: unknown }
+    const had = g.MouseEvent
+    const p = page(['12 янв. вт', '01 янв. пт', '02 янв. сб'])
+    g.MouseEvent = p.win.MouseEvent
+    try {
+      expect(clickDay(p.doc, '', { forms: d.forms, short: d.short }).clicked).toBe('02 янв. сб')
+      expect(p.clicked).toEqual(['02 янв. сб'])
+      // «2 янв» is no part of «12 янв»; without the short forms nothing is clicked, as before
+      expect(clickDay(page(['12 янв. вт']).doc, '', { forms: d.forms, short: d.short }).clicked).toBe('')
+      expect(clickDay(page(['02 янв. сб']).doc, '', { forms: d.forms }).clicked).toBe('')
+    } finally {
+      g.MouseEvent = had
+    }
   })
 
   it('a route page for the asked day: only tutu.ru train pages, the asked start first, not the day it already shows', () => {

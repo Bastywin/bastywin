@@ -71,7 +71,7 @@ export function dateForms(iso: string): { dmy: string; forms: string[]; short: s
   return {
     dmy,
     forms: [iso, dmy, `${d}/${mo}/${y}`, `${d}-${mo}-${y}`, `${day} ${MONTHS_RU[i]} ${y}`, `${MONTHS_EN[i]} ${day}, ${y}`, `${day} ${MONTHS_EN[i]} ${y}`],
-    short: [`${d}.${mo}`, `${day} ${MONTHS_RU[i].slice(0, 3)}`, `${MONTHS_EN[i].slice(0, 3)} ${day}`, `${day} ${MONTHS_EN[i].slice(0, 3)}`],
+    short: [`${d}.${mo}`, `${day} ${MONTHS_RU[i].slice(0, 3)}`, `${d} ${MONTHS_RU[i].slice(0, 3)}`, `${MONTHS_EN[i].slice(0, 3)} ${day}`, `${day} ${MONTHS_EN[i].slice(0, 3)}`],
   }
 }
 
@@ -148,18 +148,24 @@ export function chooseSuggestion(doc: Document, _url: string, arg?: unknown): { 
   return { chose: norm(best.textContent).slice(0, 80) }
 }
 
-/** Clicks the day in a site's calendar (by its date attributes or label) when typing the date was not taken. */
+/**
+ * Clicks the day in a site's calendar (by its date attributes or label) when typing the date was not taken. The short
+ * forms («2 янв», «02.01», "Jan 2") after the full ones, each a whole day: rasp.ru's day buttons are labelled «02 янв.
+ * сб» (12-30 run 11), and «2 янв» is no part of «12 янв».
+ */
 export function clickDay(doc: Document, _url: string, arg?: unknown): { clicked: string } {
-  const a = (arg || {}) as { forms: string[] }
+  const a = (arg || {}) as { forms: string[]; short?: string[] }
   const forms = a.forms.map((f) => f.toLowerCase())
-  for (const el of Array.from(doc.querySelectorAll('[data-date], [data-day], [data-value], [aria-label], [title], time[datetime]'))) {
-    const vals = ['data-date', 'data-day', 'data-value', 'aria-label', 'title', 'datetime'].map((k) => (el.getAttribute(k) || '').toLowerCase()).filter(Boolean)
-    if (!vals.some((v) => forms.some((f) => v === f || v.startsWith(f) || v.includes(f)))) continue
-    if (/^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName)) continue
-    for (const type of ['mousedown', 'mouseup', 'click']) el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true }))
-    return { clicked: (el.getAttribute('aria-label') || el.getAttribute('data-date') || el.textContent || '').trim().slice(0, 60) }
-  }
-  return { clicked: '' }
+  const esc = (f: string) => f.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const shorts = (a.short ?? []).map((f) => new RegExp(`(?<![\\d\\p{L}])${esc(f)}(?![\\d\\p{L}])`, 'u'))
+  const els = Array.from(doc.querySelectorAll('[data-date], [data-day], [data-value], [aria-label], [title], time[datetime]')).filter((el) => !/^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName))
+  const vals = (el: Element) => ['data-date', 'data-day', 'data-value', 'aria-label', 'title', 'datetime'].map((k) => (el.getAttribute(k) || '').toLowerCase()).filter(Boolean)
+  const el =
+    els.find((x) => vals(x).some((v) => forms.some((f) => v === f || v.startsWith(f) || v.includes(f)))) ??
+    els.find((x) => vals(x).some((v) => shorts.some((re) => re.test(v))))
+  if (!el) return { clicked: '' }
+  for (const type of ['mousedown', 'mouseup', 'click']) el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true }))
+  return { clicked: (el.getAttribute('aria-label') || el.getAttribute('data-date') || el.textContent || '').trim().slice(0, 60) }
 }
 
 /**
@@ -375,16 +381,28 @@ async function enterRoute(deps: BrowseDeps, w: SiteWindow, snap: Snapshot, ask: 
   if (f.date) {
     const typed = f.date.type === 'date' ? ask.date : d.dmy
     await w.act({ kind: 'type', id: f.date.id, value: typed }, 3000)
-    const day = await w.extract(clickDay, { forms: d.forms }).catch(() => ({ clicked: '' }))
+    const day = await w.extract(clickDay, { forms: d.forms, short: d.short }).catch(() => ({ clicked: '' }))
     if (!day.clicked && f.date.type !== 'date') deps.trace.add('note', `typed the date ${d.dmy} (no calendar day to click)`, site)
   }
   const btn = submitButton(snap.buttons, f.from.form)
   const sent = btn ? await w.act({ kind: 'click', id: btn.id }, 25_000) : await w.act({ kind: 'submit', id: f.to.id }, 25_000)
   if (!sent.ok) return { ...out, note: `the search form did not send: ${sent.error ?? ''}` }
-  const after = await w.snapshot({ maxText: 600, maxLinks: 1 })
+  let after = await w.snapshot({ maxText: 600, maxLinks: 1 })
+  let page = await w.extract(departuresExtract).catch(() => ({ items: [] as RawRow[] }))
+  let rows = formRows(page.items, before.items, ask, [after.title, ...after.headings].join(' · '), site, after.url)
+  // nothing on the asked day: its own day button on the results page (12-30 run 11: rasp.ru showed the route's trains
+  // for 31 December under day buttons «30 дек. ср» … «02 янв. сб», and the 31 December fares were taken for 2 January)
+  if (!rows.departures.length) {
+    const plate = await w.extract(clickDay, { forms: d.forms, short: d.short }).catch(() => ({ clicked: '' }))
+    if (plate.clicked) {
+      deps.trace.add('note', `clicked the day «${plate.clicked}» on the results page`, site)
+      await w.settle(15_000)
+      after = await w.snapshot({ maxText: 600, maxLinks: 1 })
+      page = await w.extract(departuresExtract).catch(() => ({ items: [] as RawRow[] }))
+      rows = formRows(page.items, before.items, ask, [after.title, ...after.headings].join(' · '), site, after.url)
+    }
+  }
   out.url = after.url
-  const page = await w.extract(departuresExtract).catch(() => ({ items: [] as RawRow[] }))
-  const rows = formRows(page.items, before.items, ask, [after.title, ...after.headings].join(' · '), site, after.url)
   // the same rows as before typing (a page's own listings, or nothing): no result of this search is kept (said in the trace)
   if (!rows.fresh) return { ...out, note: 'the form gave no results' }
   out.departures = rows.departures
