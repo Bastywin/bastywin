@@ -60,6 +60,12 @@ describe('the cheapest is from the first list (phone run 9 12-30: «от 1190 �
 })
 
 describe('phone text', () => {
+  it('drops an app label the model wrote back as a heading (phone run 9: «TRANSLATION TARGET: English»)', () => {
+    expect(forPhone('TRANSLATION TARGET: English\nThe meeting is postponed to Monday at ten in the morning.')).toBe('The meeting is postponed to Monday at ten in the morning.')
+    expect(forPhone('**ANSWER LANGUAGE: Russian**\nВстреча в понедельник.')).toBe('Встреча в понедельник.')
+    // a sentence that only names the words stays
+    expect(forPhone('The app adds a TRANSLATION TARGET line when you name no language, so the text is never sent back unchanged.')).toContain('TRANSLATION TARGET line')
+  })
   it('drops single *italic* marks, keeps a lone star', () => {
     expect(forPhone('This is *really* important. 5 * 3 = 15, *note')).toBe('This is really important. 5 * 3 = 15, *note')
     expect(forPhone('* first\n* second')).toBe('• first\n• second')
