@@ -49,6 +49,8 @@ describe('remote commands: what the message is', () => {
   it('answers in the language of the message', () => {
     expect(say.started('найди шины', 1, true)).toContain('Ищу до 1 ч')
     expect(say.started('find tyres', 0.5, false)).toContain('up to 30 min')
+    expect(say.oneAtATime('Найди билеты на поезд', true)).toContain('«Найди билеты на поезд» подождёт и продолжится сам')
+    expect(say.oneAtATime('find train tickets', false)).toContain('"find train tickets" waits and goes on by itself')
   })
 })
 

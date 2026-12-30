@@ -87,6 +87,12 @@ export const say = {
     ru
       ? `Принято: «${text}». Ищу до ${durationText(hours, 'ru')} и пришлю лучшее сюда. «статус» — что сейчас идёт, «стоп» — остановить.`
       : `Got it: "${text}". Searching for up to ${durationText(hours, 'en')}; I'll send the best results here. "status" shows what is running, "stop" stops it.`,
+  // one search uses the model at a time: starting one pauses the one working (agents/leads/turns.ts); said, so the
+  // person knows why the first one is quiet (12-30 phone test: train tickets, then clients)
+  oneAtATime: (other: string, ru: boolean) =>
+    ru
+      ? `Одновременно идёт один поиск: «${other}» подождёт и продолжится сам после этого, со своим временем.`
+      : `One search runs at a time: "${other}" waits and goes on by itself after this one, with its own time.`,
   heard: (text: string, ru: boolean) => (ru ? `Услышал: «${text}»` : `Heard: "${text}"`),
   voiceFailed: (ru: boolean) =>
     ru ? 'Не разобрал голосовое сообщение. Напишите, пожалуйста, текстом.' : 'I could not make out the voice message. Could you type it?',

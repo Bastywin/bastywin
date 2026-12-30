@@ -313,16 +313,29 @@ async function converse(said: string, ru: boolean) {
     const reply = newAssistantThreadContent(threadId, turn.text)
     useMessages.getState().addMessage({ ...reply, metadata: { ...(reply.metadata ?? {}), bastywinRemoteRoute: route } })
     const runs = turn.runs.map((r) => ({ runId: r.id, text: said.trim().slice(0, 200), ru, kind: r.kind }))
+    // a search from the phone that is working now waits while the new one runs
+    const working = runs.some((r) => r.kind !== 'drafts') ? await workingSearch() : undefined
     save({ route, runs: [...loadRemote().runs, ...runs].slice(-30) })
     const phone = forPhone(turn.text)
-    if (route === 'search') await send(say.started(said.trim().slice(0, 160), turn.hours ?? 1, ru))
-    else if (runs.some((r) => r.kind === 'leads')) await send(say.leadsStarted(ru))
+    const queue = working ? `\n\n${say.oneAtATime(working.slice(0, 80), ru)}` : ''
+    if (route === 'search') await send(say.started(said.trim().slice(0, 160), turn.hours ?? 1, ru) + queue)
+    else if (runs.some((r) => r.kind === 'leads')) await send(say.leadsStarted(ru) + queue)
     // the app's reply points at its card, which a phone does not have
     else if (runs.some((r) => r.kind === 'drafts')) await send(say.draftsStarted(PHONE_DRAFTS, ru))
     else await send(runs.length ? `${phone}\n\n${say.willReport(ru)}` : phone || say.noAnswer(ru))
   } catch (e) {
     await send(say.failed(String((e as Error)?.message ?? e).slice(0, 200), ru))
   }
+}
+
+/** What the person asked for in the phone search working now (one search uses the model at a time), if any. */
+async function workingSearch(): Promise<string | undefined> {
+  for (const r of [...loadRemote().runs].reverse()) {
+    if (r.kind === 'drafts' || r.reported) continue
+    const run = await leadStore.getRun(r.runId).catch(() => undefined)
+    if (run?.status === 'running') return r.text
+  }
+  return undefined
 }
 
 /** The jobs started from the phone that are still going or ended in the last hour, for the answers (in English). */
