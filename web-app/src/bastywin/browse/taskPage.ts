@@ -440,6 +440,12 @@ const LATIN: Record<string, string> = { а: 'a', б: 'b', в: 'v', г: 'g', д: 
 const slugLetters = (t: string) =>
   [...t.toLowerCase()].map((c) => LATIN[c] ?? c).join('').replace(/kh/g, 'h').replace(/shch|sch/g, 'sh').replace(/[^a-z]/g, '')
 
+/** The big cities' railway stations as tutu.ru names them in addresses, by the city's letters. */
+const CITY_STATIONS: Record<string, string[]> = {
+  moskva: ['kazanskiyvokzal', 'leningradskiyvokzal', 'yaroslavskiyvokzal', 'kurskiyvokzal', 'paveletskiyvokzal', 'belorusskiyvokzal', 'kievskiyvokzal', 'rizhskiyvokzal', 'savelovskiyvokzal', 'vostochnyyvokzal'],
+  sanktpeterburg: ['moskovskiyvokzal', 'ladozhskiyvokzal', 'finlyandskiyvokzal', 'vitebskiyvokzal', 'baltiyskiyvokzal'],
+}
+
 /**
  * (12-30, runs 10-11: tutu.ru's form took the typed day without a calendar to click and showed /poezda/Moskva/Kazan/
  * with no day in its address, its trains for another day; Moscow → Kazan on the asked Saturday was never read) the
@@ -459,7 +465,12 @@ export function datedRouteUrl(url: string, ask: Pick<RouteAsk, 'from' | 'to' | '
   const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ask.date)
   if (!/^(?:www\.)?tutu\.ru$/.test(u.hostname) || !path || !day) return undefined
   const names = (own: string, more?: string[]) => [own, ...(more ?? [])].map(slugLetters).filter((n) => n.length >= 3)
-  const is = (seg: string, own: string, more?: string[]) => names(own, more).some((n) => slugLetters(decodeURIComponent(seg)).startsWith(n))
+  // a city's page or one of its stations' («Kazan-2-Vosstanie-Pass», «vokzal_Kazan»; Moscow's «Kazanskiy_vokzal», as
+  // tutu.ru's form sent Moscow → Kazan in run 11)
+  const is = (seg: string, own: string, more?: string[]) => {
+    const at = slugLetters(decodeURIComponent(seg))
+    return names(own, more).some((n) => at.startsWith(n) || at.endsWith(n) || (CITY_STATIONS[n] ?? []).includes(at))
+  }
   if (!is(path[1], ask.from, ask.fromNames) || !is(path[2], ask.to, ask.toNames)) return undefined
   const dmy = `${day[3]}.${day[2]}.${day[1]}`
   if (u.searchParams.get('date') === dmy) return undefined
