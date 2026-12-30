@@ -41,7 +41,7 @@ import {
   type PollResult,
 } from './bastyonScripts'
 import { FORTA_URL, fortaPollScript, fortaSendScript } from './fortaScripts'
-import { PHONE_DRAFTS, draftText, isRu, readCommand, say, shortText, type RemoteCommand } from './commands'
+import { PHONE_DRAFTS, draftText, isRu, jobsAbout, leftText, minutesLeft, readCommand, say, shortText, type RemoteCommand } from './commands'
 
 const KEY = 'bw-remote'
 const POLL_MS = 12_000
@@ -258,7 +258,9 @@ async function run(cmd: RemoteCommand, ru: boolean, said: string) {
   const s = loadRemote()
   if (cmd.kind === 'status') {
     const lines: string[] = []
-    for (const r of s.runs.slice(-10)) {
+    // «как там поиск билетов?»: the jobs it names, also one whose results were sent in the last hour
+    const asked = !!cmd.about
+    for (const r of jobsAbout(s.runs.slice(-10), cmd.about)) {
       if (r.kind === 'drafts') {
         const job = await draftStore.getJob(r.runId).catch(() => undefined)
         if (job && !r.reported) lines.push(`• ${ru ? 'сообщения клиентам' : 'messages to leads'} — ${statusWord(job.status === 'writing' || job.status === 'waiting' ? 'running' : job.status, ru)}, ${ru ? `написано ${job.written}` : `${job.written} written`}`)
@@ -267,9 +269,16 @@ async function run(cmd: RemoteCommand, ru: boolean, said: string) {
       const run = await leadStore.getRun(r.runId)
       if (!run) continue
       const st = run.status
-      // a finished search whose results were already sent is not news any more
-      if (['done', 'stopped', 'failed'].includes(st) && r.reported) continue
-      lines.push(`• ${shortText(r.text)} — ${statusWord(st === 'paused' && run.waiting ? 'waiting' : st, ru)}${run.stats.leads ? (ru ? `, найдено ${run.stats.leads}` : `, ${run.stats.leads} found`) : ''}`)
+      const ended = ['done', 'stopped', 'failed'].includes(st)
+      // a finished search whose results were already sent is not news any more, unless they ask about it
+      if (ended && r.reported && !(asked && Date.now() - (r.endedSeenAt ?? run.deadline ?? run.createdAt) < 3600_000)) continue
+      const left = minutesLeft(run, Date.now())
+      lines.push(
+        `• ${shortText(r.text)} — ${statusWord(st === 'paused' && run.waiting ? 'waiting' : st, ru)}` +
+          (ru ? `, найдено ${run.stats.leads}` : `, ${run.stats.leads} found`) +
+          (left ? `, ${leftText(left, ru)}` : '') +
+          (ended && r.reported ? (ru ? ', результаты — выше в этом чате' : ', results are above in this chat') : '')
+      )
     }
     return send(lines.length ? lines.join('\n') : say.nothing(ru))
   }

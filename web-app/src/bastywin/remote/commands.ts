@@ -7,7 +7,8 @@ import { withSignature } from '../sales/writer'
 import type { Draft } from '../sales/types'
 
 export type RemoteCommand =
-  | { kind: 'status' }
+  /** `about`: a question on one job («как там поиск билетов?»): the status of the jobs it names */
+  | { kind: 'status'; about?: string }
   | { kind: 'stop' }
   | { kind: 'help' }
   | { kind: 'task'; text: string; hours: number }
@@ -76,6 +77,45 @@ const STATUS = /^\s*(status|tasks?|what'?s (?:up|running)|статус|зада�
 const STOP = /^\s*(stop|stop all|cancel|стоп|останови(?:сь)?|отмена|отмени|прекрати)(?:\s+(?:all|everything|все|всё|задачи|поиск))?\s*[!.]*\s*$/i
 const HELP = /^\s*(help|\?|what can you do|помощь|помоги|что ты умеешь|как (?:это )?работает)\s*[?!.]*\s*$/i
 
+/**
+ * «Как там поиск билетов? Сколько уже нашлось?», "how is the search going?": a question on a job started from the
+ * chat. 12-30 the local model answered it with the count alone («найдено 1 вариант»), not that the search waited for
+ * its turn or how long was left: code answers it from the jobs (remote.ts). A new request («найди…») is not one.
+ */
+const PROGRESS = /(?:как\s+(?:там|идёт|идет|продвигается|успехи)|сколько(?:\s+[^\s?.!]+){0,3}?\s+(?:нашл|найден|нашёл|нашел|набралось)|что(?:\s+[^\s?.!]+){0,2}?\s+(?:нашл|найден)|how(?:'s|\s+is|\s+are)\s+(?:the|my|it|that|those)\b|how many\b.*\b(?:found|so far)|what (?:has|have) (?:it|you) found|any (?:results|luck) yet)/i
+const JOB = /(?:поиск|ищешь|ищет|билет|клиент|задач|нашлось|найдено|нашёл|нашел|search|job|task|ticket|lead|customer|found)/i
+const NEW_TASK = /(?:^|[\s,.!?])(?:найди|поищи|ищи|подбери|find|search for|look for|look up)(?=$|[\s,.!?:])/i
+export function asksProgress(text: string): boolean {
+  const t = text.replace(/\s+/g, ' ').trim()
+  return t.length <= 200 && PROGRESS.test(t) && JOB.test(t) && !NEW_TASK.test(t) && durationOf(t).hours === undefined
+}
+
+/** Words that say "how is it going", not which job: «поиск», «нашлось», "search"… (stems of 4-5 letters). */
+const STEM_SKIP = new Set(['поиск', 'найди', 'найде', 'нашло', 'нашел', 'нашёл', 'набра', 'сколь', 'какие', 'котор', 'сейча', 'ищешь', 'ищет', 'идёт', 'идет', 'проис', 'продв', 'успех', 'search', 'searc', 'found', 'going', 'statu', 'there', 'where', 'which', 'about', 'tasks', 'task', 'with', 'your', 'from', 'that', 'this', 'have', 'many', 'much', 'what', 'those', 'results', 'resul', 'luck', 'yet'])
+const stems = (s: string) =>
+  new Set((s.toLowerCase().match(/[a-zа-яё]{4,}/g) ?? []).map((w) => w.slice(0, 5)).filter((w) => !STEM_SKIP.has(w)))
+
+/** The jobs a question names («как там поиск билетов?» -> the train ticket search), or all of them when it names none. */
+export function jobsAbout<T extends { text: string }>(runs: T[], about?: string): T[] {
+  if (!about) return runs
+  const asked = stems(about)
+  const named = runs.filter((r) => [...stems(r.text)].some((w) => asked.has(w)))
+  return named.length ? named : runs
+}
+
+/** Minutes a job has left: a paused one keeps what it had when it paused (agents/leads/turns.ts resumedDeadline). */
+export function minutesLeft(run: { status: string; deadline?: number; pausedAt?: number }, now: number): number | undefined {
+  if (!run.deadline || ['done', 'stopped', 'failed'].includes(run.status)) return undefined
+  const from = run.status === 'paused' && run.pausedAt ? Math.min(run.pausedAt, now) : now
+  return Math.max(1, Math.round((run.deadline - from) / 60_000))
+}
+
+export function leftText(minutes: number, ru: boolean): string {
+  if (minutes < 90) return ru ? `осталось ~${minutes} мин` : `about ${minutes} min left`
+  const h = Math.round(minutes / 30) / 2
+  return ru ? `осталось ~${h} ч` : `about ${h} h left`
+}
+
 /** "Привет! Что ты умеешь?": a greeting before a command does not hide it. */
 const GREETING = /^\s*(?:hi|hello|hey|good (?:morning|afternoon|evening)|привет|здравствуй(?:те)?|добрый (?:день|вечер)|доброе утро)(?:\s+(?:bastywin|бастивин))?\s*[!,.]+\s*/i
 
@@ -84,6 +124,7 @@ export function readCommand(message: string): RemoteCommand | undefined {
   if (!text) return undefined
   const bare = text.replace(GREETING, '')
   if (STATUS.test(bare)) return { kind: 'status' }
+  if (asksProgress(bare)) return { kind: 'status', about: bare }
   if (STOP.test(bare)) return { kind: 'stop' }
   if (HELP.test(bare)) return { kind: 'help' }
   const d = durationOf(text)

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { durationOf, readCommand, say, PHONE_DRAFTS, draftText } from './commands'
+import { durationOf, readCommand, say, PHONE_DRAFTS, draftText, asksProgress, jobsAbout, minutesLeft, leftText } from './commands'
 
 describe('remote commands: the time a message asks for', () => {
   it.each([
@@ -82,5 +82,32 @@ describe('a request cut for a phone line', () => {
     const { shortText } = await import('./commands')
     expect(shortText('Найди клиентов для моего маникюрного салона в Перми в районе Мотовилиха. Ищи 15 минут.')).toBe('Найди клиентов для моего маникюрного салона в Перми в районе Мотовилиха. Ищи 15…')
     expect(shortText('стоп')).toBe('стоп')
+  })
+})
+
+describe('a question on how a job is going', () => {
+  it('is a status question with what it names, not a chat turn', () => {
+    // 12-30 phone run 6: the local model answered «На данный момент найдено 1 вариант.» and left out that it waited
+    for (const s of ['Как там поиск билетов? Сколько уже нашлось?', 'Сколько клиентов уже нашлось?', 'How is the search going?', "How's the ticket search?", 'What has it found so far?', 'Что уже нашлось по билетам?'])
+      expect(readCommand(s)).toEqual({ kind: 'status', about: s })
+  })
+  it('leaves questions and new requests alone', () => {
+    for (const s of ['Как там погода в Казани?', 'Сколько воды нужно человеку в день?', 'Найди билеты Москва — Казань. Как там с ценами?', 'How is a tourniquet put on?', 'Как идёт поиск работы? Найди вакансии в Перми', 'how is the search for water done in a desert, for 2 hours'])
+      expect(asksProgress(s)).toBe(false)
+  })
+  it('picks the job the question names', () => {
+    const runs = [{ text: 'Найди билеты на поезд из Москвы в Казань на эту пятницу' }, { text: 'Найди клиентов для моего маникюрного салона в Перми' }]
+    expect(jobsAbout(runs, 'Как там поиск билетов?')).toEqual([runs[0]])
+    expect(jobsAbout(runs, 'Сколько клиентов нашлось?')).toEqual([runs[1]])
+    expect(jobsAbout(runs, 'Как там поиск? Сколько нашлось?')).toEqual(runs)
+    expect(jobsAbout(runs, undefined)).toEqual(runs)
+  })
+  it('counts the time left; a paused job keeps what it had', () => {
+    const now = 10_000_000
+    expect(minutesLeft({ status: 'running', deadline: now + 12 * 60_000 }, now)).toBe(12)
+    expect(minutesLeft({ status: 'paused', deadline: now + 5 * 60_000, pausedAt: now - 10 * 60_000 }, now)).toBe(15)
+    expect(minutesLeft({ status: 'done', deadline: now + 60_000 }, now)).toBeUndefined()
+    expect(leftText(15, true)).toBe('осталось ~15 мин')
+    expect(leftText(150, false)).toBe('about 2.5 h left')
   })
 })
