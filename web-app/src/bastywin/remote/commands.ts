@@ -191,6 +191,19 @@ export const say = {
 /** Messages to leads that go to the phone, the best leads first; the rest are in the app's card. */
 export const PHONE_DRAFTS = 3
 
+/** A lead the writer could not write to, in one line for the phone (sales/writer.ts skipped: the reason in English). */
+export function skippedText(d: Pick<Draft, 'leadName' | 'problems'>, ru: boolean): string {
+  const why = (d.problems ?? []).join(' ')
+  const reason = /invents names/i.test(why)
+    ? ru ? 'в тексте оказались выдуманные имена' : 'the text had made-up names'
+    : /another language/i.test(why)
+      ? ru ? 'текст вышел не на том языке' : 'the text came out in another language'
+      : /could not write/i.test(why)
+        ? ru ? 'модель не ответила' : 'the model did not answer'
+        : ru ? 'текст не прошёл проверку' : 'the text did not pass the check'
+  return ru ? `Для «${shortName(d.leadName)}» сообщение не получилось: ${reason}.` : `No message for "${shortName(d.leadName)}": ${reason}.`
+}
+
 /** «сообщение», «сообщения», «сообщений» for a number. */
 function messagesRu(n: number): string {
   const d = n % 10

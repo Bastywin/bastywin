@@ -471,10 +471,13 @@ async function writePost(deps: Pick<WriterDeps, 'llm' | 'now'>, job: DraftJob, p
       problems = left
     }
   }
-  if (!best.body || inventedNames(`${best.title}\n${best.body}`, `${sender}\n${lead.name}\n${lead.location ?? ''}`).length) return undefined
+  // not kept, with the reason (12-30 phone run 9: «напиши первому» got an empty message, the reason nowhere)
+  if (!best.body) return skipped(job, lead, deps.now(), 'skipped: no text')
+  const names = inventedNames(`${best.title}\n${best.body}`, `${sender}\n${lead.name}\n${lead.location ?? ''}`)
+  if (names.length) return skipped(job, lead, deps.now(), `skipped: invents names (${names.join(', ')})`)
   // what the members read: said once, and never in a language the sender does not write
   best = { ...best, body: tidyPost(best.body, earlier) }
-  if (otherTongue(best.body, sender)) return undefined
+  if (otherTongue(best.body, sender)) return skipped(job, lead, deps.now(), 'skipped: written in another language than the sender\'s')
   // who the sender is and how to reach them in the language the post came out in (12-30 phone run 8: a Russian tip
   // ended «Message me directly or call [phone].»)
   const ru = /^(?:Russian|Ukrainian)$/.test(languageOf(best.body, '', language))
@@ -521,19 +524,22 @@ export class DraftRunner {
       const run = await this.deps.run(job.runId)
       const drafts = await this.deps.store.drafts(job.id)
       const done = new Set(drafts.map((d) => d.leadKey))
+      // a lead that could not be written to is not one of the messages asked for: «напиши первому» goes on to the next
+      // (12-30 phone run 9: the first group's post was not kept, and the job ended with no message at all)
+      const written = drafts.filter((d) => d.body.trim()).length
       // the posts already written, so the next group gets another tip (it12 12-27)
       const earlier = drafts.filter((d) => d.channel === 'post' && d.body).map((d) => d.body)
-      const all = leadsToWrite(await this.deps.leads(job.runId), job.settings)
+      const all = leadsToWrite(await this.deps.leads(job.runId), { ...job.settings, count: 0 })
       const target = job.settings.count > 0 ? Math.min(job.settings.count, all.length) : all.length
       const next = all.find((l) => !done.has(l.key))
-      if (!next || done.size >= (job.settings.count || Infinity)) {
+      if (!next || written >= (job.settings.count || Infinity)) {
         const searching = run && (run.status === 'running' || run.status === 'profiling' || run.status === 'review')
-        if (searching && (job.settings.count === 0 || done.size < job.settings.count)) {
+        if (searching && (job.settings.count === 0 || written < job.settings.count)) {
           if (job.status !== 'waiting') await this.deps.store.putJob({ ...job, status: 'waiting' })
           await this.deps.sleep(20_000, signal)
           continue
         }
-        await this.deps.store.putJob({ ...job, status: 'done', written: done.size })
+        await this.deps.store.putJob({ ...job, status: 'done', written })
         return this.deps.store.getJob(this.jobId)
       }
       if (job.status !== 'writing') await this.deps.store.putJob({ ...job, status: 'writing' })
@@ -546,13 +552,14 @@ export class DraftRunner {
         await this.deps.store.putDraft({ ...skipped(job, next, this.deps.now()), problems: [`could not write: ${String(e).slice(0, 160)}`] })
       }
       const fresh = (await this.deps.store.getJob(this.jobId)) ?? job
-      await this.deps.store.putJob({ ...fresh, written: Math.min(target, done.size + 1) })
+      const now = (await this.deps.store.drafts(job.id)).filter((d) => d.body.trim()).length
+      await this.deps.store.putJob({ ...fresh, written: Math.min(target, now) })
     }
   }
 }
 
 /** A lead the writer could not write to keeps a marker, so the job moves on instead of trying it forever. */
-function skipped(job: DraftJob, lead: Lead, now: number): Draft {
+function skipped(job: DraftJob, lead: Lead, now: number, why = 'skipped'): Draft {
   return {
     id: `${job.id}|${lead.key}`,
     jobId: job.id,
@@ -568,6 +575,6 @@ function skipped(job: DraftJob, lead: Lead, now: number): Draft {
     source: lead.url,
     language: '',
     createdAt: now,
-    problems: ['skipped'],
+    problems: [why],
   }
 }

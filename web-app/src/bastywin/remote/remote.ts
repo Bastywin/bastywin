@@ -41,7 +41,7 @@ import {
   type PollResult,
 } from './bastyonScripts'
 import { FORTA_URL, fortaPollScript, fortaSendScript, fortaTypingScript } from './fortaScripts'
-import { PHONE_DRAFTS, draftText, durationOf, isRu, jobsAbout, leftText, minutesLeft, readCommand, say, shortText, type RemoteCommand } from './commands'
+import { PHONE_DRAFTS, draftText, durationOf, isRu, jobsAbout, leftText, minutesLeft, readCommand, say, shortText, skippedText, type RemoteCommand } from './commands'
 
 const KEY = 'bw-remote'
 const POLL_MS = 12_000
@@ -500,23 +500,30 @@ async function reportDrafts(r: RemoteRun): Promise<boolean> {
     return true
   }
   const drafts = await draftStore.drafts(r.runId).catch(() => [] as Draft[])
+  // `sent`: how many of the job's drafts were looked at; a lead not written to is said in one line, never sent as an
+  // empty message (12-30 phone run 9: «Сообщение для «Подслушано Пермь»:» with nothing under it)
   const sent = r.sent ?? 0
-  const fresh = drafts.slice(sent, PHONE_DRAFTS)
+  const written = (d: Draft) => Boolean(d.body.trim())
+  let shown = drafts.slice(0, sent).filter(written).length
+  let i = sent
   const threadId = loadRemote().threadId
-  for (const d of fresh) {
-    const text = draftText(d, job.signature, r.ru)
+  for (; i < drafts.length && shown < PHONE_DRAFTS; i++) {
+    const d = drafts[i]
+    const text = written(d) ? draftText(d, job.signature, r.ru) : skippedText(d, r.ru)
+    if (written(d)) shown++
     // in the conversation too: "make the second one shorter" has it
     if (threadId && useThreads.getState().threads[threadId]) useMessages.getState().addMessage(newAssistantThreadContent(threadId, text))
     await send(text)
   }
-  r.sent = sent + fresh.length
+  const looked = i > sent
+  r.sent = i
   const ended = ['done', 'stopped', 'failed'].includes(job.status)
-  if (!ended) return fresh.length > 0
+  if (!ended) return looked
   r.reported = true
   const ru = r.ru
-  const total = drafts.length
+  const total = drafts.filter(written).length
   if (!total) await send(ru ? `Сообщения не написаны${job.note ? `: ${job.note}` : '.'}` : `No messages were written${job.note ? `: ${job.note}` : '.'}`)
-  else if (total > r.sent)
+  else if (total > shown)
     await send(ru ? `Всего написано сообщений: ${total}. Остальные — в приложении, в чате «${serviceTitle(loadRemote().service)}». Сам я ничего не отправляю.` : `${total} messages written in all. The rest are in the app, in the "${serviceTitle(loadRemote().service)}" chat. I never send anything myself.`)
   return true
 }

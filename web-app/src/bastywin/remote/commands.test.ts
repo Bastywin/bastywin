@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { durationOf, readCommand, say, PHONE_DRAFTS, draftText, asksProgress, jobsAbout, minutesLeft, leftText } from './commands'
+import { durationOf, readCommand, say, PHONE_DRAFTS, draftText, asksProgress, jobsAbout, minutesLeft, leftText, skippedText } from './commands'
 
 describe('remote commands: the time a message asks for', () => {
   it.each([
@@ -97,6 +97,10 @@ describe('messages to leads on the phone', () => {
     expect(t).toContain('Прочитайте перед отправкой: проверка нашла недочёты')
     // an e-mail keeps its subject
     expect(draftText({ leadName: 'Ноготок', to: 'a@b.ru', subject: 'Партнёрство', body: 'Добрый день.', problems: [], channel: 'email' }, '', true)).toContain('Тема: Партнёрство')
+  })
+  it('a lead not written to is said in one line, with the reason (12-30 phone run 9)', () => {
+    expect(skippedText({ leadName: 'Подслушано Пермь | ВКонтакте', problems: ['skipped: invents names (Ольга)'] }, true)).toBe('Для «Подслушано Пермь» сообщение не получилось: в тексте оказались выдуманные имена.')
+    expect(skippedText({ leadName: 'Leeds mums', problems: ['skipped'] }, false)).toBe('No message for "Leeds mums": the text did not pass the check.')
   })
   it('tells the phone where the messages go, without the app card', () => {
     expect(say.draftsStarted(PHONE_DRAFTS, true)).toMatch(/Первые 3 пришлю сюда/)

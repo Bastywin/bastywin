@@ -187,6 +187,26 @@ describe('a group gets a post to its members (it7 12-25: the chat\'s drafts repl
   })
 })
 
+describe('«напиши первому»: a lead that cannot be written to is not the one message asked for (12-30 phone run 9)', () => {
+  it('records why, and writes to the next lead', async () => {
+    const store = new MemoryDraftStore()
+    const card = { description: 'Маникюрный салон в Мотовилихе, Пермь: маникюр, покрытие гель-лаком' }
+    const job: DraftJob = { id: 'j3', threadId: 't', runId: 'r1', createdAt: 0, status: 'writing', card, settings: { channel: 'auto', count: 1, kinds: [] }, signature: '', written: 0 }
+    await store.putJob(job)
+    const first = lead({ key: 'g1', kind: 'group', fit: 80, name: 'Подслушано Пермь', url: 'https://vk.com/overheardperm59', contacts: [], people: [], what: 'новости Перми', excerpt: 'Пермь новости' })
+    const second = lead({ key: 'g2', kind: 'group', fit: 70, name: 'Мамы Перми', url: 'https://t.me/mama_permi', contacts: [], people: [], what: 'чат мам Перми', excerpt: 'Пермь мамы' })
+    const llm = async (p: Prompt) =>
+      p.user.includes('Подслушано')
+        ? { title: '', body: '' }
+        : { title: 'Как сохранить маникюр дольше', body: 'Чтобы покрытие гель-лаком держалось дольше, мойте посуду в перчатках и не используйте ногти как инструмент. Наносите масло для кутикулы каждый вечер: кожа вокруг ногтей не сохнет, и маникюр выглядит аккуратно до следующего визита.' }
+    await new DraftRunner({ llm, store, run: async () => ({ id: 'r1', status: 'done' }) as Run, leads: async () => [first, second], now: () => 5, sleep: async () => undefined }, 'j3').loop(new AbortController().signal)
+    const drafts = await store.drafts('j3')
+    expect(drafts.map((d) => [d.leadKey, Boolean(d.body)])).toEqual([['g1', false], ['g2', true]])
+    expect(drafts[0].problems).toEqual(['skipped: no text'])
+    expect(await store.getJob('j3')).toMatchObject({ status: 'done', written: 1 })
+  })
+})
+
 describe('a person not on a thread, a business written to as if it wrote (it7 12-25)', () => {
   it('writes to a person by their own contact unless they asked in a thread', () => {
     expect(channelFor(lead({ kind: 'person', url: 'https://www.citystroy-kazan.ru/', contacts: [{ type: 'phone', value: '+78432537424', source: '', confidence: 'page' }] }))).toBe('message')
