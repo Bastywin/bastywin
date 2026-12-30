@@ -119,7 +119,8 @@ export function shownUrl(url: string): string {
 }
 
 const SET_WORDS = /комплект|набор|(?<!\d)[2-9]\s*(?:шт|штук|pcs|pieces|tyres|tires)|set of|(?<![\p{L}])пар[аы]?(?![\p{L}])|\bpair\b|\b[2-9]\s*x\b/iu
-const BARE = /^(?:yes|no|true|false|unknown|n\/a|none|found|да|нет|неизвестно|не указано|не указан[аоы]?|найден[оа]?|-|—)$/i
+// and a value of digits and dashes only that says nothing (it15 12-30 ru-used-phone: «контакт: 6-1» shown as «6-1»)
+const BARE = /^(?:yes|no|true|false|unknown|n\/a|none|found|да|нет|неизвестно|не указано|не указан[аоы]?|найден[оа]?|-|—|\d{1,2}\s*[-–/]\s*\d{1,2})$/i
 
 /**
  * A note of several sentences keeps the ones that tell the reader something: "Состояние неизвестно. Доступность

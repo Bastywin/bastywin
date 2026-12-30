@@ -1142,8 +1142,10 @@ function nameRe(name: string): RegExp {
  */
 export function pickupNear(description: string, areas: string[]): Near | undefined {
   if (!USED_ASK.test(description) || /доставк|доставят|почт|delivery|deliver|shipping|shipped|posted/i.test(description) || !areas[0]) return undefined
-  const n = requestNear(`in ${areas[0].split(',')[0].trim()}`)
-  return n && placed(n) ? n : undefined
+  const town = areas[0].split(',')[0].trim()
+  const n = requestNear(`in ${town}`)
+  // said in the request's language (it15 12-30 ru-used-phone: «не подтверждено: in Москва»)
+  return n && placed(n) ? (/[А-Яа-яЁё]/.test(description) ? { ...n, cond: `${town}, самовывоз` } : n) : undefined
 }
 
 /** A metro area's city named in a text; a ", XX" part of the name is its state, to be written too ("Aurora, CO"). */

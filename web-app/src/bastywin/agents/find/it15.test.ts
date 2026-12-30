@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { listLink } from './digest'
+import { listLink, offerDigest } from './digest'
+import type { Profile } from '../leads/types'
 import { limitEchoed } from './conditions'
 import type { Lead } from '../leads/types'
 
@@ -60,5 +61,16 @@ describe('it15 en-used-rav4: a price that is the asked limit and nowhere on the 
     expect(limitEchoed('$22,000', limit, 'Land Cruiser $122,000')).toBe(true)
     expect(limitEchoed('$22,000', undefined, '')).toBe(false)
     expect(limitEchoed('7 000 ₽', { max: 7000, cur: 'rub' }, 'Велосипед Stels, 7000 руб.')).toBe(false)
+  })
+})
+
+describe('it15 ru-used-phone: a fact of digits and a dash says nothing', () => {
+  it('«контакт: 6-1» is not shown', () => {
+    const p = { must: ['iPhone 13'], resultKind: 'offer' } as unknown as Profile
+    const l = { ...lead('iPhone 13 128 gb', '20000 ₽', 'https://stok.io/apple/ru/moscow/iphone/13/2021/128gb/123456789'), facts: [{ label: 'цена', value: '20000 ₽' }, { label: 'контакт', value: '6-1' }, { label: 'состояние', value: 'отличное' }], meets: ['iPhone 13'] }
+    const text = offerDigest(p, [l], { ru: true, good: 50, queries: 1, pages: 1 })
+    expect(text).toContain('iPhone 13 128 gb')
+    expect(text).not.toContain('6-1')
+    expect(text).toContain('отличное')
   })
 })

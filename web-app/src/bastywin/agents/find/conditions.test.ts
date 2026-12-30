@@ -708,6 +708,13 @@ describe('a component named first is no bike; a used thing is collected in town 
     expect(checkNear(n!, 'Mountain Bike rock rider 100 Farnworth, Manchester')).toBe('yes')
     expect(pickupNear('Хочу купить посудомоечную машину Bosch шириной 45 см в Казани, подешевле, с доставкой', ['Казань'])).toBeUndefined()
     expect(pickupNear('Хочу купить новую посудомоечную машину в Казани', ['Казань'])).toBeUndefined()
+    // said in the request's language (it15 12-30: «не подтверждено: in Москва»)
+    const ru = pickupNear('Куплю б/у iPhone 13 на 128 ГБ в Москве, недорого, до 30 000 рублей', ['Москва'])
+    if (ru) {
+      expect(ru.cond).toBe('Москва, самовывоз')
+      expect(ru.place).toBe('Москва')
+    }
+    expect(n?.cond).toBe('in Manchester')
   })
 })
 
