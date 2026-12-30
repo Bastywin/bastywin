@@ -344,16 +344,19 @@ async function converse(said: string, ru: boolean) {
     // a client search from this chat: "write to the first one found" goes to its leads (router.ts writesToLeads)
     const leadsFound = loadRemote().runs.some((r) => r.kind === 'leads')
     const route = await chooseRoute(lines, previous, model, earlier, leadsFound)
-    const turn = await respond(route, lines, threadId, model, await jobsState(), earlier, previous)
+    const previousSearch = [...loadRemote().runs].reverse().find((r) => r.kind === 'search')?.text
+    const turn = await respond(route, lines, threadId, model, await jobsState(), earlier, previous, previousSearch)
     const reply = newAssistantThreadContent(threadId, turn.text)
     useMessages.getState().addMessage({ ...reply, metadata: { ...(reply.metadata ?? {}), bastywinRemoteRoute: route } })
-    const runs = turn.runs.map((r) => ({ runId: r.id, text: said.trim().slice(0, 200), ru, kind: r.kind }))
+    // a continued search keeps its full request: «статус» names it, and the next «то же, но…» builds on it
+    const runs = turn.runs.map((r) => ({ runId: r.id, text: (r.kind === 'search' && turn.request ? turn.request : said).trim().slice(0, 200), ru, kind: r.kind }))
     // a search from the phone that is working now waits while the new one runs
     const working = runs.some((r) => r.kind !== 'drafts') ? await workingSearch() : undefined
     save({ route, runs: [...loadRemote().runs, ...runs].slice(-30) })
     const phone = forPhone(turn.text)
     const queue = working ? `\n\n${say.oneAtATime(shortText(working), ru)}` : ''
-    if (route === 'search') await send(say.started(said.trim().slice(0, 160), turn.hours ?? 1, ru, Boolean(durationOf(said).shorter)) + queue)
+    // a search that continues the one before is said in full, as it is searched: a wrong guess is seen at once
+    if (route === 'search') await send(say.started((turn.request ?? said).trim().slice(0, 160), turn.hours ?? 1, ru, Boolean(durationOf(said).shorter)) + queue)
     else if (runs.some((r) => r.kind === 'leads')) await send(say.leadsStarted(ru) + queue)
     // the app's reply points at its card, which a phone does not have
     else if (runs.some((r) => r.kind === 'drafts')) {

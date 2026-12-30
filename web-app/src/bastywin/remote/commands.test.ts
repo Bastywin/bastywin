@@ -15,7 +15,7 @@ describe('remote commands: the time a message asks for', () => {
     ['найди шины 205/55 R16 на час', 1, 'найди шины 205/55 R16'],
     ['поищи 15 минут велосипед', 0.25, 'поищи велосипед'],
     // the client search from the phone (12-30): it ran a day
-    ['Найди клиентов для моего маникюрного салона в Перми в районе Мотовилиха. Ищи 15 минут.', 0.25, 'Найди клиентов для моего маникюрного салона в Перми в районе Мотовилиха. Ищи.'],
+    ['Найди клиентов для моего маникюрного салона в Перми в районе Мотовилиха. Ищи 15 минут.', 0.25, 'Найди клиентов для моего маникюрного салона в Перми в районе Мотовилиха.'],
   ])('%s', (text, hours, rest) => {
     const d = durationOf(text)
     expect(d.hours).toBe(hours)
@@ -54,6 +54,9 @@ describe('remote commands: what the message is', () => {
     // less than the shortest search: said (12-30 phone run 8: «Ищи десять минут» -> «Ищу до 15 мин»)
     expect(durationOf('Поищи ещё билеты на этот же поезд, но на субботу. Ищи десять минут.')).toMatchObject({ hours: 0.25, shorter: true })
     expect(durationOf('Ищи пятнадцать минут').shorter).toBeUndefined()
+    // no «Ищи.» left alone at the end
+    expect(durationOf('Найди билеты на поезд из Москвы в Казань на эту пятницу подешевле. Ищи 15 минут.').rest).toBe('Найди билеты на поезд из Москвы в Казань на эту пятницу подешевле.')
+    expect(durationOf('Find a used RAV4 in Denver. Search for 2 hours.').rest).toBe('Find a used RAV4 in Denver.')
     expect(say.started('поищи билеты', 0.25, true, true)).toContain('Ищу до 15 мин (короче поиск не бывает) и пришлю')
     expect(say.oneAtATime('Найди билеты на поезд', true)).toContain('«Найди билеты на поезд» подождёт и продолжится сам')
     expect(say.oneAtATime('find train tickets', false)).toContain('"find train tickets" waits and goes on by itself')

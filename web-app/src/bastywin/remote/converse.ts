@@ -17,9 +17,74 @@ import { translateTurn } from '../translate/runtime'
 import { TRANSLATE_ID } from '../translate/specialist'
 import type { Specialist } from '../types'
 import { durationOf } from './commands'
+import type { Prompt } from '../agents/leads/prompts'
 import { recallBlock } from './memory'
 import { cheapestCaveat, cheapestHint } from './results'
 import { cardIds, decideRoute, recentLines, type ChatLine, type Route, type SpecRoute } from './router'
+
+/**
+ * A search that points back at the one before: «на этот же поезд», «такие же», "the same", "again". 12-30 real-app phone
+ * run 8: «Поищи ещё билеты на этот же поезд, но на субботу» after «…билеты на поезд из Москвы в Казань на эту
+ * пятницу…» found a Сапсан (Moscow–St Petersburg): the earlier request is left out of a new task on purpose, and the
+ * route the task's code reads is the request's own.
+ */
+export const REFERS_BACK =
+  /(?<![\p{L}])(?:(?:этот|эту|это|этого|эти|этих|тот|ту|то|того|те|тех|такой|такую|такое|такие|таких)\s+же|ещё раз|еще раз|снова|опять|повтори\p{L}*|туда же|again|the same|same (?:train|flight|bus|route|trip|thing|one|search)|that (?:train|flight|bus|route) again)(?![\p{L}])/iu
+
+/** The local model's prompt: a follow-up search written as one full request, from the search before it. */
+export function followUpPrompt(previous: string, next: string): Prompt {
+  return {
+    system: [
+      'The person asked their assistant for a new web search that continues their previous search. Write the new search as one full request that can be understood alone.',
+      'Take from the new request what it changes (a day, a date, a price, a place, the way back). Take everything else from the previous one, word for word: what to find, used or new, from where to where, which train, flight, model or size.',
+      // the first probe: "search again, maybe there are new ones" after "find a used RAV4…" became "find a new RAV4"
+      '"New ones", «новые», «появились» mean new results of the same search, never a new item instead of a used one.',
+      'Examples: before «Найди автобус из Тулы в Москву на завтра, подешевле», the new «а на послезавтра то же самое» is «Найди автобус из Тулы в Москву на послезавтра, подешевле». Before "find a 2-bedroom flat to rent in Leeds under £900", the new "search again, in York this time" is "find a 2-bedroom flat to rent in York under £900".',
+      'Keep the language of the new request. Leave out how long to search. Answer only with JSON: {"request": "the new search as a full request"}.',
+    ].join('\n'),
+    user: `PREVIOUS SEARCH:\n${previous.trim().slice(0, 400)}\n\nNEW SEARCH:\n${next.trim().slice(0, 400)}`,
+    schema: { type: 'object', properties: { request: { type: 'string', maxLength: 300 } }, required: ['request'] },
+    maxTokens: 120,
+    temperature: 0,
+  }
+}
+
+const REPEAT = /(?<![\p{L}])(?:снова|опять|ещё раз|еще раз|повтори\p{L}*|again)(?![\p{L}])/iu
+// what a repeat may change: a day or a month, a number, a direction, a place or a name (a capital past the first word)
+const CHANGE =
+  /\d|(?<![\p{L}])(?:понедельник|вторник|сред[уа]|четверг|пятниц\p{L}*|суббот\p{L}*|воскресень\p{L}*|завтра|послезавтра|январ\p{L}*|феврал\p{L}*|март\p{L}*|апрел\p{L}*|ма[йя]|июн\p{L}*|июл\p{L}*|август\p{L}*|сентябр\p{L}*|октябр\p{L}*|ноябр\p{L}*|декабр\p{L}*|обратно|назад|дешевле|дороже|monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|january|february|march|april|may|june|july|august|september|october|november|december|back|return|cheaper)(?![\p{L}])/iu
+
+/**
+ * The search again, nothing changed («снова поищи, может появились новые», "search again, maybe there are new ones"):
+ * the previous request as it was. The local model, asked, wrote "find a new RAV4" for "a used RAV4" and added «новые»
+ * to a flat search (12-30 probe).
+ */
+export function plainRepeat(next: string): boolean {
+  const t = durationOf(next).rest
+  return REPEAT.test(t) && !CHANGE.test(t) && !/\s\p{Lu}/u.test(t.replace(/^\s*\S+/, ''))
+}
+
+// a used thing stays a used thing
+const USED = /(?<![\p{L}])(?:used|second-?hand|б\/у|бу|подержанн\p{L}*)(?![\p{L}])/iu
+
+/** The full request from the model's answer: '' when there is none, when it keeps nothing of the previous search, or drops "used". */
+export function followUpOf(answer: unknown, previous: string): string {
+  const r = typeof answer === 'object' && answer ? (answer as { request?: unknown }).request : undefined
+  if (typeof r !== 'string') return ''
+  const full = durationOf(r.replace(/\s+/g, ' ').trim()).rest
+  if (USED.test(previous) && !USED.test(full)) return ''
+  const stems = (x: string) => new Set((x.toLowerCase().match(/[\p{L}\d]{4,}/gu) ?? []).map((w) => w.slice(0, 5)))
+  const before = stems(previous)
+  return full.length >= 8 && full.length <= 300 && [...stems(full)].filter((w) => before.has(w)).length >= 2 ? full : ''
+}
+
+/** A follow-up search as one full request ('' when it is none or cannot be written): the previous as it was, or rewritten. */
+export async function fullSearch(previous: string | undefined, next: string, ask: (p: Prompt) => Promise<unknown>): Promise<string> {
+  if (!previous?.trim() || !REFERS_BACK.test(next)) return ''
+  const before = durationOf(previous).rest
+  if (plainRepeat(next)) return before
+  return followUpOf(await ask(followUpPrompt(before, durationOf(next).rest)).catch(() => undefined), before)
+}
 
 /** Specialists with an installed library the router may pick (Sales and Translation have routes of their own). */
 export function specRoutes(): SpecRoute[] {
@@ -140,6 +205,8 @@ export type Turn = {
   runs: Array<{ id: string; kind: 'search' | 'leads' | 'drafts' }>
   /** A search: how long it runs. */
   hours?: number
+  /** A search that continues the one before: the request written in full, as it is searched. */
+  request?: string
 }
 
 /**
@@ -157,17 +224,29 @@ export function withJobs(system: string, jobs?: string): string {
  * `previousRoute`: who answered the message before; a library follow-up ("а если нет огня?") is looked up with the
  * question before it only when that went to the same specialist.
  */
-export async function respond(route: Route, lines: ChatLine[], threadId: string, model?: string, jobs?: string, earlier: ChatLine[] = [], previousRoute?: Route): Promise<Turn> {
+export async function respond(
+  route: Route,
+  lines: ChatLine[],
+  threadId: string,
+  model?: string,
+  jobs?: string,
+  earlier: ChatLine[] = [],
+  previousRoute?: Route,
+  /** The last search started from this chat, for «на этот же поезд, но на субботу» (fullSearch). */
+  previousSearch?: string
+): Promise<Turn> {
   const last = [...lines].reverse().find((l) => l.role === 'user')?.text ?? ''
   const ru = lang(last) === 'ru'
   if (route === 'search') {
     const d = durationOf(last)
-    const task: TaskRequest = { text: d.rest, hours: d.hours ?? TASK_DEFAULT_HOURS, stopAt: TASK_DEFAULT_STOP_AT }
+    // «на этот же поезд, но на субботу»: the request in full, from the search before it
+    const full = await fullSearch(previousSearch, last, (p) => askModel(p, model))
+    const task: TaskRequest = { text: full || d.rest, hours: d.hours ?? TASK_DEFAULT_HOURS, stopAt: TASK_DEFAULT_STOP_AT }
     // the recalled turns too: "search again, cheaper" an hour later still knows what and where
     const recalled = earlier.filter((l) => l.role === 'user').map((l) => l.text.replace(/\s+/g, ' ').trim())
     const context = [...recalled, taskContext(lines)].filter(Boolean).join('\n').slice(-1500)
     const run = await addTask({ ...task, context: context || undefined }, { threadId, model })
-    return { text: `${taskReply(task)}\n\n\`\`\`bastywin-leads\n${run.id}\n\`\`\``, runs: [{ id: run.id, kind: 'search' }], hours: task.hours }
+    return { text: `${taskReply(task)}\n\n\`\`\`bastywin-leads\n${run.id}\n\`\`\``, runs: [{ id: run.id, kind: 'search' }], hours: task.hours, ...(full ? { request: full } : {}) }
   }
   if (route === 'leads') {
     const reply = await salesTurn(threadId, lines, model)

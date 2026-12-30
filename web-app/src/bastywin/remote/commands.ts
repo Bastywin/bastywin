@@ -74,6 +74,8 @@ export function durationOf(text: string): { hours?: number; rest: string; shorte
     .replace(/\s+([.,!?;:])/g, '$1')
     .replace(/\s{2,}/g, ' ')
     .replace(/^[\s,.;:]+|[\s,;:]+$/g, '')
+    // the verb the time went with, left alone at the end: «…подешевле. Ищи.» (12-30 phone run 8)
+    .replace(/(^|[.!?])\s*(?:ищи(?:те)?|поищи(?:те)?|search|look)\s*[.!?]?\s*$/iu, '$1')
     .trim()
   return { hours: Math.min(24, Math.max(0.25, h)), rest: rest || text.trim(), ...(h < 0.25 ? { shorter: true } : {}) }
 }

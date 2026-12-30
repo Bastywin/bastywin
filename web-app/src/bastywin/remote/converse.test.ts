@@ -186,3 +186,39 @@ describe('an answer says each thing once', () => {
     expect(plain.text).toBe('1. Press hard on the wound with a clean cloth.\n2. Call 112.')
   })
 })
+
+describe('a search that continues the one before is searched in full (12-30 phone run 8: «на этот же поезд» found a Сапсан)', () => {
+  it('knows a request that points back, and a plain "again" with nothing changed', async () => {
+    const { REFERS_BACK, plainRepeat } = await import('./converse')
+    for (const t of ['Поищи ещё билеты на этот же поезд, но на субботу', 'а теперь такие же в Омске', 'now find me the same in Manchester', 'снова поищи, может появились новые', 'search again, maybe there are new ones']) expect(REFERS_BACK.test(t)).toBe(true)
+    for (const t of ['Найди билеты на поезд из Москвы в Казань на эту пятницу', 'find a used RAV4 near Denver', 'Какой из них самый дешёвый?']) expect(REFERS_BACK.test(t)).toBe(false)
+    expect(plainRepeat('снова поищи, может появились новые')).toBe(true)
+    expect(plainRepeat('search again, maybe there are new ones')).toBe(true)
+    expect(plainRepeat('search again, in York this time')).toBe(false)
+    expect(plainRepeat('снова поищи, но на субботу')).toBe(false)
+    expect(plainRepeat('ещё раз, до 20 000 рублей')).toBe(false)
+  })
+
+  it('the previous request as it was for a plain repeat; the model writes the rest, and a rewrite that drops "used" is not taken', async () => {
+    const { fullSearch } = await import('./converse')
+    const ask = vi.fn(async () => ({ request: 'Найди билеты на поезд из Москвы в Казань на субботу подешевле.' }))
+    expect(await fullSearch('Найди билеты на поезд из Москвы в Казань на эту пятницу подешевле. Ищи 15 минут.', 'Поищи ещё билеты на этот же поезд, но на субботу. Ищи десять минут.', ask)).toBe('Найди билеты на поезд из Москвы в Казань на субботу подешевле.')
+    expect((ask.mock.calls[0] as unknown[])[0]).toMatchObject({ user: expect.stringContaining('PREVIOUS SEARCH:\nНайди билеты на поезд из Москвы в Казань на эту пятницу подешевле.\n\nNEW SEARCH:\nПоищи ещё билеты на этот же поезд, но на субботу.') })
+    ask.mockClear()
+    expect(await fullSearch('find a used RAV4 near Denver under 22000', 'search again, maybe there are new ones', ask)).toBe('find a used RAV4 near Denver under 22000')
+    expect(ask).not.toHaveBeenCalled()
+    expect(await fullSearch('find a used RAV4 near Denver under 22000', 'the same but in Boulder', async () => ({ request: 'find a new RAV4 near Boulder under 22000' }))).toBe('')
+    // nothing to build on, or a new request
+    expect(await fullSearch(undefined, 'Поищи ещё на этот же поезд', ask)).toBe('')
+    expect(await fullSearch('find a used RAV4 near Denver', 'find a math tutor in Leeds', ask)).toBe('')
+  })
+
+  it('the task gets the full request, and the turn says it', async () => {
+    addTask.mockReset()
+    addTask.mockResolvedValue({ id: 'run9' })
+    askModel.mockResolvedValueOnce({ request: 'Найди билеты на поезд из Москвы в Казань на субботу подешевле.' })
+    const t = await respond('search', [{ role: 'user', text: 'Поищи ещё билеты на этот же поезд, но на субботу. Ищи десять минут.' }], 't1', undefined, undefined, [], 'chat', 'Найди билеты на поезд из Москвы в Казань на эту пятницу подешевле. Ищи 15 минут.')
+    expect(addTask.mock.calls[0][0]).toMatchObject({ text: 'Найди билеты на поезд из Москвы в Казань на субботу подешевле.', hours: 0.25 })
+    expect(t.request).toBe('Найди билеты на поезд из Москвы в Казань на субботу подешевле.')
+  })
+})
