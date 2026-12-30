@@ -150,7 +150,7 @@ export async function respond(route: Route, lines: ChatLine[], threadId: string,
     const id = route.slice(5)
     const users = lines.filter((l) => l.role === 'user')
     const before = previousRoute === route && users.length > 1 ? users[users.length - 2].text : ''
-    const reference = await packContext([id], last, threadId, before).catch(() => undefined)
+    const reference = await packContext([id], last, threadId, before, (p) => askModel(p, model)).catch(() => undefined)
     return { text: await chatAnswer(withJobs(specSystem(specialistById(id), ru), jobs), lines, model, reference, earlier), runs: [] }
   }
   // "which of them is the cheapest?": the lowest price in the results, read by code (results.ts)

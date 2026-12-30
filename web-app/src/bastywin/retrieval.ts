@@ -8,6 +8,10 @@ import { answerLanguageLine } from './answerLang'
 import { webSearchActive } from './online'
 import { specialistById, useBastywin } from './store'
 import { passageBody } from './sales/examples'
+import type { Prompt } from './agents/leads/prompts'
+
+/** Asks the local model for JSON (agents/leads/runtime askModel); passed in, so this file stays free of the engine. */
+export type PassageJudge = (p: Prompt) => Promise<unknown>
 
 /**
  * A writing example or a short craft guide of the Sales library (bastywin-packs-src make_sales_examples.py): its
@@ -46,8 +50,44 @@ export function specialistIdsOfMeta(metadata: unknown): string[] {
  * budget (the best ones win), so a small model does not get three times as much to read. Works with every model
  * (no tool calling needed). Returns undefined when no chosen specialist has a library, or nothing relevant is found.
  */
-export async function specialistContext(threadId: string | undefined, question: string): Promise<string | undefined> {
-  return packContext(specialistIdsOfThread(threadId), question, threadId)
+export async function specialistContext(threadId: string | undefined, question: string, judge?: PassageJudge): Promise<string | undefined> {
+  return packContext(specialistIdsOfThread(threadId), question, threadId, undefined, judge)
+}
+
+/**
+ * The check of the passages found before the answer: which of them help with the person's situation. The library is
+ * searched by meaning, and a passage that shares the question's words but is about another situation scores as well
+ * as the right one (12-30 real-app phone test: "I cut my hand with a knife, it bleeds a lot" got a passage on
+ * hand-to-hand fighting, which the answer then named as a source). The local model reads the titles and openings.
+ */
+export function fitPrompt(question: string, passages: string[]): Prompt {
+  const list = passages.map((t, i) => {
+    const b = passageBlock(t)
+    return `[${i + 1}] ${b.length > 600 ? `${b.slice(0, 600)} …` : b}`
+  })
+  return {
+    system: [
+      'You check passages found in an offline library before an assistant answers a question with them.',
+      `Keep a passage only if it helps with the person's own situation as the question describes it. A passage about another situation (another danger, task, activity or place) does not help, even when it shares words with the question: for "how do I make river water safe to drink?", a passage on fishing in rivers does not help; one on boiling, filtering or disinfecting water does.`,
+      'Answer only with JSON: {"helpful": [the numbers of the passages that help]}, or {"helpful": []} when none does.',
+    ].join('\n'),
+    user: `QUESTION:\n${question.trim()}\n\nPASSAGES:\n${list.join('\n\n')}`,
+    schema: {
+      type: 'object',
+      properties: { helpful: { type: 'array', maxItems: passages.length, items: { type: 'integer', minimum: 1, maximum: passages.length } } },
+      required: ['helpful'],
+    },
+    maxTokens: 40,
+    temperature: 0,
+  }
+}
+
+/** The passages the check kept; all of them when its answer is not a list of their numbers. */
+export function fitting<T>(hits: T[], answer: unknown): T[] {
+  const list = typeof answer === 'object' && answer ? (answer as { helpful?: unknown }).helpful : undefined
+  if (!Array.isArray(list)) return hits
+  const keep = new Set(list.map((n) => Number(n)).filter((n) => Number.isInteger(n) && n >= 1 && n <= hits.length))
+  return hits.filter((_, i) => keep.has(i + 1))
 }
 
 /** The reference block from the libraries of these specialists (those with an installed pack) for a question. */
@@ -56,12 +96,20 @@ export async function specialistContext(threadId: string | undefined, question: 
  * topics: it passes one only when the previous message went to the same specialist); '' for none. Undefined: the
  * chat's own previous question.
  */
-export async function packContext(ids: string[], question: string, threadId?: string, previous?: string): Promise<string | undefined> {
+export async function packContext(
+  ids: string[],
+  question: string,
+  threadId?: string,
+  previous?: string,
+  /** The local model, to keep only the passages that fit the situation (fitPrompt); without it all are kept. */
+  judge?: PassageJudge
+): Promise<string | undefined> {
   const withPacks = ids.filter((id) => useBastywin.getState().installed[id])
   if (!withPacks.length || !question.trim()) return undefined
+  const asked = searchText(threadId, question, previous)
   let vectors: number[][]
   try {
-    vectors = await embedTexts([searchText(threadId, question, previous).slice(0, 2000)])
+    vectors = await embedTexts([asked.slice(0, 2000)])
   } catch (e) {
     console.warn('[bastywin] embedding failed, answering without the knowledge pack', e)
     return undefined
@@ -83,7 +131,13 @@ export async function packContext(ids: string[], question: string, threadId?: st
     .map((spec, i) => (spec ? `${spec.name.en} / ${spec.name.ru}` : withPacks[i]))
     .join('", "')
   const examples = hits.filter((h) => isWritingExample(h.text))
-  const reference = hits.filter((h) => !isWritingExample(h.text))
+  let reference = hits.filter((h) => !isWritingExample(h.text))
+  if (judge && reference.length) {
+    const kept = fitting(reference, await judge(fitPrompt(asked, reference.map((h) => h.text))).catch(() => undefined))
+    if (kept.length < reference.length) console.info('[bastywin] library passages that do not fit the question left out:', reference.length - kept.length)
+    reference = kept
+  }
+  if (!reference.length && !examples.length) return undefined
   const out: string[] = []
   if (reference.length) {
     out.push(

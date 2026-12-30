@@ -13,7 +13,7 @@ vi.mock('./online', () => ({ webSearchActive: () => false }))
 vi.mock('./store', () => ({ specialistById: () => undefined, useBastywin: { getState: () => ({ installed: state.installed }) } }))
 vi.mock('./chat', () => ({ ANSWER_LENGTH: { en: 'short', ru: 'кратко' }, MORE_DETAIL: { en: 'm', ru: 'м' } }))
 
-import { isFollowUp, isWritingExample, passageBlock, searchText, sharpest, specialistContext } from './retrieval'
+import { fitPrompt, fitting, isFollowUp, isWritingExample, passageBlock, searchText, sharpest, specialistContext } from './retrieval'
 
 describe('fewer, sharper library passages', () => {
   it('keeps the best passage and close runners-up, at most three', () => {
@@ -98,5 +98,41 @@ describe('a short follow-up is looked up with the question before it', () => {
     expect(searchText(undefined, 'Как укрыться от ветра в горах ночью?', 'Как очистить воду из реки?')).toBe('Как укрыться от ветра в горах ночью?')
     expect(searchText(undefined, 'А если нет огня?', '')).toBe('А если нет огня?')
     expect(searchText(undefined, 'м', 'Как очистить воду?')).toBe('Как очистить воду?')
+  })
+})
+
+describe('passages that do not fit the situation are left out before the answer', () => {
+  const fight = '[Hand-to-hand fighting: vulnerable targets] Strike the hand holding the knife, then escape.'
+  const bleed = '[Bleeding control] Press hard on the wound with a clean cloth for 10 minutes without lifting it.'
+
+  it('asks the local model with the passages numbered, titles as "Source:" lines', () => {
+    const p = fitPrompt('Я порезал руку ножом, кровь идёт сильно', [fight, bleed])
+    expect(p.user).toContain('[1] Source: Hand-to-hand fighting: vulnerable targets')
+    expect(p.user).toContain('[2] Source: Bleeding control')
+    expect(p.schema).toBeDefined()
+  })
+
+  it('keeps the numbers it named; keeps all when its answer is not a list', () => {
+    expect(fitting([fight, bleed], { helpful: [2] })).toEqual([bleed])
+    expect(fitting([fight, bleed], { helpful: [] })).toEqual([])
+    expect(fitting([fight, bleed], { helpful: [7, '2'] })).toEqual([bleed])
+    expect(fitting([fight, bleed], undefined)).toEqual([fight, bleed])
+    expect(fitting([fight, bleed], 'no json')).toEqual([fight, bleed])
+  })
+
+  it('the block carries only the passages kept, and nothing when none fits', async () => {
+    state.threads = { t3: { metadata: { bastywin: { specialistIds: ['survival'] } } } }
+    state.installed = { survival: { collection: 'c-surv' } }
+    state.hits = [
+      { text: fight, score: 0.62, file_id: 'f' },
+      { text: bleed, score: 0.6, file_id: 'b' },
+    ]
+    const block = (await specialistContext('t3', 'Я порезал руку ножом, кровь идёт сильно', async () => ({ helpful: [2] }))) ?? ''
+    expect(block).toContain('Source: Bleeding control')
+    expect(block).not.toContain('Hand-to-hand')
+    expect(await specialistContext('t3', 'Я порезал руку ножом, кровь идёт сильно', async () => ({ helpful: [] }))).toBeUndefined()
+    // a failed check keeps them all
+    const kept = (await specialistContext('t3', 'Я порезал руку ножом', async () => { throw new Error('engine down') })) ?? ''
+    expect(kept).toContain('Hand-to-hand')
   })
 })

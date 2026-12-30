@@ -1738,7 +1738,8 @@ export class CustomChatTransport implements ChatTransport<UIMessage> {
     const targetLine = isTranslateThread(threadId)
       ? translateTargetLine(this.lastUserMessage ?? '', useGeneralSetting.getState().currentLanguage === 'ru' ? 'ru' : 'en')
       : ''
-    const libraryBlock = await specialistContext(threadId, this.lastUserMessage).catch(() => undefined)
+    // the local model keeps only the passages that fit the question's situation (retrieval.ts fitPrompt)
+    const libraryBlock = await specialistContext(threadId, this.lastUserMessage, (p) => askModel(p, modelId)).catch(() => undefined)
     // Bastywin: a website the person linked (or typed: "rioja.com") is read through Tor and goes in with their
     // message, so "write an e-mail to this business" uses what the site says
     const readingToast = `bw-reading-${threadId}`
