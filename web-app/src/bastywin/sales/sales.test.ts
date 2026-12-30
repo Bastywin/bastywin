@@ -155,12 +155,12 @@ describe('a group gets a post to its members (it7 12-25: the chat\'s drafts repl
     const llm = async (p: Prompt) => {
       prompts.push(p)
       if (!p.user.includes('YOUR FIRST VERSION')) return { title: 'Про фламинго', body: 'Вы упомянули, что волонтеры обнаружили фламинго. Я занимаюсь ремонтом одежды в Мотовилихе и могу подшить брюки. Пишите, если нужно что-то починить, с удовольствием помогу, мелкий ремонт делаем за день.' }
+      // the model writes the tip only; who the sender is comes from the card (it14 12-30)
       return {
         title: 'Как продлить жизнь брюкам',
         body:
-          'Если брюки стали длинными, не подворачивайте их: край быстро протирается. Подшить брюки или заменить молнию проще, ' +
-          'чем кажется, и вещь прослужит ещё не один сезон. Я Наталья из ателье «Иголка» в Мотовилихе: мелкий ремонт делаем за день, ' +
-          'работаем у остановки. Если нужно что-то подшить или починить, с удовольствием помогу.',
+          'Если брюки стали длинными, не подворачивайте их: край быстро протирается. Подшить брюки или заменить молнию лучше сразу, ' +
+          'пока ткань целая: так вещь прослужит ещё не один сезон. На примерку возьмите обувь, с которой будете носить брюки.',
       }
     }
     await new DraftRunner({ llm, store, run: async () => ({ id: 'r1', status: 'done' }) as Run, leads: async () => [group], now: () => 5, sleep: async () => undefined }, 'j2').loop(new AbortController().signal)
@@ -171,6 +171,7 @@ describe('a group gets a post to its members (it7 12-25: the chat\'s drafts repl
     expect(d).toMatchObject({ channel: 'post', to: 'https://t.me/podsluhano_perm', subject: 'Как продлить жизнь брюкам' })
     expect(d.body).not.toMatch(/вы упомянули|фламинго/i)
     expect(d.body).toMatch(/Пишите в личные сообщения/)
+    expect(d.body).toContain('\n\nМеня зовут Наталья, Ателье «Иголка». Ателье по ремонту одежды в Мотовилихе, Пермь: подшить брюки, заменить молнию. Мелкий ремонт делаем за день, работаем у остановки.\n\n')
     expect(d.problems).toBeUndefined()
   })
 })

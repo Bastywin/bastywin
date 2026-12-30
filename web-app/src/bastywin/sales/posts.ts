@@ -55,10 +55,12 @@ export function contactLine(sender: string, ru: boolean): string {
 
 /** The trade words of the sender's own text: its content words, places (capitalised) and the agent ask aside. */
 function tradeWords(sender: string): string[] {
+  // a capital opening a sentence is no place or name: «Английский для детей…», «Ателье по ремонту…» (it14 12-30)
+  const opening = new Set((sender.match(/(?:^|[.!?:;]\s+)([\p{L}-]{4,})/gu) ?? []).map((m) => m.replace(/^[.!?:;\s]+/u, '')))
   return [
     ...new Set(
       (sender.match(/[\p{L}-]{4,}/gu) ?? [])
-        .filter((w) => !/^[A-ZА-ЯЁ]/.test(w) || /^[A-ZА-ЯЁ]{2,}$/.test(w))
+        .filter((w) => !/^[A-ZА-ЯЁ]/.test(w) || /^[A-ZА-ЯЁ]{2,}$/.test(w) || opening.has(w))
         .map((w) => w.toLowerCase().replace(/ё/g, 'е').slice(0, 5))
         .filter((w) => !TRADE_STOP.has(w))
     ),
@@ -177,6 +179,109 @@ export function postPrompt(sender: string, group: Lead, language: string, earlie
     maxTokens: 450,
     temperature: 0.6,
   }
+}
+
+/**
+ * Posts in two parts (it14 12-30, the third round in a row with the posts failing: a sentence about the sender said
+ * twice, «я» turning into «мы», the same tip in every group, the person's wish «без навязчивой рекламы» written into
+ * the post as «Мы занимаемся без навязчивой рекламы»). The model writes only the useful part, a tip for the members;
+ * who the sender is comes from the person's own words (the card or their request), put together by code, so it is
+ * said once, in their voice, with nothing invented.
+ */
+export type SenderParts = { description?: string; difference?: string; sender?: string; company?: string }
+
+/** Who the sender is, from their own words: "Меня зовут Наталья, Ателье «Иголка». Ателье по ремонту… Мелкий ремонт…". */
+export function aboutSender(parts: SenderParts, ru: boolean): string {
+  const sentence = (x?: string) => {
+    const t = (x ?? '').replace(/\s+/g, ' ').trim().replace(/[\s.;,:—-]+$/u, '')
+    return t ? `${t.charAt(0).toUpperCase()}${t.slice(1)}.` : ''
+  }
+  const name = parts.sender?.trim()
+  const company = parts.company?.trim()
+  const desc = (parts.description ?? '').trim()
+  // the description may name them already ("Я Ольга, репетитор…", "Ателье «Иголка» в Мотовилихе")
+  const named = (w?: string) => !!w && desc.toLowerCase().includes(w.toLowerCase())
+  const who = name && !named(name) ? (ru ? `Меня зовут ${name}` : `I'm ${name}`) + (company && !named(company) ? `, ${company}` : '') : company && !named(company) ? company : ''
+  return [sentence(who), sentence(desc), sentence(parts.difference)].filter(Boolean).join(' ')
+}
+
+/**
+ * One angle per post, in turn: told only "give a different tip", the small model gave three groups the same "choose
+ * games by age" tip in other words (12-30 probe on Gemma E2B).
+ */
+export const TIP_ANGLES = [
+  'a common mistake people make with it, and how to avoid it',
+  'how to prepare before they need it',
+  'how to notice early that they need it',
+  'how to look after it so it lasts or keeps working',
+  'how to save time or money on it',
+  'how to tell who does it well',
+]
+
+/** The useful part of a group post: one tip for the members from the sender's trade; nothing about the sender. */
+export function tipPrompt(sender: string, group: Lead, language: string, earlier: string[] = [], wish = ''): Prompt {
+  const about = (group.excerpt || group.what || '').replace(/\s+/g, ' ').slice(0, 400)
+  const trade = tradeWords(sender).slice(0, 6)
+  const tips = earlier.map((b) => postOpening(b).slice(0, 140)).filter(Boolean).slice(-4)
+  return {
+    system:
+      'You write the useful part of a post for a local online group (a VK group, a Telegram chat): one practical tip ' +
+      "for the group's members (neighbours, parents, residents of the area), from the trade of the person in ABOUT THE " +
+      'SENDER. The app puts who the sender is and how to reach them after your tip, so:\n' +
+      '- The tip is for the members to use: how to choose, prepare for, notice, look after or save on something in ' +
+      "this trade. Never tell them to do the trade's job themselves.\n" +
+      '- Nothing about the sender: no «я», «мы», «наш», "I", "we", "our", no offer, no prices, no contacts, no names.\n' +
+      '- Never about weather, heating, colds or holidays.\n' +
+      `- 35-70 words, 2-4 sentences, plain and friendly, no greeting, no exclamation marks, no hashtags. Write in ${language}.\n` +
+      '- title: 3-8 words naming the tip, never a greeting or "welcome".',
+    user:
+      `ABOUT THE SENDER: ${sender.slice(0, 600)}\n\nTHE GROUP: ${group.name}${group.location ? ` (${group.location})` : ''}${group.members ? `, ${group.members}` : ''}${about ? `\nWhat it is: ${about}` : ''}` +
+      (trade.length ? `\n\nThe tip is about: ${trade.join(', ')}…` : '') +
+      `\nThe tip's angle: ${TIP_ANGLES[earlier.length % TIP_ANGLES.length]}.` +
+      (wish.trim() ? `\n\nThe person's wish about the post: ${wish.trim()}` : '') +
+      (tips.length ? `\n\nPosts for other groups already give these tips; give a different one, about another side of the trade, in other words:\n${tips.map((t) => `- ${t}`).join('\n')}` : ''),
+    schema: { type: 'object', properties: { title: { type: 'string' }, body: { type: 'string' } }, required: ['title', 'body'], additionalProperties: false },
+    maxTokens: 300,
+    temperature: 0.6,
+  }
+}
+
+const SELF_RU = /(?<![\p{L}])(?:я|мы|меня|мне|нас|нам|наш\p{L}*|мо[йяеи]|мою|моих|моим)(?![\p{L}])/iu
+const SELF_EN = /\b(?:I|I'm|I've|I'll|[Ww]e|[Ww]e're|[Ww]e've|[Oo]ur|[Oo]urs|[Mm]y)\b/
+
+/** What is wrong with a tip (tipPrompt's body), in words the model can act on. */
+export function checkTip(d: { title: string; body: string }, sender: string, group: Lead, earlier: string[] = []): string[] {
+  const problems: string[] = []
+  const words = d.body.split(/\s+/).filter(Boolean).length
+  if (words < 25) problems.push(`too short (${words} words): 35-70 words`)
+  if (words > 95) problems.push(`too long (${words} words): 35-70 words`)
+  if (REPLY_WORDS.test(d.body)) problems.push('it reads like a reply to someone: write a tip for all the members')
+  if (/!/.test(d.body + d.title)) problems.push('has exclamation marks')
+  const again = repeated(d.body)
+  if (again) problems.push(`says the same thing twice («${again.slice(0, 80)}»): say it once`)
+  const self = SELF_RU.exec(d.body) ?? SELF_EN.exec(d.body)
+  if (self) problems.push(`it speaks of the sender («${self[0]}»): the tip is for the members only; the app adds who the sender is`)
+  const names = inventedNames(`${d.title}\n${d.body}`, `${sender}\n${group.name}\n${group.location ?? ''}`)
+  if (names.length) problems.push(`invents names (${names.join(', ')}): leave every name out`)
+  const trade = tradeWords(sender)
+  const opening = postOpening(d.body)
+  const openStems = new Set((d.body.match(/[\p{L}-]{4,}/gu) ?? []).map((w) => w.toLowerCase().replace(/ё/g, 'е').slice(0, 5)))
+  if (trade.length && !trade.some((w) => openStems.has(w))) problems.push(`the tip is not about the sender's trade: give a practical tip about ${trade.slice(0, 4).join(', ')}`)
+  const same = earlier.find((b) => repeated(`${postOpening(b)}\n${opening}`) !== undefined)
+  if (same) problems.push(`gives the tip the post for another group gave («${postOpening(same).slice(0, 80)}»): give a different tip`)
+  if (GREETING_TITLE.test(d.title.trim())) problems.push('the title is a greeting: name the tip')
+  if (/\[(?:имя|телефон|адрес|name|phone|address)\]|\+?\d[\d\s()-]{8,}\d/i.test(d.body)) problems.push('it writes contact details: leave them out, the app adds them')
+  const latin = foreignWords(`${d.title}\n${d.body}`, `${sender}\n${group.name}`)
+  if (latin.length) problems.push(`English words in a Russian post (${latin.join(', ')}): write them in Russian`)
+  if (otherTongue(d.body, sender)) problems.push(`it is not written in the sender's language: write it in ${/[а-яё]/i.test(sender) ? 'Russian' : 'English'}`)
+  const diy = doItYourself(opening)
+  if (diy) problems.push(`the tip tells the members to do the sender's work themselves («${diy}»): give a tip on choosing, preparing for or looking after it instead`)
+  return problems
+}
+
+/** The whole post: the tip, who the sender is (their own words), how to reach them. */
+export function assemblePost(tip: string, about: string, sender: string, ru: boolean): string {
+  return [tip.trim(), about.trim(), contactLine(sender, ru)].filter(Boolean).join('\n\n')
 }
 
 /** What is wrong with a group post, in words the model can act on. */

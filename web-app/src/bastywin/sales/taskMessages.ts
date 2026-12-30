@@ -5,8 +5,8 @@ import type { SalesCard, WriteSettings } from './types'
 import { channelFor, checkDraft, languageOf, rewritePrompt, writePrompt } from './writer'
 import { communityGroup } from '../agents/leads/clients'
 import { forOffers } from '../agents/leads/contacts'
-import { GENDER_GIVEN, WE, checkPost, contactLine, inventedNames, otherTongue, postPrompt, tidyPost } from './posts'
-import { checkLetter, teamVoice } from './letters'
+import { GENDER_GIVEN, WE, aboutSender, assemblePost, checkTip, inventedNames, otherTongue, tidyPost, tipPrompt } from './posts'
+import { checkLetter } from './letters'
 export { checkLetter, namesOffer, teamVoice } from './letters'
 
 export { checkPost, contactLine, inventedNames, postPrompt } from './posts'
@@ -102,7 +102,7 @@ export function senderText(request: string): string {
   return own || request.trim()
 }
 const ASK_AGENT =
-  /^(?:пожалуйста,?\s+)?(?:найди|найти|подбери|подготовь|напиши|составь|сочини|помоги|хочу найти|хочу привлечь|где найти|как найти|ищу (?:клиент|заказчик|учеников|покупател)|find|write|draft|prepare|compose|help me|i want to find|i'?m looking for (?:clients|customers))(?![\p{L}])/iu
+  /^(?:пожалуйста,?\s+)?(?:найди|найти|подбери|подготовь|напиши|составь|сочини|помоги|хочу найти|хочу привлечь|где найти|как найти|(?:нужно|надо|нужны|хочу)\s+(?:найти\s+)?(?:клиент|заказчик|учени|покупател)\p{L}*|нужно найти|надо найти|ищ(?:у|ем) (?:клиент|заказчик|учени|покупател)\p{L}*|find|write|draft|prepare|compose|help me|i want to find|i need (?:to find|customers|clients)|we need (?:to find|customers|clients)|i'?m looking for (?:clients|customers)|we'?re looking for (?:clients|customers))(?![\p{L}])/iu
 
 /** A group lead one can post in: not a bot, not a person's contact page (it4: a post to t.me/motoviliha25_bot). */
 export function postable(l: Lead): boolean {
@@ -154,15 +154,16 @@ async function inquiry(deps: TaskWriterDeps, run: Run, lead: Lead, page: string)
 async function post(deps: TaskWriterDeps, run: Run, lead: Lead, earlier: string[] = []): Promise<Lead['message'] | null> {
   const language = languageOf(run.brief.description)
   const sender = senderText(run.brief.description)
-  const check = (d: Written) => [...checkPost(d, sender, lead, run.profile?.offer ?? '', earlier), ...teamVoice(d.body, sender)]
-  const r = await draft(deps, postPrompt(sender, lead, language, earlier), check)
+  // the model writes the tip; who the sender is comes from their own request (posts.ts aboutSender)
+  const check = (d: Written) => checkTip(d, sender, lead, earlier)
+  const r = await draft(deps, tipPrompt(sender, lead, language, earlier), check)
   if (!r) return r === null ? null : undefined
   // what the members read: said once (the problems left are told of this text), never in another language
-  const text = tidyPost(r.d.body, earlier)
-  if (otherTongue(text, sender)) return undefined
-  const left = text === r.d.body ? r.problems : check({ ...r.d, body: text })
+  const tip = tidyPost(r.d.body, earlier)
+  if (otherTongue(tip, sender)) return undefined
+  const left = tip === r.d.body ? r.problems : check({ ...r.d, body: tip })
   const ru = language === 'Russian' || language === 'Ukrainian'
-  const body = `${text.trim()}\n\n${contactLine(sender, ru)}`
+  const body = assemblePost(tip, aboutSender({ description: sender }, ru), sender, ru)
   return { channel: 'post', to: lead.url, subject: r.d.title, body, hook: '', problems: left.length ? left : undefined }
 }
 

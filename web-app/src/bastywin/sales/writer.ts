@@ -4,7 +4,7 @@ import type { JsonSchema, Prompt } from '../agents/leads/prompts'
 import type { Channel, Draft, DraftJob, SalesCard, WriteSettings } from './types'
 import { copiedFrom, exampleQuery, pickExamples, type LibraryHit } from './examples'
 import { checkLetter } from './letters'
-import { ADVICE, REPLY_WORDS, checkPost, contactLine, groupText, inventedNames, otherTongue, postPrompt, repeated, senderAsOther, tidyPost, wrongPerson } from './posts'
+import { ADVICE, REPLY_WORDS, aboutSender, assemblePost, checkPost, checkTip, contactLine, groupText, inventedNames, otherTongue, postPrompt, repeated, senderAsOther, tidyPost, tipPrompt, wrongPerson } from './posts'
 
 export { repeated }
 
@@ -426,12 +426,17 @@ export function cardSender(card: SalesCard, profile: Profile | undefined, note =
  * how to reach them; rewritten at most twice; one that still invents a name is not kept.
  */
 async function writePost(deps: Pick<WriterDeps, 'llm' | 'now'>, job: DraftJob, profile: Profile | undefined, lead: Lead, signal?: AbortSignal, earlier: string[] = []): Promise<Draft | undefined> {
-  const sender = cardSender(job.card, profile, job.settings.note)
+  // the person's wish about the messages is not a fact about them (it14 12-30: «без навязчивой рекламы» became
+  // «Мы занимаемся без навязчивой рекламы»)
+  const sender = cardSender(job.card, profile)
   // the group's own words; too few of them, the sender's language (it13 12-27: Telegram's page words made a post English)
   const said = groupText(lead)
   const language = languageOf(said.replace(/[^\p{L}]/gu, '').length >= 30 ? said : sender, job.settings.language, languageOf(sender))
-  const prompt = postPrompt(sender, lead, language, earlier)
-  const check = (d: Written) => checkPost(d, sender, lead, '', earlier)
+  // the model writes the tip; who the sender is comes from the card, their own words (posts.ts aboutSender); a post
+  // asked in another language than the card's is written whole by the model, as before
+  const split = language === languageOf(sender)
+  const prompt = split ? tipPrompt(sender, lead, language, earlier, job.settings.note ?? '') : postPrompt(sender, lead, language, earlier)
+  const check = (d: Written) => (split ? checkTip(d, sender, lead, earlier) : checkPost(d, sender, lead, '', earlier))
   let best = asWritten(
     await deps.llm(prompt, signal).catch((e) => {
       if (signal?.aborted) throw e
@@ -452,6 +457,7 @@ async function writePost(deps: Pick<WriterDeps, 'llm' | 'now'>, job: DraftJob, p
   best = { ...best, body: tidyPost(best.body, earlier) }
   if (otherTongue(best.body, sender)) return undefined
   const ru = language === 'Russian' || language === 'Ukrainian'
+  const about = aboutSender({ description: job.card.description || profile?.offer, difference: job.card.difference, sender: job.card.sender, company: job.card.company }, ru)
   return {
     id: `${job.id}|${lead.key}`,
     jobId: job.id,
@@ -462,7 +468,7 @@ async function writePost(deps: Pick<WriterDeps, 'llm' | 'now'>, job: DraftJob, p
     channel: 'post',
     to: bestAddress(lead, 'post'),
     subject: best.title,
-    body: `${best.body.trim()}\n\n${contactLine(sender, ru)}`,
+    body: split ? assemblePost(best.body, about, sender, ru) : `${best.body.trim()}\n\n${contactLine(sender, ru)}`,
     hook: '',
     source: lead.url,
     language,

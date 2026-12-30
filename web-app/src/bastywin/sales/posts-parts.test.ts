@@ -1,0 +1,48 @@
+import { describe, expect, it } from 'vitest'
+import type { Lead } from '../agents/leads/types'
+import { aboutSender, assemblePost, checkTip, tipPrompt } from './posts'
+import { senderText } from './taskMessages'
+
+const group = { kind: 'group', name: 'Мамы Ростова На Дону', url: 'https://t.me/rostovnadonu_mama', location: 'Ростов-на-Дону', what: 'чат мам' } as unknown as Lead
+
+describe('a post in two parts: the tip by the model, who the sender is from their own words (it14 12-30)', () => {
+  it('who the sender is: name, business, what they do, what is different, each said once', () => {
+    expect(
+      aboutSender(
+        { description: 'Ателье по ремонту одежды в Мотовилихе, Пермь: подшить брюки, заменить молнию, ушить платье', difference: 'мелкий ремонт делаем за день, работаем у остановки', sender: 'Наталья', company: 'Ателье «Иголка»' },
+        true
+      )
+    ).toBe('Меня зовут Наталья, Ателье «Иголка». Ателье по ремонту одежды в Мотовилихе, Пермь: подшить брюки, заменить молнию, ушить платье. Мелкий ремонт делаем за день, работаем у остановки.')
+    expect(aboutSender({ description: "Handyman in Leeds: small repairs, flat-pack furniture assembly", difference: 'same-week visits, I bring my own tools', sender: 'Tom' }, false)).toBe(
+      "I'm Tom. Handyman in Leeds: small repairs, flat-pack furniture assembly. Same-week visits, I bring my own tools."
+    )
+    // a request that names them already
+    expect(aboutSender({ description: 'Я Ольга, репетитор по английскому для детей в Ростове-на-Дону.', sender: 'Ольга' }, true)).toBe('Я Ольга, репетитор по английскому для детей в Ростове-на-Дону.')
+  })
+
+  it('the request without the ask to the agent', () => {
+    expect(senderText('У меня косметический салон в Казани: уход за лицом, маникюр, массаж. Нужно найти клиентов.')).toBe('У меня косметический салон в Казани: уход за лицом, маникюр, массаж.')
+    expect(senderText('Клининговая компания в Новосибирске: уборка офисов, мойка окон. Ищем клиентов.')).toBe('Клининговая компания в Новосибирске: уборка офисов, мойка окон.')
+  })
+
+  it('the tip prompt carries the wish apart from the facts and the earlier tips to avoid', () => {
+    const p = tipPrompt('Английский для детей 7–14 лет в Ростове-на-Дону', group, 'Russian', ['Читайте с ребёнком короткие истории вслух по 10 минут.\n\nЯ…'], 'без навязчивой рекламы')
+    expect(p.user).toContain("The person's wish about the post: без навязчивой рекламы")
+    expect(p.user).toContain('- Читайте с ребёнком короткие истории вслух по 10 минут.')
+    expect(p.system).toContain('Nothing about the sender')
+  })
+
+  it('a tip that speaks of the sender, repeats or copies another group is sent back', () => {
+    const sender = 'Английский для детей 7–14 лет в Ростове-на-Дону, занятия онлайн и у меня дома'
+    const good =
+      'Чтобы ребёнок не боялся говорить по-английски, договоритесь о пяти минутах английского за ужином: называйте блюда и предметы на столе. Хвалите за попытку, а не за точность, и не исправляйте каждое слово. Так английский становится частью дня, а не уроком.'
+    expect(checkTip({ title: 'Английский за ужином', body: good }, sender, group)).toEqual([])
+    const self = 'Я занимаюсь с детьми через игры. ' + good
+    expect(checkTip({ title: 'Совет', body: self }, sender, group).join(' | ')).toContain('it speaks of the sender')
+    expect(checkTip({ title: 'Английский за ужином', body: good }, sender, group, [`${good}\n\nМеня зовут Ольга.`]).join(' | ')).toContain('gives the tip the post for another group gave')
+  })
+
+  it('the whole post: tip, who, how to reach', () => {
+    expect(assemblePost('Совет.', 'Меня зовут Ольга.', 'Ольга', true)).toBe('Совет.\n\nМеня зовут Ольга.\n\nПишите в личные сообщения или звоните: [телефон].')
+  })
+})

@@ -142,8 +142,9 @@ describe('posts and letters say only what the person gave (it4 12-24: «ател
       lead('Telegram: Launch @rostov_bot', 'group', 59, 'https://t.me/rostov_bot', 'opened'),
     ])
       await store.putLead(l)
-    const clean = 'Совет родителям: десять минут английских мультфильмов в день помогают ребёнку привыкнуть к звучанию языка. Я репетитор по английскому для детей в Ростове-на-Дону, занимаюсь с младшими и средними школьниками, на занятиях много разговора и игр. Если хотите попробовать, подберём удобное время и начнём с короткого знакомства.'
-    const clean2 = 'Новые английские слова ребёнок лучше запомнит, если вечером называть ими предметы на кухне, по пять в день. Я репетитор по английскому для детей в Ростове-на-Дону, занимаюсь с младшими и средними школьниками, на занятиях много разговора и игр. Если хотите попробовать, подберём удобное время и начнём с короткого знакомства.'
+    // the model writes the tip only; who the sender is comes from the request (it14 12-30)
+    const clean = 'Совет родителям: десять минут английских мультфильмов в день помогают ребёнку привыкнуть к звучанию языка. Смотрите вместе и повторяйте за героями пару фраз, чтобы английские слова звучали дома, а не только на уроке. Так ребёнок быстрее начинает понимать речь на слух.'
+    const clean2 = 'Новые английские слова ребёнок лучше запомнит, если вечером называть ими предметы на кухне, по пять слов в день. Повторяйте их на следующий день в игре: кто первым назовёт чашку или ложку по-английски. Через неделю таких слов наберётся тридцать, и все они будут знакомыми.'
     const prompts: Prompt[] = []
     const llm = async (p: Prompt) => {
       prompts.push(p)
@@ -171,8 +172,10 @@ describe('posts and letters say only what the person gave (it4 12-24: «ател
     expect(msg('Telegram: Launch @rostov_bot')).toBeUndefined()
     expect(lines, lines.join(' | ')).toContain('post to Мамы Ростова На Дону not kept: it kept inventing names')
     const first = prompts[0]
-    expect(first.system).toContain('You write one post for a local online group')
+    expect(first.system).toContain('You write the useful part of a post for a local online group')
     expect(first.user).toContain('ABOUT THE SENDER: Я репетитор по английскому для детей в Ростове-на-Дону.')
+    // who the sender is: their own words, once, before the way to reach them
+    expect(msg('Подслушано Ростов-на-Дону')!.body).toContain('\n\nЯ репетитор по английскому для детей в Ростове-на-Дону.\n\nПишите')
     expect(first.user).not.toContain('найди группы')
   })
 
