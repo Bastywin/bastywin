@@ -70,10 +70,11 @@ export function ruleRoute(text: string): Route | undefined {
  */
 const WRITE_TO_FOUND = new RegExp(
   [
-    String.raw`(?:напиши|напишите|написать|составь|составьте|подготовь|подготовьте|сочини)[^.!?]{0,60}?(?:найденн|первому|первой|первым|первых|всем|каждому|клиент|лид|сообществ|групп|партн[её]р)`,
-    String.raw`\b(?:write|draft|compose)\b[^.!?]{0,60}?\b(?:found|first|top|each|all of them|them|leads?|clients?|customers?|groups?|partners?)\b`,
+    String.raw`(?:напиши|напишите|написать|составь|составьте|подготовь|подготовьте|сочини|(?:отправь|отправьте|пошли|пошлите)(?!\s+(?:мне|нам)(?![\p{L}])))[^.!?]{0,60}?(?:найденн|первому|первой|первым|первых|всем|каждому|клиент|лид|сообществ|групп|партн[её]р)`,
+    // "send the first one a short hello" (route eval 12-30); "send me the first one again" is about the answer, not a lead
+    String.raw`\b(?:write|draft|compose|(?:send|message|text|e-?mail|contact)(?!\s+(?:me|us)\b))\b[^.!?]{0,60}?\b(?:found|first|top|each|all of them|them|leads?|clients?|customers?|groups?|partners?)\b`,
   ].join('|'),
-  'i'
+  'iu'
 )
 
 /** A request to write to the leads found (only meaningful when a lead search ran in this chat). */

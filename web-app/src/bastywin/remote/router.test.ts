@@ -96,9 +96,9 @@ describe('answers for the phone', () => {
 describe('writing to the leads a client search of this chat found', () => {
   it('reads a request to write to them', () => {
     // 12-30 phone run 7: went to a plain answer, which wrote «Меня зовут [Ваше имя]…» to nobody in particular
-    for (const s of ['Напиши короткое сообщение первому из найденных клиентов.', 'напиши им всем сообщения', 'Составь пост для найденных групп', 'write to the top 5', 'Draft a message to the first lead', 'now write emails to all of them'])
+    for (const s of ['Напиши короткое сообщение первому из найденных клиентов.', 'напиши им всем сообщения', 'Составь пост для найденных групп', 'write to the top 5', 'Draft a message to the first lead', 'now write emails to all of them', 'send the first one a short hello', 'message the top 3 clients', 'Отправь первому из найденных привет'])
       expect(writesToLeads(s)).toBe(true)
-    for (const s of ['Напиши письмо арендодателю, что я задержу оплату', 'write a poem about winter', 'Как написать резюме?', 'Translate: I will be home after six'])
+    for (const s of ['Напиши письмо арендодателю, что я задержу оплату', 'write a poem about winter', 'Как написать резюме?', 'Translate: I will be home after six', 'send me the first one again', 'пошли мне первый вариант ещё раз', 'text my mom that I am late'])
       expect(writesToLeads(s)).toBe(false)
   })
   it('routes it to the leads only when a lead search ran in the chat', async () => {
