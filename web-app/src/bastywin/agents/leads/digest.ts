@@ -4,6 +4,18 @@ import { asksGroupsOnly, peopleSegment, servesPrivatePeople } from './places'
 import { boardsLine } from './boards'
 import type { Lead, Run } from './types'
 
+/** The site a lead is on, as people call it: Telegram, ВКонтакте, or its host. */
+export function siteOf(url: string, ru: boolean): string {
+  const host = (/^https?:\/\/([^/?#]+)/i.exec(url)?.[1] ?? '').toLowerCase().replace(/^(?:www|m)\./, '')
+  if (/^(?:t\.me|telegram\.me)$/.test(host)) return 'Telegram'
+  if (/^vk\.(?:com|ru)$/.test(host)) return ru ? 'ВКонтакте' : 'VK'
+  if (/^ok\.ru$/.test(host)) return ru ? 'Одноклассники' : 'OK.ru'
+  if (/facebook\.com$/.test(host)) return 'Facebook'
+  if (/instagram\.com$/.test(host)) return 'Instagram'
+  if (/max\.ru$/.test(host)) return 'MAX'
+  return host
+}
+
 /**
  * The short answer a leads search ends with, written by code from what was kept (it6 12-24: a run ended with a bare
  * table, no word on what it found or what it could not): how many of each kind, the best few by name and place, the
@@ -23,11 +35,20 @@ export function leadsDigest(run: Run, leads: Lead[], ru: boolean): string {
   const people = byFit.filter((l) => l.kind === 'person' && !partner(l) && asking(l))
   const staff = byFit.filter((l) => l.kind === 'person' && !partner(l) && !asking(l))
   const firms = byFit.filter((l) => l.kind === 'business' && !partner(l))
-  const names = (list: Lead[]) =>
-    list
-      .slice(0, 3)
-      .map((l) => `${shortName(l.name)}${l.location ? ` (${l.location})` : ''}`)
-      .join('; ') + (list.length > 3 ? (ru ? ` и ещё ${list.length - 3}` : ` and ${list.length - 3} more`) : '')
+  // two shown under one name are told apart by their site (12-30 phone run 10: «ПОДСЛУШАНО ПЕРМЬ (Пермь); Подслушано
+  // Пермь (Пермь)» were a Telegram channel and a VK group)
+  const names = (list: Lead[]) => {
+    const shown = list.slice(0, 3)
+    const twice = (l: Lead) => shown.filter((o) => shortName(o.name).toLowerCase() === shortName(l.name).toLowerCase()).length > 1
+    return (
+      shown
+        .map((l) => {
+          const where = [l.location, twice(l) ? siteOf(l.url, ru) : ''].filter(Boolean).join(', ')
+          return `${shortName(l.name)}${where ? ` (${where})` : ''}`
+        })
+        .join('; ') + (list.length > 3 ? (ru ? ` и ещё ${list.length - 3}` : ` and ${list.length - 3} more`) : '')
+    )
+  }
   const lines: string[] = []
   const counts = [
     groups.length ? (ru ? `сообществ для поста: ${groups.length}` : `groups to post in: ${groups.length}`) : '',

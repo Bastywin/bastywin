@@ -71,3 +71,14 @@ describe('the summary names first the lead the messages start with (12-30 phone 
   })
 })
 
+
+describe('two groups under one name (12-30 phone run 10: «ПОДСЛУШАНО ПЕРМЬ (Пермь); Подслушано Пермь (Пермь)»)', () => {
+  it('names the site of each', () => {
+    const text = leadsDigest(run('person'), [
+      lead({ kind: 'group', name: 'ПОДСЛУШАНО ПЕРМЬ', location: 'Пермь', fit: 85, url: 'https://t.me/podsluhano_perm' }),
+      lead({ kind: 'group', name: 'Подслушано Пермь', location: 'Пермь', fit: 80, url: 'https://vk.com/overheardperm59' }),
+      lead({ kind: 'group', name: 'Мамы Перми', location: 'Пермь', fit: 70, url: 'https://t.me/mama_permi' }),
+    ], true)
+    expect(text).toContain('Сообщества: ПОДСЛУШАНО ПЕРМЬ (Пермь, Telegram); Подслушано Пермь (Пермь, ВКонтакте); Мамы Перми (Пермь).')
+  })
+})
