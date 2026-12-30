@@ -265,6 +265,9 @@ describe('the Sales router', () => {
     expect(asDetails({ description: 'маникюрный салон', sender: 'Person', company: 'Салон Мотовилиха' }, known, undefined, first, chat).card).toMatchObject({ description: 'маникюрный салон', company: 'Салон Мотовилиха' })
     expect(asDetails({ description: 'маникюрный салон', sender: 'Person' }, known, undefined, first, chat).card.sender).toBeUndefined()
     expect(asDetails({ sender: 'Наталья' }, known, undefined, first, 'Меня зовут Наталья, ателье').card.sender).toBe('Наталья')
+    // a placeholder kept from before goes too (phone run 11: a letter signed «Person»)
+    expect(mergeCard({ description: 'маникюрный салон', sender: 'Person' }, {}).sender).toBeUndefined()
+    expect(mergeCard({ description: 'маникюрный салон', sender: 'Наталья' }, {}).sender).toBe('Наталья')
     expect(asAction({ action: 'write_messages', request: 'write them emails' }).action).toBe('write_messages')
     // a job needs the words that ask for it
     expect(asAction({ action: 'find_leads', request: '' }).action).toBe('answer')

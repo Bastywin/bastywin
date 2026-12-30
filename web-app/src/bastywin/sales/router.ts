@@ -145,8 +145,14 @@ export function mergeCard(known: SalesCard, fromChat: Partial<SalesCard>): Sales
     const v = said(fromChat[k])
     if (v) out[k] = v
   }
+  // a placeholder for a name nobody gave, kept from before too (12-30 phone run 11: a letter signed «Person», the
+  // sender a model wrote into the card a run before)
+  for (const k of ['sender', 'company', 'signature'] as const) if (out[k] && PLACEHOLDER.test(out[k]!.trim())) delete out[k]
   return out
 }
+
+const PLACEHOLDER =
+  /^(?:person|name|full name|your name|user|client|customer|owner|sender|business|company|me|i|n\/?a|человек|имя|ваше имя|пользователь|клиент|владелец|отправитель|компания|я)$/i
 
 export function asDetails(x: unknown, known: SalesCard, settings?: unknown, request = '', chat?: string): JobDetails {
   const o = { ...((x ?? {}) as Record<string, unknown>) }
