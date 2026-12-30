@@ -197,6 +197,12 @@ export function writePrompt(card: SalesCard, profile: Profile | undefined, lead:
   }
 }
 
+/** A rewrite that failed (cut off mid-answer, the model not reached) is no rewrite: nothing replaces the draft. Stopping still stops. */
+function rewriteFailed(e: unknown, signal?: AbortSignal): Record<string, unknown> {
+  if (signal?.aborted) throw e
+  return {}
+}
+
 export function rewritePrompt(first: Prompt, previous: { subject: string; title: string; body: string; hook: string }, problems: string[]): Prompt {
   return {
     ...first,
@@ -397,7 +403,9 @@ export async function writeOne(
   let problems = check(best)
   // two rounds: it12 12-27 ru-cleaning-messages kept 3 of 4 letters with no question at the end after one
   for (let i = 0; i < 2 && problems.length; i++) {
-    const second = asWritten(await deps.llm(rewritePrompt(prompt, best, problems), signal))
+    // a rewrite cut off mid-answer (broken JSON) keeps what was written (12-30 phone run 11: «@prm301» lost its post,
+    // «could not write: JSON Parse error: Unexpected EOF»)
+    const second = asWritten(await deps.llm(rewritePrompt(prompt, best, problems), signal).catch((e) => rewriteFailed(e, signal)))
     const again = check(second)
     if (second.body && again.length <= problems.length) {
       best = second
@@ -472,7 +480,7 @@ async function writePost(deps: Pick<WriterDeps, 'llm' | 'now'>, job: DraftJob, p
   )
   let problems = check(best)
   for (let i = 0; i < 2 && problems.length; i++) {
-    const again = asWritten(await deps.llm(rewritePrompt(prompt, best, problems), signal))
+    const again = asWritten(await deps.llm(rewritePrompt(prompt, best, problems), signal).catch((e) => rewriteFailed(e, signal)))
     const left = check(again)
     if (again.body && left.length <= problems.length) {
       best = again

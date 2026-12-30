@@ -79,6 +79,33 @@ describe('the Sales writing library', () => {
     expect((d?.problems ?? []).some((x) => /copies/.test(x))).toBe(false)
   })
 
+  it('a rewrite cut off mid-answer keeps the draft already written (12-30 phone run 11: «@prm301» lost)', async () => {
+    const lead: Lead = {
+      key: 'k', runId: 'r1', kind: 'business', name: 'Rougarou', what: 'Cajun restaurant', location: 'Denver', fit: 80,
+      why: '', url: 'https://www.lerougarou.com/', people: [], sources: [], query: 'q', foundAt: 1,
+      contacts: [{ type: 'email', value: 'lou@lerougarou.com', source: 'x', confidence: 'page' }],
+      excerpt: 'We are opening a second dining room on Larimer Street this spring and hiring 12 servers.',
+    }
+    const job: DraftJob = {
+      id: 'j', threadId: 't', runId: 'r1', createdAt: 0, status: 'writing', card: { description: 'work uniforms for restaurants' },
+      settings: { channel: 'auto', count: 0, kinds: [] }, signature: '', written: 0,
+    }
+    let calls = 0
+    // the first letter has no question at the end (a problem); each rewrite breaks off: JSON cut off
+    const llm = async () => {
+      calls++
+      if (calls > 1) throw new SyntaxError('JSON Parse error: Unexpected EOF')
+      return { subject: 'Your new dining room', title: '', body: 'I read that you are opening a second dining room on Larimer Street this spring. We make work uniforms for Denver kitchens.', hook: 'second dining room' }
+    }
+    const d = await writeOne({ llm, now: () => 1 }, job, undefined, lead)
+    expect(calls).toBe(3)
+    expect(d?.body).toContain('second dining room on Larimer Street')
+    const stopped = new AbortController()
+    stopped.abort()
+    calls = 0
+    await expect(writeOne({ llm, now: () => 1 }, job, undefined, lead, stopped.signal)).rejects.toThrow()
+  })
+
   it('writes without examples when the library is not downloaded', async () => {
     const llm = async (p: Prompt) => ({ subject: 's', title: '', body: p.user.includes('EXAMPLES') ? 'x' : 'ok?', hook: '' })
     const job = { id: 'j', runId: 'r', card: { description: 'x' }, settings: { channel: 'auto', count: 0, kinds: [] } } as unknown as DraftJob
