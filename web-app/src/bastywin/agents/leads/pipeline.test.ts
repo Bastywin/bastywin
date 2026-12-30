@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { newRun, withPersonStatus } from './pipeline'
-import { authority, firmWords, foreignGroup, groupKey, groupName, profilePage, otherCountry, resumePage, groupShown, homePage, jobAd, notFound, opensPage, plausibleName, sameWords, sectionOfSite } from './pipeline'
+import { authority, firmWords, foreignGroup, groupKey, groupName, profilePage, otherCountry, resumePage, groupShown, homePage, jobAd, notFound, opensPage, plausibleName, sameOwnName, sameWords, sectionOfSite } from './pipeline'
 
 describe('a name that says the model found none (it7 12-25: a lead "N/A" from nhs.uk\'s common cold page)', () => {
   it('is no name', () => {
@@ -176,5 +176,20 @@ describe('a step saving its copy of the run', () => {
     const turn = withPersonStatus(copy(), { ...copy(), status: 'paused' as const, waiting: true, pausedAt: 1234 })
     expect(turn).toMatchObject({ status: 'paused', waiting: true, pausedAt: 1234 })
     expect(withPersonStatus({ ...copy(), waiting: true }, { ...copy(), status: 'paused' as const, pausedAt: 99 })).not.toHaveProperty('waiting')
+  })
+})
+
+describe('one firm by its own name and kind (it15 12-30 ru-bakery-messages: «Антропос» three times)', () => {
+  it('the same name in quotes or before its kind, a word of the kind in common', () => {
+    const a = 'Клуб для детей и подростков "Антропос"'
+    const b = 'Антропос, детский и подростковый досуговый центр'
+    const c = 'Детский и Подростковый досуговый центр "Антропос"'
+    expect(sameOwnName(a, b)).toBe(true)
+    expect(sameOwnName(b, c)).toBe(true)
+    expect(sameOwnName(a, c)).toBe(true)
+    // two of another kind under one name stay two
+    expect(sameOwnName('Стоматология «Улыбка»', 'Детский клуб «Улыбка»')).toBe(false)
+    expect(sameOwnName('Свадебное агентство «Март»', 'МАРТ свадебное агентство + студия декора')).toBe(false)
+    expect(sameOwnName('Кафе «Ок»', 'Салон «Ок»')).toBe(false)
   })
 })

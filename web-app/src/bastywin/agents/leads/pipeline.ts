@@ -632,6 +632,31 @@ export function sameWords(a: string[], b: string[]): boolean {
   return l.length - s.length >= 2 && !l.some((w) => /\d/.test(w)) && s.join('').length >= 8 && s.every((w, i) => l[l.length - s.length + i] === w)
 }
 
+/**
+ * A firm's own name as a page sets it apart: in quotes («Клуб для детей и подростков "Антропос"»), or first with its kind
+ * after a comma ("Антропос, детский и подростковый досуговый центр"); lowercase, in Latin letters. Undefined when none.
+ */
+export function ownName(name: string): string | undefined {
+  const q = name.match(/["«“„]([^"«»“”„]{3,40})["»”“]/)
+  const c = q ? undefined : name.match(/^([^,]{3,40}),\s+\p{Ll}/u)
+  const own = latin((q?.[1] ?? c?.[1] ?? '').trim())
+  return own.replace(/[^a-z0-9]/g, '').length >= 4 ? own.replace(/[^a-z0-9]+/g, ' ').trim() : undefined
+}
+
+/**
+ * One firm by its own name and its kind (it15 12-30 ru-bakery-messages: «Клуб для детей и подростков "Антропос"»,
+ * «Антропос, детский и подростковый досуговый центр» and «Детский и Подростковый досуговый центр "Антропос"» were three
+ * partners): the same own name, and a word of the kind in common when both say their kind (two «Улыбка» of other kinds
+ * stay two).
+ */
+export function sameOwnName(a: string, b: string): boolean {
+  const na = ownName(a)
+  if (!na || na !== ownName(b)) return false
+  const rest = (x: string) => new Set(latin(x).split(/[^a-z0-9]+/).filter((w) => w.length >= 5 && !na.split(' ').includes(w)).map((w) => w.slice(0, 5)))
+  const [ra, rb] = [rest(a), rest(b)]
+  return !ra.size || !rb.size || [...ra].some((w) => rb.has(w))
+}
+
 /** Why a channel of its own (an authority's, a school's, a shop's) ranks low: others' posts are not published there. */
 export function ownChannelNote(ru: boolean, whose: 'authority' | 'school' | 'shop'): string {
   const who = ru
@@ -1166,7 +1191,7 @@ export class LeadRunner {
     return (await this.deps.store.leads(this.runId)).find((l) => {
       if (l.kind === 'group' || !(local || sameTown(location, l.location))) return false
       const places = [location, l.location, ...areas]
-      return sameWords(firmWords(name, places), firmWords(l.name, places))
+      return sameWords(firmWords(name, places), firmWords(l.name, places)) || sameOwnName(name, l.name)
     })
   }
 

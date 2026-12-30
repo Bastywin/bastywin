@@ -13,6 +13,8 @@ describe('contacts from page text', () => {
     expect(emails(t)).toEqual(expect.arrayContaining(['info@bakery.de', 'sales@bakery.de', 'boss@bakery.de']))
     expect(emails(t).some((e) => e.includes('png') || e.includes('example.com'))).toBe(false)
     expect(emails('Write to jane.doe@uchidenver.com or e@gmail.com or you@site.com; real: lou@lerougarou.com')).toEqual(['lou@lerougarou.com'])
+    // a site builder's own mailbox (it15 12-30: a bridal salon's letter went to team@tilda.cc)
+    expect(emails('Сайт создан на Tilda: team@tilda.cc. Пишите нам: salon@melanietula.ru')).toEqual(['salon@melanietula.ru'])
   })
 
   it('reads no address out of prose with "at" and a full stop (it12: off@once.it from "off at once. It")', () => {
