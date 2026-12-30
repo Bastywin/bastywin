@@ -812,7 +812,11 @@ describe('a firm search keeps the request\'s own "that …" ask (it10 12-25: no 
   it('takes the clause when the plan gave none', () => {
     const d = 'Keep looking for suppliers of cold-pressed olive oil in Spain that export in bulk to the US'
     expect(firmMust('business', [], d)).toEqual(['export in bulk to the US'])
-    expect(firmMust('business', ['export to US'], d)).toEqual(['export to US'])
+    // a condition cut out of the clause is the clause (it15 12-30: "export" lost "in bulk to the US")
+    expect(firmMust('business', ['export to US'], d)).toEqual(['export in bulk to the US'])
+    expect(firmMust('business', ['cold-pressed', 'export'], d)).toEqual(['cold-pressed', 'export in bulk to the US'])
+    expect(firmMust('business', ['organic', 'FDA registered'], d)).toEqual(['organic', 'FDA registered'])
+    expect(firmMust('business', ['опт'], 'Найди поставщиков сыра в Казани, которые работают с ресторанами')).toEqual(['опт'])
     expect(firmMust('offer', [], d)).toEqual([])
     expect(firmMust('business', [], 'Найди поставщиков сыра в Казани, которые работают с ресторанами')).toEqual(['работают с ресторанами'])
   })

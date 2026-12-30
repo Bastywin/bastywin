@@ -356,10 +356,23 @@ export function genericKind(k: string): boolean {
  * every condition" with no word of the US). A request's ask is never lost to the small model's plan.
  */
 export function firmMust(rk: unknown, must: string[], description: string): string[] {
-  if (rk !== 'business' || must.length) return must
+  if (rk !== 'business') return must
   const m = description.match(/(?<![\p{L}])(?:that|who|which|которые|который|которая|что)\s+((?:[\p{L}\d'’-]+\s*){2,9})/iu)
   const clause = m?.[1].replace(/\s+/g, ' ').trim().replace(/[.,;:!?]+$/, '')
-  return clause ? [clause] : must
+  if (!clause) return must
+  if (!must.length) return [clause]
+  // a condition the plan cut out of that clause is the clause (it15 12-30: "export" of "export in bulk to the US";
+  // Aperoliva, exporting in bulk to the USA, was only "likely" while firms with no word of bulk or the US "met every
+  // condition")
+  const words = (t: string) => t.toLowerCase().match(/[\p{L}\d]+/gu) ?? []
+  const own = new Set(words(clause))
+  let taken = false
+  return must.map((c) => {
+    const w = words(c)
+    if (taken || !w.length || new Set(w).size >= own.size || !w.every((x) => own.has(x))) return c
+    taken = true
+    return clause
+  })
 }
 
 /** The conditions code checks itself (who it is for, a size, a count, a trip's time or way): never dropped as words of the item. */
