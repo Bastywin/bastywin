@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { asksGroupsOnly, brandWords, citiesOf, cleanProfile, isPlace, partnerRoles, partnerSegments, privatePeopleProfile, searchPlaces, sellerOnly, vendorLead } from './places'
+import { asksGroupsOnly, brandWords, citiesOf, cleanProfile, isPlace, knownCity, namesPlace, partnerRoles, partnerSegments, privatePeopleProfile, searchPlaces, sellerOnly, vendorLead } from './places'
 import { placeQueries, seedQueries } from './prompts'
 import { errText, firmName } from './pipeline'
 import type { Brief, Profile } from './types'
@@ -213,5 +213,15 @@ describe('a school pupils\' service has no preschool partners (it14 12-30 ru-mat
     expect(preschoolPlace('Центр раннего развития «Умка»')).toBe(true)
     expect(preschoolPlace('Средняя школа № 226 г. Минска')).toBe(false)
     expect(preschoolPlace('Центр дополнительного образования «Перемена»')).toBe(false)
+  })
+})
+
+describe('another town that shares the district name (it15 12-30 ru-nails-clients)', () => {
+  it('names the other city in the title, never the asked town', () => {
+    const title = 'Маникюр Педикюр Красноярск Кировский район — Обсуждаемые темы | OK.RU'
+    expect(knownCity(title)).toBe('Красноярск')
+    expect(namesPlace(title, 'Самара')).toBe(false)
+    expect(knownCity('Подслушано Кировский район Самара')).toBe('Самара')
+    expect(namesPlace('Подслушано Кировский район Самары', 'Самара')).toBe(true)
   })
 })

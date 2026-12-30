@@ -1479,6 +1479,14 @@ export class LeadRunner {
     }
     // a group of another district of the town ranks below the town's own and the district's (it7 12-25)
     const district = local ? districtOf(run.brief.description, run.profile!.areas[0] ?? '') : undefined
+    // another town's group that shares the district's name (it15 12-30: «Маникюр Педикюр Красноярск Кировский район»
+    // placed in "Самара, Кировский" for a Samara master): its title names a known city, the snippet never the town
+    const home = townOf(run.brief.area ?? run.profile!.areas[0] ?? '', district)
+    const city = local && home ? knownCity(c.title) : undefined
+    if (city && !namesPlace(city, home) && !namesPlace(home, city) && !namesPlace(`${c.title} ${c.snippet}`, home)) {
+      await this.log('info', `skipped group ${c.title.slice(0, 60)}: in another town (${city})`)
+      return
+    }
     const elsewhere = otherDistrict(`${c.title} ${c.url}`, district, run.profile!.areas.join(' '))
     // in a district's request its own groups come before the whole town's (it10 12-25: Perm-wide channels at 85 above
     // «Подслушано Мотовилиха» and «Соседи Мотовилихинский район»), and each says which it is
