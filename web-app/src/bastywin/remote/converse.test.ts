@@ -76,12 +76,25 @@ describe('answers', () => {
   it('a specialist: its instructions and its library before the question', async () => {
     packContext.mockResolvedValueOnce('REFERENCE MATERIAL ...')
     await respond('spec:survival', said('Как очистить воду?'), 't1')
-    expect(packContext).toHaveBeenCalledWith(['survival'], 'Как очистить воду?', 't1')
+    expect(packContext).toHaveBeenCalledWith(['survival'], 'Как очистить воду?', 't1', '')
     const msgs = chat.mock.calls[0][0].messages
     expect(msgs[0].content).toMatch(/^INSTRUCTIONS OF survival\n\n/)
     // no follow-up buttons in a messenger (12-28: the small model wrote them as plain text)
     expect(msgs[0].content).not.toMatch(/followups/)
     expect(msgs[1].content).toMatch(/^REFERENCE MATERIAL \.\.\.\n\n---\nQUESTION:\nКак очистить воду\?\n\nANSWER LANGUAGE: Russian/)
+  })
+
+  it('a library follow-up is looked up with the question before it only after the same specialist', async () => {
+    const lines: ChatLine[] = [
+      { role: 'user', text: 'Как очистить воду из реки?' },
+      { role: 'assistant', text: 'Прокипятите её минуту.' },
+      { role: 'user', text: 'А если нет огня?' },
+    ]
+    packContext.mockResolvedValue(undefined)
+    await respond('spec:survival', lines, 't1', undefined, undefined, [], 'spec:survival')
+    expect(packContext).toHaveBeenLastCalledWith(['survival'], 'А если нет огня?', 't1', 'Как очистить воду из реки?')
+    await respond('spec:survival', lines, 't1', undefined, undefined, [], 'chat')
+    expect(packContext).toHaveBeenLastCalledWith(['survival'], 'А если нет огня?', 't1', '')
   })
 
   it('a search: a task for the time named, with the conversation as its context', async () => {

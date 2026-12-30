@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { durationOf, readCommand, say } from './commands'
+import { durationOf, readCommand, say, PHONE_DRAFTS, draftText } from './commands'
 
 describe('remote commands: the time a message asks for', () => {
   it.each([
@@ -49,5 +49,26 @@ describe('remote commands: what the message is', () => {
   it('answers in the language of the message', () => {
     expect(say.started('найди шины', 1, true)).toContain('Ищу до 1 ч')
     expect(say.started('find tyres', 0.5, false)).toContain('up to 30 min')
+  })
+})
+
+describe('messages to leads on the phone', () => {
+  it('names who the message is for, where it goes, and puts the signature in', () => {
+    const t = draftText(
+      { leadName: 'Салон «Ноготок»', to: 'https://vk.com/nogotok', subject: '', body: 'Здравствуйте! Видела ваш пост про мастера.\n\n{{signature}}', problems: [] },
+      'Анна, маникюр в Мотовилихе',
+      true
+    )
+    expect(t).toBe('Сообщение для «Салон «Ноготок»» (https://vk.com/nogotok):\n\nЗдравствуйте! Видела ваш пост про мастера.\n\nАнна, маникюр в Мотовилихе')
+  })
+  it('shows the subject of an e-mail and the problems the check still saw', () => {
+    const t = draftText({ leadName: 'Leeds Dental', to: 'info@leedsdental.co.uk', subject: 'Cleaning for your clinic', body: 'Hello,\n\n{{signature}}', problems: ['says one thing twice'] }, '', false)
+    expect(t).toContain('Subject: Cleaning for your clinic')
+    expect(t).toContain('Check: says one thing twice')
+    expect(t).not.toContain('{{signature}}')
+  })
+  it('tells the phone where the messages go, without the app card', () => {
+    expect(say.draftsStarted(PHONE_DRAFTS, true)).toMatch(/Первые 3 пришлю сюда/)
+    expect(say.draftsStarted(PHONE_DRAFTS, false)).not.toMatch(/card/i)
   })
 })

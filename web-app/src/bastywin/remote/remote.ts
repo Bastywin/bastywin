@@ -18,6 +18,8 @@
 import { create } from 'zustand'
 import { tauriEngine } from '../browse/tauriEngine'
 import { leadStore, localModelId, startRun, stopRun } from '../agents/leads/runtime'
+import { draftStore, stopDrafts } from '../sales/runtime'
+import type { Draft } from '../sales/types'
 import { resample, transcribe, voiceModelInstalled } from '../dictation'
 import { useThreads } from '@/hooks/useThreads'
 import { useMessages } from '@/hooks/useMessages'
@@ -38,7 +40,7 @@ import {
   type PollResult,
 } from './bastyonScripts'
 import { FORTA_URL, fortaPollScript, fortaSendScript } from './fortaScripts'
-import { isRu, readCommand, say, type RemoteCommand } from './commands'
+import { PHONE_DRAFTS, draftText, isRu, readCommand, say, type RemoteCommand } from './commands'
 
 const KEY = 'bw-remote'
 const POLL_MS = 12_000
@@ -51,7 +53,8 @@ const SUMMARY_WAIT_MS = 120_000
 /** Bastyon shows long messages fine, but a phone screen does not: longer answers go in parts. */
 const PART = 3500
 
-type RemoteRun = { runId: string; text: string; ru: boolean; kind?: 'search' | 'leads'; started?: boolean; reported?: boolean; endedSeenAt?: number }
+/** drafts: messages to found leads being written (sent: how many of them went to the phone already). */
+type RemoteRun = { runId: string; text: string; ru: boolean; kind?: 'search' | 'leads' | 'drafts'; started?: boolean; reported?: boolean; endedSeenAt?: number; sent?: number }
 /** threadId: the conversation in the app; route: who answered the previous message (a short follow-up stays there). */
 /** The messenger the computer's account is signed in to: Forta Chat (preferred) or Bastyon web; same network. */
 export type RemoteService = 'forta' | 'bastyon'
@@ -250,6 +253,11 @@ async function run(cmd: RemoteCommand, ru: boolean, said: string) {
   if (cmd.kind === 'status') {
     const lines: string[] = []
     for (const r of s.runs.slice(-10)) {
+      if (r.kind === 'drafts') {
+        const job = await draftStore.getJob(r.runId).catch(() => undefined)
+        if (job && !r.reported) lines.push(`• ${ru ? 'сообщения клиентам' : 'messages to leads'} — ${statusWord(job.status === 'writing' || job.status === 'waiting' ? 'running' : job.status, ru)}, ${ru ? `написано ${job.written}` : `${job.written} written`}`)
+        continue
+      }
       const run = await leadStore.getRun(r.runId)
       if (!run) continue
       const st = run.status
@@ -262,6 +270,14 @@ async function run(cmd: RemoteCommand, ru: boolean, said: string) {
   if (cmd.kind === 'stop') {
     let n = 0
     for (const r of s.runs) {
+      if (r.kind === 'drafts') {
+        const job = await draftStore.getJob(r.runId).catch(() => undefined)
+        if (job && ['writing', 'waiting', 'paused'].includes(job.status)) {
+          await stopDrafts(r.runId)
+          n++
+        }
+        continue
+      }
       const run = await leadStore.getRun(r.runId)
       if (run && ['profiling', 'running', 'paused', 'scheduled', 'review'].includes(run.status)) {
         await stopRun(r.runId)
@@ -285,8 +301,9 @@ async function converse(said: string, ru: boolean) {
     const lines = transcript(threadId)
     // a long conversation: earlier turns the message is about go with it (memory.ts)
     const earlier = recall(lines)
-    const route = await chooseRoute(lines, loadRemote().route, model, earlier)
-    const turn = await respond(route, lines, threadId, model, await jobsState(), earlier)
+    const previous = loadRemote().route
+    const route = await chooseRoute(lines, previous, model, earlier)
+    const turn = await respond(route, lines, threadId, model, await jobsState(), earlier, previous)
     const reply = newAssistantThreadContent(threadId, turn.text)
     useMessages.getState().addMessage({ ...reply, metadata: { ...(reply.metadata ?? {}), bastywinRemoteRoute: route } })
     const runs = turn.runs.map((r) => ({ runId: r.id, text: said.trim().slice(0, 200), ru, kind: r.kind }))
@@ -294,6 +311,8 @@ async function converse(said: string, ru: boolean) {
     const phone = forPhone(turn.text)
     if (route === 'search') await send(say.started(said.trim().slice(0, 160), turn.hours ?? 1, ru))
     else if (runs.some((r) => r.kind === 'leads')) await send(say.leadsStarted(ru))
+    // the app's reply points at its card, which a phone does not have
+    else if (runs.some((r) => r.kind === 'drafts')) await send(say.draftsStarted(PHONE_DRAFTS, ru))
     else await send(runs.length ? `${phone}\n\n${say.willReport(ru)}` : phone || say.noAnswer(ru))
   } catch (e) {
     await send(say.failed(String((e as Error)?.message ?? e).slice(0, 200), ru))
@@ -378,6 +397,10 @@ async function reportEnded() {
   let changed = false
   for (const r of s.runs) {
     if (r.reported) continue
+    if (r.kind === 'drafts') {
+      if (await reportDrafts(r)) changed = true
+      continue
+    }
     const run = await leadStore.getRun(r.runId)
     if (!run) {
       r.reported = true
@@ -404,6 +427,35 @@ async function reportEnded() {
     await send(text)
   }
   if (changed) save({ runs: s.runs })
+}
+
+/** Sends the messages written since the last look (up to PHONE_DRAFTS); true when the run's record changed. */
+async function reportDrafts(r: RemoteRun): Promise<boolean> {
+  const job = await draftStore.getJob(r.runId).catch(() => undefined)
+  if (!job) {
+    r.reported = true
+    return true
+  }
+  const drafts = await draftStore.drafts(r.runId).catch(() => [] as Draft[])
+  const sent = r.sent ?? 0
+  const fresh = drafts.slice(sent, PHONE_DRAFTS)
+  const threadId = loadRemote().threadId
+  for (const d of fresh) {
+    const text = draftText(d, job.signature, r.ru)
+    // in the conversation too: "make the second one shorter" has it
+    if (threadId && useThreads.getState().threads[threadId]) useMessages.getState().addMessage(newAssistantThreadContent(threadId, text))
+    await send(text)
+  }
+  r.sent = sent + fresh.length
+  const ended = ['done', 'stopped', 'failed'].includes(job.status)
+  if (!ended) return fresh.length > 0
+  r.reported = true
+  const ru = r.ru
+  const total = drafts.length
+  if (!total) await send(ru ? `Сообщения не написаны${job.note ? `: ${job.note}` : '.'}` : `No messages were written${job.note ? `: ${job.note}` : '.'}`)
+  else if (total > r.sent)
+    await send(ru ? `Всего написано сообщений: ${total}. Остальные — в приложении, в чате «${serviceTitle(loadRemote().service)}». Сам я ничего не отправляю.` : `${total} messages written in all. The rest are in the app, in the "${serviceTitle(loadRemote().service)}" chat. I never send anything myself.`)
+  return true
 }
 
 export function endedText(r: Pick<RemoteRun, 'text' | 'ru'>, status: string, summary: string | undefined, note: string | undefined, found: number): string {

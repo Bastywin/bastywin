@@ -199,6 +199,8 @@ export function forPhone(text: string): string {
       .replace(/^[ \t]*[*-][ \t]+/gm, '• ')
       .replace(/^#{1,6}[ \t]+/gm, '')
       .replace(/\*\*([^*\n]+)\*\*/g, '$1')
+      // single *italic* marks a small model leaves (12-27 live test); a lone "*" (a footnote, 5*3) stays
+      .replace(/(^|[\s(«"])\*([^*\s][^*\n]*?[^*\s]|[^*\s])\*(?=$|[\s.,!?;:)»"])/gm, '$1$2')
       .replace(/__([^_\n]+)__/g, '$1')
       .replace(/\n{3,}/g, '\n\n')
       .trim()

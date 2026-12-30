@@ -51,12 +51,17 @@ export async function specialistContext(threadId: string | undefined, question: 
 }
 
 /** The reference block from the libraries of these specialists (those with an installed pack) for a question. */
-export async function packContext(ids: string[], question: string, threadId?: string): Promise<string | undefined> {
+/**
+ * `previous`: the question before this one when the caller knows it belongs to the same topic (the phone chat mixes
+ * topics: it passes one only when the previous message went to the same specialist); '' for none. Undefined: the
+ * chat's own previous question.
+ */
+export async function packContext(ids: string[], question: string, threadId?: string, previous?: string): Promise<string | undefined> {
   const withPacks = ids.filter((id) => useBastywin.getState().installed[id])
   if (!withPacks.length || !question.trim()) return undefined
   let vectors: number[][]
   try {
-    vectors = await embedTexts([searchText(threadId, question).slice(0, 2000)])
+    vectors = await embedTexts([searchText(threadId, question, previous).slice(0, 2000)])
   } catch (e) {
     console.warn('[bastywin] embedding failed, answering without the knowledge pack', e)
     return undefined
@@ -122,15 +127,41 @@ export function passageBlock(text: string): string {
   return m ? `Source: ${m[1].trim()}\n${t.slice(m[0].length)}` : t
 }
 
-/** The text to look up in the library: a "More detail" follow-up means the previous question. */
-function searchText(threadId: string | undefined, question: string): string {
-  const q = question.trim()
-  if (q !== MORE_DETAIL.en && q !== MORE_DETAIL.ru) return question
+const FOLLOW_START = /^\s*(?:а|и|но|или|ну|and|but|or|so|also|what about|how about|what if)(?=[\s,.!?]|$)/iu
+const POINTING =
+  /(?<![\p{L}])(?:это|этого|этому|этим|эти|его|её|ее|их|ним|ней|там|тогда|такой|такие|такого|it|its|that|this|them|those|these|there|then)(?![\p{L}])/iu
+
+/**
+ * A follow-up that means little without the question before it: "А если нет огня?", "and for a child?", "how long
+ * does it keep?". Looked up alone, «нет огня» finds passages on making fire, not on water without fire.
+ */
+export function isFollowUp(question: string): boolean {
+  const n = question.trim().split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length
+  if (!n) return false
+  return n <= 3 || (n <= 12 && (FOLLOW_START.test(question) || POINTING.test(question)))
+}
+
+/** The previous question of the chat, before this one. */
+function previousQuestion(threadId: string | undefined, question: string): string | undefined {
   const texts = (threadId ? useMessages.getState().getMessages(threadId) : [])
     .filter((m) => m.role === 'user')
     .map((m) => (m.content ?? []).map((c) => c?.text?.value ?? '').join('').trim())
     .filter((t) => t && t !== MORE_DETAIL.en && t !== MORE_DETAIL.ru)
-  return texts[texts.length - 1] ?? question
+  // the question itself may already be in the chat
+  if (texts.length && texts[texts.length - 1] === question.trim()) texts.pop()
+  return texts[texts.length - 1]
+}
+
+/**
+ * The text to look up in the library: a "More detail" follow-up means the previous question; another short
+ * follow-up is looked up together with it.
+ */
+export function searchText(threadId: string | undefined, question: string, previous?: string): string {
+  const q = question.trim()
+  const prev = previous ?? previousQuestion(threadId, q)
+  if (q === MORE_DETAIL.en || q === MORE_DETAIL.ru) return prev || question
+  if (prev && isFollowUp(q)) return `${prev}\n${q}`
+  return question
 }
 
 /**

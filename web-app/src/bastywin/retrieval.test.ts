@@ -13,7 +13,7 @@ vi.mock('./online', () => ({ webSearchActive: () => false }))
 vi.mock('./store', () => ({ specialistById: () => undefined, useBastywin: { getState: () => ({ installed: state.installed }) } }))
 vi.mock('./chat', () => ({ ANSWER_LENGTH: { en: 'short', ru: 'кратко' }, MORE_DETAIL: { en: 'm', ru: 'м' } }))
 
-import { isWritingExample, passageBlock, sharpest, specialistContext } from './retrieval'
+import { isFollowUp, isWritingExample, passageBlock, searchText, sharpest, specialistContext } from './retrieval'
 
 describe('fewer, sharper library passages', () => {
   it('keeps the best passage and close runners-up, at most three', () => {
@@ -78,5 +78,25 @@ describe('the Sales library: writing examples to learn from, know-how to use', (
     expect(block).not.toContain('REFERENCE MATERIAL')
     expect(block).not.toContain('Sources:')
     expect(block).not.toContain('кратко')
+  })
+})
+
+describe('a short follow-up is looked up with the question before it', () => {
+  it.each([
+    ['А если нет огня, как тогда быть?', true],
+    ['А если через десять минут кровь всё ещё не останавливается?', true],
+    ['and for a child?', true],
+    ['how long does it keep?', true],
+    ['Почему?', true],
+    ['Как развести костёр под дождём, если всё вокруг мокрое?', false],
+    ['How do I stay warm at night in the forest if I have no tent?', false],
+  ])('%s -> %s', (q, yes) => {
+    expect(isFollowUp(q)).toBe(yes)
+  })
+  it('joins the previous question for a follow-up, not for a new question, and "more detail" means the previous one', () => {
+    expect(searchText(undefined, 'А если нет огня?', 'Как очистить воду из реки?')).toBe('Как очистить воду из реки?\nА если нет огня?')
+    expect(searchText(undefined, 'Как укрыться от ветра в горах ночью?', 'Как очистить воду из реки?')).toBe('Как укрыться от ветра в горах ночью?')
+    expect(searchText(undefined, 'А если нет огня?', '')).toBe('А если нет огня?')
+    expect(searchText(undefined, 'м', 'Как очистить воду?')).toBe('Как очистить воду?')
   })
 })

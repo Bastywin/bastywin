@@ -3,6 +3,8 @@
  * «на сутки»). Everything else is a message to the assistant: router.ts decides who answers it.
  */
 import { TASK_DEFAULT_HOURS, durationText } from '../tasks'
+import { withSignature } from '../sales/writer'
+import type { Draft } from '../sales/types'
 
 export type RemoteCommand =
   | { kind: 'status' }
@@ -99,6 +101,10 @@ export const say = {
     ru
       ? 'Ищу клиентов: сначала пойму, кто у вас покупает, затем поиск пойдёт на компьютере. Результаты пришлю сюда.'
       : 'Looking for customers: first I work out who buys from you, then the search runs on the computer. I will send the results here.',
+  draftsStarted: (n: number, ru: boolean) =>
+    ru
+      ? `Пишу сообщения найденным клиентам, начиная с лучших. Первые ${n} пришлю сюда по мере готовности, остальные будут в приложении. Сам я ничего не отправляю.`
+      : `Writing messages to the leads found, best first. I will send the first ${n} here as they are ready; the rest will be in the app. I never send anything myself.`,
   willReport: (ru: boolean) => (ru ? 'Когда закончу, пришлю результаты сюда. «статус» — что идёт, «стоп» — остановить.' : 'I will send the results here when it is done. "status" shows what is running, "stop" stops it.'),
   noAnswer: (ru: boolean) => (ru ? 'Не получилось ответить. Спросите, пожалуйста, иначе.' : 'I could not answer that. Could you ask another way?'),
   help: (ru: boolean) =>
@@ -107,4 +113,16 @@ export const say = {
       : 'Talk or write to me like to an assistant; I decide who answers. For example: "how do I purify water without a filter?", "translate into Spanish: ...", "find the cheapest flights London to Rome next weekend, search for 2 hours", "find customers for my bakery in Leeds". Long searches run on the computer and I send the results here. "status" shows what is running, "stop" stops it.',
   nothing: (ru: boolean) => (ru ? 'Сейчас задач из чата нет.' : 'No tasks from the chat are running.'),
   stopped: (n: number, ru: boolean) => (ru ? `Остановил задач: ${n}.` : `Stopped ${n} task${n === 1 ? '' : 's'}.`),
+}
+
+/** Messages to leads that go to the phone, the best leads first; the rest are in the app's card. */
+export const PHONE_DRAFTS = 3
+
+/** One written message as the phone shows it: who it is for, where to send it, the text with the signature. */
+export function draftText(d: Pick<Draft, 'leadName' | 'to' | 'subject' | 'body' | 'problems'>, signature: string, ru: boolean): string {
+  const head = ru ? `Сообщение для «${d.leadName}»` : `Message for "${d.leadName}"`
+  const to = d.to ? ` (${d.to})` : ''
+  const subject = d.subject?.trim() ? `${ru ? 'Тема' : 'Subject'}: ${d.subject.trim()}\n\n` : ''
+  const check = d.problems?.length ? `\n\n${ru ? 'Проверьте' : 'Check'}: ${d.problems.join('; ')}` : ''
+  return `${head}${to}:\n\n${subject}${withSignature(d.body, signature)}${check}`
 }

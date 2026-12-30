@@ -18,6 +18,7 @@ import { TRANSLATE_ID } from '../translate/specialist'
 import type { Specialist } from '../types'
 import { durationOf } from './commands'
 import { recallBlock } from './memory'
+import { cheapestHint } from './results'
 import { cardIds, decideRoute, recentLines, type ChatLine, type Route, type SpecRoute } from './router'
 
 /** Specialists with an installed library the router may pick (Sales and Translation have routes of their own). */
@@ -98,7 +99,7 @@ export type Turn = {
   /** The whole answer, as the app's chat shows it (with job cards). */
   text: string
   /** Background jobs this answer started, to report when they end. */
-  runs: Array<{ id: string; kind: 'search' | 'leads' }>
+  runs: Array<{ id: string; kind: 'search' | 'leads' | 'drafts' }>
   /** A search: how long it runs. */
   hours?: number
 }
@@ -113,7 +114,11 @@ export function withJobs(system: string, jobs?: string): string {
   return `${system}\n\nJobs started from this chat, their status right now:\n${jobs}\nWhen they ask how a job is going or what it found, answer from this status (results come in their own message when a job ends). Never promise to check later or to do something no job is doing.`
 }
 
-export async function respond(route: Route, lines: ChatLine[], threadId: string, model?: string, jobs?: string, earlier: ChatLine[] = []): Promise<Turn> {
+/**
+ * `previousRoute`: who answered the message before; a library follow-up ("а если нет огня?") is looked up with the
+ * question before it only when that went to the same specialist.
+ */
+export async function respond(route: Route, lines: ChatLine[], threadId: string, model?: string, jobs?: string, earlier: ChatLine[] = [], previousRoute?: Route): Promise<Turn> {
   const last = [...lines].reverse().find((l) => l.role === 'user')?.text ?? ''
   const ru = lang(last) === 'ru'
   if (route === 'search') {
@@ -127,7 +132,12 @@ export async function respond(route: Route, lines: ChatLine[], threadId: string,
   }
   if (route === 'leads') {
     const reply = await salesTurn(threadId, lines, model)
-    if (reply) return { text: reply, runs: cardIds(reply, 'leads').map((id) => ({ id, kind: 'leads' as const })) }
+    // messages to found leads are written in the background too: the phone gets them as they are written
+    if (reply)
+      return {
+        text: reply,
+        runs: [...cardIds(reply, 'leads').map((id) => ({ id, kind: 'leads' as const })), ...cardIds(reply, 'drafts').map((id) => ({ id, kind: 'drafts' as const }))],
+      }
     return { text: await chatAnswer(specSystem(specialistById(SALES_ID), ru), lines, model), runs: [] }
   }
   if (route === 'translate') {
@@ -138,8 +148,12 @@ export async function respond(route: Route, lines: ChatLine[], threadId: string,
   }
   if (route.startsWith('spec:')) {
     const id = route.slice(5)
-    const reference = await packContext([id], last, threadId).catch(() => undefined)
+    const users = lines.filter((l) => l.role === 'user')
+    const before = previousRoute === route && users.length > 1 ? users[users.length - 2].text : ''
+    const reference = await packContext([id], last, threadId, before).catch(() => undefined)
     return { text: await chatAnswer(withJobs(specSystem(specialistById(id), ru), jobs), lines, model, reference, earlier), runs: [] }
   }
-  return { text: await chatAnswer(withJobs(PHONE_RULES, jobs), lines, model, undefined, earlier), runs: [] }
+  // "which of them is the cheapest?": the lowest price in the results, read by code (results.ts)
+  const checked = cheapestHint(lines, last) || undefined
+  return { text: await chatAnswer(withJobs(PHONE_RULES, jobs), lines, model, checked, earlier), runs: [] }
 }
