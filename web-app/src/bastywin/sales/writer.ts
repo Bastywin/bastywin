@@ -3,7 +3,7 @@ import type { Lead, Profile, Run } from '../agents/leads/types'
 import type { JsonSchema, Prompt } from '../agents/leads/prompts'
 import type { Channel, Draft, DraftJob, SalesCard, WriteSettings } from './types'
 import { copiedFrom, exampleQuery, pickExamples, type LibraryHit } from './examples'
-import { NO_QUESTION, askLine, checkLetter, withAsk } from './letters'
+import { NO_QUESTION, askLine, checkLetter, ungendered, withAsk } from './letters'
 import { ADVICE, REPLY_WORDS, WE, aboutSender, assemblePost, checkPost, checkTip, contactLine, groupText, inventedNames, otherTongue, postPrompt, repeated, senderAsOther, tidyPost, tipPrompt, wrongPerson } from './posts'
 
 export { repeated }
@@ -196,6 +196,8 @@ export function writePrompt(card: SalesCard, profile: Profile | undefined, lead:
     temperature: 0.7,
   }
 }
+
+const GENDER_PROBLEM = /shows the sender's gender/
 
 /** A rewrite that failed (cut off mid-answer, the model not reached) is no rewrite: nothing replaces the draft. Stopping still stops. */
 function rewriteFailed(e: unknown, signal?: AbortSignal): Record<string, unknown> {
@@ -413,6 +415,16 @@ export async function writeOne(
     }
   }
   if (!best.body) return undefined
+  // still the sender's unknown gender after two rewrites (12-30 phone run 11: «я заметила», «я подумала»): the usual
+  // phrases in the present tense by code (letters.ts ungendered), kept when that clears it and adds nothing
+  if (problems.some((x) => GENDER_PROBLEM.test(x))) {
+    const fixed = { ...best, body: ungendered(best.body) }
+    const left = check(fixed)
+    if (fixed.body !== best.body && !left.some((x) => GENDER_PROBLEM.test(x)) && left.length < problems.length) {
+      best = fixed
+      problems = left
+    }
+  }
   // still no question at the end after two rewrites: the ask is put in by code (letters.ts askLine)
   if (problems.includes(NO_QUESTION)) {
     // in the language the letter came out in, not the one asked (it15: a Russian letter ended in an English ask)

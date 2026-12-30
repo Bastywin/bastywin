@@ -82,6 +82,38 @@ export function checkLetter(body: string, sender: string, partner: boolean, ru: 
 const BACKWARD_ASK =
   /(?<![\p{L}])(?:чтобы\s+я\s+(?:\p{L}+\s+){0,2}?(?:по)?рекомендовал\p{L}*|(?:по)?рекомендуете\s+мне\s+свои|me\s+to\s+recommend\s+you|I\s+(?:could|can|will)\s+recommend\s+you)(?![\p{L}])/iu
 
+/**
+ * A Russian letter's sender of unknown gender, still shown after two rewrites (12-30 phone run 11: «я заметила, что вы
+ * организуете свадьбы», «я подумала о том, что», «быть полезной» kept by both rounds): the usual phrases put in the
+ * present tense by code, as the check asks («вижу», «обращаю внимание», «нахожу»). Words it does not know stay.
+ */
+const UNGENDER: Array<[RegExp, string]> = [
+  [/(?:я\s+)?(?:у)?видел[аи]?,?\s+(?=что|как)/giu, 'вижу, '],
+  [/(?:я\s+)?заметил[аи]?,?\s+(?=что|как)/giu, 'вижу, '],
+  [/(?:я\s+)?обратил[аи]?\s+внимание/giu, 'обращаю внимание'],
+  [/(?:я\s+)?подумал[аи]?(?:\s+о\s+том)?,?\s+(?=что)/giu, 'думаю, '],
+  [/(?:я\s+)?(?:нашла|наш[её]л)(?=[\s,])/giu, 'нахожу'],
+  [/(?:я\s+)?(?:прочитал[аи]?|прочла|прочёл)(?=[\s,])/giu, 'читаю'],
+  [/(?:я\s+)?решил[аи]?\s+написать/giu, 'пишу'],
+  [/(?:я\s+)?решил[аи]?\s+предложить/giu, 'предлагаю'],
+  [/(?:я\s+)?хотел[аи]?\s+бы/giu, 'хочу'],
+  [/(?:я\s+)?(?:буду|был[аи]?\s+бы)\s+рад[аи]?\s+помочь/giu, 'с удовольствием помогу'],
+  [/(?:я\s+)?готов[аи]?\s+помочь/giu, 'могу помочь'],
+  [/быть\s+полезн(?:ой|ым)/giu, 'помочь'],
+]
+export function ungendered(body: string): string {
+  let out = body
+  for (const [re, to] of UNGENDER)
+    out = out.replace(new RegExp(`(?<![\\p{L}])${re.source}`, re.flags), (m, ...rest) => {
+      const at = rest[rest.length - 2] as number
+      const whole = rest[rest.length - 1] as string
+      // a sentence's first word keeps its capital
+      const head = /(?:^|[.!?…]\s+|\n\s*)$/u.test(whole.slice(0, at)) || /^\p{Lu}/u.test(m)
+      return head ? to[0].toUpperCase() + to.slice(1) : to
+    })
+  return out
+}
+
 export const NO_QUESTION = 'it does not end with a question: end with one easy, low-pressure question'
 
 /**

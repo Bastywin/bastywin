@@ -6,7 +6,7 @@ import { channelFor, checkDraft, languageOf, rewritePrompt, writePrompt } from '
 import { communityGroup } from '../agents/leads/clients'
 import { forOffers } from '../agents/leads/contacts'
 import { GENDER_GIVEN, WE, aboutSender, assemblePost, checkTip, inventedNames, otherTongue, tidyPost, tipPrompt } from './posts'
-import { NO_QUESTION, askLine, checkLetter, withAsk } from './letters'
+import { NO_QUESTION, askLine, checkLetter, ungendered, withAsk } from './letters'
 export { checkLetter, namesOffer, teamVoice } from './letters'
 
 export { checkPost, contactLine, inventedNames, postPrompt } from './posts'
@@ -123,7 +123,8 @@ async function draft(deps: TaskWriterDeps, prompt: Prompt, check: (d: Written) =
   // three rounds: it8 12-25 left 9 of 20 letters with a problem the writer was told of (no question at the end,
   // "я увидел" for a sender whose gender is not known, "вы упомянули")
   for (let i = 0; i < 3 && problems.length; i++) {
-    const again = asWritten(await deps.llm(rewritePrompt(prompt, best, problems)))
+    // a rewrite cut off mid-answer (broken JSON) changes nothing (12-30 phone run 11, the Sales writer)
+    const again = asWritten(await deps.llm(rewritePrompt(prompt, best, problems)).catch(() => ({})))
     const left = check(again)
     if (again.body && (left.length <= problems.length || (invented(problems) && !invented(left)))) {
       best = again
@@ -131,6 +132,16 @@ async function draft(deps: TaskWriterDeps, prompt: Prompt, check: (d: Written) =
     }
   }
   if (!best.body) return undefined
+  // the sender's unknown gender still shown after the rewrites: the usual phrases in the present tense by code
+  const gendered = (p: string[]) => p.some((x) => /shows the sender's gender/.test(x))
+  if (gendered(problems)) {
+    const fixed = { ...best, body: ungendered(best.body) }
+    const left = check(fixed)
+    if (fixed.body !== best.body && !gendered(left) && left.length < problems.length) {
+      best = fixed
+      problems = left
+    }
+  }
   if (invented(problems)) return null
   return { d: best, problems }
 }

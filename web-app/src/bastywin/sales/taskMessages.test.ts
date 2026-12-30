@@ -386,3 +386,21 @@ describe('a partner letter on their work and in the right words (it12 12-27 ru-b
     expect(checkLetter(letter, 'Пеку торты и капкейки дома в Туле', true, true).join(' ')).toContain('privacy policy')
   })
 })
+
+describe("a sender's unknown gender still shown after the rewrites is put right by code (12-30 phone run 11)", () => {
+  it('puts the usual phrases in the present tense, a sentence head keeps its capital, the check then passes', async () => {
+    const { ungendered } = await import('./letters')
+    const body =
+      'Дарья Мус, я заметила, что вы организуете свадьбы под ключ. Учитывая, что вы часто работаете с невестами, я подумала о том, что вам может пригодиться маникюр. ' +
+      'Я могу помочь вам или просто быть полезной в поиске. Обратила внимание на ваш пост. Я хотела бы предложить скидку. Я нашла вашу страницу во ВКонтакте.'
+    const out = ungendered(body)
+    expect(out).toBe(
+      'Дарья Мус, вижу, что вы организуете свадьбы под ключ. Учитывая, что вы часто работаете с невестами, думаю, что вам может пригодиться маникюр. ' +
+        'Я могу помочь вам или просто помочь в поиске. Обращаю внимание на ваш пост. Хочу предложить скидку. Нахожу вашу страницу во ВКонтакте.'
+    )
+    expect(checkLetter(out, 'маникюрный салон', false, true).some((x) => /gender/.test(x))).toBe(false)
+    expect(checkLetter(body, 'маникюрный салон', false, true).some((x) => /gender/.test(x))).toBe(true)
+    // words it does not know, and words that only look alike, stay
+    expect(ungendered('Я долго искала мастера. Заметка о вашем салоне.')).toBe('Я долго искала мастера. Заметка о вашем салоне.')
+  })
+})
