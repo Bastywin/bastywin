@@ -141,6 +141,11 @@ describe('conditions the code checks (owner 12-24: his ticket task kept 1 result
     expect(offerMust('поезд', ['поездом', 'на эту пятницу', '1 января'], d, ['Москва', 'Казань'], ['поездом'])).toEqual(['поездом', 'на эту пятницу', '1 января'])
     const p = asPlan({ goal: 'билеты на поезд Москва — Казань', item: 'поезд', kinds: ['поезд'], resultKind: 'offer', must: ['на эту пятницу'], places: ['Москва', 'Казань'] }, { description: d, mode: 'find' } as never, new Date('2026-12-30T20:00:00Z'))
     expect(p.must).toContain('поездом')
+    // the day by its word is the code's date, not a condition of its own for the model
+    expect(p.must).toEqual(['поездом', '1 января'])
+    expect(isDateCond('суббота')).toBe(true)
+    expect(isDateCond('next Saturday')).toBe(true)
+    expect(isDateCond('доставка в субботу')).toBe(false)
     expect(codeVerdict('поездом', p.checks, isDateCond, [''], [], 'Победа — от 1 695 ₽ · ежедневно')).toBe('no')
   })
 

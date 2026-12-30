@@ -177,8 +177,13 @@ const DATE =
  * ranked lower: fare pages a text reader can open show prices for sample dates (the task test set: 99 New York to
  * Miami fares skipped as "not January 10", the watch kept 4), and a fare on another date still tells the price level.
  */
+// a day named only by a word: «на эту пятницу», «суббота», "next Saturday", «завтра» (phone run 9 12-30: «Отправление 1
+// января … 00:20» on tutu.ru was skipped as «not на эту пятницу», the model's word, beside the code's «1 января»)
+const DAY_WORD =
+  /^(?:(?:на|в|во|к|this|next|on|by|for|the)\s+)?(?:(?:эт[уоа]|следующ\p{L}*|ближайш\p{L}*|this|next|coming)\s+)?(?:понедельник|вторник|сред[ауые]|четверг|пятниц[ауые]|суббот[ауые]|воскресень[еяю]|monday|tuesday|wednesday|thursday|friday|saturday|sunday|завтра|послезавтра|сегодня|tomorrow|today|day after tomorrow)$/iu
+
 export function isDateCond(cond: string): boolean {
-  return DATE.test(cond)
+  return DATE.test(cond) || DAY_WORD.test(cond.trim().replace(/[.,;:!]+$/, ''))
 }
 
 /**
