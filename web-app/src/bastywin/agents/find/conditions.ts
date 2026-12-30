@@ -1563,7 +1563,20 @@ export function siblingKind(name: string, item: string, heading: string): string
  */
 export function dateInUrl(url: string): string | undefined {
   const m = url.match(/(?:[?&](?:dt|date|depart\w*|outbound\w*|d1|from_?date|departure_?date|when)=|\/)(20\d{2})-(\d{2})-(\d{2})(?=[&/#]|$)/i)
-  return m ? `${m[3]}.${m[2]}.${m[1]}` : undefined
+  if (m) return `${m[3]}.${m[2]}.${m[1]}`
+  // aviasales' search code and its sites' ("flightSearch=DBV1202MIL1", "/search/MOW1501LED1"): city, ddmm, city, an
+  // optional ddmm back, the travellers; no year, so "12.02" (it15 12-30 en-tickets-dbv-milan: kibrisyolcu's fares of
+  // 12 February and 14 March were "not confirmed" for 1-2 January, the link wrapped in a "u=" parameter)
+  let plain = url
+  for (let i = 0; i < 2 && /%[0-9a-f]{2}/i.test(plain); i++) {
+    try {
+      plain = decodeURIComponent(plain)
+    } catch {
+      break
+    }
+  }
+  const a = plain.match(/(?:[?&]flightSearch=|\/search\/)[A-Z]{3}(\d{2})(\d{2})[A-Z]{3}(?:\d{4})?\d(?![\dA-Za-z])/)
+  return a && Number(a[1]) >= 1 && Number(a[1]) <= 31 && Number(a[2]) >= 1 && Number(a[2]) <= 12 ? `${a[1]}.${a[2]}` : undefined
 }
 
 /**

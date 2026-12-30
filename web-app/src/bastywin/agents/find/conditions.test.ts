@@ -770,6 +770,18 @@ describe('a fare\'s day by its link, and an average that is no fare (it9 12-25 M
     expect(checkDates(r, dec!)).toBe('yes')
     expect(dateInUrl('https://www.trip.com/flights/city-tiv-airport-mxp/')).toBeUndefined()
   })
+  it("reads aviasales' search code, wrapped or not (it15 12-30 kibrisyolcu)", () => {
+    const r = requestDates('Find tickets from Dubrovnik or Tivat to Milan, going on January 1 or 2, 2027, and coming back on January 5 or 6, 2027')!
+    const feb = dateInUrl('https://www.kibrisyolcu.com/api/git/ucus?u=https%3A%2F%2Fucak.kibrisyolcu.com%2F%3FflightSearch%3DDBV1202MIL1%26locale%3Den%26currency%3DEUR')
+    expect(feb).toBe('12.02')
+    expect(checkDates(r, feb!)).toBe('no')
+    expect(dateInUrl('https://www.aviasales.ru/search/MOW0101KZN05011')).toBe('01.01')
+    expect(checkDates(r, '01.01')).toBe('yes')
+    // a flight number or a code that is no day stays unread
+    expect(dateInUrl('https://www.aviasales.ru/search/MOW3913KZN1')).toBeUndefined()
+    expect(dateInUrl('https://example.com/search/ABC1234DEFG')).toBeUndefined()
+    expect(dateInUrl('https://example.com/?q=%E0%A4%A')).toBeUndefined()
+  })
   it('knows an average price from a fare', () => {
     expect(averagePrice('Displayed flight fares from Tivat to Milan are based on average prices across airlines for the next 3 months')).toBe(true)
     expect(averagePrice('Средняя цена билета Москва — Казань 5 400 ₽')).toBe(true)
