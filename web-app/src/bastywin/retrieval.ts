@@ -107,6 +107,8 @@ export async function packContext(
   const withPacks = ids.filter((id) => useBastywin.getState().installed[id])
   if (!withPacks.length || !question.trim()) return undefined
   const asked = searchText(threadId, question, previous)
+  // the follow-up's own question, when it was looked up with the one before (searchText)
+  const continues = asked !== question && !/^\s*(?:m|м)\s*$/.test(question) && question.trim() !== MORE_DETAIL.en && question.trim() !== MORE_DETAIL.ru ? asked.slice(0, asked.lastIndexOf('\n')).trim() : ''
   let vectors: number[][]
   try {
     vectors = await embedTexts([asked.slice(0, 2000)])
@@ -139,6 +141,12 @@ export async function packContext(
   }
   if (!reference.length && !examples.length) return undefined
   const out: string[] = []
+  // a small model answered «А если нет огня?» after a question on river water with how to keep warm (12-30 phone test)
+  if (continues)
+    out.push(
+      `THE QUESTION BELOW CONTINUES the person's previous question «${continues.slice(0, 300)}»: answer it in that sense (for example, "and for a child?" after a question on a fever means a child's fever).`,
+      ''
+    )
   if (reference.length) {
     out.push(
       `REFERENCE MATERIAL from the "${name}" knowledge ${withPacks.length > 1 ? 'packs' : 'pack'} (offline library). Each passage starts with a "Source:" line naming where it comes from.`,

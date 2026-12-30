@@ -146,3 +146,16 @@ describe('American units in a Russian answer', () => {
     expect((await specialistContext('t4', 'How do I disinfect water?')) ?? '').not.toContain('кварта')
   })
 })
+
+describe('a follow-up is answered in the sense of the question before it', () => {
+  it('says which question it continues, only for a follow-up', async () => {
+    state.threads = { t5: { metadata: { bastywin: { specialistIds: ['survival'] } } } }
+    state.installed = { survival: { collection: 'c-surv' } }
+    state.hits = [{ text: '[Disinfecting water] Add 2 drops of bleach per litre and wait 30 minutes.', score: 0.7, file_id: 'w' }]
+    const { packContext } = await import('./retrieval')
+    const block = (await packContext(['survival'], 'А если нет огня?', 't5', 'Как сделать воду из реки безопасной для питья?')) ?? ''
+    expect(block).toContain('THE QUESTION BELOW CONTINUES the person\'s previous question «Как сделать воду из реки безопасной для питья?»')
+    expect((await packContext(['survival'], 'Как обеззаразить воду без кипячения?', 't5', 'Как развести костёр?')) ?? '').not.toContain('CONTINUES')
+    expect((await packContext(['survival'], 'А если нет огня?', 't5', '')) ?? '').not.toContain('CONTINUES')
+  })
+})
