@@ -83,7 +83,7 @@ const LIMIT = /\b(?:under|below|less|up to|at most|max|cheaper|over|above|more t
  * An offer is first of all the thing itself: without it as a condition a list of cars passed a Polestar and a
  * Nissan as "a used Toyota RAV4" (the task test set). The item goes first unless a condition already names it.
  */
-export function offerMust(item: string, must: string[], description?: string, places: string[] = []): string[] {
+export function offerMust(item: string, must: string[], description?: string, places: string[] = [], keep: string[] = []): string[] {
   const words = condWords(item).map(stem5)
   if (!words.length) return must
   // a kind of thing ("flight", "билет") is what every page searched for is about; as a condition the small model said
@@ -93,6 +93,9 @@ export function offerMust(item: string, must: string[], description?: string, pl
     // and a condition that only says the kind ("flight" in the plan's own list) goes too
     // the same words as the kind, no more and no fewer ("one-way" stays for "one-way flight")
     return must.filter((m) => {
+      // a condition code checks stays (phone runs 9-10 12-30: the item «поезд» took «поездом» with it, the way was
+      // no condition, and «билеты на поезд … на эту пятницу» was answered with Победа and Аэрофлот flights)
+      if (keep.includes(m)) return true
       const ws = condWords(m).map(stem5)
       return !(ws.length && ws.every((w) => words.includes(w)) && words.every((w) => ws.includes(w)))
     })
@@ -376,7 +379,7 @@ export function firmMust(rk: unknown, must: string[], description: string): stri
 }
 
 /** The conditions code checks itself (who it is for, a size, a count, a trip's time or way): never dropped as words of the item. */
-function coded(c: Checks): string[] {
+export function coded(c: Checks): string[] {
   return [c.audience?.cond, c.quantity?.cond, c.duration?.cond, c.mode?.cond, ...(c.specs ?? []).map((sp) => sp.cond)].filter((x): x is string => Boolean(x))
 }
 
@@ -415,7 +418,7 @@ export function asPlan(x: unknown, brief: Brief, today = new Date()): Profile {
     // page that does not repeat it (the task test set: Pobeda's own Moscow-Kazan page was "not Москва, Казань")
     // a wish ranks results instead ("подешевле"); a brand the request names stays ("Bosch")
     // a price limit and dates are checked by code (conditions.ts); the dates are one range, not two dates
-    must: firmMust(rk, kindOnly(rk === 'offer' ? '' : item, offerMust(rk === 'offer' ? item : '', conds.slice(0, 6), brief.description, places), brief.description, places, coded(checks)), brief.description),
+    must: firmMust(rk, kindOnly(rk === 'offer' ? '' : item, offerMust(rk === 'offer' ? item : '', conds.slice(0, 6), brief.description, places, coded(checks)), brief.description, places, coded(checks)), brief.description),
     fields: list(o.fields, 4),
     resultKind: rk === 'business' || rk === 'person' || rk === 'offer' ? rk : 'any',
     ...(Object.keys(checks).length ? { checks } : {}),

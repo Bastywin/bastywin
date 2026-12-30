@@ -20,7 +20,7 @@ import { searchPlaces } from '../leads/places'
 import { redditAge } from '../leads/clients'
 import type { Candidate, Contact, Hit, Lead, Profile, Run, RunEvent } from '../leads/types'
 import { runsOn } from '../../browse/dates'
-import { aboutPlan, anglesPrompt, asPlan, doubtfulNo, focusText, isRoute, isDateCond, isRu, otherMarket, offerMust, planWords, wantsToBuy, listPrompt, moneyIn, readFacts, placeQueries, planPrompt, priceOf, resultPrompt, seedQueries, triagePrompt, withPrice, withSort } from './prompts'
+import { aboutPlan, anglesPrompt, asPlan, coded, doubtfulNo, focusText, isRoute, isDateCond, isRu, otherMarket, offerMust, planWords, wantsToBuy, listPrompt, moneyIn, readFacts, placeQueries, planPrompt, priceOf, resultPrompt, seedQueries, triagePrompt, withPrice, withSort } from './prompts'
 import { nextDaily } from './schedule'
 import { GROUND_FACT, datesIn, inRange, type DateRange, averagePrice, backChecks, dateInUrl, otherCabin, serviceOffer, siblingKind, pickupNear, checkNear, limitEchoed, linkYearOff, otherTownInUrl, townInUrl as townInUrlOf, isUsed, checkAudience, checkDates, checkPrice, checkTrip, codeChecked, codeVerdict, echoes, isBack, isPriceCond, partName, routeInUrl, unechoed, ownSays, type Checks, type Verdict } from './conditions'
 import { blockPage, botPageQuery, queryKey, uselessQuery } from './queries'
@@ -361,7 +361,7 @@ export class FindRunner {
     if (run.brief.watch || wantsToBuy(run.brief.description)) {
       // a price watch or a purchase looks for offers, and every offer's price is noted; the thing itself is the first
       // condition (a list of cars passed other models as "a used Toyota RAV4")
-      if (plan.resultKind !== 'offer') plan.must = offerMust(plan.item ?? '', plan.must ?? [], run.brief.description, plan.areas)
+      if (plan.resultKind !== 'offer') plan.must = offerMust(plan.item ?? '', plan.must ?? [], run.brief.description, plan.areas, plan.checks ? coded(plan.checks) : [])
       plan.resultKind = 'offer'
       if (!(plan.fields ?? []).some((f) => /price|cost|fare|rate|цен|стоимост|тариф/i.test(f))) {
         plan.fields = [this.ru(run) ? 'цена' : 'price', ...(plan.fields ?? [])].slice(0, 4)

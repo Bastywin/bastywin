@@ -136,6 +136,14 @@ describe('conditions the code checks (owner 12-24: his ticket task kept 1 result
     expect(offerMust('used Toyota RAV4', ['2019 or newer', 'under $22,000'], rav, ['Denver'])[0]).toBe('used Toyota RAV4')
   })
 
+  it('keeps the way of a trip when the item is that way (phone runs 9-10: item «поезд» dropped «поездом», flights fit)', () => {
+    const d = 'Найди билеты на поезд из Москвы в Казань на эту пятницу подешевле. Ищи 15 минут.'
+    expect(offerMust('поезд', ['поездом', 'на эту пятницу', '1 января'], d, ['Москва', 'Казань'], ['поездом'])).toEqual(['поездом', 'на эту пятницу', '1 января'])
+    const p = asPlan({ goal: 'билеты на поезд Москва — Казань', item: 'поезд', kinds: ['поезд'], resultKind: 'offer', must: ['на эту пятницу'], places: ['Москва', 'Казань'] }, { description: d, mode: 'find' } as never, new Date('2026-12-30T20:00:00Z'))
+    expect(p.must).toContain('поездом')
+    expect(codeVerdict('поездом', p.checks, isDateCond, [''], [], 'Победа — от 1 695 ₽ · ежедневно')).toBe('no')
+  })
+
   it('plans the owner\'s task with the checks and searches from each start, not "Dubrovnik Tivat"', () => {
     const brief = { description: OWNER, hours: 2, maxLeads: 0, mode: 'find' as const, watch: true, alertBelow: 100 }
     const plan = asPlan(
