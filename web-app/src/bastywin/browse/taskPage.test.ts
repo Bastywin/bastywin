@@ -3,7 +3,7 @@ import { FixtureEngine, fixtureClock } from './__tests__/fixtureEngine'
 import { Trace, stepLine } from './trace'
 import type { BrowseDeps } from './engine'
 import type { SnapField } from './types'
-import { dateForms, dateInRow, departuresExtract, formRows, readTaskPage, routeFields, routeWords, type RawRow, ownLinks } from './taskPage'
+import { dateForms, dateInRow, datedRouteUrl, departuresExtract, formRows, readTaskPage, routeFields, routeWords, type RawRow, ownLinks } from './taskPage'
 import { taskBrowse } from './taskBrowse'
 import { MemoryStore } from '../agents/leads/memoryStore'
 import { newRun } from '../agents/leads/pipeline'
@@ -79,6 +79,36 @@ describe('a page a task found, read in a site window', () => {
     expect(p.route?.entered).toBe(false)
     expect(p.route?.departures).toEqual([])
     expect(trace.steps.some((s) => s.kind === 'note' && s.text === 'the form gave no results')).toBe(true)
+  })
+
+  it('tutu.ru: its form left the day out of the address; its own page for the asked day is read (12-30 runs 10-11)', async () => {
+    const TUTU = [
+      { match: (u: string) => u === 'https://www.tutu.ru/poezda/Moskva/Kazan/?date=02.01.2027', file: 'tutu-dated.html' },
+      { match: (u: string) => u === 'https://www.tutu.ru/poezda/Moskva/Kazan/', file: 'tutu-nodate.html', submit: { url: 'https://www.tutu.ru/poezda/Moskva/Kazan/', file: 'tutu-nodate.html' } },
+    ]
+    const engine = new FixtureEngine(TUTU)
+    const trace = new Trace()
+    const p = await readTaskPage(deps(engine, trace), 'https://www.tutu.ru/poezda/Moskva/Kazan/', { contacts: false, reviews: false, lang: 'ru', route: { from: 'Москва', to: 'Казань', date: '2027-01-02', lang: 'ru' } })
+    expect(trace.steps.some((s) => s.text === 'the form gave no results')).toBe(true)
+    expect(engine.opened.map((o) => o.url)).toContain('https://www.tutu.ru/poezda/Moskva/Kazan/?date=02.01.2027')
+    expect(p.final).toBe('https://www.tutu.ru/poezda/Moskva/Kazan/?date=02.01.2027')
+    // a row with no day of its own is on the page for 02.01; the 3 January row is another day
+    expect(p.route?.departures.map((d) => `${d.date} ${d.dep} ${d.price}`)).toEqual(['2027-01-02 00:20 1690', '2027-01-02 22:05 2380'])
+    expect(trace.steps.map((s) => s.text)).toContain('2 departures for Москва → Казань on its page for 02.01.2027 (left out: 1 on other dates)')
+    expect(p.content).toContain('02.01 · Отправление 2 января')
+  })
+
+  it('a route page for the asked day: only tutu.ru train pages, the asked start first, not the day it already shows', () => {
+    const ask = { from: 'Москва', to: 'Казань', date: '2027-01-02' }
+    expect(datedRouteUrl('https://www.tutu.ru/poezda/Moskva/Kazan/', ask)).toBe('https://www.tutu.ru/poezda/Moskva/Kazan/?date=02.01.2027')
+    expect(datedRouteUrl('https://www.tutu.ru/poezda/Moskva/Kazan-2-Vosstanie-Pass/?date=01.01.2027', ask)).toBe('https://www.tutu.ru/poezda/Moskva/Kazan-2-Vosstanie-Pass/?date=02.01.2027')
+    expect(datedRouteUrl('https://www.tutu.ru/poezda/Moskva/Kazan/?date=02.01.2027', ask)).toBeUndefined()
+    expect(datedRouteUrl('https://www.tutu.ru/poezda/Kazan/Moskva/', ask)).toBeUndefined()
+    expect(datedRouteUrl('https://www.tutu.ru/poezda/Kazanskiy_vokzal/vokzal_Kazan/', ask)).toBeUndefined()
+    expect(datedRouteUrl('https://www.tutu.ru/poezda/rasp_d.php?nnst1=2000000', ask)).toBeUndefined()
+    expect(datedRouteUrl('https://avia.tutu.ru/f/Moskva/Kazan/', ask)).toBeUndefined()
+    expect(datedRouteUrl('https://www.tutu.ru/poezda/Moskva/Sankt-Peterburg/', { from: 'Москва', to: 'Санкт-Петербург', date: '2027-01-09' })).toBe('https://www.tutu.ru/poezda/Moskva/Sankt-Peterburg/?date=09.01.2027')
+    expect(datedRouteUrl('https://www.tutu.ru/poezda/Nizhniy_Novgorod/Moskva/', { from: 'Нижний Новгород', to: 'Москва', date: '2027-01-09' })).toBe('https://www.tutu.ru/poezda/Nizhniy_Novgorod/Moskva/?date=09.01.2027')
   })
 
   it('a row: its own date (never the asked one), its own route words, the start named before the end', () => {

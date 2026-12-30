@@ -417,6 +417,57 @@ async function enterRoute(deps: BrowseDeps, w: SiteWindow, snap: Snapshot, ask: 
   return out
 }
 
+const LATIN: Record<string, string> = { а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'e', ж: 'zh', з: 'z', и: 'i', й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'h', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'sh', ъ: '', ы: 'y', ь: '', э: 'e', ю: 'yu', я: 'ya' }
+/** A place name as Latin letters only, the way Russian sites write it in addresses (Казань → kazan). */
+const slugLetters = (t: string) =>
+  [...t.toLowerCase()].map((c) => LATIN[c] ?? c).join('').replace(/kh/g, 'h').replace(/shch|sch/g, 'sh').replace(/[^a-z]/g, '')
+
+/**
+ * (12-30, runs 10-11: tutu.ru's form took the typed day without a calendar to click and showed /poezda/Moskva/Kazan/
+ * with no day in its address, its trains for another day; Moscow → Kazan on the asked Saturday was never read) the
+ * address of a site's route page for the asked day, on a site whose route pages carry the day: tutu.ru sends its own
+ * station search (rasp_d.php?nnst1=…&date=02.01.2027) to /poezda/Moskva/Kazan/?date=02.01.2027. The address must
+ * name the asked start first and the end second (a Kazan → Moscow page is not turned around). Undefined: not such a
+ * page, another route, or it already shows that day.
+ */
+export function datedRouteUrl(url: string, ask: Pick<RouteAsk, 'from' | 'to' | 'date' | 'fromNames' | 'toNames'>): string | undefined {
+  let u: URL
+  try {
+    u = new URL(url)
+  } catch {
+    return undefined
+  }
+  const path = /^\/poezda\/([^/.?]+)\/([^/.?]+)\/?$/.exec(u.pathname)
+  const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ask.date)
+  if (!/^(?:www\.)?tutu\.ru$/.test(u.hostname) || !path || !day) return undefined
+  const names = (own: string, more?: string[]) => [own, ...(more ?? [])].map(slugLetters).filter((n) => n.length >= 3)
+  const is = (seg: string, own: string, more?: string[]) => names(own, more).some((n) => slugLetters(decodeURIComponent(seg)).startsWith(n))
+  if (!is(path[1], ask.from, ask.fromNames) || !is(path[2], ask.to, ask.toNames)) return undefined
+  const dmy = `${day[3]}.${day[2]}.${day[1]}`
+  if (u.searchParams.get('date') === dmy) return undefined
+  u.searchParams.set('date', dmy)
+  return u.toString()
+}
+
+/** Reads a route page for the asked day (`datedRouteUrl`): its departures, the day in its address their date when a row names none. */
+async function readDated(deps: BrowseDeps, url: string, ask: RouteAsk, maxText: number): Promise<{ snap: Snapshot; route: NonNullable<TaskPage['route']> } | undefined> {
+  const dmy = ask.date.split('-').reverse().join('.')
+  try {
+    return await withSite(deps, url, {}, async (w) => {
+      const snap = await w.snapshot({ maxText, maxLinks: 300 })
+      const page = await w.extract(departuresExtract).catch(() => ({ items: [] as RawRow[] }))
+      // the page is the site's own page for that day: what it lists is a result, the day in its address the header's
+      const rows = formRows(page.items, [], ask, [dmy, snap.title, ...snap.headings].join(' · '), w.site, snap.url)
+      const left = [rows.otherPlace ? `${rows.otherPlace} for other places` : '', rows.otherDate ? `${rows.otherDate} on other dates` : ''].filter(Boolean)
+      deps.trace.add('checked', `${rows.departures.length} departures for ${ask.from} → ${ask.to} on its page for ${dmy}${left.length ? ` (left out: ${left.join(', ')})` : ''}`, w.site, snap.url)
+      return { snap, route: { ask, entered: true, url: snap.url, departures: rows.departures } }
+    })
+  } catch (e) {
+    deps.trace.add('note', `its page for ${dmy} was not read (${String((e as Error)?.message ?? e).slice(0, 100)})`, hostOf(url), url)
+    return undefined
+  }
+}
+
 export function contactLines(p: Pick<TaskPage, 'contacts' | 'address' | 'form' | 'contactsPage'>, lang: 'en' | 'ru'): string {
   const ru = lang === 'ru'
   const lines = p.contacts.slice(0, 12).map((c) => `${c.type === 'phone' ? (ru ? 'Телефон' : 'Phone') : c.type === 'email' ? 'E-mail' : c.type}: ${c.value}`)
@@ -493,7 +544,15 @@ export async function readTaskPage(deps: BrowseDeps, url: string, opts: TaskPage
     }
     return { snap, rating, route }
   })
-  const { snap, rating, route } = main
+  let { snap, route } = main
+  const { rating } = main
+  // the form left the asked day out (or gave nothing for it): the site's own page for that day, when it has one
+  const dated = opts.route && !route?.departures.length ? datedRouteUrl(route?.url ?? snap.url, opts.route) : undefined
+  if (dated && opts.route) {
+    deps.trace.add('note', `opening its page for the asked day: ${dated}`, hostOf(dated), dated)
+    const day = await readDated(deps, dated, opts.route, opts.maxText ?? 12_000)
+    if (day) ({ snap, route } = day)
+  }
   const final = snap.url || url
   const page: Omit<TaskPage, 'content' | 'links'> = { url, final, title: snap.title, text: snap.text, contacts: contactsOnPage(snap, final), address: addressIn(snap.text), route }
   if (hasForm(snap)) page.form = final
