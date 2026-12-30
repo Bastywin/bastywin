@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import { matrixIdOf, parsePageResult, type PollResult } from './bastyonScripts'
-import { fortaPollScript, fortaSendScript } from './fortaScripts'
+import { fortaPollScript, fortaSendScript, fortaTypingScript } from './fortaScripts'
 
 const OWNER_ADDR = 'PHdW4pwWbFdoofVhSEfPSHgradmrvZdbE5'
 const OWNER = matrixIdOf(OWNER_ADDR)
@@ -139,8 +139,21 @@ describe('Forta Chat page scripts', () => {
     ])
   })
 
+  it('shows "typing…" in the person\'s chat only, with Forta\'s own call', () => {
+    const chat = room('!chat', 'join', [ME, OWNER], [])
+    const other = room('!other', 'join', [ME, STRANGER], [])
+    const p = page([other, chat])
+    const setTyping = vi.fn(async () => undefined)
+    ;(p.auth.matrixKit.matrixService as Record<string, unknown>).setTyping = setTyping
+    expect(parsePageResult<{ ok: boolean }>(p.run(fortaTypingScript(OWNER, true))).ok).toBe(true)
+    expect(setTyping).toHaveBeenCalledWith('!chat', true)
+    p.run(fortaTypingScript(OWNER, false))
+    expect(setTyping).toHaveBeenLastCalledWith('!chat', false)
+    expect(parsePageResult<{ ok: boolean; error?: string }>(page([other]).run(fortaTypingScript(OWNER, true))).error).toBe('no_room')
+  })
+
   it('never touches the private key', () => {
-    for (const js of [fortaPollScript(OWNER, 0), fortaSendScript(OWNER, 'x', 'j')]) {
+    for (const js of [fortaPollScript(OWNER, 0), fortaSendScript(OWNER, 'x', 'j'), fortaTypingScript(OWNER, true)]) {
       expect(js).not.toMatch(/privateKey|\.private\b|mnemonic/)
     }
   })

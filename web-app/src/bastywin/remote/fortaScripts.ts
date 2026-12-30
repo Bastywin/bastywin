@@ -144,3 +144,21 @@ export function fortaSendScript(owner: string, text: string, job: string): strin
   return JSON.stringify({ ok: true })
 })()`
 }
+
+/**
+ * "печатает…" / "typing…" in the person's chat while the computer works on their message (12-30 phone runs: a voice
+ * note took 40-100 s to be heard on a small computer, with nothing on the phone meanwhile). Forta's own setTyping
+ * (Matrix m.typing, 20 s, no content of any message); Forta shows it in the chat and in the chat list.
+ */
+export function fortaTypingScript(owner: string, on: boolean): string {
+  return `(() => {
+  const OWNER = ${JSON.stringify(owner)}
+  ${STORES}
+  if (!client) return JSON.stringify({ ok: false, error: 'chat_not_ready' })
+  const room = roomOf()
+  if (!room) return JSON.stringify({ ok: false, error: 'no_room' })
+  const p = ms.setTyping ? ms.setTyping(room.roomId, ${on ? 'true' : 'false'}) : client.sendTyping(room.roomId, ${on ? 'true' : 'false'}, 20000)
+  if (p && p.catch) p.catch(() => undefined)
+  return JSON.stringify({ ok: true })
+})()`
+}

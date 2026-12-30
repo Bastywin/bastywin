@@ -40,7 +40,7 @@ import {
   type PageStatus,
   type PollResult,
 } from './bastyonScripts'
-import { FORTA_URL, fortaPollScript, fortaSendScript } from './fortaScripts'
+import { FORTA_URL, fortaPollScript, fortaSendScript, fortaTypingScript } from './fortaScripts'
 import { PHONE_DRAFTS, draftText, isRu, jobsAbout, leftText, minutesLeft, readCommand, say, shortText, type RemoteCommand } from './commands'
 
 const KEY = 'bw-remote'
@@ -61,8 +61,8 @@ type RemoteRun = { runId: string; text: string; ru: boolean; kind?: 'search' | '
 export type RemoteService = 'forta' | 'bastyon'
 type Saved = { enabled: boolean; owner: string; since: number; runs: RemoteRun[]; threadId?: string; route?: Route; service: RemoteService }
 
-const SERVICE = {
-  forta: { url: FORTA_URL, poll: fortaPollScript, send: fortaSendScript, title: 'Forta Chat' },
+const SERVICE: Record<RemoteService, { url: string; poll: typeof fortaPollScript; send: typeof fortaSendScript; typing?: typeof fortaTypingScript; title: string }> = {
+  forta: { url: FORTA_URL, poll: fortaPollScript, send: fortaSendScript, typing: fortaTypingScript, title: 'Forta Chat' },
   bastyon: { url: BASTYON_URL, poll: pollScript, send: sendScript, title: 'Bastyon' },
 }
 export const serviceTitle = (s: RemoteService) => SERVICE[s].title
@@ -208,8 +208,27 @@ async function handle(item: PageItem) {
   }
   useRemote.setState((st) => ({ handled: st.handled + 1 }))
   lastMessageAt = Date.now()
-  // the person waits for this answer: background jobs hold their next step until it is sent (foreground.ts)
-  return inForeground(() => answer(item))
+  // the person waits for this answer: background jobs hold their next step until it is sent (foreground.ts), and the
+  // phone shows "typing…" meanwhile
+  return inForeground(() => whileTyping(() => answer(item)))
+}
+
+/** "typing…" in the person's chat while `work` runs (Forta Chat), renewed before its 20 s run out, off at the end. */
+async function whileTyping<T>(work: () => Promise<T>): Promise<T> {
+  const s = loadRemote()
+  const script = SERVICE[s.service].typing
+  const id = windowId
+  if (!script || !s.owner || !id) return work()
+  const owner = matrixIdOf(s.owner)
+  const set = (on: boolean) => tauriEngine().eval(id, script(owner, on), 5_000).catch(() => undefined)
+  void set(true)
+  const timer = setInterval(() => void set(true), 15_000)
+  try {
+    return await work()
+  } finally {
+    clearInterval(timer)
+    void set(false)
+  }
 }
 
 async function answer(item: Extract<PageItem, { kind: 'text' | 'audio' | 'too_big' }>) {
