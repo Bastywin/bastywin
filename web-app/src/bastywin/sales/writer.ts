@@ -3,8 +3,8 @@ import type { Lead, Profile, Run } from '../agents/leads/types'
 import type { JsonSchema, Prompt } from '../agents/leads/prompts'
 import type { Channel, Draft, DraftJob, SalesCard, WriteSettings } from './types'
 import { copiedFrom, exampleQuery, pickExamples, type LibraryHit } from './examples'
-import { checkLetter } from './letters'
-import { ADVICE, REPLY_WORDS, aboutSender, assemblePost, checkPost, checkTip, contactLine, groupText, inventedNames, otherTongue, postPrompt, repeated, senderAsOther, tidyPost, tipPrompt, wrongPerson } from './posts'
+import { NO_QUESTION, askLine, checkLetter, withAsk } from './letters'
+import { ADVICE, REPLY_WORDS, WE, aboutSender, assemblePost, checkPost, checkTip, contactLine, groupText, inventedNames, otherTongue, postPrompt, repeated, senderAsOther, tidyPost, tipPrompt, wrongPerson } from './posts'
 
 export { repeated }
 
@@ -232,7 +232,7 @@ export function checkDraft(d: { subject: string; title: string; body: string; ho
   // the one easy question at the end is what makes a reply likely (signature and sign-off may follow it)
   if (['email', 'message', 'linkedin'].includes(channel) && body.trim()) {
     const end = body.replace(/\{\{signature\}\}/g, '').trim().split(/\n\s*\n/).filter((p) => p.trim().length > 25).pop() ?? ''
-    if (!/[?？]/.test(end)) problems.push('it does not end with a question: end with one easy, low-pressure question')
+    if (!/[?？]/.test(end)) problems.push(NO_QUESTION)
   }
   const source = `${lead.excerpt ?? ''}\n${siteText}`.trim().toLowerCase()
   if (source && d.hook.trim()) {
@@ -394,6 +394,12 @@ export async function writeOne(
     }
   }
   if (!best.body) return undefined
+  // still no question at the end after two rewrites: the ask is put in by code (letters.ts askLine)
+  if (problems.includes(NO_QUESTION)) {
+    const ru = language === 'Russian' || language === 'Ukrainian'
+    best = { ...best, body: withAsk(best.body, askLine(ru, /^(?:партн[её]р|partner)(?![\p{L}])/iu.test(lead.why ?? ''), WE.test(sender))) }
+    problems = problems.filter((x) => x !== NO_QUESTION)
+  }
   return {
     id: `${job.id}|${lead.key}`,
     jobId: job.id,

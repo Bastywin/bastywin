@@ -6,7 +6,7 @@ import { channelFor, checkDraft, languageOf, rewritePrompt, writePrompt } from '
 import { communityGroup } from '../agents/leads/clients'
 import { forOffers } from '../agents/leads/contacts'
 import { GENDER_GIVEN, WE, aboutSender, assemblePost, checkTip, inventedNames, otherTongue, tidyPost, tipPrompt } from './posts'
-import { checkLetter } from './letters'
+import { NO_QUESTION, askLine, checkLetter, withAsk } from './letters'
 export { checkLetter, namesOffer, teamVoice } from './letters'
 
 export { checkPost, contactLine, inventedNames, postPrompt } from './posts'
@@ -235,6 +235,11 @@ async function letter(deps: TaskWriterDeps, run: Run, lead: Lead, page: string):
   }
   const r = await draft(deps, prompt, check)
   if (!r) return r === null ? null : undefined
+  // still no question at the end after the rewrites: the ask is put in by code (letters.ts askLine)
+  if (r.problems.includes(NO_QUESTION)) {
+    r.d = { ...r.d, body: withAsk(r.d.body, askLine(ru, partner, WE.test(sender))) }
+    r.problems = r.problems.filter((x) => x !== NO_QUESTION)
+  }
   const email = usable.find((c) => c.type === 'email')?.value
   const other = usable.find((c) => ['phone', 'whatsapp', 'telegram', 'vk', 'instagram', 'facebook'].includes(c.type))?.value
   return {

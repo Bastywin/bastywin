@@ -46,3 +46,17 @@ describe('a post in two parts: the tip by the model, who the sender is from thei
     expect(assemblePost('Совет.', 'Меня зовут Ольга.', 'Ольга', true)).toBe('Совет.\n\nМеня зовут Ольга.\n\nПишите в личные сообщения или звоните: [телефон].')
   })
 })
+
+describe('the ask at the end of a letter, by code when the rewrites left none (it14 12-30)', () => {
+  it('puts the partner ask before the signature, in the team or single voice', async () => {
+    const { askLine, withAsk } = await import('./letters')
+    const body = 'Здравствуйте.\n\nВижу, что вы продаёте квартиры в новостройках Казани.\n\nМы убираем квартиры после ремонта, втроём и своими средствами.\n\n{{signature}}'
+    expect(withAsk(body, askLine(true, true, true))).toBe(
+      'Здравствуйте.\n\nВижу, что вы продаёте квартиры в новостройках Казани.\n\nМы убираем квартиры после ремонта, втроём и своими средствами.\n\nПорекомендуете ли вы нас своим клиентам или попробуете один раз сами?\n\n{{signature}}'
+    )
+    expect(askLine(false, true, false)).toBe('Would you recommend me to your clients, or try me once yourselves?')
+    expect(askLine(true, false, false)).toBe('Рассказать подробнее?')
+    const asked = 'Hello,\n\nI saw your letting list in Headingley.\n\nWould a same-week visit for small repairs help your tenants?\n\n{{signature}}'
+    expect(withAsk(asked, askLine(false, true, false))).toBe(asked)
+  })
+})

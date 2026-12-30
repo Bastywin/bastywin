@@ -81,3 +81,26 @@ export function checkLetter(body: string, sender: string, partner: boolean, ru: 
 // ask turned around
 const BACKWARD_ASK =
   /(?<![\p{L}])(?:чтобы\s+я\s+(?:\p{L}+\s+){0,2}?(?:по)?рекомендовал\p{L}*|(?:по)?рекомендуете\s+мне\s+свои|me\s+to\s+recommend\s+you|I\s+(?:could|can|will)\s+recommend\s+you)(?![\p{L}])/iu
+
+export const NO_QUESTION = 'it does not end with a question: end with one easy, low-pressure question'
+
+/**
+ * The one easy question a letter ends with, put in by code when two rewrites did not (it14 12-30: 5 of 8 letters
+ * still ended without one, as in it12). A partner gets the partner ask; anyone else a short offer to say more.
+ */
+export function askLine(ru: boolean, partner: boolean, team: boolean): string {
+  if (partner)
+    return ru
+      ? `Порекомендуете ли вы ${team ? 'нас' : 'меня'} своим клиентам или попробуете один раз сами?`
+      : `Would you recommend ${team ? 'us' : 'me'} to your clients, or try ${team ? 'us' : 'me'} once yourselves?`
+  return ru ? 'Рассказать подробнее?' : 'Shall I tell you more?'
+}
+
+/** The letter with the ask as its last paragraph, before the signature; unchanged when it ends with a question. */
+export function withAsk(body: string, ask: string): string {
+  const sig = /\n*\{\{signature\}\}\s*$/.exec(body)
+  const text = sig ? body.slice(0, sig.index) : body
+  const end = text.trim().split(/\n\s*\n/).filter((p) => p.trim().length > 25).pop() ?? ''
+  if (/[?？]/.test(end)) return body
+  return `${text.trim()}\n\n${ask}${sig ? '\n\n{{signature}}' : ''}`
+}
