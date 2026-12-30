@@ -52,10 +52,25 @@ export function recall(lines: ChatLine[], recentCount = recentLines(lines).lengt
   const older = lines.slice(0, Math.max(0, lines.length - recentCount))
   if (!query.length || !older.length) return []
   const bags = older.map((l) => [...new Set(words(l.text))])
+  // the same question asked again, and its old answer: not recalled, the answer is made afresh. 12-30 real-app phone
+  // run 9: "How do I stay warm at night in the forest if I have no tent?", asked in run 8 too, was answered by copying
+  // the old answer as recalled, cut at 700 characters mid-word, «…if you're struggling to maintain y …», with the
+  // indoor advice the library check now leaves out
+  const repeat = new Set<number>()
+  older.forEach((l, i) => {
+    if (l.role !== 'user') return
+    const b = bags[i]
+    const shared = query.filter((q) => b.some((w) => sameWord(q, w))).length
+    if (shared >= 0.8 * query.length && shared >= 0.8 * b.length) {
+      repeat.add(i)
+      if (older[i + 1]?.role === 'assistant') repeat.add(i + 1)
+    }
+  })
   // a word found in many older lines tells little ("найди", "please"): rarer words weigh more
   const df = (q: string) => bags.filter((b) => b.some((w) => sameWord(q, w))).length
   const weight = new Map(query.map((q) => [q, Math.log(1 + older.length / Math.max(1, df(q)))]))
-  const scores = bags.map((b) => {
+  const scores = bags.map((b, i) => {
+    if (repeat.has(i)) return 0
     let s = 0
     let hits = 0
     for (const q of query) {
@@ -79,12 +94,19 @@ export function recall(lines: ChatLine[], recentCount = recentLines(lines).lengt
   let used = 0
   for (const i of [...picked].sort((a, b) => a - b).slice(0, RECALL_LINES + 1)) {
     const t = older[i].text.trim()
-    const text = t.length > RECALL_LINE ? `${t.slice(0, RECALL_LINE)} …` : t
+    const text = t.length > RECALL_LINE ? cutLine(t) : t
     if (used + text.length > RECALL_CHARS) break
     used += text.length
     out.push({ role: older[i].role, text })
   }
   return out
+}
+
+/** A long recalled line cut at its last sentence end in the limit, else at a word ("…" then): never mid-word. */
+function cutLine(t: string): string {
+  const head = t.slice(0, RECALL_LINE)
+  const end = Math.max(...['. ', '.\n', '! ', '? ', '\n'].map((m) => head.lastIndexOf(m)))
+  return end >= RECALL_LINE / 2 ? head.slice(0, end + 1).trim() : `${head.replace(/\s+\S*$/, '')} …`
 }
 
 /** The recalled lines as a block for a prompt. */

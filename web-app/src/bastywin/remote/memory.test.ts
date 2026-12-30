@@ -39,3 +39,26 @@ describe('recall in a long conversation', () => {
     expect(recallBlock([])).toBe('')
   })
 })
+
+describe('the same question asked again is answered afresh (12-30 phone run 9)', () => {
+  const old = "1. Find a sheltered spot.\n2. Insulate from the ground with pine boughs.\n3. Layer your clothing. " + 'Top it all off with an outer layer, which adds warmth if you are struggling to maintain your body temperature indoors. '.repeat(8)
+  const filler: ChatLine[] = Array.from({ length: 14 }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', text: i % 2 ? `Ответ номер ${i}` : `Вопрос про погоду ${i}` }) as ChatLine)
+  it('leaves out the old exchange of the same question, keeps one on its topic', () => {
+    const lines: ChatLine[] = [
+      { role: 'user', text: 'How do I stay warm at night in the forest if I have no tent?' },
+      { role: 'assistant', text: old },
+      ...filler,
+      { role: 'user', text: 'How do I stay warm at night in the forest if I have no tent?' },
+    ]
+    expect(recall(lines).map((l) => l.text)).toEqual([])
+    const about: ChatLine[] = [...lines.slice(0, -1), { role: 'user', text: 'remind me what you said about warm layers in the forest' }]
+    expect(recall(about).length).toBeGreaterThan(0)
+  })
+  it('a long recalled line is cut at a sentence end, never mid-word', () => {
+    const lines: ChatLine[] = [{ role: 'user', text: 'How do I stay warm in the forest at night?' }, { role: 'assistant', text: old }, ...filler, { role: 'user', text: 'what did you say about layers of clothing in the forest?' }]
+    const got = recall(lines).find((l) => l.role === 'assistant')!.text
+    expect(got.length).toBeLessThanOrEqual(700)
+    expect(got).toMatch(/indoors\.$/)
+    expect(got).not.toMatch(/…$/)
+  })
+})
