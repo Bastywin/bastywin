@@ -93,6 +93,16 @@ describe('answers for the phone', () => {
   })
 })
 
+describe('those who would sell or buy what the person makes are clients (route eval 12-30)', () => {
+  it('reads "my" as the person\'s own product', () => {
+    expect(ruleRoute('find shops that would sell my honey')).toBe('leads')
+    expect(ruleRoute('Найди магазины, которые будут продавать мой мёд')).toBe('leads')
+    expect(ruleRoute('найди кафе, которые возьмут наши торты на реализацию')).toBe('leads')
+    expect(ruleRoute('find shops that sell honey')).toBeUndefined()
+    expect(ruleRoute('найди магазины, которые продают мёд')).toBeUndefined()
+  })
+})
+
 describe('writing to the leads a client search of this chat found', () => {
   it('reads a request to write to them', () => {
     // 12-30 phone run 7: went to a plain answer, which wrote «Меня зовут [Ваше имя]…» to nobody in particular

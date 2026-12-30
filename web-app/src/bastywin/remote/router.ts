@@ -48,8 +48,10 @@ export function recentLines(lines: ChatLine[], turns = CONTEXT_TURNS, chars = CO
 }
 
 const TRANSLATE_START = /^\s*(?:please\s+|пожалуйста,?\s+)?(?:translate|переведи(?:те)?|перевести|перевод)(?=$|[\s:,.!?])/i
+// and those who would sell or buy what the person makes: "find shops that would sell my honey" (route eval 12-30: went
+// to a Long search for honey); without "my" it is a purchase ("find shops that sell honey")
 const LEADS_WORDS =
-  /\b(?:find|get|look for|search for)\b.{0,40}\b(?:customers?|clients?|buyers?|leads)\b|(?:найди|найти|поищи|ищи|найдите)[^.!?]{0,40}(?:клиент|покупател|заказчик|клиентк)/i
+  /\b(?:find|get|look for|search for)\b.{0,40}\b(?:customers?|clients?|buyers?|leads)\b|(?:найди|найти|поищи|ищи|найдите)[^.!?]{0,40}(?:клиент|покупател|заказчик|клиентк)|\b(?:find|look for|search for)\b.{0,40}\b(?:that|who|which)\b.{0,20}\b(?:sell|stock|buy|carry|resell|distribute|take)\b.{0,12}\b(?:my|our)\b|(?:найди|найти|поищи|найдите)[^.!?]{0,40}(?:котор[а-яё]*|кто)[^.!?]{0,20}(?:продава|продад|брать|возьм|купят|покупа|закупа|взять)[^.!?]{0,15}(?:мо[йюиеёя]|наш)/i
 
 /**
  * The route when rules are sure, else undefined (the model decides). Only what cannot be misread: a request
