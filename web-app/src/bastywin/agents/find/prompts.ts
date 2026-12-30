@@ -2,6 +2,7 @@ import { citiesOf, isCountry, isPlace, searchPlaces } from '../leads/places'
 import type { Prompt } from '../leads/prompts'
 import type { Brief, Hit, Lead, Profile } from '../leads/types'
 import { dayText, namedTokens, requestChecks, requestTrip, serviceKind, withChecks } from './conditions'
+import type { Checks } from './conditions'
 
 /**
  * Long search ("Create a task" under a chat answer, owner 12-22): prompts for any kind of search, not only buyers:
@@ -135,10 +136,13 @@ export function withSort(item: string, must: string[], searches: string[], descr
  * suppliers was left "unknown" on every producer by the small model (it8 12-25: none met every condition). A
  * condition whose words are all the item's, naming no brand, model or size, goes.
  */
-export function kindOnly(item: string, must: string[], description: string, places: string[] = []): string[] {
+export function kindOnly(item: string, must: string[], description: string, places: string[] = [], keep: string[] = []): string[] {
   const words = condWords(item).map(stem5)
   if (!words.length) return must
   return must.filter((m) => {
+    // a condition code checks stays, even in the item's words (it13 12-27 en-bike-week: "adult" of "used adult
+    // bicycle" was dropped, and a "Pink Kids 20 inch bike" met every condition)
+    if (keep.includes(m)) return true
     const ws = condWords(m).map(stem5)
     return !(ws.length && ws.every((w) => words.includes(w)) && !namedTokens(m, description, places).length)
   })
@@ -358,6 +362,11 @@ export function firmMust(rk: unknown, must: string[], description: string): stri
   return clause ? [clause] : must
 }
 
+/** The conditions code checks itself (who it is for, a size, a count, a trip's time or way): never dropped as words of the item. */
+function coded(c: Checks): string[] {
+  return [c.audience?.cond, c.quantity?.cond, c.duration?.cond, c.mode?.cond, ...(c.specs ?? []).map((sp) => sp.cond)].filter((x): x is string => Boolean(x))
+}
+
 export function asPlan(x: unknown, brief: Brief): Profile {
   const o = (x ?? {}) as Record<string, unknown>
   const kinds = list(o.kinds, 5).filter((k) => !genericKind(k))
@@ -393,7 +402,7 @@ export function asPlan(x: unknown, brief: Brief): Profile {
     // page that does not repeat it (the task test set: Pobeda's own Moscow-Kazan page was "not Москва, Казань")
     // a wish ranks results instead ("подешевле"); a brand the request names stays ("Bosch")
     // a price limit and dates are checked by code (conditions.ts); the dates are one range, not two dates
-    must: firmMust(rk, kindOnly(rk === 'offer' ? '' : item, offerMust(rk === 'offer' ? item : '', conds.slice(0, 6), brief.description, places), brief.description, places), brief.description),
+    must: firmMust(rk, kindOnly(rk === 'offer' ? '' : item, offerMust(rk === 'offer' ? item : '', conds.slice(0, 6), brief.description, places), brief.description, places, coded(checks)), brief.description),
     fields: list(o.fields, 4),
     resultKind: rk === 'business' || rk === 'person' || rk === 'offer' ? rk : 'any',
     ...(Object.keys(checks).length ? { checks } : {}),

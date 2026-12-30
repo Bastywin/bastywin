@@ -1,6 +1,7 @@
 import type { Lead, Profile } from '../leads/types'
+import { namesPlace } from './place'
 import { isDateCond, priceOf } from './prompts'
-import { GROUND_FACT, clockClash, durationsIn, moneyTotal } from './conditions'
+import { GROUND_FACT, clockClash, durationsIn, moneyTotal, namesTripEnd, routeInUrl, unechoed } from './conditions'
 
 // «50 778 р.» is roubles (it10 12-25: shown as "currency not shown")
 const money = (v: string) =>
@@ -12,39 +13,48 @@ const money = (v: string) =>
  * monthly payment read as the price. A cheap fare stays (a €9.99 Ryanair seat among €60-100 ones is a sixth).
  * Needs four other prices to compare with.
  */
-export function oddPrice(l: Lead, all: Lead[]): boolean {
-  const p = priceOf(l.facts)
-  if (!p) return false
-  const cur = money(p.value)
-  const others = all
-    .filter((o) => o !== l && o.key !== l.key)
-    .map((o) => priceOf(o.facts))
-    .filter((o): o is { value: string; price: number } => Boolean(o) && money(o!.value) === cur)
-    .map((o) => o.price)
-    .sort((a, b) => a - b)
-  if (others.length < 4) return false
-  const median = others[Math.floor(others.length / 2)]
-  return p.price * 20 < median
+export function oddPrice(l: Lead, all: Lead[], cost?: (l: Lead) => number): boolean {
+  const others = sameMoney(l, all, cost)
+  if (!others) return false
+  const median = others.list[Math.floor(others.list.length / 2)]
+  return others.own * 20 < median
 }
 
 /**
- * A price far under what the run's other offers in the same money cost: under 0.6 of their median, four others at
- * least (it9 12-25 en-used-rav4: "2024 Toyota RAV4 XLE — $9,000" first of the fits among 2019-2023 ones at
+ * The prices of the run's other offers in this offer's money, lowest first, and this offer's own; with `cost`, what
+ * each costs for the asked quantity (it13 12-27 ru-winter-tyres: tyres at 4 125 ₽ each were "far cheaper" than sets
+ * of four at 18 000 ₽, so the two cheapest matching tyres sank under 20 dearer ones). Null under four others.
+ */
+function sameMoney(l: Lead, all: Lead[], cost?: (l: Lead) => number): { own: number; list: number[] } | null {
+  const p = priceOf(l.facts)
+  if (!p) return null
+  const cur = money(p.value)
+  const of = (x: Lead, price: number) => {
+    const c = cost?.(x)
+    return c !== undefined && Number.isFinite(c) ? c : price
+  }
+  const list = all
+    .filter((o) => o !== l && o.key !== l.key)
+    .map((o) => ({ o, pr: priceOf(o.facts) }))
+    .filter((x): x is { o: Lead; pr: { value: string; price: number } } => Boolean(x.pr) && money(x.pr!.value) === cur)
+    .map((x) => of(x.o, x.pr.price))
+    .sort((a, b) => a - b)
+  if (list.length < 4) return null
+  return { own: of(l, p.price), list }
+}
+
+/**
+ * A price far under what the run's other offers in the same money cost: under 0.7 of their cheaper quarter, four
+ * others at least (it9 12-25 en-used-rav4: "2024 Toyota RAV4 XLE — $9,000" first of the fits among 2019-2023 ones at
  * $11,000-21,000: a tile's figure read as its price, a damaged car or a bait). Shown with a word to check it, after
  * the believable ones. Not for trips: a cheap fare is real.
  */
-export function farBelow(l: Lead, all: Lead[]): boolean {
-  const p = priceOf(l.facts)
-  if (!p) return false
-  const cur = money(p.value)
-  const others = all
-    .filter((o) => o !== l && o.key !== l.key)
-    .map((o) => priceOf(o.facts))
-    .filter((o): o is { value: string; price: number } => Boolean(o) && money(o!.value) === cur)
-    .map((o) => o.price)
-    .sort((a, b) => a - b)
-  if (others.length < 4) return false
-  return p.price < others[Math.floor(others.length / 2)] * 0.6
+export function farBelow(l: Lead, all: Lead[], cost?: (l: Lead) => number): boolean {
+  const others = sameMoney(l, all, cost)
+  if (!others) return false
+  // under 0.7 of the cheaper quarter, not 0.6 of the middle: budget and premium makes side by side (it13 12-27: MIRAGE
+  // winter tyres at 4 125 ₽ were "far cheaper" than a middle pulled up by Nokian and Pirelli at 7 000-10 700 ₽)
+  return others.own < others.list[Math.floor(others.list.length / 4)] * 0.7
 }
 
 /**
@@ -163,6 +173,9 @@ export function listLink(l: Lead, all: Lead[]): boolean {
     return false
   }
   if (/[?&](?:q|query|cat|search|text|k|keywords?|_nkw)=/i.test(u.search) || /\/(?:search|sch|shopping)(?:\/|$)/i.test(u.pathname)) return true
+  // a car site's search pages by their own path: cargurus' "/Cars/s-Used-Toyota-RAV4-Under-20000-Denver-d306_…" (it13
+  // 12-27 en-used-rav4: "meets every condition" with that link), autotrader's "/cars-for-sale/…" without a car's id
+  if (/\/Cars\/[sl]-/i.test(u.pathname) || (/\/cars-for-sale\//i.test(u.pathname) && !/vehicle|\d{8,}/i.test(u.pathname))) return true
   const key = (x: string) => x.replace(/[#?].*$/, '').replace(/\/+$/, '').toLowerCase()
   if (all.some((m) => m !== l && key(m.url) === key(l.url) && m.name.trim().toLowerCase() !== l.name.trim().toLowerCase())) return true
   const host = u.hostname.replace(/^www\./, '')
@@ -186,7 +199,7 @@ export function offerDigest(
   const single = (l: Lead) =>
     Boolean(q && priceOf(l.facts) && !(l.meets ?? []).includes(q.cond) && ((l.unknown ?? []).includes(q.cond) || !SET_WORDS.test(`${l.name} ${l.what ?? ''}`)))
   const cost = (l: Lead) => (priceOf(l.facts)?.price ?? Infinity) * (single(l) ? q!.n : 1)
-  const odd = new Set(results.filter((l) => oddPrice(l, results)))
+  const odd = new Set(results.filter((l) => oddPrice(l, results, cost)))
   // the money most offers are in; a price in other money, or in none named, is not compared with them and comes after
   // (it8 12-25 en-flight-watch: "20452" and "₹20452" from an Indian site among euro fares)
   const tally = new Map<string, number>()
@@ -207,7 +220,7 @@ export function offerDigest(
   }
   // (a fare is left alone: a row with a departure or a time on the way)
   const timedRow = (l: Lead) => (l.facts ?? []).some((f) => /depart|arriv|flight|duration|вылет|прил[её]т|отправ|в пути/i.test(f.label))
-  const low = new Set(p.checks?.trip ? [] : results.filter((l) => !odd.has(l) && !timedRow(l) && farBelow(l, results)))
+  const low = new Set(p.checks?.trip ? [] : results.filter((l) => !odd.has(l) && !timedRow(l) && farBelow(l, results, cost)))
   // a model year far newer than others' at the same money (it12 12-27 en-used-rav4: a 2025 RAV4 Hybrid at $16,950 among
   // 2019s at $16,895-21,723, third "meeting everything"): a misread price or a bait, checked on the page
   const yearOf = (l: Lead) => Number(`${l.name}`.match(/(?<!\d)(19[89]\d|20[0-4]\d)(?!\d)/)?.[1] ?? 0)
@@ -223,8 +236,11 @@ export function offerDigest(
   const doubt = (l: Lead) => (low.has(l) || newer.has(l) ? 1 : 0)
   // (a fare's link is a search page as a rule: left alone)
   const listed = new Set(p.checks?.trip ? [] : results.filter((l) => listLink(l, results)))
+  // a departures board's flight that already left is no way to make the trip (it12/it13 12-27: "OU 661 · Landed,
+  // departed 06:37" on the 26th, asked on the 27th): in no list
+  const gone = (l: Lead) => Boolean(p.checks?.trip) && /\b(?:landed|departed|arrived|cancell?ed)\b|вылетел|прибыл|приземлил|отмен[её]н/iu.test(`${l.name} ${l.what ?? ''}`)
   const good = results
-    .filter((l) => l.fit >= o.good && !l.differs?.length && !odd.has(l))
+    .filter((l) => l.fit >= o.good && !l.differs?.length && !odd.has(l) && !gone(l))
     .sort((a, b) => apart(a) - apart(b) || doubt(a) - doubt(b) || Number(listed.has(a)) - Number(listed.has(b)) || worth(a) - worth(b) || b.fit - a.fit)
   // "meets every condition" is said only of what the page confirms (it7 12-25: listings "not confirmed: adult bike" were
   // listed under it); the rest that look good follow apart
@@ -241,7 +257,7 @@ export function offerDigest(
   const longest = (l: Lead) =>
     Math.max(0, ...durationsIn(`${l.name} ${l.what} ${(l.facts ?? []).filter((f) => !GROUND_FACT.test(f.label)).map((f) => f.value).join(' ')}`)) || Infinity
   const ways = p.checks?.trip && dates
-    ? results.filter((l) => !priceOf(l.facts) && !l.differs?.length && (l.meets ?? []).includes(dates)).sort((a, b) => longest(a) - longest(b))
+    ? results.filter((l) => !priceOf(l.facts) && !l.differs?.length && (l.meets ?? []).includes(dates) && !gone(l)).sort((a, b) => longest(a) - longest(b))
     : []
   // the closest ones are offers: a price when a price is asked, a thing's name, not a site's (it8 12-25: "Trip.com — до
   // 200 евро", "edreams.it — цена не указана" were the closest tickets)
@@ -251,8 +267,10 @@ export function offerDigest(
   const ground = (l: Lead) => (l.facts ?? []).find((f) => GROUND_FACT.test(f.label))?.value
   const nearby = results.filter((l) => ground(l) && priceOf(l.facts) && !l.differs?.length && l.fit < o.good).sort((a, b) => cost(a) - cost(b))
   const unsure = results
-    .filter((l) => (l.fit < o.good || odd.has(l)) && !l.differs?.length && !ways.includes(l) && !nearby.includes(l))
+    .filter((l) => (l.fit < o.good || odd.has(l)) && !l.differs?.length && !ways.includes(l) && !nearby.includes(l) && !gone(l))
     .filter((l) => !siteOnly(l) && (!p.checks?.price || priceOf(l.facts)))
+    // a trip's closest fare goes where the trip goes
+    .filter((l) => !p.checks?.trip || namesTripEnd(p.checks.trip, `${l.name} ${l.what ?? ''} ${(l.facts ?? []).map((f) => f.value).join(' ')} ${l.url} ${routeInUrl(l.url)}`))
     .sort((a, b) => apart(a) - apart(b) || b.fit - a.fit || cost(a) - cost(b))
   const line = (l: Lead, i: number) => {
     // a page's markup around the money ("15 000*₽*") is no part of the price (it6 12-24, drom.ru)
@@ -274,7 +292,8 @@ export function offerDigest(
       .filter(Boolean)
       .slice(0, 2)
     if (!facts.length && l.what) {
-      const own = tidyFact(ownWords(l.what, l.name), shown)
+      // the conditions read back by the model are not shown as the offer's words
+      const own = tidyFact(ownWords(unechoed(l.what, p.must ?? [], p.checks), l.name), shown)
       if (own) facts.push(own)
     }
     const was0 = l.history?.length ? priceOf(l.history[l.history.length - 1].facts)?.value : undefined
@@ -348,7 +367,11 @@ export function offerDigest(
   }
   // a way with no fare: where it goes too (it9 12-25: "OU 661 · Scheduled" from a departures board, Zagreb unsaid)
   const wayLine = (l: Lead, i: number) => {
-    const where = l.location?.trim() && !l.name.toLowerCase().includes(l.location.trim().toLowerCase()) ? ` → ${l.location.trim()}` : ''
+    // a place of the trip's start is where it leaves from, not where it goes (it13 12-27: "AA 1196 → New York (JFK)"
+    // for a flight to Miami)
+    const loc = l.location?.trim() ?? ''
+    const start = Boolean(loc && p.checks?.trip?.from.some((f) => namesPlace(f, loc)))
+    const where = loc && !start && !l.name.toLowerCase().includes(loc.toLowerCase()) ? ` → ${loc}` : ''
     return `${i + 1}. ${l.name.trim()}${where}${l.what ? ` · ${ownWords(l.what, l.name) || l.what.slice(0, 120)}` : ''} — ${shownUrl(l.url)}`
   }
   const out: string[] = []
@@ -549,7 +572,8 @@ export function firmsDigest(p: Profile, results: Lead[], o: { ru: boolean; good:
       .filter(Boolean)
       .slice(0, 2)
     if (!facts.length && l.what) {
-      const own = tidyFact(ownWords(l.what, l.name), shown)
+      // the conditions read back by the model are not shown as the offer's words
+      const own = tidyFact(ownWords(unechoed(l.what, p.must ?? [], p.checks), l.name), shown)
       if (own) facts.push(own)
     }
     // a price changed since the last day (a daily search)

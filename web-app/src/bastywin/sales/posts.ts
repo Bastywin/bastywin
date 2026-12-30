@@ -210,7 +210,86 @@ export function checkPost(d: { title: string; body: string }, sender: string, gr
   if (/\[(?:имя|телефон|адрес|name|phone|address)\]/i.test(d.body)) problems.push('it writes contact details: leave them out, the app adds them')
   const latin = foreignWords(`${d.title}\n${d.body}`, `${sender}\n${group.name}`)
   if (latin.length) problems.push(`English words in a Russian post (${latin.join(', ')}): write them in Russian`)
+  if (otherTongue(d.body, sender)) problems.push(`it is not written in the sender's language: write the whole post in ${/[а-яё]/i.test(sender) ? 'Russian' : 'English'}`)
+  const they = theyForSender(d.body, sender)
+  if (they) problems.push(`writes of the sender as someone else («${they.slice(0, 60)}»): the sender writes the post, so write «я» (or «мы»)`)
+  const diy = doItYourself(opening)
+  if (diy) problems.push(`the tip tells the members to do the sender's work themselves («${diy}»): give a tip on choosing, preparing for or looking after it instead`)
   return problems
+}
+
+/**
+ * The post is in another language than the sender writes (it13 12-27 ru-bakery-messages: an English post for a Tula
+ * group, the language guessed from Telegram's own English page words).
+ */
+export function otherTongue(body: string, sender: string): boolean {
+  const cyr = (s: string) => (s.match(/[а-яё]/giu) ?? []).length
+  const lat = (s: string) => (s.match(/[a-z]/gi) ?? []).length
+  const ruSender = cyr(sender) > lat(sender)
+  return ruSender ? lat(body) > cyr(body) : cyr(body) > lat(body) && cyr(body) > 40
+}
+
+/**
+ * «Они пекут домашние торты…», «Мастер печёт…» (it13 12-27 ru-bakery-messages): a sentence that opens with «они»,
+ * «мастер», «она», «он» and says what the sender does (one of the sender's trade words), for a sender who writes alone.
+ */
+export function theyForSender(body: string, sender: string): string | undefined {
+  if (WE.test(sender)) return undefined
+  const trade = new Set(tradeWords(sender))
+  for (const m of body.matchAll(/(?:^|[.!?…\n]\s*)((?:Они|Мастер|Она|Он)\s+[^.!?…\n]{3,120})/gu)) {
+    const stems = (m[1].toLowerCase().replace(/ё/g, 'е').match(/[\p{L}-]{4,}/gu) ?? []).map((w) => w.slice(0, 5))
+    if (stems.some((w) => trade.has(w))) return m[1]
+  }
+  return undefined
+}
+
+/** A tip that tells the members to do the job themselves (it13 12-27 atelier: «можно попробовать сшить или подшить брюки самостоятельно»). */
+export function doItYourself(opening: string): string | undefined {
+  return /(?<![\p{L}])(?:самостоятельн\p{L}*|своими\s+руками|сами|сам|yourself|DIY|on your own)(?![\p{L}])/iu.exec(opening)?.[0]
+}
+
+/**
+ * A post as the members read it, after the writer's last round: a sentence that says what an earlier one said is left
+ * out, and an opening tip another group's post already gave goes when enough is left (it13 12-27: after three rewrite
+ * rounds «Я помогаю детям осваивать английский через непринужденное общение.» stood three times in one post, and
+ * «Если нужна помощь с одеждой, можно попробовать…» opened two posts). The writer is told of both first.
+ */
+export function tidyPost(body: string, earlier: string[] = []): string {
+  const kept: string[] = []
+  const paras = body
+    .split(/\n\s*\n/)
+    .map((para) =>
+      para
+        .split(/(?<=[.!?…])\s+|\n+/)
+        .map((x) => x.trim())
+        .filter(Boolean)
+        .filter((x) => {
+          if (kept.some((k) => repeated(`${k}\n${x}`) !== undefined)) return false
+          kept.push(x)
+          return true
+        })
+    )
+    .filter((para) => para.length)
+  if (paras.length && earlier.some((b) => repeated(`${postOpening(b)}\n${paras[0][0]}`) !== undefined)) {
+    const rest = paras.flat().slice(1).join(' ').split(/\s+/).length
+    if (rest >= 25) {
+      paras[0].shift()
+      if (!paras[0].length) paras.shift()
+    }
+  }
+  return paras.map((para) => para.join(' ')).join('\n\n')
+}
+
+/**
+ * What a group's page says of itself, without Telegram's own page words ("Telegram: View @x", "1 369 subscribers",
+ * "VIEW IN TELEGRAM"): the post's language is the group's, and these English words made a Tula group's post English
+ * (it13 12-27).
+ */
+export function groupText(lead: Lead): string {
+  return `${lead.excerpt ?? ''} ${lead.what ?? ''}`
+    .replace(/Telegram:\s*(?:View|Contact)\s*@\S+|VIEW IN TELEGRAM|Preview channel|\bDownload\b|If you have Telegram[^.]*\.|[\d\s.,]+K?\s*(?:subscribers|members|online|photos|videos|links|files)\b|@\w+|https?:\/\/\S+|t\.me\/\S+/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
 }
 
 /**

@@ -10,6 +10,7 @@
 
 import { kiwiPlace } from '../../browse/recipes/kiwi'
 import { isCountry } from '../leads/places'
+import { namesPlace } from './place'
 
 export type PriceLimit = { max: number; cur: string }
 /** Month-day bounds, "MM-DD"; a range over the New Year has from > to. */
@@ -432,6 +433,16 @@ function codeAt(text: string, codes: string[]): number {
   const m = text.match(new RegExp(`(?<![A-Za-z])(?:${codes.join('|')})(?![A-Za-z])`))
   return m?.index ?? -1
 }
+/**
+ * The text names where the trip goes: an end's name in any alphabet or one of its airport codes; a trip "anywhere"
+ * always. Why (it13 12-27 dbv-milan): "closest" fares were a Tivat tour agency's 45 € excursion, a 119 € Air Serbia
+ * page and a Croatian news story on Ryanair's January sales, none of them to Milan.
+ */
+export function namesTripEnd(trip: Trip, text: string): boolean {
+  if (!trip.to.length) return true
+  if (trip.to.some((t) => namesPlace(t, text))) return true
+  return codeAt(text, trip.to.flatMap(codesOf)) >= 0
+}
 const NOT_CODE = /^(?:EUR|USD|GBP|RUB|BYN|CHF|PLN|CZK|HUF|TRY|AED|UAH|KZT|VAT|TAX|USA|RUS|CEO|FAQ|API|PDF|NEW|AND|THE|FOR|ONE|WAY|AM|PM)$/
 
 /**
@@ -779,7 +790,7 @@ export function checkSpec(spec: Spec, text: string): Verdict {
   return plain.length && (!spec.dim || plain.some((s) => s.dim === spec.dim) || plain.length === sizes.length) ? 'no' : 'unknown'
 }
 
-const CHILD = /(?<![\p{L}])(?:детск\p{L}*|для\s+дет\p{L}*|реб[её]н\p{L}*|подростк\p{L}*|малыш\p{L}*|kids?|child(?:ren)?(?:'s)?|junior|toddlers?|boys?(?:'s?)?|girls?(?:'s?)?)(?![\p{L}])/iu
+const CHILD = /(?<![\p{L}])(?:детск\p{L}*|для\s+дет\p{L}*|реб[её]н\p{L}*|подростк\p{L}*|малыш\p{L}*|kids?|child(?:ren)?(?:'s)?|junior|youth|teens?|teenagers?(?:'s?)?|toddlers?|boys?(?:'s?)?|girls?(?:'s?)?)(?![\p{L}])/iu
 const ADULT = /(?<![\p{L}])(?:взросл\p{L}*|мужск\p{L}*|женск\p{L}*|adults?|men'?s|women'?s|unisex)(?![\p{L}])/iu
 const ADULT_ASK = /(?<![\p{L}])(?:взросл\p{L}*|для\s+взросл\p{L}*|adults?|grown-?ups?)(?![\p{L}])/iu
 
@@ -1455,6 +1466,19 @@ export function codeChecked(cond: string, checks: Checks | undefined, isDate: (c
  */
 export function unechoed(note: string, conds: string[], checks?: Checks): string {
   let t = note.replace(/(?:meets?|matches|fits|соответств\p{L}*|подходит)\s*(?:all\s+|the\s+)?(?:criteria|conditions|requirements|услови\p{L}*|критери\p{L}*)?\s*:.*$/isu, ' ')
+  // the conditions read back as a list ("Доступно: iPhone 13 128 ГБ, 128 ГБ, б/у, до 30000 рублей"; it13 12-27: seven
+  // catalogue iPhones "met" б/у by it): two or more of them with only commas between are no words of the offer
+  const alts = conds
+    .map((c) => c.trim())
+    .filter((c) => c.length >= 2)
+    .sort((a, b) => b.length - a.length)
+    .map((c) => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  // (three in a row at least: «iPhone 13 128 ГБ, б/у (да)» is the offer's name and a verdict)
+  const run = Math.min(3, alts.length)
+  if (alts.length >= 2) {
+    const one = `(?:${alts.join('|')})`
+    t = t.replace(new RegExp(`${one}(?:\\s*[,;]\\s*(?:и\\s+|and\\s+)?${one}){${run - 1},}`, 'giu'), ' ')
+  }
   const own = new Set(ownFactConds(conds, checks).map((c) => c.trim().toLowerCase()))
   for (const c of conds) {
     if (c.trim().length < 3) continue

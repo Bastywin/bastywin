@@ -3,7 +3,8 @@ import type { Lead, Profile, Run } from '../agents/leads/types'
 import type { JsonSchema, Prompt } from '../agents/leads/prompts'
 import type { Channel, Draft, DraftJob, SalesCard, WriteSettings } from './types'
 import { copiedFrom, exampleQuery, pickExamples, type LibraryHit } from './examples'
-import { ADVICE, REPLY_WORDS, checkPost, contactLine, inventedNames, postPrompt, repeated, senderAsOther, wrongPerson } from './posts'
+import { checkLetter } from './letters'
+import { ADVICE, REPLY_WORDS, checkPost, contactLine, groupText, inventedNames, otherTongue, postPrompt, repeated, senderAsOther, tidyPost, wrongPerson } from './posts'
 
 export { repeated }
 
@@ -56,29 +57,39 @@ export function leadsToWrite(leads: Lead[], settings: WriteSettings): Lead[] {
   return settings.count > 0 ? out.slice(0, settings.count) : out
 }
 
+// (one-letter words are left out: the "e" of "e-mail" and of "e.g." made a Leeds letting agent Italian, it13 12-27)
 const STOPWORDS: Array<[string, RegExp]> = [
-  ['German', /\b(und|der|die|das|nicht|mit|für|ist|wir|sie)\b/gi],
-  ['French', /\b(et|les|des|pour|avec|est|nous|vous|une|dans)\b/gi],
-  ['Spanish', /\b(y|los|las|para|con|está|nosotros|una|del|que)\b/gi],
-  ['Italian', /\b(e|gli|della|per|con|sono|noi|una|che|nel)\b/gi],
-  ['English', /\b(the|and|with|for|is|we|you|our|this|that)\b/gi],
+  ['German', /(?<![\p{L}-])(und|der|die|das|nicht|mit|für|ist|wir|sie)(?![\p{L}-])/giu],
+  ['French', /(?<![\p{L}-])(et|les|des|pour|avec|est|nous|vous|une|dans)(?![\p{L}-])/giu],
+  ['Spanish', /(?<![\p{L}-])(los|las|para|con|está|nosotros|una|del|que)(?![\p{L}-])/giu],
+  ['Italian', /(?<![\p{L}-])(gli|della|per|con|sono|noi|una|che|nel)(?![\p{L}-])/giu],
+  ['English', /(?<![\p{L}-])(the|and|with|for|is|we|you|our|this|that)(?![\p{L}-])/giu],
 ]
 
-/** The language to write to a lead in: theirs (from their own text), unless the person asked for another one. */
-export function languageOf(text: string, asked?: string): string {
+/**
+ * The language to write to a lead in: theirs (from their own text), unless the person asked for another one. With
+ * `fallback` (the sender's own language), their text must say another language clearly: twice the words of the
+ * fallback's and four at least (it13 12-27: a Leeds letting agent's short text read as Italian by one word).
+ */
+export function languageOf(text: string, asked?: string, fallback?: string): string {
   if (asked?.trim()) return asked.trim()
   const letters = text.replace(/[^\p{L}]/gu, '')
-  if (!letters) return 'English'
+  if (!letters) return fallback ?? 'English'
   const cyr = (letters.match(/[Ѐ-ӿ]/g) ?? []).length
   if (cyr / letters.length > 0.3) return /[іїєґ]/i.test(text) ? 'Ukrainian' : 'Russian'
+  const counts = new Map(STOPWORDS.map(([lang, re]) => [lang, (text.match(re) ?? []).length]))
   let best = 'English'
   let bestN = 0
-  for (const [lang, re] of STOPWORDS) {
-    const n = (text.match(re) ?? []).length
+  for (const [lang, n] of counts) {
     if (n > bestN) {
       best = lang
       bestN = n
     }
+  }
+  if (fallback && best !== fallback) {
+    // a Russian sender to a Latin-script page: its language when it says one clearly, else the sender's
+    const base = counts.get(fallback) ?? 0
+    if (bestN < 4 || bestN < base * 2) return fallback
   }
   return best
 }
@@ -343,7 +354,7 @@ export async function writeOne(
   // people and groups from their own post or group page, which the search kept
   const site = lead.kind === 'business' && deps.readSite && /^https?:/.test(lead.url) ? await deps.readSite(lead.url).catch(() => undefined) : undefined
   const siteText = site?.text ?? ''
-  const language = languageOf(`${lead.excerpt ?? ''} ${lead.what}`, job.settings.language)
+  const language = languageOf(`${lead.excerpt ?? ''} ${lead.what}`, job.settings.language, languageOf(cardSender(job.card, profile, job.settings.note)))
   const offer = job.card.description || profile?.offer || ''
   const examples = deps.examples
     ? pickExamples(await deps.examples(exampleQuery(lead, channel, language, offer)).catch(() => []), channel, language)
@@ -368,6 +379,8 @@ export async function writeOne(
     if (own) p.push(`it is written to ${own}, the sender: write from ${own} to ${lead.name}`)
     const other = senderAsOther(body, sender)
     if (other) p.push(`writes of the sender as someone else («${other.slice(0, 60)}»): the sender writes it, so write «я» (or «мы»)`)
+    // a team's «мы», a sender's unknown gender, never a reply, what is offered said once (the task writer's letter checks)
+    for (const x of checkLetter(body, sender, false, language === 'Russian' || language === 'Ukrainian', offer)) if (!p.includes(x)) p.push(x)
     return p
   }
   let problems = check(best)
@@ -413,8 +426,10 @@ export function cardSender(card: SalesCard, profile: Profile | undefined, note =
  * how to reach them; rewritten at most twice; one that still invents a name is not kept.
  */
 async function writePost(deps: Pick<WriterDeps, 'llm' | 'now'>, job: DraftJob, profile: Profile | undefined, lead: Lead, signal?: AbortSignal, earlier: string[] = []): Promise<Draft | undefined> {
-  const language = languageOf(`${lead.excerpt ?? ''} ${lead.what}`, job.settings.language)
   const sender = cardSender(job.card, profile, job.settings.note)
+  // the group's own words; too few of them, the sender's language (it13 12-27: Telegram's page words made a post English)
+  const said = groupText(lead)
+  const language = languageOf(said.replace(/[^\p{L}]/gu, '').length >= 30 ? said : sender, job.settings.language, languageOf(sender))
   const prompt = postPrompt(sender, lead, language, earlier)
   const check = (d: Written) => checkPost(d, sender, lead, '', earlier)
   let best = asWritten(
@@ -433,6 +448,9 @@ async function writePost(deps: Pick<WriterDeps, 'llm' | 'now'>, job: DraftJob, p
     }
   }
   if (!best.body || inventedNames(`${best.title}\n${best.body}`, `${sender}\n${lead.name}\n${lead.location ?? ''}`).length) return undefined
+  // what the members read: said once, and never in a language the sender does not write
+  best = { ...best, body: tidyPost(best.body, earlier) }
+  if (otherTongue(best.body, sender)) return undefined
   const ru = language === 'Russian' || language === 'Ukrainian'
   return {
     id: `${job.id}|${lead.key}`,

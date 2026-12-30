@@ -536,7 +536,12 @@ export function namesPlace(text: string, place: string): boolean {
  * «Мотовилихинский»), in a handle's Latin letters, or by the town's usual short form (rnd, spb, prm).
  */
 export function textInArea(text: string, areas: string[]): boolean {
-  const low = text.toLowerCase().replace(/ё/g, 'е')
+  // «Краснодарский край», «Пермская область» name the region, not the town (it13 12-27 ru-tutor-students: school chats
+  // of Timashevsk, Krymsk and Afipsky "(Краснодарский край)" were placed in Krasnodar at the town's fit)
+  const low = text
+    .toLowerCase()
+    .replace(/ё/g, 'е')
+    .replace(/[\p{L}-]+ск(?:ий|ая|ой|ого|ом|ому|ую)\s+(?:кра[йяюе]|област\p{L}*|обл\.?)(?![\p{L}])/gu, ' ')
   const words = low.split(/[^\p{L}\p{N}]+/u).filter(Boolean)
   const latinTokens = (low.match(/[a-z]+/g) ?? []).filter((w) => w.length >= 2)
   return areas.some((area) =>

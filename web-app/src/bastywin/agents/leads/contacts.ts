@@ -120,10 +120,30 @@ export function socials(text: string): Array<{ type: ContactType; value: string 
 /** Every contact the patterns find in a page or snippet, with where it was seen. */
 export function contactsIn(text: string, source: string, confidence: Contact['confidence']): Contact[] {
   return [
-    ...emails(text).map((value) => ({ type: 'email' as const, value, source, confidence })),
+    ...emails(text)
+      .filter((value) => !platformMail(value, source))
+      .map((value) => ({ type: 'email' as const, value, source, confidence })),
     ...phones(text).map((value) => ({ type: 'phone' as const, value, source, confidence })),
     ...socials(text).map((s) => ({ ...s, source, confidence })),
   ]
+}
+
+// sites where people and firms have pages of their own: the site's mailboxes there are the site's, not theirs
+const PLATFORMS =
+  /(?:^|\.)(?:yandex\.[a-z]+|ya\.ru|google\.[a-z.]+|vk\.com|ok\.ru|mail\.ru|avito\.ru|profi\.ru|youdo\.com|2gis\.[a-z]+|zoon\.(?:ru|by)|kufar\.by|onliner\.by|repetit\.ru|facebook\.com|instagram\.com|t\.me|telegram\.org|wildberries\.ru|ozon\.ru|tripadvisor\.[a-z.]+|booking\.com|yell\.com|checkatrade\.com|bark\.com|taskrabbit\.[a-z.]+|gumtree\.com|craigslist\.org|ebay\.[a-z.]+|cian\.ru|domclick\.ru|hh\.ru|superjob\.ru|flamp\.ru|yell\.ru)$/i
+/**
+ * A mailbox of the platform a person's or firm's page is on (it13 12-27 Minsk maths tutors: a tutor's contact was
+ * uslugi@support.yandex.ru, read off her Yandex Uslugi page): the page is on such a site and the mailbox is that
+ * site's.
+ */
+export function platformMail(email: string, pageUrl: string): boolean {
+  const host = domainOf(pageUrl)
+  const md = email.split('@')[1]?.toLowerCase() ?? ''
+  if (!host || !md || !PLATFORMS.test(host)) return false
+  const reg = (h: string) => h.split('.').slice(-2).join('.')
+  if (reg(md) !== reg(host)) return false
+  // a person's own mailbox can be on it too (anna@yandex.ru on a Yandex page): a sub-domain or a service name only
+  return md !== reg(md) || /^(?:support|help|helpdesk|feedback|info|hello|team|partners?|ads|reklama|uslugi|service|noreply|no-reply|robot)@/i.test(email)
 }
 
 /** Adds contacts that are not there yet (same type and value); a contact read on a page beats a snippet. */
