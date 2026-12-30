@@ -901,7 +901,9 @@ export class FindRunner {
     // the page's own link was searched for another day: its fare is that day's (dt=2027-02-05)
     const linkDay = checks?.dates ? dateInUrl(c.url) : undefined
     // a schedule row's weekdays, none of them an asked day (a1's runsOn; it9 12-25: Икар «сб» for Sunday the 10th)
-    const offDay = checks?.dates && weekdaysRuleOut(`${answer.name} ${answer.what ?? ''} ${factLine(facts0)}`, askedDays(checks.dates, run.brief.description, this.deps.now()))
+    const asked = checks?.dates ? askedDays(checks.dates, run.brief.description, this.deps.now()) : []
+    // the row's own words first: a fact the reader filled with the asked day («расписание: 10 января») hid «вт, чт»
+    const offDay = checks?.dates && (weekdaysRuleOut(`${answer.name} ${answer.what ?? ''}`, asked) || weekdaysRuleOut(`${answer.name} ${answer.what ?? ''} ${factLine(facts0)}`, asked))
     const linkOther = Boolean(linkDay && checkDates(checks!.dates!, linkDay) === 'no')
     // the link's whole day in another year: the page's "December 26" is that year's (it15 12-30: exa's 2027-12-26 board)
     const yearOff = Boolean(linkDay && linkYearOff(checks!.dates!, linkDay, run.brief.description, new Date(this.deps.now())))
@@ -1252,7 +1254,10 @@ export class FindRunner {
         const v = a === 'no' && doubtfulNo(m, /\d/.test(m) ? `${about} ${pageAbout}` : about, p.resultKind === 'business') ? 'unknown' : a
         return v === 'unknown' && !codeChecked(m, checks, isDateCond) && ownSays(m, `${name} ${note0}`) ? 'yes' : v
       })
-      const offDay = checks?.dates && weekdaysRuleOut(`${own} ${factLine(entryFacts)}`, askedDays(checks.dates, run.brief.description, this.deps.now()))
+      // the entry's own words first (it15 12-30 ru-tickets-watch: «DP 6843 … вт, чт» with a fact «расписание: в трат 10
+      // января» echoing the asked day was listed as flying on Sunday the 10th)
+      const days = checks?.dates ? askedDays(checks.dates, run.brief.description, this.deps.now()) : []
+      const offDay = checks?.dates && (weekdaysRuleOut(own, days) || weekdaysRuleOut(`${own} ${factLine(entryFacts)}`, days))
       // «расписание в декабре, но не для 10 января»: a day the entry's own words deny (it11 12-25 ru-tickets-watch: shown
       // as a way to travel on January 10)
       const denied = checks?.dates && deniedDate(`${name} ${note0}`, checks.dates)

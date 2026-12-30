@@ -766,6 +766,10 @@ describe('a schedule row\'s weekdays against the asked days (a1 runsOn; it9 12-2
     expect(weekdaysRuleOut('Аэрофлот SU 1276 ежедневно', sunday)).toBe(false)
     expect(weekdaysRuleOut('Победа DP 6843 SVO 07:05 → KZN', sunday)).toBe(false)
     expect(weekdaysRuleOut('Икар EO 63 10 января, вс', sunday)).toBe(false)
+    // it15 12-30: a fact echoing the asked day hides the row's weekdays, so the row's own words are judged first
+    const row = 'Рейс DP 6843 07:20 Шереметьево 09:00 Казань вт, чт 1 ч 40 м в пути 3 506 ₽'
+    expect(weekdaysRuleOut(row, sunday)).toBe(true)
+    expect(weekdaysRuleOut(`${row} расписание: в трат 10 января`, sunday)).toBe(false)
   })
 })
 
