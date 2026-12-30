@@ -322,7 +322,9 @@ async function converse(said: string, ru: boolean) {
     // a long conversation: earlier turns the message is about go with it (memory.ts)
     const earlier = recall(lines)
     const previous = loadRemote().route
-    const route = await chooseRoute(lines, previous, model, earlier)
+    // a client search from this chat: "write to the first one found" goes to its leads (router.ts writesToLeads)
+    const leadsFound = loadRemote().runs.some((r) => r.kind === 'leads')
+    const route = await chooseRoute(lines, previous, model, earlier, leadsFound)
     const turn = await respond(route, lines, threadId, model, await jobsState(), earlier, previous)
     const reply = newAssistantThreadContent(threadId, turn.text)
     useMessages.getState().addMessage({ ...reply, metadata: { ...(reply.metadata ?? {}), bastywinRemoteRoute: route } })

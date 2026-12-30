@@ -31,8 +31,8 @@ export function specRoutes(): SpecRoute[] {
 }
 
 /** The route for the latest message (router.ts decideRoute, with the local model). */
-export async function chooseRoute(lines: ChatLine[], previous: Route | undefined, model?: string, earlier: ChatLine[] = []): Promise<Route> {
-  return decideRoute(lines, specRoutes(), previous, (p) => askModel(p, model), recallBlock(earlier))
+export async function chooseRoute(lines: ChatLine[], previous: Route | undefined, model?: string, earlier: ChatLine[] = [], leadsFound = false): Promise<Route> {
+  return decideRoute(lines, specRoutes(), previous, (p) => askModel(p, model), recallBlock(earlier), leadsFound)
 }
 
 /** What the Bastyon chat's plain answers are told: one assistant, read on a phone, words maybe from a voice note. */

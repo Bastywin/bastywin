@@ -63,6 +63,24 @@ export function ruleRoute(text: string): Route | undefined {
   return undefined
 }
 
+/**
+ * «Напиши короткое сообщение первому из найденных клиентов», "write to the top 5": messages to the leads a lead search
+ * of this chat found. 12-30 phone run 7: the router's own words ("one message to a person is chat") sent it to a plain
+ * answer, which wrote «Меня зовут [Ваше имя]…» to nobody in particular, not to the groups and partners found.
+ */
+const WRITE_TO_FOUND = new RegExp(
+  [
+    String.raw`(?:напиши|напишите|написать|составь|составьте|подготовь|подготовьте|сочини)[^.!?]{0,60}?(?:найденн|первому|первой|первым|первых|всем|каждому|клиент|лид|сообществ|групп|партн[её]р)`,
+    String.raw`\b(?:write|draft|compose)\b[^.!?]{0,60}?\b(?:found|first|top|each|all of them|them|leads?|clients?|customers?|groups?|partners?)\b`,
+  ].join('|'),
+  'i'
+)
+
+/** A request to write to the leads found (only meaningful when a lead search ran in this chat). */
+export function writesToLeads(text: string): boolean {
+  return WRITE_TO_FOUND.test(text.replace(/\s+/g, ' '))
+}
+
 const ABOUT = {
   chat: 'a plain answer at once: conversation, questions answered from general knowledge, advice, explanations, writing a letter, a post or a message, summarising, follow-ups about earlier answers',
   search: 'a Long search on the internet that runs in the background for an hour or more and sends the best results later: the cheapest offers or prices, tickets and flights, flats, used things for sale, places, services, tutors, suppliers, companies, anything the person wants found or compared on the web',
@@ -157,11 +175,14 @@ export async function decideRoute(
   previous: Route | undefined,
   ask: (p: Prompt) => Promise<unknown>,
   /** Earlier turns the message may be about (memory.ts recallBlock). */
-  earlier = ''
+  earlier = '',
+  /** A lead search ran in this chat: "write to the first one" means its leads. */
+  leadsFound = false
 ): Promise<Route> {
   const last = [...lines].reverse().find((l) => l.role === 'user')?.text ?? ''
   const sure = ruleRoute(last)
   if (sure) return sure
+  if (leadsFound && writesToLeads(last)) return 'leads'
   let route: Route = 'chat'
   try {
     route = asRoute(await ask(routePrompt(lines, specs, previous, earlier)), specs)

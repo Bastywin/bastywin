@@ -109,7 +109,7 @@ export function settingsPrompt(request: string): Prompt {
       'The person asked their assistant to write messages to sales leads. From their words only:\n' +
       'channel: auto, unless they asked ONLY for e-mails (email), ONLY group posts (post), ONLY thread replies ' +
       '(reply) or ONLY LinkedIn notes (linkedin). "messages", "outreach", "write to them" = auto.\n' +
-      'count: how many if they said a number ("top 10" = 10), else 0.\n' +
+      'count: how many if they said a number ("top 10" = 10; "the first one", «первому», «первой» = 1), else 0.\n' +
       'kinds: only if they named which leads (business = companies, person = people, group = groups), else empty.\n' +
       'language_words: copy the words of the request that name the language the messages must be in, else empty. ' +
       'language: that language, in English, else empty. The language the request itself is written in does not ' +

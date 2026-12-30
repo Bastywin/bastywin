@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { asRoute, cardIds, forPhone, recentLines, routePrompt, ruleRoute, type ChatLine } from './router'
+import { asRoute, cardIds, decideRoute, forPhone, recentLines, routePrompt, ruleRoute, writesToLeads, type ChatLine } from './router'
 
 const SPECS = [{ id: 'survival', about: 'the Survival specialist: water, food, first aid, heat, power' }]
 
@@ -90,5 +90,21 @@ describe('answers for the phone', () => {
   it('reads the job ids from the cards', () => {
     expect(cardIds(answer, 'leads')).toEqual(['r123'])
     expect(cardIds(answer, 'drafts')).toEqual([])
+  })
+})
+
+describe('writing to the leads a client search of this chat found', () => {
+  it('reads a request to write to them', () => {
+    // 12-30 phone run 7: went to a plain answer, which wrote «Меня зовут [Ваше имя]…» to nobody in particular
+    for (const s of ['Напиши короткое сообщение первому из найденных клиентов.', 'напиши им всем сообщения', 'Составь пост для найденных групп', 'write to the top 5', 'Draft a message to the first lead', 'now write emails to all of them'])
+      expect(writesToLeads(s)).toBe(true)
+    for (const s of ['Напиши письмо арендодателю, что я задержу оплату', 'write a poem about winter', 'Как написать резюме?', 'Translate: I will be home after six'])
+      expect(writesToLeads(s)).toBe(false)
+  })
+  it('routes it to the leads only when a lead search ran in the chat', async () => {
+    const lines: ChatLine[] = [{ role: 'user', text: 'Напиши короткое сообщение первому из найденных клиентов.' }]
+    const ask = async () => ({ route: 'chat' })
+    expect(await decideRoute(lines, [], 'leads', ask, '', true)).toBe('leads')
+    expect(await decideRoute(lines, [], 'leads', ask, '', false)).toBe('chat')
   })
 })
