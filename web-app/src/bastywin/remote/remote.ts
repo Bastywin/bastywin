@@ -258,6 +258,9 @@ async function run(cmd: RemoteCommand, ru: boolean, said: string) {
   const s = loadRemote()
   if (cmd.kind === 'status') {
     const lines: string[] = []
+    // results already sent: shown when asked about, unless a job it names is still going (12-30 phone run 7: the
+    // ticket search stopped an hour ago was listed next to the one waiting now, with the same words)
+    const sent: string[] = []
     // «как там поиск билетов?»: the jobs it names, also one whose results were sent in the last hour
     const asked = !!cmd.about
     for (const r of jobsAbout(s.runs.slice(-10), cmd.about)) {
@@ -273,14 +276,16 @@ async function run(cmd: RemoteCommand, ru: boolean, said: string) {
       // a finished search whose results were already sent is not news any more, unless they ask about it
       if (ended && r.reported && !(asked && Date.now() - (r.endedSeenAt ?? run.deadline ?? run.createdAt) < 3600_000)) continue
       const left = minutesLeft(run, Date.now())
-      lines.push(
+      const into = ended && r.reported ? sent : lines
+      into.push(
         `• ${shortText(r.text)} — ${statusWord(st === 'paused' && run.waiting ? 'waiting' : st, ru)}` +
           (ru ? `, найдено ${run.stats.leads}` : `, ${run.stats.leads} found`) +
           (left ? `, ${leftText(left, ru)}` : '') +
           (ended && r.reported ? (ru ? ', результаты — выше в этом чате' : ', results are above in this chat') : '')
       )
     }
-    return send(lines.length ? lines.join('\n') : say.nothing(ru))
+    const all = lines.length ? lines : sent
+    return send(all.length ? all.join('\n') : say.nothing(ru))
   }
   if (cmd.kind === 'stop') {
     let n = 0
