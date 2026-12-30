@@ -22,7 +22,7 @@ import type { Candidate, Contact, Hit, Lead, Profile, Run, RunEvent } from '../l
 import { runsOn } from '../../browse/dates'
 import { aboutPlan, anglesPrompt, asPlan, doubtfulNo, focusText, isRoute, isDateCond, isRu, otherMarket, offerMust, planWords, wantsToBuy, listPrompt, moneyIn, readFacts, placeQueries, planPrompt, priceOf, resultPrompt, seedQueries, triagePrompt, withPrice, withSort } from './prompts'
 import { nextDaily } from './schedule'
-import { GROUND_FACT, datesIn, inRange, type DateRange, averagePrice, backChecks, dateInUrl, otherCabin, serviceOffer, siblingKind, pickupNear, checkNear, otherTownInUrl, townInUrl as townInUrlOf, isUsed, checkAudience, checkDates, checkPrice, checkTrip, codeChecked, codeVerdict, echoes, isBack, isPriceCond, partName, routeInUrl, unechoed, ownSays, type Checks, type Verdict } from './conditions'
+import { GROUND_FACT, datesIn, inRange, type DateRange, averagePrice, backChecks, dateInUrl, otherCabin, serviceOffer, siblingKind, pickupNear, checkNear, linkYearOff, otherTownInUrl, townInUrl as townInUrlOf, isUsed, checkAudience, checkDates, checkPrice, checkTrip, codeChecked, codeVerdict, echoes, isBack, isPriceCond, partName, routeInUrl, unechoed, ownSays, type Checks, type Verdict } from './conditions'
 import { blockPage, botPageQuery, queryKey, uselessQuery } from './queries'
 import { firmsDigest, oddPrice, offerDigest } from './digest'
 import { entryLink } from './links'
@@ -903,10 +903,12 @@ export class FindRunner {
     // a schedule row's weekdays, none of them an asked day (a1's runsOn; it9 12-25: Икар «сб» for Sunday the 10th)
     const offDay = checks?.dates && weekdaysRuleOut(`${answer.name} ${answer.what ?? ''} ${factLine(facts0)}`, askedDays(checks.dates, run.brief.description, this.deps.now()))
     const linkOther = Boolean(linkDay && checkDates(checks!.dates!, linkDay) === 'no')
-    // the link's day decides only where the page said nothing; the row's own weekdays always do
-    for (let i = 0; i < must.length; i++) if (isDateCond(must[i]) && (offDay || (linkOther && said[i] === 'unknown'))) said[i] = 'no'
+    // the link's whole day in another year: the page's "December 26" is that year's (it15 12-30: exa's 2027-12-26 board)
+    const yearOff = Boolean(linkDay && linkYearOff(checks!.dates!, linkDay, run.brief.description, new Date(this.deps.now())))
+    // the link's day decides only where the page said nothing; the row's own weekdays and the link's year always do
+    for (let i = 0; i < must.length; i++) if (isDateCond(must[i]) && (offDay || yearOff || (linkOther && said[i] === 'unknown'))) said[i] = 'no'
     // a sentence of the row that prices the asked day: that day's fare
-    const dayPrice = checks?.dates && !offDay && !linkOther ? askedDayPrice(answer.what ?? '', checks.dates) : undefined
+    const dayPrice = checks?.dates && !offDay && !linkOther && !yearOff ? askedDayPrice(answer.what ?? '', checks.dates) : undefined
     if (dayPrice) {
       for (let i = 0; i < must.length; i++) {
         if (isDateCond(must[i])) said[i] = 'yes'

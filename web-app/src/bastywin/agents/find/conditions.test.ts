@@ -891,3 +891,23 @@ describe('the town a classifieds address names', () => {
     expect(otherTownInUrl('https://www.wildberries.ru/catalog/2427377257/detail.aspx', 'Новосибирск')).toBe(false)
   })
 })
+
+describe("a link's day in another year", () => {
+  it('is off the days asked: the year written, else the coming days', async () => {
+    const { linkYearOff } = await import('./conditions')
+    const wed = new Date(2026, 11, 30)
+    const dec = { from: '12-26', to: '12-30', text: 'December 26–30' }
+    // it15 12-30 en-owner-tickets: exa's 2027-12-26 departure board as a way to fly on December 26-30 (asked on the 30th)
+    expect(linkYearOff(dec, '26.12.2027', 'tickets from Dubrovnik on days December 26th through December 30th', wed)).toBe(true)
+    expect(linkYearOff(dec, '30.12.2026', 'tickets from Dubrovnik on days December 26th through December 30th', wed)).toBe(false)
+    const jan = { from: '01-01', to: '01-02', text: 'January 1–2' }
+    expect(linkYearOff(jan, '01.01.2027', 'going on January 1 or 2, 2027', wed)).toBe(false)
+    expect(linkYearOff(jan, '01.01.2028', 'going on January 1 or 2, 2027', wed)).toBe(true)
+    expect(linkYearOff(jan, '02.01.2027', 'going on January 1 or 2', wed)).toBe(false)
+    // over the new year: both years
+    const ny = { from: '12-30', to: '01-02', text: 'December 30 – January 2' }
+    expect(linkYearOff(ny, '30.12.2026', 'December 30 to January 2', wed)).toBe(false)
+    expect(linkYearOff(ny, '01.01.2027', 'December 30 to January 2', wed)).toBe(false)
+    expect(linkYearOff(ny, '31.12.2027', 'December 30 to January 2', wed)).toBe(true)
+  })
+})

@@ -1566,6 +1566,28 @@ export function dateInUrl(url: string): string | undefined {
   return m ? `${m[3]}.${m[2]}.${m[1]}` : undefined
 }
 
+/**
+ * A link's whole day (from dateInUrl, "26.12.2027") outside the days asked as days of the calendar: the year the request
+ * writes, else the coming days (a window still running is this year's; one over the new year spans both). it15 12-30
+ * en-owner-tickets: "December 26th through December 30th", asked on the 30th, listed exa's departure boards for
+ * 2027-12-26 as "ways to make the trip on your dates": the day and month matched, the year was never asked.
+ */
+export function linkYearOff(r: DateRange, linkDay: string, description: string, now: Date): boolean {
+  const m = linkDay.match(/^(\d{2})\.(\d{2})\.(\d{4})$/)
+  const [fm, fd] = r.from.split('-').map(Number)
+  const [tm, td] = r.to.split('-').map(Number)
+  if (!m || !fm || !tm) return false
+  const day = new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]))
+  const wrap = r.from > r.to
+  const written = description.match(/(?<!\d)(20\d{2})(?!\d)/)
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  let endYear = written ? Number(written[1]) + (wrap ? 1 : 0) : now.getFullYear()
+  if (!written && new Date(endYear, tm - 1, td) < today) endYear++
+  const start = new Date(wrap ? endYear - 1 : endYear, fm - 1, fd)
+  const end = new Date(endYear, tm - 1, td)
+  return day < start || day > end
+}
+
 /** A price the page itself calls an average or an estimate, not a fare one can buy ("based on average prices"). */
 export function averagePrice(text: string): boolean {
   return /(?<![\p{L}])(?:average|typical|estimated|indicative)\s+(?:prices?|fares?|costs?)|based on average|средн\p{L}*\s+(?:цен\p{L}*|стоимост\p{L}*)|ориентировочн\p{L}*\s+цен\p{L}*/iu.test(text)
