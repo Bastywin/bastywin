@@ -21,6 +21,7 @@ import { leadStore, localModelId, startRun, stopRun } from '../agents/leads/runt
 import { draftStore, stopDrafts } from '../sales/runtime'
 import type { Draft } from '../sales/types'
 import { resample, transcribe, voiceModelInstalled } from '../dictation'
+import { inForeground } from '../foreground'
 import { useThreads } from '@/hooks/useThreads'
 import { useMessages } from '@/hooks/useMessages'
 import { useGeneralSetting } from '@/hooks/useGeneralSetting'
@@ -207,6 +208,11 @@ async function handle(item: PageItem) {
   }
   useRemote.setState((st) => ({ handled: st.handled + 1 }))
   lastMessageAt = Date.now()
+  // the person waits for this answer: background jobs hold their next step until it is sent (foreground.ts)
+  return inForeground(() => answer(item))
+}
+
+async function answer(item: Extract<PageItem, { kind: 'text' | 'audio' | 'too_big' }>) {
   if (item.kind === 'too_big') return send(say.tooBig(useGeneralSetting.getState().currentLanguage === 'ru'))
   if (item.kind === 'text') {
     const cmd = readCommand(item.text)

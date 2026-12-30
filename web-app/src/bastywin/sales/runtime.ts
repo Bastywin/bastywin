@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { foregroundBusy } from '../foreground'
 import { useAppState } from '@/hooks/useAppState'
 import { useThreads } from '@/hooks/useThreads'
 import { addRun, askModel, leadStore, profileRun, startRun } from '../agents/leads/runtime'
@@ -246,7 +247,7 @@ export async function startDrafts(jobId: string, modelId?: string): Promise<void
         }),
       busy: () => {
         const s = useAppState.getState()
-        return Boolean(s.streamingContent) || Object.keys(s.streamingContents ?? {}).length > 0
+        return Boolean(s.streamingContent) || Object.keys(s.streamingContents ?? {}).length > 0 || foregroundBusy()
       },
     },
     jobId

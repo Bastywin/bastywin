@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { foregroundBusy } from '../../foreground'
 import { invoke } from '@tauri-apps/api/core'
 import { webSearch } from '@janhq/tauri-plugin-websearch-api'
 import { useAppState } from '@/hooks/useAppState'
@@ -133,7 +134,7 @@ function makeDeps(modelId?: string): Deps {
       }),
     busy: () => {
       const s = useAppState.getState()
-      return Boolean(s.streamingContent) || Object.keys(s.streamingContents ?? {}).length > 0
+      return Boolean(s.streamingContent) || Object.keys(s.streamingContents ?? {}).length > 0 || foregroundBusy()
     },
     // buying tasks: the shops themselves, in hidden site windows through Tor (browse/recipes/shops.ts)
     shops: async (q, signal, onStep) => {
