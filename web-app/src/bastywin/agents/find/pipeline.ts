@@ -176,6 +176,11 @@ export function offerName(name: string, note: string, p: Profile): string {
  * read and the answer did not say).
  */
 export function shopsNotRead(line: string): string[] {
+  // a site the trip step could not read (phone run 9 12-30: Yandex Schedules shows a human check; the Saturday train
+  // answer said «Ничего не выполняет все условия» and never named it): «blocked: host (why), skipped for this run»,
+  // «rasp.yandex.ru: 0 trips kept (blocked: …)», «kiwi.com: 0 fares kept (blocked: …)»
+  const one = line.match(/^blocked: ([a-z0-9-]+(?:\.[a-z0-9-]+)+) \(/i) ?? line.match(/^([a-z0-9-]+(?:\.[a-z0-9-]+)+): \d+ (?:trips|fares) kept\b.*\(blocked: /i)
+  if (one) return [one[1].toLowerCase()]
   const m = line.match(/^shops of [^:]+: [^;]*; not read: ([\s\S]+)$/)
   if (!m) return []
   return [...m[1].matchAll(/(?:^|;\s*)([a-z0-9-]+(?:\.[a-z0-9-]+)+)(?=:)/gi)].map((x) => x[1].toLowerCase())

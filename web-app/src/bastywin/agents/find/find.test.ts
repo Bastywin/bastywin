@@ -700,6 +700,11 @@ describe('it6 12-24 ru-bike-week: a forum poster as the offer, the shops not rea
     const line = 'shops of RU: 7 offers kept; not read: avito.ru: the shop limited access ("доступ ограничен"); ozon.ru: asks to confirm you are human (the page shows a CAPTCHA); not passed; dns-shop.ru: the shop refused the visit (error 403)'
     expect(shopsNotRead(line)).toEqual(['avito.ru', 'ozon.ru', 'dns-shop.ru'])
     expect(shopsNotRead('shops of RU: 7 offers kept')).toEqual([])
+    // the trip step's sites (phone run 9 12-30: Yandex Schedules' human check was never named)
+    expect(shopsNotRead('rasp.yandex.ru: 0 trips kept (blocked: a human check (SmartCaptcha))')).toEqual(['rasp.yandex.ru'])
+    expect(shopsNotRead('kiwi.com: 0 fares kept (blocked: Access Denied)')).toEqual(['kiwi.com'])
+    expect(shopsNotRead('blocked: www.tutu.ru (HTTP 403), skipped for this run')).toEqual(['www.tutu.ru'])
+    expect(shopsNotRead('rasp.yandex.ru: 12 trips kept')).toEqual([])
   })
 })
 
