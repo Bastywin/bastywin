@@ -2,7 +2,7 @@ import { contactsIn, domainOf, mergeContacts, rankEmails } from './contacts'
 import { leadsDigest } from './digest'
 import { blockPage, botPageQuery, queryKey, topicKey } from '../find/queries'
 import { anglesPrompt, buyerOptions, leadPrompt, listPrompt, groupTriagePrompt, placeQueries, postsPrompt, postTriagePrompt, profilePrompt, seedQueries, triagePrompt, type Prompt } from './prompts'
-import { citiesOf, cleanProfile, competitorText, healthBusiness, knownCity, namesPlace, onlyRivals, partnerRoles, partnerSegments, peopleSegment, peopleTrade, partnerName, privatePeopleProfile, searchPlaces, servesPrivatePeople, textInArea, tradeText, vendorLead } from './places'
+import { citiesOf, cleanProfile, competitorText, healthBusiness, knownCity, namesPlace, onlyRivals, partnerRoles, partnerSegments, peopleSegment, peopleTrade, partnerName, preschoolPlace, privatePeopleProfile, schoolPupilsOnly, searchPlaces, servesPrivatePeople, textInArea, tradeText, vendorLead } from './places'
 import type { Candidate, Contact, Hit, HitKind, Lead, LeadKind, Profile, Query, Run, RunEvent } from './types'
 import { advertises, asksForTrade, communityGroup, districtOf, institutionChannel, redditAge, officialChannel, shopGroup, otherDistrict, partnerNote, townOf, rivalText, titleOfTrade, tradeStems, postAge } from './clients'
 
@@ -1321,6 +1321,12 @@ export class LeadRunner {
     // an authority is no partner of a local service (it7 12-25: a state housing inspectorate for a handyman)
     if (partner && authority(answer.name!, c.url)) {
       await this.log('info', `skipped ${c.url}: an authority, not a partner (${answer.name!.slice(0, 60)})`)
+      return
+    }
+    // a school pupils' service: a preschool centre sends it no one (it14 12-30 ru-math-tutor-minsk: «Дошкольный центр
+    // развития ребёнка № 91», «БЭБИУМ» as partners of a maths tutor; the plan's kindergarten searches were already off)
+    if (partner && schoolPupilsOnly(run.brief.description) && preschoolPlace(`${answer.name} ${answer.what ?? ''}`)) {
+      await this.log('info', `skipped ${c.url}: a place for small children, not a partner of a school pupils' service (${answer.name!.slice(0, 60)})`)
       return
     }
     // a local service's partner in another town sends it no one (it4: wedding salons in Izhevsk and Moscow for an

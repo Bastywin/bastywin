@@ -431,7 +431,7 @@ export function asksGroupsOnly(description: string): boolean {
 const GATHER_SEGMENT =
   /клиент|ищущ|ищут|нуждающ|жител|сосед|родител|мам[ыа]?(?![\p{L}])|сообществ|групп|чат|форум|паблик|people|residents|neighbou?rs?|parents|families|communit|groups?|chats?|forums?|looking|need/iu
 const SCHOOL_AGE = /школьник|(?<![\p{L}])\d{1,2}\s*[–-]\s*\d{1,2}\s*класс|(?<![\p{L}])класс\p{L}*|егэ|огэ|school\s*(?:kids|children|pupils|students)|pupils|grades?\s*\d|gcse|a-levels?/iu
-const PRESCHOOL = /дошкол|детск\p{L}* сад|детсад|(?<![\p{L}])ясл|малыш|preschool|kindergarten|toddler|nurser(?:y|ies)/iu
+const PRESCHOOL = /дошкол|детск\p{L}* сад|детсад|(?<![\p{L}])ясл|малыш|раннего развития|(?<![\p{L}])бэби|preschool|kindergarten|toddler|nurser(?:y|ies)|early\s+years|(?<![\p{L}])bab(?:y|ies)(?![\p{L}])/iu
 /**
  * A school subject taught for school: its pupils are school children, though no age is said (it12 12-27 Minsk: «Я
  * репетитор по математике в Минске. Найди мне учеников.» got kindergartens as its first partners and no parents'
@@ -439,6 +439,16 @@ const PRESCHOOL = /дошкол|детск\p{L}* сад|детсад|(?<![\p{L}]
  */
 const SCHOOL_SUBJECT =
   /(?<![\p{L}])(?:математик\p{L}*|алгебр\p{L}*|геометри\p{L}*|физик[аеуи]?|хими[яиюей]|биологи\p{L}*|информатик\p{L}*|обществознани\p{L}*|maths?|mathematics|algebra|geometry|physics|chemistry|biology)(?![\p{L}])/iu
+/** A service for school pupils (a school subject or grades), the request naming no small children. */
+export function schoolPupilsOnly(description: string): boolean {
+  return (SCHOOL_AGE.test(description) || schoolSubject(description)) && !PRESCHOOL.test(description)
+}
+
+/** A place for small children: a kindergarten, a preschool or early-years centre. */
+export function preschoolPlace(text: string): boolean {
+  return PRESCHOOL.test(text)
+}
+
 export function schoolSubject(text: string): boolean {
   return SCHOOL_SUBJECT.test(text) && !/взросл|студент|(?<![\p{L}])вуз|adults?|university|college/iu.test(text)
 }
@@ -449,7 +459,7 @@ export function cleanProfile(profile: Profile, brief: Brief): Profile {
   // businesses like the seller are competitors; if the model named nothing else, its list stays (the person checks it)
   // a school pupils' service: kindergartens send it no one (it7 12-25: 19 kindergartens as partners of a tutor for
   // grades 5-11 and adults), unless the request names small children too
-  const preschoolOff = (SCHOOL_AGE.test(brief.description) || schoolSubject(brief.description)) && !PRESCHOOL.test(brief.description)
+  const preschoolOff = schoolPupilsOnly(brief.description)
   // groups and chats asked for, no partners: the businesses that could send clients are not searched (it9 12-25: an
   // atelier asking for its district's groups had 8 of 19 searches spent on clothes shops and wedding salons, a tutor
   // asking for parents' chats got three copies of a school as partners)

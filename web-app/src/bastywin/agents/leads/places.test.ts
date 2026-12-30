@@ -202,3 +202,16 @@ describe('groups asked for, no partners (it9 12-25: an atelier\'s district group
     expect(cleanProfile(atelier, { ...brief, description: `${ask} И найди партнёров, которые могут присылать клиентов.` }).segments).toContain('свадебные салоны')
   })
 })
+
+describe('a school pupils\' service has no preschool partners (it14 12-30 ru-math-tutor-minsk)', () => {
+  it('knows a place for small children and a service for school pupils', async () => {
+    const { preschoolPlace, schoolPupilsOnly } = await import('./places')
+    expect(schoolPupilsOnly('Я репетитор по математике в Минске. Найди мне учеников.')).toBe(true)
+    expect(schoolPupilsOnly('Занятия для малышей 3-5 лет и школьников')).toBe(false)
+    expect(preschoolPlace('Дошкольный центр развития ребёнка № 91 г. Минска')).toBe(true)
+    expect(preschoolPlace('Детский центр развития «БЭБИУМ»')).toBe(true)
+    expect(preschoolPlace('Центр раннего развития «Умка»')).toBe(true)
+    expect(preschoolPlace('Средняя школа № 226 г. Минска')).toBe(false)
+    expect(preschoolPlace('Центр дополнительного образования «Перемена»')).toBe(false)
+  })
+})
