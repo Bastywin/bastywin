@@ -53,6 +53,10 @@ describe('which message each lead gets', () => {
     expect(languageOf('Wir eröffnen ein neues Restaurant und suchen für die Küche')).toBe('German')
     expect(languageOf('We are opening a second dining room and hiring servers')).toBe('English')
     expect(languageOf('Wir eröffnen', 'Spanish')).toBe('Spanish')
+    // a page's scripts are no words of it (it15 12-30: read as English, a Russian letter got an English ask)
+    const page = 'Агентство недвижимости "Альтера", Казань, улица Вишневского, 59 — услуги, специалисты, режим работы и отзывы клиентов ",""),fpm_attr){fpm_attr[prop]=fpm_randomString(10);var regex=new RegExp("fpm-"+prop,"g"),fpm_modul_text=fpm_modul_text.replace(regex,fpm_attr[prop])}document.head.insertAdjacentHTML("beforeend",fpm_modul_text); for (var i=0;i<this.length;i++) if (this[i] && the.value) return'
+    expect(languageOf(page, '', 'Russian')).toBe('Russian')
+    expect(languageOf('We clean flats after a renovation, and the price is fixed for the whole job', '', 'Russian')).toBe('English')
   })
 })
 

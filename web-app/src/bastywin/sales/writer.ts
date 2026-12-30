@@ -71,8 +71,14 @@ const STOPWORDS: Array<[string, RegExp]> = [
  * `fallback` (the sender's own language), their text must say another language clearly: twice the words of the
  * fallback's and four at least (it13 12-27: a Leeds letting agent's short text read as Italian by one word).
  */
-export function languageOf(text: string, asked?: string, fallback?: string): string {
+export function languageOf(text0: string, asked?: string, fallback?: string): string {
   if (asked?.trim()) return asked.trim()
+  // a page's scripts are no words of it (it15 12-30 ru-cleaning-messages: «…отзывы клиентов ",""),fpm_attr){fpm_attr
+  // [prop]=fpm_randomString(10);var regex=new RegExp(…» read as English: a Russian letter got an English ask)
+  const text = text0
+    .split(/\s+/)
+    .filter((w) => !/[{}()[\];=<>\\|$`]|_|\p{Ll}\p{Lu}|^(?:var|let|const|function|return|null|undefined|typeof)$/u.test(w))
+    .join(' ')
   const letters = text.replace(/[^\p{L}]/gu, '')
   if (!letters) return fallback ?? 'English'
   const cyr = (letters.match(/[Ѐ-ӿ]/g) ?? []).length
@@ -380,7 +386,8 @@ export async function writeOne(
     const other = senderAsOther(body, sender)
     if (other) p.push(`writes of the sender as someone else («${other.slice(0, 60)}»): the sender writes it, so write «я» (or «мы»)`)
     // a team's «мы», a sender's unknown gender, never a reply, what is offered said once (the task writer's letter checks)
-    for (const x of checkLetter(body, sender, false, language === 'Russian' || language === 'Ukrainian', offer)) if (!p.includes(x)) p.push(x)
+    // (by the language the letter is written in)
+    for (const x of checkLetter(body, sender, false, /^(?:Russian|Ukrainian)$/.test(languageOf(body, '', language)), offer)) if (!p.includes(x)) p.push(x)
     return p
   }
   let problems = check(best)
@@ -396,7 +403,8 @@ export async function writeOne(
   if (!best.body) return undefined
   // still no question at the end after two rewrites: the ask is put in by code (letters.ts askLine)
   if (problems.includes(NO_QUESTION)) {
-    const ru = language === 'Russian' || language === 'Ukrainian'
+    // in the language the letter came out in, not the one asked (it15: a Russian letter ended in an English ask)
+    const ru = /^(?:Russian|Ukrainian)$/.test(languageOf(best.body, '', language))
     best = { ...best, body: withAsk(best.body, askLine(ru, /^(?:партн[её]р|partner)(?![\p{L}])/iu.test(lead.why ?? ''), WE.test(sender))) }
     problems = problems.filter((x) => x !== NO_QUESTION)
   }

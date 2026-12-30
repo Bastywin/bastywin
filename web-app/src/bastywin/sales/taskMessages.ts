@@ -237,7 +237,8 @@ async function letter(deps: TaskWriterDeps, run: Run, lead: Lead, page: string):
   if (!r) return r === null ? null : undefined
   // still no question at the end after the rewrites: the ask is put in by code (letters.ts askLine)
   if (r.problems.includes(NO_QUESTION)) {
-    r.d = { ...r.d, body: withAsk(r.d.body, askLine(ru, partner, WE.test(sender))) }
+    // in the language the letter came out in (it15 12-30: a Russian letter ended in an English ask)
+    r.d = { ...r.d, body: withAsk(r.d.body, askLine(/^(?:Russian|Ukrainian)$/.test(languageOf(r.d.body, '', language)), partner, WE.test(sender))) }
     r.problems = r.problems.filter((x) => x !== NO_QUESTION)
   }
   const email = usable.find((c) => c.type === 'email')?.value
