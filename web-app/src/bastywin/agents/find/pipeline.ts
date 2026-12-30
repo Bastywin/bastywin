@@ -1212,6 +1212,12 @@ export class FindRunner {
         await this.log('info', `skipped ${name} (listed on ${domainOf(c.url)}): another kind of thing (${sibling}…), not ${p.item}`)
         continue
       }
+      // a list of a dearer cabin's fares (it15 12-30 en-flight-watch: priceline's "business-class-flights-from-new-york"
+      // page gave "American Airlines — $815" as one that may fit a one-way flight)
+      if (p.checks?.trip && p.resultKind === 'offer' && otherCabin(`${name} ${e.note ?? ''} ${c.url} ${page?.title ?? ''} ${c.title}`, run.brief.description)) {
+        await this.log('info', `skipped ${name} (listed on ${domainOf(c.url)}): a dearer cabin than asked`)
+        continue
+      }
       // checked like a page of its own: a condition it fails drops it (and the search for it)
       // the entry's own words only: the rest of the list names other entries (Kuppersberg is no Bosch)
       const about = `${name} ${e.note ?? ''} ${e.location ?? ''}`
