@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { durationOf } from '../remote/commands'
 import { foregroundBusy } from '../foreground'
 import { useAppState } from '@/hooks/useAppState'
 import { useThreads } from '@/hooks/useThreads'
@@ -157,7 +158,9 @@ export async function salesTurn(threadId: string, lines: ChatLine[], modelId?: s
       examples: details.card.examples,
       area: details.card.area,
       exclude: details.card.exclude,
-      hours: details.hours || 24,
+      // the time the message says, read by code first: the model gave whole hours only, so «Ищи пятнадцать минут»
+      // from the phone became a day's search that kept a ticket search waiting all that time (12-30 phone test)
+      hours: durationOf(last).hours ?? (details.hours || 24),
       maxLeads: details.leads || 0,
     }
     // the card shows the run at once ("working out who buys"); the profile fills in when the model is done

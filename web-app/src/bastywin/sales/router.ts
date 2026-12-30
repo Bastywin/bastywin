@@ -80,7 +80,7 @@ export function detailsPrompt(lines: ChatLine[], known: SalesCard): Prompt {
       'different, or a result they got for a client.\n' +
       'sender: their name. company. signature: only if they gave one. goal: what they want the reader to do ' +
       '(reply, a call, a visit, a quote). tone: only if they asked for one.\n' +
-      'hours: how long to search, if said; leads: how many leads are enough, if said.',
+      'hours: how long to search in hours, if said (15 minutes = 0.25); leads: how many leads are enough, if said.',
     user:
       (known.description ? `Known so far: ${JSON.stringify(known)}\n\n` : '') + `Chat:\n${convoText(lines.slice(-16), 5000)}`,
     schema: obj({
@@ -95,7 +95,7 @@ export function detailsPrompt(lines: ChatLine[], known: SalesCard): Prompt {
       signature: str,
       goal: str,
       tone: str,
-      hours: { type: 'integer', minimum: 0, maximum: 72 },
+      hours: { type: 'number', minimum: 0, maximum: 72 },
       leads: { type: 'integer', minimum: 0, maximum: 5000 },
     }),
     maxTokens: 500,
@@ -156,7 +156,8 @@ export function asDetails(x: unknown, known: SalesCard, settings?: unknown, requ
   const channel = ['email', 'post', 'reply', 'linkedin'].includes(String(w.channel)) ? (w.channel as WriteSettings['channel']) : 'auto'
   return {
     card: mergeCard(known, o as Partial<SalesCard>),
-    hours: Math.min(72, num(o.hours)),
+    // a quarter of an hour is a time too ("ищи пятнадцать минут" was rounded to 0, then the default day)
+    hours: Number.isFinite(Number(o.hours)) ? Math.min(72, Math.max(0, Number(o.hours))) : 0,
     leads: num(o.leads),
     write: {
       channel,

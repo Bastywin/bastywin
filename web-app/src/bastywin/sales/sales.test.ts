@@ -214,6 +214,9 @@ describe('the Sales router', () => {
     const d = asDetails({ description: '', website: '0', hours: 500 }, known, { count: '10', channel: 'fax', kinds: ['group', 'robot'], language: 'none' })
     expect(d.card.description).toBe('uniforms for restaurants')
     expect(d.hours).toBe(72)
+    // a quarter of an hour stays (12-30 phone test: «Ищи пятнадцать минут» became a day's search)
+    expect(asDetails({ hours: 0.25 }, known).hours).toBe(0.25)
+    expect(asDetails({ hours: 'x' }, known).hours).toBe(0)
     expect(d.card.website).toBeUndefined()
     expect(d.write).toMatchObject({ channel: 'auto', count: 10, kinds: ['group'], language: undefined })
     // a language only when the request names it
