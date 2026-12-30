@@ -136,3 +136,13 @@ describe('passages that do not fit the situation are left out before the answer'
     expect(kept).toContain('Hand-to-hand')
   })
 })
+
+describe('American units in a Russian answer', () => {
+  it('asks for metric units when the passages use American ones and the question is Russian', async () => {
+    state.threads = { t4: { metadata: { bastywin: { specialistIds: ['survival'] } } } }
+    state.installed = { survival: { collection: 'c-surv' } }
+    state.hits = [{ text: '[Disinfecting water] Add 2-4 drops of bleach per quart and wait 30 minutes.', score: 0.7, file_id: 'w' }]
+    expect((await specialistContext('t4', 'Как обеззаразить воду?')) ?? '').toContain('кварта ≈ 1 л')
+    expect((await specialistContext('t4', 'How do I disinfect water?')) ?? '').not.toContain('кварта')
+  })
+})

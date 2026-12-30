@@ -166,6 +166,9 @@ export async function packContext(
   }
   // a message written from examples keeps its own length (the request says it); an answer from reference keeps the chat's
   if (reference.length) out.push(/[А-Яа-яЁё]/.test(question) ? ANSWER_LENGTH.ru : ANSWER_LENGTH.en)
+  // the libraries are mostly American books: «2-4 капли на каждый кварта» (12-30 real-app phone test, Survival)
+  if (reference.length && /[А-Яа-яЁё]/.test(question) && US_UNITS.test(reference.map((h) => h.text).join(' ')))
+    out.push('В ответе по-русски переведите американские меры из материалов в метрические: кварта ≈ 1 л, галлон ≈ 3,8 л, унция ≈ 30 мл, чашка ≈ 240 мл, фут ≈ 30 см, дюйм ≈ 2,5 см, миля ≈ 1,6 км, фунт ≈ 450 г, градусы Фаренгейта — в градусы Цельсия.')
   out.push(answerLanguageLine(question))
   return out.join('\n')
 }
@@ -180,6 +183,8 @@ export function passageBlock(text: string): string {
   const m = /^\[([^\]\n]{1,200})\]\s*/.exec(t)
   return m ? `Source: ${m[1].trim()}\n${t.slice(m[0].length)}` : t
 }
+
+const US_UNITS = /\b(?:quarts?|gallons?|ounces?|oz|cups?|feet|foot|ft|inch(?:es)?|miles?|pounds?|lbs?|°F|degrees F(?:ahrenheit)?)\b/i
 
 const FOLLOW_START = /^\s*(?:а|и|но|или|ну|and|but|or|so|also|what about|how about|what if)(?=[\s,.!?]|$)/iu
 const POINTING =
