@@ -411,7 +411,9 @@ async function reportEnded() {
     if (run.status === 'review' && r.kind === 'leads' && !r.started) {
       r.started = true
       changed = true
-      await startRun(r.runId).catch((e) => console.warn('[bastywin] remote lead search did not start', e))
+      // not awaited: startRun runs the whole search; awaited, no phone message was read until it ended (12-30
+      // real-app test: «Как там поиск билетов?» sat unheard for 6+ minutes while the client search worked)
+      void startRun(r.runId).catch((e) => console.warn('[bastywin] remote lead search did not start', e))
       continue
     }
     if (!['done', 'stopped', 'failed'].includes(run.status)) continue
