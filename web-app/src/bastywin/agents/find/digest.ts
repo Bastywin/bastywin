@@ -136,6 +136,21 @@ const firstNumber = (s: string) => (s.match(/\d[\d\s.,]*\d|\d/)?.[0] ?? '').repl
 /** A price as the page glued it, spaced: "30 Br90 мин" is "30 Br 90 мин". */
 const spaced = (s: string) => s.replace(/\s{2,}/g, ' ').replace(/(Br|BYN|руб\.?|р\.|₽|\$|€|£)(?=\d)/g, '$1 ').trim()
 
+/**
+ * A fact that is the offer's name again: every word of it (but a last one cut short) is in the name (phone run 9
+ * 12-30: «130Х Москва — Казань · РЖД/ФПК … 00:20–13:27 — 1 683 ₽ · 130Х Москва — Казань РЖД/ФПК Дешевле всех
+ * Казанский вокзал К»).
+ */
+export function inName(fact: string, name: string): boolean {
+  const words = (t: string) => t.toLowerCase().match(/[\p{L}\d]+/gu) ?? []
+  const named = new Set(words(name))
+  const own = words(fact)
+  if (own.length < 2) return false
+  const cut = own[own.length - 1]
+  const rest = [...named].some((w) => w !== cut && w.startsWith(cut)) ? own.slice(0, -1) : own
+  return rest.every((w) => named.has(w))
+}
+
 export function tidyFact(value: string, price = ''): string {
   const digits = (t: string) => t.replace(/\D/g, '')
   const p = digits(price)
@@ -311,12 +326,12 @@ export function offerDigest(
       // a field the model answered with a bare "yes" or "unknown" says nothing to the reader (it6: "· yes")
       .filter((f) => f.value && !BARE.test(f.value.trim()) && f.value !== priceOf(l.facts)?.value && !/price|cost|fare|цен|стоим|тариф/i.test(f.label) && !GROUND_FACT.test(f.label))
       .map((f) => tidyFact(f.value, shown).slice(0, 60))
-      .filter(Boolean)
+      .filter((f) => f && !inName(f, l.name))
       .slice(0, 2)
     if (!facts.length && l.what) {
       // the conditions read back by the model are not shown as the offer's words
       const own = tidyFact(ownWords(unechoed(l.what, p.must ?? [], p.checks), l.name), shown)
-      if (own) facts.push(own)
+      if (own && !inName(own, l.name)) facts.push(own)
     }
     const was0 = l.history?.length ? priceOf(l.history[l.history.length - 1].facts)?.value : undefined
     // a price seen before that is the same number is no change ("4 500₽ (было 4500)", it12 12-27)

@@ -622,3 +622,24 @@ describe("a row whose link is a site's list (it12 12-27 en-used-rav4: two RAV4s 
     expect(listLink(lead('Stels Navigator', '4 350 ₽', 80, 'https://shop.example/products/stels-navigator-300'), [])).toBe(false)
   })
 })
+
+describe('a fact that is the name again is not shown twice (phone run 9 12-30: raspisanija.ru train lines)', () => {
+  it('drops the name repeated as a fact, keeps a fact with words of its own', () => {
+    const name = 'raspisanija.ru: 130Х Москва — Казань · РЖД/ФПК Дешевле всех Казанский вокзал Казань-Пасс. 00:20–13:27'
+    const again = lead(name, '1 683 ₽', 70, 'https://raspisanija.ru/train/130h-moskva-kazan/', {
+      facts: [
+        { label: 'price', value: '1 683 ₽' },
+        { label: 'train', value: '130Х Москва — Казань РЖД/ФПК Дешевле всех Казанский вокзал К' },
+      ],
+    })
+    const text = offerDigest({ must: ['поездом'] } as Profile, [again], { ru: true, good: 60, queries: 1, pages: 1 })
+    expect(text).toContain(`${name} — 1 683 ₽ — https://raspisanija.ru/train/130h-moskva-kazan/`)
+    const own = lead('130Х Москва — Казань', '1 683 ₽', 70, 'https://raspisanija.ru/train/130h-moskva-kazan/', {
+      facts: [
+        { label: 'price', value: '1 683 ₽' },
+        { label: 'вагон', value: 'плацкарт, 13 ч 7 мин в пути' },
+      ],
+    })
+    expect(offerDigest({ must: ['поездом'] } as Profile, [own], { ru: true, good: 60, queries: 1, pages: 1 })).toContain('· плацкарт, 13 ч 7 мин в пути')
+  })
+})

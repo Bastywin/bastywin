@@ -151,6 +151,21 @@ export function datesIn(text: string): string[] {
   const add = (v?: string) => v && !out.includes(v) && out.push(v)
   for (const m of t.matchAll(new RegExp(`(?<![\\p{L}])${MONTH_WORD}\\s+${DAY}(?![\\d:])`, 'giu'))) add(md(monthOf(m[1])!, +m[2]))
   for (const m of t.matchAll(new RegExp(`(?<![\\d])${DAY}\\s+(?:of\\s+)?${MONTH_WORD}(?![\\p{L}])`, 'giu'))) add(md(monthOf(m[2])!, +m[1]))
+  // days listed before their month ("31 декабря, 1, 2, 3, 4 января", "1 и 2 января", "1–4 января", "5, 6 and 7 Jan"):
+  // each day, not only the one next to the month (phone run 9 12-30: train 130Х «Отправление 31 декабря, 1, 2, 3, 4
+  // января» was listed as «не 1 января» for a Friday that was 1 January)
+  for (const m of t.matchAll(new RegExp(`(?<![\\d.,:\\p{L}])(\\d{1,2}(?:\\s*(?:,|и|and|&|-|–|—)\\s*\\d{1,2})+)\\s+(?:of\\s+)?${MONTH_WORD}(?![\\p{L}])`, 'giu'))) {
+    const month = monthOf(m[2])!
+    const parts = m[1].split(/\s*(,|и|and|&|-|–|—)\s*/i)
+    for (let i = 0; i < parts.length; i += 2) {
+      const d = +parts[i]
+      const dash = /^[-–—]$/.test(parts[i + 1] ?? '')
+      const next = +(parts[i + 2] ?? 0)
+      // a short span ("1–4 января") is every day in it; a longer one is a season, left to seasonCovers
+      if (dash && next > d && next - d <= 14) for (let k = d; k < next; k++) add(md(month, k))
+      else add(md(month, d))
+    }
+  }
   for (const m of t.matchAll(/(?<!\d)(20\d\d)-(\d{1,2})-(\d{1,2})(?!\d)/g)) add(md(+m[2], +m[3]))
   // "27.12" but not a price ("€12.05", "12.05 EUR") or a time ("at 10.30" has no month 30)
   for (const m of t.matchAll(/(?<![\d.,$€£])(\d{1,2})\.(\d{1,2})(?:\.(?:20)?\d\d)?(?![\d.,])(?!\s?(?:€|\$|£|eur|usd|gbp|руб|₽|р\.))/gi)) add(md(+m[2], +m[1]))

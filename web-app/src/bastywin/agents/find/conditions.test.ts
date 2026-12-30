@@ -28,6 +28,19 @@ describe('conditions the code checks (owner 12-24: his ticket task kept 1 result
     expect(datesIn('from €12.05 one way, 12.05 EUR')).toEqual([])
   })
 
+  it('reads every day of a list before its month (phone run 9: «31 декабря, 1, 2, 3, 4 января» is no «не 1 января»)', () => {
+    expect(datesIn('Отправление 31 декабря, 1, 2, 3, 4 января и в др. дни')).toEqual(['12-31', '01-04', '01-01', '01-02', '01-03'])
+    expect(datesIn('рейсы 1 и 2 января')).toEqual(['01-02', '01-01'])
+    expect(datesIn('1–4 января')).toEqual(['01-04', '01-01', '01-02', '01-03'])
+    expect(datesIn('Sailings 5, 6 and 7 Jan')).toEqual(['01-07', '01-05', '01-06'])
+    // a time or a price before a day is no day of the list
+    expect(datesIn('10:30, 12 января')).toEqual(['01-12'])
+    expect(datesIn('1 200, 3 января')).toEqual(['01-03'])
+    const fri = requestDates('на 1 января')!
+    expect(checkDates(fri, 'Поезд 130Х — от 1 810 ₽ (Купе). Отправление 31 декабря, 1, 2, 3, 4 января и в др. дни')).toBe('yes')
+    expect(checkDates(fri, 'Отправление 2, 3, 4 января')).toBe('no')
+  })
+
   it('a day in the range meets it, other days do not, no day says nothing', () => {
     const r = requestDates(OWNER)!
     expect(checkDates(r, 'Sat, Dec 27 19:05 DBV-STN')).toBe('yes')
