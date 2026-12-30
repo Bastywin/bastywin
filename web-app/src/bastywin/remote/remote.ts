@@ -41,7 +41,7 @@ import {
   type PollResult,
 } from './bastyonScripts'
 import { FORTA_URL, fortaPollScript, fortaSendScript } from './fortaScripts'
-import { PHONE_DRAFTS, draftText, isRu, readCommand, say, type RemoteCommand } from './commands'
+import { PHONE_DRAFTS, draftText, isRu, readCommand, say, shortText, type RemoteCommand } from './commands'
 
 const KEY = 'bw-remote'
 const POLL_MS = 12_000
@@ -269,7 +269,7 @@ async function run(cmd: RemoteCommand, ru: boolean, said: string) {
       const st = run.status
       // a finished search whose results were already sent is not news any more
       if (['done', 'stopped', 'failed'].includes(st) && r.reported) continue
-      lines.push(`• ${r.text.slice(0, 80)} — ${statusWord(st === 'paused' && run.waiting ? 'waiting' : st, ru)}${run.stats.leads ? (ru ? `, найдено ${run.stats.leads}` : `, ${run.stats.leads} found`) : ''}`)
+      lines.push(`• ${shortText(r.text)} — ${statusWord(st === 'paused' && run.waiting ? 'waiting' : st, ru)}${run.stats.leads ? (ru ? `, найдено ${run.stats.leads}` : `, ${run.stats.leads} found`) : ''}`)
     }
     return send(lines.length ? lines.join('\n') : say.nothing(ru))
   }
@@ -317,7 +317,7 @@ async function converse(said: string, ru: boolean) {
     const working = runs.some((r) => r.kind !== 'drafts') ? await workingSearch() : undefined
     save({ route, runs: [...loadRemote().runs, ...runs].slice(-30) })
     const phone = forPhone(turn.text)
-    const queue = working ? `\n\n${say.oneAtATime(working.slice(0, 80), ru)}` : ''
+    const queue = working ? `\n\n${say.oneAtATime(shortText(working), ru)}` : ''
     if (route === 'search') await send(say.started(said.trim().slice(0, 160), turn.hours ?? 1, ru) + queue)
     else if (runs.some((r) => r.kind === 'leads')) await send(say.leadsStarted(ru) + queue)
     // the app's reply points at its card, which a phone does not have

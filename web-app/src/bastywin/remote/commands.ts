@@ -14,6 +14,15 @@ export type RemoteCommand =
 
 export const isRu = (s: string) => /[А-Яа-яЁё]/.test(s)
 
+/** A request cut for a phone line at a word, with "…" (12-30: «…Ищи 15  — остановлена»). */
+export function shortText(text: string, max = 80): string {
+  const t = text.replace(/\s+/g, ' ').trim()
+  if (t.length <= max) return t
+  const cut = t.slice(0, max)
+  const at = cut.lastIndexOf(' ')
+  return `${(at > max / 2 ? cut.slice(0, at) : cut).replace(/[\s,.;:—-]+$/, '')}…`
+}
+
 const NUM: Record<string, number> = {
   one: 1, an: 1, a: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twelve: 12,
   twenty: 20, thirty: 30, forty: 40, fifteen: 15, half: 0.5,

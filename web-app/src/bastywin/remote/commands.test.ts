@@ -76,3 +76,11 @@ describe('messages to leads on the phone', () => {
     expect(say.draftsStarted(PHONE_DRAFTS, false)).not.toMatch(/card/i)
   })
 })
+
+describe('a request cut for a phone line', () => {
+  it('cuts at a word with "…", keeps a short one whole', async () => {
+    const { shortText } = await import('./commands')
+    expect(shortText('Найди клиентов для моего маникюрного салона в Перми в районе Мотовилиха. Ищи 15 минут.')).toBe('Найди клиентов для моего маникюрного салона в Перми в районе Мотовилиха. Ищи 15…')
+    expect(shortText('стоп')).toBe('стоп')
+  })
+})
