@@ -71,6 +71,19 @@ describe('the same search again: its newest report (phone run 10 12-30: the run 
   })
 })
 
+describe('nothing meets every condition (phone run 11 12-30: an other-date fare named as the cheapest, no word of it)', () => {
+  it('says so, and names what the entry lacks', () => {
+    const report = { role: 'assistant' as const, text: ['Готово: «Найди билеты на поезд из Москвы в Казань на эту пятницу подешевле. Ищи 15 минут.»', '', 'Ничего не выполняет все условия (поездом, 1 января).', 'Цены этого маршрута на другие даты:', '1. Москва — Казань — От 1 574 ₽ (Сидячий) · 00:20 - 13:27 · не 1 января — https://www.tutu.ru/poezda/Kazan/Kazanskiy_vokzal/', '2. Москва — Казань-2 — Плацкарт от 2 011 ₽ · 09:18 · не 1 января — https://www.tutu.ru/poezda/Kazanskiy_vokzal/Kazan/', 'Запросов: 3, прочитано страниц: 6.'].join('\n') }
+    const q = 'Какой из найденных билетов самый дешевый и во сколько отправляется поезд?'
+    const h = cheapestHint([report, { role: 'user', text: q }], q)
+    expect(h).toContain('1 574 ₽')
+    expect(h).toContain('Nothing in these results meets every condition')
+    expect(h).toContain('say the warning its entry carries')
+    expect(cheapestCaveat(h, 'Самый дешевый билет — Москва — Казань — От 1 574 ₽ (Сидячий), отправление в 00:20.', true)).toBe('Но это цена не на 1 января: на нужный день подходящего ничего не нашлось.')
+    expect(cheapestCaveat(h, 'На 1 января ничего не нашлось; самый дешёвый — 1 574 ₽, но не на 1 января.', true)).toBe('')
+  })
+})
+
 describe('phone text', () => {
   it('drops an app label the model wrote back as a heading (phone run 9: «TRANSLATION TARGET: English»)', () => {
     expect(forPhone('TRANSLATION TARGET: English\nThe meeting is postponed to Monday at ten in the morning.')).toBe('The meeting is postponed to Monday at ten in the morning.')

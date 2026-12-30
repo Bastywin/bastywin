@@ -12,7 +12,9 @@ const ASKS_CHEAPEST =
   /\b(?:cheapest|lowest[-\s]priced?|lowest price|least expensive|best price)\b|сам(?:ый|ая|ое|ые|ого|ую)\s+(?:дешёв|дешев|недорог|выгодн)\p{L}*|дешевле\s+(?:всего|всех)|(?:минимальн|наименьш|самую\s+низк|самая\s+низк)\p{L}*\s+цен/iu
 
 /** Any warning a results line carries (agents/find/digest.ts): a wrong-looking price, a far newer car, times that clash, a list link. */
-const WARNING_IN = /проверьте|check the page|check it|find it there|найдите там|не подтвержден|not confirmed/i
+const WARNING_IN = /проверьте|check the page|check it|find it there|найдите там|не подтвержден|not confirmed|·\s*не\s|·\s*not\s/i
+/** A report where nothing met every condition: its first list is near fits or other dates. */
+const NONE_FITS = /Ничего не выполняет все условия|Nothing meets every condition/
 
 /** A job report sent to the phone (remote.ts endedText). */
 const REPORT = /^(?:Готово|Done|Остановлено|Stopped)\s*:/
@@ -82,7 +84,9 @@ export function cheapestHint(lines: ChatLine[], question: string): string {
   // отправления» for an entry with none)
   const warn = WARNING_IN.test(cut) ? ', and say the warning its entry carries' : '; add no warning or advice of your own'
   const others = later ? '\nThe lists after the first one are other dates, the way back or offers not confirmed: never the cheapest.' : ''
-  return `CHECKED BY CODE in the results above: the lowest price is entry ${low.n} of the first list: ${cut}\nName this one as the cheapest, with its price, date and time as written${warn}.${others}`
+  // (phone run 11 12-30: «Самый дешевый билет — … от 1 574 ₽, отправление в 00:20» for a fare marked «не 1 января»)
+  const none = NONE_FITS.test(report) ? '\nNothing in these results meets every condition: say so first, then name this one with what its entry says it lacks (another date, not confirmed).' : ''
+  return `CHECKED BY CODE in the results above: the lowest price is entry ${low.n} of the first list: ${cut}\nName this one as the cheapest, with its price, date and time as written${warn}.${others}${none}`
 }
 
 /** The warnings the results put on a price or an offer (agents/find/digest.ts): the answer must not leave them out. */
@@ -93,6 +97,11 @@ const WARNING = /цена не похожа на настоящую|намног
  * дешевый билет — 232М — 221 ₽» for an entry marked «цена не похожа на настоящую — проверьте на странице».
  */
 export function cheapestCaveat(hint: string, answer: string, ru: boolean): string {
+  // an entry for another day, nothing meeting every condition (phone run 11: «… от 1 574 ₽, отправление в 00:20» for a
+  // fare marked «не 1 января»), and the answer silent on it
+  const lacks = /Nothing in these results meets every condition/.test(hint) ? hint.match(/·\s*(?:не|not)\s+([^·—\n]+?)\s*(?:·|—|$)/m)?.[1] : undefined
+  if (lacks && !new RegExp(`(?:не|not)\\s+(?:на\\s+|for\\s+)?${lacks.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}|друг\\p{L}*\\s+(?:дат|ден|дн)|another (?:date|day)|other (?:date|day)`, 'iu').test(answer))
+    return ru ? `Но это цена не на ${lacks}: на нужный день подходящего ничего не нашлось.` : `But that fare is not for ${lacks}: nothing that fits was found for that day.`
   if (!WARNING.test(hint) || /провер|не похож|ненастоящ|check|looks wrong|not real/i.test(answer)) return ''
   const url = hint.match(/https?:\/\/\S+/)?.[0]?.replace(/[.,;)»]+$/, '')
   return ru
