@@ -276,17 +276,6 @@ export function offerDigest(
   // a departures board's flight that already left is no way to make the trip (it12/it13 12-27: "OU 661 · Landed,
   // departed 06:37" on the 26th, asked on the 27th): in no list
   const gone = (l: Lead) => Boolean(p.checks?.trip) && /\b(?:landed|departed|arrived|cancell?ed)\b|вылетел|прибыл|приземлил|отмен[её]н/iu.test(`${l.name} ${l.what ?? ''}`)
-  const good = results
-    .filter((l) => l.fit >= o.good && !l.differs?.length && !odd.has(l) && !gone(l))
-    .sort((a, b) => apart(a) - apart(b) || doubt(a) - doubt(b) || Number(listed.has(a)) - Number(listed.has(b)) || worth(a) - worth(b) || b.fit - a.fit)
-  // "meets every condition" is said only of what the page confirms (it7 12-25: listings "not confirmed: adult bike" were
-  // listed under it); the rest that look good follow apart
-  const fits = good.filter((l) => !l.unknown?.length)
-  // one offer read twice, from its card and from a category page, is listed once, where it meets everything (it11 12-25:
-  // MIRAGE MR-W662 at 4 125 ₽ in both lists)
-  const probable = good.filter((l) => l.unknown?.length && !fits.some((f) => sameOffer(f, l)))
-  // fares of the trip on other days; an offer that differs otherwise (another place, a train) is no answer at all
-  const other = results.filter((l) => l.differs?.length && l.differs.every(isDateCond) && priceOf(l.facts) && !odd.has(l)).sort((a, b) => apart(a) - apart(b) || worth(a) - worth(b))
   // a trip's ways on the asked days with no fare on the page (a schedule's itineraries): how the trip can be made,
   // shortest first, apart from the offers (it6 12-24)
   const dates = p.checks?.dates?.text
@@ -296,6 +285,19 @@ export function offerDigest(
   const ways = p.checks?.trip && dates
     ? results.filter((l) => !priceOf(l.facts) && !l.differs?.length && (l.meets ?? []).includes(dates) && !gone(l)).sort((a, b) => longest(a) - longest(b))
     : []
+  const good = results
+    // a way with no fare is listed once, among the ways (12-30 phone run 11: three schedule trains «цена не указана»
+    // under «Подходят по всем условиям» and again under «Как можно добраться»)
+    .filter((l) => l.fit >= o.good && !l.differs?.length && !odd.has(l) && !gone(l) && !ways.includes(l))
+    .sort((a, b) => apart(a) - apart(b) || doubt(a) - doubt(b) || Number(listed.has(a)) - Number(listed.has(b)) || worth(a) - worth(b) || b.fit - a.fit)
+  // "meets every condition" is said only of what the page confirms (it7 12-25: listings "not confirmed: adult bike" were
+  // listed under it); the rest that look good follow apart
+  const fits = good.filter((l) => !l.unknown?.length)
+  // one offer read twice, from its card and from a category page, is listed once, where it meets everything (it11 12-25:
+  // MIRAGE MR-W662 at 4 125 ₽ in both lists)
+  const probable = good.filter((l) => l.unknown?.length && !fits.some((f) => sameOffer(f, l)))
+  // fares of the trip on other days; an offer that differs otherwise (another place, a train) is no answer at all
+  const other = results.filter((l) => l.differs?.length && l.differs.every(isDateCond) && priceOf(l.facts) && !odd.has(l)).sort((a, b) => apart(a) - apart(b) || worth(a) - worth(b))
   // the closest ones are offers: a price when a price is asked, a thing's name, not a site's (it8 12-25: "Trip.com — до
   // 200 евро", "edreams.it — цена не указана" were the closest tickets)
   const siteOnly = (l: Lead) => /^[\p{L}\p{N}-]+\.[a-z]{2,6}(?:\.[a-z]{2})?$/iu.test(l.name.trim())
