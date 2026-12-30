@@ -118,6 +118,10 @@ describe('passages that do not fit the situation are left out before the answer'
     expect(fitting([fight, bleed], { helpful: [7, '2'] })).toEqual([bleed])
     expect(fitting([fight, bleed], undefined)).toEqual([fight, bleed])
     expect(fitting([fight, bleed], 'no json')).toEqual([fight, bleed])
+    // each passage named, then judged (fitPrompt); one not listed is left out
+    expect(fitting([fight, bleed], { passages: [{ n: 1, about: 'fighting', helps: false }, { n: 2, about: 'bleeding', helps: true }] })).toEqual([bleed])
+    expect(fitting([fight, bleed], { passages: [{ n: 2, about: 'bleeding', helps: true }] })).toEqual([bleed])
+    expect(fitting([fight, bleed], { passages: [] })).toEqual([])
   })
 
   it('the block carries only the passages kept, and nothing when none fits', async () => {

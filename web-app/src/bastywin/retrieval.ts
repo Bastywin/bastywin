@@ -68,16 +68,29 @@ export function fitPrompt(question: string, passages: string[]): Prompt {
   return {
     system: [
       'You check passages found in an offline library before an assistant answers a question with them.',
-      `Keep a passage only if it helps with the person's own situation as the question describes it. A passage about another situation (another danger, task, activity or place) does not help, even when it shares words with the question: for "how do I make river water safe to drink?", a passage on fishing in rivers does not help; one on boiling, filtering or disinfecting water does. A passage set in another place does not help either: for "how do I keep warm sleeping outdoors in winter?", one on keeping a house warm in a power cut (sealing doors, a wood stove) does not.`,
-      'Answer only with JSON: {"helpful": [the numbers of the passages that help]}, or {"helpful": []} when none does.',
+      // each passage named first, then judged, in few words: the app's small model (Gemma 4 E2B) kept a house-heating
+      // passage for a night in the forest when asked for a list of numbers, and with long examples of what fits; it
+      // left it out with this (12-30 probe on the app's model: 10 of 11 right against 9 of 11)
+      "For each passage, first say in a few words what it is about, then whether it tells the person what to do in their own situation as the question describes it. A passage on another situation, on another place (a house for a night outdoors), or on preventing a problem they already have does not.",
+      'Answer only with JSON: {"passages": [{"n": the passage number, "about": "a few words", "helps": true or false}]}.',
     ].join('\n'),
     user: `QUESTION:\n${question.trim()}\n\nPASSAGES:\n${list.join('\n\n')}`,
     schema: {
       type: 'object',
-      properties: { helpful: { type: 'array', maxItems: passages.length, items: { type: 'integer', minimum: 1, maximum: passages.length } } },
-      required: ['helpful'],
+      properties: {
+        passages: {
+          type: 'array',
+          maxItems: passages.length,
+          items: {
+            type: 'object',
+            properties: { n: { type: 'integer', minimum: 1, maximum: passages.length }, about: { type: 'string', maxLength: 80 }, helps: { type: 'boolean' } },
+            required: ['n', 'about', 'helps'],
+          },
+        },
+      },
+      required: ['passages'],
     },
-    maxTokens: 40,
+    maxTokens: 60 + 40 * passages.length,
     temperature: 0,
   }
 }
@@ -109,7 +122,11 @@ export function standaloneOf(answer: unknown): string {
 
 /** The passages the check kept; all of them when its answer is not a list of their numbers. */
 export function fitting<T>(hits: T[], answer: unknown): T[] {
-  const list = typeof answer === 'object' && answer ? (answer as { helpful?: unknown }).helpful : undefined
+  const o = typeof answer === 'object' && answer ? (answer as { helpful?: unknown; passages?: unknown }) : undefined
+  // {"passages": [{"n", "about", "helps"}]} (fitPrompt), or the older {"helpful": [numbers]}
+  const list = Array.isArray(o?.passages)
+    ? (o!.passages as Array<{ n?: unknown; helps?: unknown }>).filter((p) => p && p.helps === true).map((p) => p.n)
+    : o?.helpful
   if (!Array.isArray(list)) return hits
   const keep = new Set(list.map((n) => Number(n)).filter((n) => Number.isInteger(n) && n >= 1 && n <= hits.length))
   return hits.filter((_, i) => keep.has(i + 1))
