@@ -40,9 +40,16 @@ function firstList(report: string): Array<{ n: string; text: string }> {
 /** The report the question is about: the one sharing most words with it, the newest on a tie. */
 function reportFor(lines: ChatLine[], question: string): string | undefined {
   const q = [...new Set(words(question))]
+  // the same request searched again: only its newest report (12-30 phone run 10: «самый дешевый — 1 683 ₽, 00:20» came
+  // from the run before's report of the same Friday train search, which shared more words with the question than
+  // the newest one)
+  const head = (t: string) => t.split('\n')[0].trim()
+  const newest = new Map<string, ChatLine>()
+  for (const l of lines) if (l.role === 'assistant' && REPORT.test(l.text)) newest.set(head(l.text), l)
   let best: { text: string; score: number } | undefined
   for (const l of lines) {
-    if (l.role !== 'assistant' || !REPORT.test(l.text) || entries(l.text).length < 2) continue
+    if (l.role !== 'assistant' || !REPORT.test(l.text) || newest.get(head(l.text)) !== l) continue
+    if (entries(l.text).length < 1) continue
     const bag = words(l.text)
     const score = q.filter((w) => bag.some((b) => sameWord(w, b))).length
     if (!best || score >= best.score) best = { text: l.text, score }

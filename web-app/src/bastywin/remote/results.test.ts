@@ -59,6 +59,18 @@ describe('the cheapest is from the first list (phone run 9 12-30: «от 1190 �
   })
 })
 
+describe('the same search again: its newest report (phone run 10 12-30: the run before\'s 1 683 ₽ was named)', () => {
+  it('reads the newest report of a request, not an older one with more words in common', () => {
+    const head = 'Готово: «Найди билеты на поезд из Москвы в Казань на эту пятницу подешевле. Ищи 15 минут.»'
+    const old = { role: 'assistant' as const, text: [head, '', 'Подходят по всем условиям (на эту пятницу, 1 января): 2. Сначала самые дешёвые:', '1. raspisanija.ru: 130Х Москва — Казань поезд 00:20–13:27 — 1 683 ₽ — https://raspisanija.ru/train/130h/', '2. 056М Москва — Екатеринбург поезд 13:15 — 1 727 ₽ — https://raspisanija.ru/train/056m/'].join('\n') }
+    const fresh = { role: 'assistant' as const, text: [head, '', 'Ничего не выполняет все условия (на эту пятницу, 1 января).', 'Ближайшие, но страница не подтверждает всё:', '1. Победа — от 1 695 ₽ · ежедневно · не подтверждено: 1 января — https://www.aviasales.ru/routes/mow/kzn', '2. Аэрофлот — от 3 812 ₽ · ежедневно — https://www.aviasales.ru/routes/mow/kzn'].join('\n') }
+    const q = 'Какой из найденных билетов самый дешевый и во сколько отправляется поезд?'
+    const h = cheapestHint([old, { role: 'user', text: 'статус' }, fresh, { role: 'user', text: q }], q)
+    expect(h).toContain('Победа — от 1 695 ₽')
+    expect(h).not.toContain('1 683')
+  })
+})
+
 describe('phone text', () => {
   it('drops an app label the model wrote back as a heading (phone run 9: «TRANSLATION TARGET: English»)', () => {
     expect(forPhone('TRANSLATION TARGET: English\nThe meeting is postponed to Monday at ten in the morning.')).toBe('The meeting is postponed to Monday at ten in the morning.')
