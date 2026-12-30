@@ -22,7 +22,7 @@ import type { Candidate, Contact, Hit, Lead, Profile, Run, RunEvent } from '../l
 import { runsOn } from '../../browse/dates'
 import { aboutPlan, anglesPrompt, asPlan, doubtfulNo, focusText, isRoute, isDateCond, isRu, otherMarket, offerMust, planWords, wantsToBuy, listPrompt, moneyIn, readFacts, placeQueries, planPrompt, priceOf, resultPrompt, seedQueries, triagePrompt, withPrice, withSort } from './prompts'
 import { nextDaily } from './schedule'
-import { GROUND_FACT, datesIn, inRange, type DateRange, averagePrice, backChecks, dateInUrl, otherCabin, serviceOffer, siblingKind, pickupNear, checkNear, linkYearOff, otherTownInUrl, townInUrl as townInUrlOf, isUsed, checkAudience, checkDates, checkPrice, checkTrip, codeChecked, codeVerdict, echoes, isBack, isPriceCond, partName, routeInUrl, unechoed, ownSays, type Checks, type Verdict } from './conditions'
+import { GROUND_FACT, datesIn, inRange, type DateRange, averagePrice, backChecks, dateInUrl, otherCabin, serviceOffer, siblingKind, pickupNear, checkNear, limitEchoed, linkYearOff, otherTownInUrl, townInUrl as townInUrlOf, isUsed, checkAudience, checkDates, checkPrice, checkTrip, codeChecked, codeVerdict, echoes, isBack, isPriceCond, partName, routeInUrl, unechoed, ownSays, type Checks, type Verdict } from './conditions'
 import { blockPage, botPageQuery, queryKey, uselessQuery } from './queries'
 import { firmsDigest, oddPrice, offerDigest } from './digest'
 import { entryLink } from './links'
@@ -869,7 +869,11 @@ export class FindRunner {
       return
     }
     const must = p.must ?? []
-    const facts0 = readFacts(p.fields ?? [], answer.facts)
+    // a price that is the asked limit and nowhere on the page is the request said back (it15 12-30: "$22,000")
+    const PRICE_LABEL = /price|cost|fare|цен|стоим|тариф/i
+    const noEcho = (fs: Array<{ label: string; value: string }>) =>
+      fs.map((f) => (PRICE_LABEL.test(f.label) && limitEchoed(f.value, p.checks?.price, read) ? { ...f, value: '' } : f))
+    const facts0 = noEcho(readFacts(p.fields ?? [], answer.facts))
     const own = `${answer.name} ${answer.what ?? ''} ${answer.why ?? ''}`
     // a return trip's fare home: judged as the trip the other way on the days of the return (it7 12-25)
     const routeTexts = [`${own} ${answer.location ?? ''}`, routeInUrl(c.url)]
@@ -928,7 +932,8 @@ export class FindRunner {
     const unknown = must.filter((_, i) => said[i] === 'unknown')
     // an average over months is no fare (it9 12-25: trip.com's "based on average prices across airlines" at US$130)
     const averaged = p.resultKind === 'offer' && averagePrice(`${answer.name} ${answer.what ?? ''}`)
-    const facts1 = withPrice(facts0, averaged ? '' : answer.what ?? '', averaged ? '' : answer.why ?? '').filter((f) => !averaged || !/price|cost|fare|цен|стоим|тариф/i.test(f.label))
+    // (the note's "Under $22,000: unknown" is no price either)
+    const facts1 = noEcho(withPrice(facts0, averaged ? '' : answer.what ?? '', averaged ? '' : answer.why ?? '')).filter((f) => !averaged || !/price|cost|fare|цен|стоим|тариф/i.test(f.label))
     const priceLabel = (l: string) => /price|cost|fare|цен|стоим|тариф/i.test(l)
     const facts = dayPrice
       ? [

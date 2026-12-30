@@ -288,6 +288,21 @@ export function checkPrice(limit: PriceLimit, ...texts: string[]): Verdict {
   return 'unknown'
 }
 
+/**
+ * A price that is the asked limit itself and is written nowhere on the page the model read: the request said back, not
+ * the offer's price (it15 12-30 en-used-rav4: three listings whose note said "Price: Not specified" or "Price: N/A" had
+ * "$22,000" for "under $22,000", one of them a buyer's review). A price at the limit the page shows stays.
+ */
+export function limitEchoed(value: string, limit: PriceLimit | undefined, page: string): boolean {
+  if (!limit || !Number.isInteger(limit.max) || !value.trim()) return false
+  const bare = /^\s*(?:от|from)?\s*\d[\d\s.,]*\s*$/i.test(value) ? priceAmount(value.replace(/^\D+/, '')) : NaN
+  const p = priceIn(value) ?? (Number.isFinite(bare) ? { amount: bare, cur: '' } : undefined)
+  if (!p || p.amount !== limit.max) return false
+  // written any way: "22,000", "22 000", "22000", "22.000"
+  const digits = String(limit.max).split('').join('[\\s.,\\u00a0\\u202f]?')
+  return !new RegExp(`(?<!\\d)${digits}(?!\\d)`).test(page)
+}
+
 /** A condition that is the price limit itself ("under 100 euro", "до 7000 ₽"). */
 export function isPriceCond(cond: string): boolean {
   return Boolean(priceLimit(cond))
