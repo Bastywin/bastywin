@@ -183,17 +183,25 @@ export async function packContext(
       ...(webSearchActive()
         ? ['This library is your main source. Use web search only for what these passages do not cover or for current information (news, prices, laws, weather); never instead of the library.']
         : []),
-      // 12-23 offline test: "the library does not cover it" followed by vague advice helped nobody; a passage that
-      // does not fit the situation (an indoor blackout tip for a night outdoors) misled the answer
-      'Use a passage only where it fits the person\'s situation. Where none fits, answer from your own knowledge, concretely and correctly, without saying what the library lacks. When something can hurt someone (health, fire, gas, money, the law), name the specific danger and the rule that avoids it. If you used passages, end the answer with one short line "Sources:" listing their titles, each once; do not name sources anywhere else in the answer: nothing in brackets after sentences or list items.',
-      DANGER_NOW,
-      // 12-30 real-app phone test: «Кипячение.» with no time, though the passage gives it
-      "Keep each step's numbers from the passages (how long, how much, how hot, how far): a step without its number is no instruction.",
       '',
       reference.map((h) => passageBlock(h.text)).join('\n\n---\n\n'),
       ''
     )
   }
+  // how to answer, after the passages, next to the question: the app's small model (Gemma 4 E2B) followed the passage
+  // nearest the question and not the rules above the passages (12-30 real-app phone test: a deep cut got «Часто мойте
+  // руки с мылом» from a prevention passage with the urgent-steps rule at the top)
+  const rules = reference.length
+    ? [
+        'HOW TO ANSWER:',
+        // 12-23 offline test: "the library does not cover it" followed by vague advice helped nobody; a passage that
+        // does not fit the situation (an indoor blackout tip for a night outdoors) misled the answer
+        'Use a passage only where it fits the person\'s situation. Where none fits, answer from your own knowledge, concretely and correctly, without saying what the library lacks. When something can hurt someone (health, fire, gas, money, the law), name the specific danger and the rule that avoids it. If you used passages, end the answer with one short line "Sources:" listing their titles, each once; do not name sources anywhere else in the answer: nothing in brackets after sentences or list items.',
+        DANGER_NOW,
+        // 12-30 real-app phone test: «Кипячение.» with no time, though the passage gives it
+        "Keep each step's numbers from the passages (how long, how much, how hot, how far): a step without its number is no instruction.",
+      ]
+    : []
   if (examples.length) {
     // the Sales writing library: examples and guides to learn from, not sources to cite
     out.push(
@@ -205,6 +213,7 @@ export async function packContext(
       ''
     )
   }
+  out.push(...rules)
   // a message written from examples keeps its own length (the request says it); an answer from reference keeps the chat's
   if (reference.length) out.push(/[А-Яа-яЁё]/.test(question) ? ANSWER_LENGTH.ru : ANSWER_LENGTH.en)
   // the libraries are mostly American books: «2-4 капли на каждый кварта» (12-30 real-app phone test, Survival)
