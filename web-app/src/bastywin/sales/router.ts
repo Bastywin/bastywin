@@ -158,6 +158,13 @@ export function asDetails(x: unknown, known: SalesCard, settings?: unknown, requ
   const o = { ...((x ?? {}) as Record<string, unknown>) }
   // who sends and from what firm: only as the chat wrote them
   if (chat !== undefined) for (const k of ['sender', 'company', 'signature'] as const) if (said(o[k]) && !inChat(said(o[k]), chat)) delete o[k]
+  // the person's website only as they wrote it, kept from before too (12-30 phone run 11: «https://t.me/podsluhano_perm»,
+  // a group the search found and the chat listed, became the salon's own website)
+  if (chat !== undefined && said(o.website) && !siteInChat(said(o.website), chat)) delete o.website
+  if (chat !== undefined && known.website && !siteInChat(known.website, chat)) {
+    known = { ...known }
+    delete known.website
+  }
   const w = (settings ?? {}) as Record<string, unknown>
   const num = (v: unknown) => (Number.isFinite(Number(v)) ? Math.max(0, Math.round(Number(v))) : 0)
   const kinds = Array.isArray(w.kinds) ? (w.kinds.filter((k) => k === 'business' || k === 'person' || k === 'group') as LeadKind[]) : []
@@ -197,6 +204,13 @@ const LANGUAGE_WORD =
   /english|russian|german|spanish|french|italian|portuguese|chinese|japanese|korean|arabic|turkish|ukrainian|polish|dutch|hebrew|hindi|serbian|croatian|czech|greek|romanian|bulgarian|swedish|finnish|norwegian|danish|hungarian|vietnamese|thai|indonesian|persian|georgian|armenian|kazakh|uzbek|belarusian|latvian|lithuanian|estonian|английск|русск|немецк|испанск|французск|итальянск|португальск|китайск|японск|корейск|арабск|турецк|украинск|польск|голландск|нидерландск|иврит|хинди|сербск|хорватск|чешск|греческ|румынск|болгарск|шведск|финск|норвежск|датск|венгерск|вьетнамск|тайск|индонезийск|персидск|грузинск|армянск|казахск|узбекск|белорусск|латышск|литовск|эстонск|по-\p{L}+ски/iu
 
 /** A name the chat never wrote is the model's ("Person" for a sender nobody named, 12-30 phone run 10). */
+/** A website the person wrote: its address without the scheme and "www." in their own words («мой сайт nails-perm.ru»). */
+function siteInChat(site: string, chat: string): boolean {
+  const bare = (t: string) => t.toLowerCase().replace(/https?:\/\//g, '').replace(/(^|[\s(«"'])www\./g, '$1').replace(/\/+(?=\s|$)/g, '')
+  const s = bare(site.trim())
+  return s.length > 3 && bare(chat).includes(s)
+}
+
 function inChat(value: string, chat: string): boolean {
   // by the first five letters: a name or firm is declined in the chat («салона», «Натальи»)
   const words = (t: string) => (t.toLowerCase().match(/[\p{L}\d]+/gu) ?? []).map((w) => w.slice(0, 5))

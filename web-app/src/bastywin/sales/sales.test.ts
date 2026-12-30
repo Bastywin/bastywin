@@ -268,6 +268,11 @@ describe('the Sales router', () => {
     // a placeholder kept from before goes too (phone run 11: a letter signed «Person»)
     expect(mergeCard({ description: 'маникюрный салон', sender: 'Person' }, {}).sender).toBeUndefined()
     expect(mergeCard({ description: 'маникюрный салон', sender: 'Наталья' }, {}).sender).toBe('Наталья')
+    // a website only as the person wrote it, kept from before too (phone run 11: a found group's t.me link)
+    expect(asDetails({ website: 'https://t.me/podsluhano_perm' }, known, undefined, first, chat).card.website).toBeUndefined()
+    expect(asDetails({}, { description: 'маникюрный салон', website: 'https://t.me/podsluhano_perm' }, undefined, first, chat).card.website).toBeUndefined()
+    expect(asDetails({ website: 'https://www.nails-perm.ru/' }, known, undefined, first, chat + '\nМой сайт nails-perm.ru').card.website).toBe('https://www.nails-perm.ru/')
+    expect(asDetails({}, { description: 'x', website: 'https://nails-perm.ru' }, undefined, first, 'сайт: https://nails-perm.ru').card.website).toBe('https://nails-perm.ru')
     expect(asAction({ action: 'write_messages', request: 'write them emails' }).action).toBe('write_messages')
     // a job needs the words that ask for it
     expect(asAction({ action: 'find_leads', request: '' }).action).toBe('answer')
