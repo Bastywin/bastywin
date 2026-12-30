@@ -872,3 +872,22 @@ describe('it12 12-27: what a firm\'s own words state is met', () => {
     expect(ownSays('a very long condition of words', 'a very long condition of words')).toBe(false)
   })
 })
+
+describe('the town a classifieds address names', () => {
+  it('reads drom and avito addresses; another town than the one asked is told', async () => {
+    const { townInUrl, otherTownInUrl } = await import('./conditions')
+    // it15 12-30 ru-winter-tyres: listings in Irkutsk and Khabarovsk met every condition of tyres «в Новосибирске»
+    expect(townInUrl('https://baza.drom.ru/irkutsk/wheel/tire/dunlop-sp-winter-ice-03-205-55-r16-140096378.html')).toBe('irkutsk')
+    expect(townInUrl('https://www.avito.ru/novosibirsk/zapchasti_i_aksessuary/shiny_123')).toBe('novosibirsk')
+    expect(townInUrl('https://novosibirsk.drom.ru/toyota/rav4/123.html')).toBe('novosibirsk')
+    expect(townInUrl('https://www.avito.ru/rossiya/shiny')).toBeUndefined()
+    expect(townInUrl('https://market.yandex.ru/card/shiny/5909091385')).toBeUndefined()
+    expect(otherTownInUrl('https://baza.drom.ru/irkutsk/wheel/tire/x.html', 'Новосибирск')).toBe(true)
+    expect(otherTownInUrl('https://baza.drom.ru/khabarovsk/wheel/tire/x.html', 'Новосибирск')).toBe(true)
+    expect(otherTownInUrl('https://baza.drom.ru/novosibirsk/wheel/tire/x.html', 'Новосибирск')).toBe(false)
+    expect(otherTownInUrl('https://www.avito.ru/novosibirskaya_oblast/shiny/x', 'Новосибирск')).toBe(false)
+    expect(otherTownInUrl('https://www.avito.ru/moskovskaya_oblast/shiny/x', 'Москва')).toBe(false)
+    expect(otherTownInUrl('https://www.avito.ru/kazan/x', 'Kazan')).toBe(false)
+    expect(otherTownInUrl('https://www.wildberries.ru/catalog/2427377257/detail.aspx', 'Новосибирск')).toBe(false)
+  })
+})

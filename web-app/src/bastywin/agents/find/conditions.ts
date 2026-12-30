@@ -1172,6 +1172,42 @@ export function checkNear(n: Near, text: string): Verdict {
   return 'unknown'
 }
 
+const TRANSLIT: Record<string, string> = {
+  а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'e', ж: 'zh', з: 'z', и: 'i', й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p',
+  р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'kh', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'shch', ъ: '', ы: 'y', ь: '', э: 'e', ю: 'yu', я: 'ya',
+}
+const latin = (s: string) => [...s.toLowerCase()].map((ch) => TRANSLIT[ch] ?? ch).join('').replace(/[^a-z]/g, '')
+// path words of these boards that are no town ("avito.ru/rossiya/…" is all of Russia)
+const NOT_TOWN = /^(?:rossiya|russia|all|catalog|items?|search|user|profile|brands?|help|wheel|tire|auto|moto|spec|region\d+)$/
+
+/**
+ * The town a Russian classifieds address names: baza.drom.ru/irkutsk/…, avito.ru/novosibirsk/…, novosibirsk.drom.ru.
+ * it15 12-30 ru-winter-tyres: «в Новосибирске» listed tyres at baza.drom.ru/irkutsk/ and /khabarovsk/ as meeting
+ * every condition; the listing's own text named no town.
+ */
+export function townInUrl(url: string): string | undefined {
+  let u: URL
+  try {
+    u = new URL(url)
+  } catch {
+    return undefined
+  }
+  const host = u.hostname.replace(/^www\./, '')
+  const first = u.pathname.split('/').filter(Boolean)[0]?.toLowerCase() ?? ''
+  if (/^(?:baza\.drom\.ru|avito\.ru|m\.avito\.ru|youla\.ru|farpost\.ru)$/.test(host)) return /^[a-z_-]{3,}$/.test(first) && !NOT_TOWN.test(first) ? first : undefined
+  const sub = host.match(/^([a-z-]{3,})\.drom\.ru$/)?.[1]
+  return sub && !/^(?:auto|baza|moto|www|m|my|news|spec|forums?|ratings?|catalog)$/.test(sub) ? sub : undefined
+}
+
+/** The address names another town than `place` (the first letters of the names written in Latin differ). */
+export function otherTownInUrl(url: string, place: string): boolean {
+  const town = townInUrl(url)
+  const want = latin(place.split(',')[0])
+  if (!town || want.length < 4) return false
+  // the asked town's own region counts as it (avito.ru/novosibirskaya_oblast, moskovskaya_oblast for Москва)
+  return latin(town).slice(0, 4) !== want.slice(0, 4)
+}
+
 /** A list's heading that names this size and no other of its unit ("шины 205/55 R16", "Bosch 45 см", not "45 и 60 см"). */
 export function headingSays(spec: Spec, heading: string): boolean {
   if (spec.unit === 'tyre') {

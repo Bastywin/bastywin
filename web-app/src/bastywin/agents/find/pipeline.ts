@@ -22,7 +22,7 @@ import type { Candidate, Contact, Hit, Lead, Profile, Run, RunEvent } from '../l
 import { runsOn } from '../../browse/dates'
 import { aboutPlan, anglesPrompt, asPlan, doubtfulNo, focusText, isRoute, isDateCond, isRu, otherMarket, offerMust, planWords, wantsToBuy, listPrompt, moneyIn, readFacts, placeQueries, planPrompt, priceOf, resultPrompt, seedQueries, triagePrompt, withPrice, withSort } from './prompts'
 import { nextDaily } from './schedule'
-import { GROUND_FACT, datesIn, inRange, type DateRange, averagePrice, backChecks, dateInUrl, otherCabin, serviceOffer, siblingKind, pickupNear, checkNear, isUsed, checkAudience, checkDates, checkPrice, checkTrip, codeChecked, codeVerdict, echoes, isBack, isPriceCond, partName, routeInUrl, unechoed, ownSays, type Checks, type Verdict } from './conditions'
+import { GROUND_FACT, datesIn, inRange, type DateRange, averagePrice, backChecks, dateInUrl, otherCabin, serviceOffer, siblingKind, pickupNear, checkNear, otherTownInUrl, townInUrl as townInUrlOf, isUsed, checkAudience, checkDates, checkPrice, checkTrip, codeChecked, codeVerdict, echoes, isBack, isPriceCond, partName, routeInUrl, unechoed, ownSays, type Checks, type Verdict } from './conditions'
 import { blockPage, botPageQuery, queryKey, uselessQuery } from './queries'
 import { firmsDigest, oddPrice, offerDigest } from './digest'
 import { entryLink } from './links'
@@ -1029,7 +1029,7 @@ export class FindRunner {
       if (partName(l.name, run.brief.description)) return 'a part or an accessory, not the thing'
       const pickup = c.trip || c.near ? undefined : pickupNear(run.brief.description, p.areas)
       const near = pickup ? checkNear(pickup, `${l.name} ${l.location ?? ''}`) : undefined
-      if (near === 'no') return 'in another town, collected in person'
+      if (near === 'no' || (pickup && near !== 'yes' && otherTownInUrl(l.url, pickup.place))) return 'in another town, collected in person'
       // who it is for, asked or not among the conditions ("an adult bike" may be the plan's item, not a condition)
       if (c.audience && checkAudience(c.audience, `${l.name} ${own}`) === 'no') return `not ${c.audience.cond}`
       const said: Record<string, Verdict | undefined> = {}
@@ -1363,8 +1363,9 @@ export class FindRunner {
         return
       }
       const pickup = run.profile!.checks?.trip || run.profile!.checks?.near ? undefined : pickupNear(run.brief.description, run.profile!.areas)
-      if (pickup && checkNear(pickup, `${r.name} ${r.location}`) === 'no') {
-        await this.log('info', `skipped ${r.name}: in another town (${r.location || r.name.slice(-30)}), collected in person`)
+      const nearRow = pickup ? checkNear(pickup, `${r.name} ${r.location}`) : undefined
+      if (pickup && (nearRow === 'no' || (nearRow !== 'yes' && otherTownInUrl(c.url, pickup.place)))) {
+        await this.log('info', `skipped ${r.name}: in another town (${r.location || townInUrlOf(c.url) || r.name.slice(-30)}), collected in person`)
         return
       }
       const abroad = otherMarket(run.brief.description, run.profile!.areas, c.url, priceOf(r.facts)?.value ?? '', r.location)
