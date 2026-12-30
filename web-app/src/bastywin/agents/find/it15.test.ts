@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { listLink, offerDigest } from './digest'
+import { firmsDigest, listLink, offerDigest } from './digest'
 import type { Profile } from '../leads/types'
 import { limitEchoed } from './conditions'
 import type { Lead } from '../leads/types'
@@ -72,5 +72,21 @@ describe('it15 ru-used-phone: a fact of digits and a dash says nothing', () => {
     expect(text).toContain('iPhone 13 128 gb')
     expect(text).not.toContain('6-1')
     expect(text).toContain('отличное')
+  })
+})
+
+describe('it15 ru-math-parent-minsk: no conditions asked, tutors on one list page', () => {
+  it('says no "none confirms every condition" and marks the shared list link', () => {
+    const p = { must: [], resultKind: 'person', item: 'репетитор по математике', areas: ['Минск'], fields: ['цена'] } as unknown as Profile
+    const t = (name: string, price: string, url: string) => ({ ...lead(name, price, url), kind: 'person' as const, fit: 56, location: 'Минск' })
+    const all = [
+      t('Мария Николаевна', 'от 57 руб/час', 'https://minsk.repetit.ru/repetitor.aspx?id=283905'),
+      t('Спицын Александр Александрович', '25 Br', 'https://zoon.by/minsk/p-repetitor/'),
+      t('Павлова Татьяна Григорьевна', '47 Br', 'https://zoon.by/minsk/p-repetitor/'),
+    ]
+    const text = firmsDigest(p, all, { ru: true, good: 60, queries: 1, pages: 1 })
+    expect(text).not.toContain('Ни один не подтверждает')
+    expect(text).toMatch(/Спицын[^\n]*ссылка ведёт на список/)
+    expect(text).not.toMatch(/Мария Николаевна[^\n]*ссылка ведёт на список/)
   })
 })

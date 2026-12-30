@@ -646,7 +646,9 @@ export function firmsDigest(p: Profile, results: Lead[], o: { ru: boolean; good:
     const fresh = o.since !== undefined && l.foundAt >= o.since ? (ru ? ' · НОВОЕ' : ' · NEW') : ''
     const open0 = l.unknown?.length ? (ru ? ` · уточнить: ${l.unknown.join(', ')}` : ` · to confirm: ${l.unknown.join(', ')}`) : ''
     const open = exams(l) ? `${open0}${ru ? ' · готовит к ОГЭ/ЕГЭ — это экзамены России, про ЦЭ/ЦТ не сказано' : " · prepares for ОГЭ/ЕГЭ (Russia's exams), says nothing of ЦЭ/ЦТ"}` : open0
-    return `${i + 1}. ${l.name.trim()}${named}${l.location ? ` (${l.location.trim().slice(0, 50)})` : ''}${facts.length ? ` · ${facts.join(' · ')}` : ''}${contact ? ` · ${contact.value}` : ''}${open}${fresh} — ${shownUrl(l.url)}`
+    // several names on one page's link (it15 12-30 ru-math-parent-minsk: three tutors linked to zoon.by's tutors list)
+    const list = listLink(l, results) ? (ru ? ' · ссылка ведёт на список: найдите там по имени' : ' · the link opens a list: find them there by name') : ''
+    return `${i + 1}. ${l.name.trim()}${named}${l.location ? ` (${l.location.trim().slice(0, 50)})` : ''}${facts.length ? ` · ${facts.join(' · ')}` : ''}${contact ? ` · ${contact.value}` : ''}${open}${list}${fresh} — ${shownUrl(l.url)}`
   }
   const out: string[] = []
   if (fits.length) {
@@ -673,8 +675,9 @@ export function firmsDigest(p: Profile, results: Lead[], o: { ru: boolean; good:
         : `${sure.length} meet the conditions (${must}), but the place or details are not confirmed on their pages; check:`
     )
     out.push(...sure.map(line))
-  } else if (!fits.length) {
-    out.push(ru ? `Ни один не подтверждает все условия${must ? ` (${must})` : ''}.` : `None confirms every condition${must ? ` (${must})` : ''}.`)
+  } else if (!fits.length && must) {
+    // (no conditions asked: nothing to confirm, the likely ones follow; it15 12-30 ru-math-parent-minsk)
+    out.push(ru ? `Ни один не подтверждает все условия (${must}).` : `None confirms every condition (${must}).`)
   }
   const rest = likely.filter((l) => !sure.includes(l))
   if (rest.length && fits.length + sure.length < 5) {
