@@ -82,6 +82,31 @@ export function fitPrompt(question: string, passages: string[]): Prompt {
   }
 }
 
+/**
+ * A follow-up rewritten as a question that stands alone (12-30 real-app phone test: «А если нет огня, как тогда быть?»
+ * after a question on making river water safe was looked up and answered as keeping warm, though the previous
+ * question was named next to it). The library is searched with it and the answer is asked to answer it.
+ */
+export function standalonePrompt(previous: string, question: string): Prompt {
+  return {
+    system: [
+      'You rewrite a follow-up question so that it can be understood alone, in the sense of the question before it.',
+      `Examples: before "How do I treat a burn on my hand?", the follow-up "and for a child?" is "How do I treat a burn on a child's hand?". Before «Чем кормить собаку после операции?», the follow-up «А если она не ест?» is «Что делать, если собака не ест после операции?».`,
+      'Keep the language of the follow-up. Answer only with JSON: {"question": "the follow-up as a full question"}.',
+    ].join('\n'),
+    user: `QUESTION BEFORE:\n${previous.trim().slice(0, 500)}\n\nFOLLOW-UP:\n${question.trim().slice(0, 500)}`,
+    schema: { type: 'object', properties: { question: { type: 'string', maxLength: 400 } }, required: ['question'] },
+    maxTokens: 120,
+    temperature: 0,
+  }
+}
+
+/** The rewritten question from the model's answer; '' when there is none to use. */
+export function standaloneOf(answer: unknown): string {
+  const q = typeof answer === 'object' && answer ? (answer as { question?: unknown }).question : undefined
+  return typeof q === 'string' && q.trim().length >= 5 && q.trim().length <= 400 ? q.trim() : ''
+}
+
 /** The passages the check kept; all of them when its answer is not a list of their numbers. */
 export function fitting<T>(hits: T[], answer: unknown): T[] {
   const list = typeof answer === 'object' && answer ? (answer as { helpful?: unknown }).helpful : undefined
@@ -109,9 +134,12 @@ export async function packContext(
   const asked = searchText(threadId, question, previous)
   // the follow-up's own question, when it was looked up with the one before (searchText)
   const continues = asked !== question && !/^\s*(?:m|м)\s*$/.test(question) && question.trim() !== MORE_DETAIL.en && question.trim() !== MORE_DETAIL.ru ? asked.slice(0, asked.lastIndexOf('\n')).trim() : ''
+  // a follow-up as a full question, by the local model; the joined questions when it gives none
+  const full = continues && judge ? standaloneOf(await judge(standalonePrompt(continues, question)).catch(() => undefined)) : ''
+  const lookFor = full || asked
   let vectors: number[][]
   try {
-    vectors = await embedTexts([asked.slice(0, 2000)])
+    vectors = await embedTexts([lookFor.slice(0, 2000)])
   } catch (e) {
     console.warn('[bastywin] embedding failed, answering without the knowledge pack', e)
     return undefined
@@ -135,7 +163,7 @@ export async function packContext(
   const examples = hits.filter((h) => isWritingExample(h.text))
   let reference = hits.filter((h) => !isWritingExample(h.text))
   if (judge && reference.length) {
-    const kept = fitting(reference, await judge(fitPrompt(asked, reference.map((h) => h.text))).catch(() => undefined))
+    const kept = fitting(reference, await judge(fitPrompt(lookFor, reference.map((h) => h.text))).catch(() => undefined))
     if (kept.length < reference.length) console.info('[bastywin] library passages that do not fit the question left out:', reference.length - kept.length)
     reference = kept
   }
@@ -145,12 +173,10 @@ export async function packContext(
   // ещё не останавливается?» lost its sense with no block at all)
   if (!reference.length && !examples.length) {
     if (!judge || !hits.some((h) => !isWritingExample(h.text))) return undefined
-    if (continues) out.push(continuesLine(continues), '')
     out.push(OWN_KNOWLEDGE, DANGER_NOW, /[А-Яа-яЁё]/.test(question) ? ANSWER_LENGTH.ru : ANSWER_LENGTH.en, answerLanguageLine(question))
+    if (continues) out.push('', continuesLine(continues, full))
     return out.join('\n')
   }
-  // a small model answered «А если нет огня?» after a question on river water with how to keep warm (12-30 phone test)
-  if (continues) out.push(continuesLine(continues), '')
   if (reference.length) {
     out.push(
       `REFERENCE MATERIAL from the "${name}" knowledge ${withPacks.length > 1 ? 'packs' : 'pack'} (offline library). Each passage starts with a "Source:" line naming where it comes from.`,
@@ -185,11 +211,16 @@ export async function packContext(
   if (reference.length && /[А-Яа-яЁё]/.test(question) && US_UNITS.test(reference.map((h) => h.text).join(' ')))
     out.push('В ответе по-русски переведите американские меры из материалов в метрические: кварта ≈ 1 л, галлон ≈ 3,8 л, унция ≈ 30 мл, чашка ≈ 240 мл, фут ≈ 30 см, дюйм ≈ 2,5 см, миля ≈ 1,6 км, фунт ≈ 450 г, градусы Фаренгейта — в градусы Цельсия.')
   out.push(answerLanguageLine(question))
+  // last, next to the question: a small model answered «А если нет огня?» after a question on river water with how to
+  // keep warm when this line came first, before the passages (12-30 phone tests)
+  if (continues) out.push('', continuesLine(continues, full))
   return out.join('\n')
 }
 
-const continuesLine = (previous: string) =>
-  `THE QUESTION BELOW CONTINUES the person's previous question «${previous.slice(0, 300)}»: answer it in that sense (for example, "and for a child?" after a question on a fever means a child's fever).`
+const continuesLine = (previous: string, full = '') =>
+  full
+    ? `THE QUESTION BELOW CONTINUES the person's previous question «${previous.slice(0, 300)}». In full it asks: «${full}». Answer that.`
+    : `THE QUESTION BELOW CONTINUES the person's previous question «${previous.slice(0, 300)}»: answer it in that sense (for example, "and for a child?" after a question on a fever means a child's fever).`
 
 const OWN_KNOWLEDGE =
   'No passage of the offline library fits this question. Answer from your own knowledge, concretely and correctly, without saying what the library lacks and without a "Sources:" line. When something can hurt someone (health, fire, gas, money, the law), name the specific danger and the rule that avoids it.'

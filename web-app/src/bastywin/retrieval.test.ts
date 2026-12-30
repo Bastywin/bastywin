@@ -165,6 +165,26 @@ describe('a follow-up is answered in the sense of the question before it', () =>
     expect((await packContext(['survival'], 'Как обеззаразить воду без кипячения?', 't5', 'Как развести костёр?')) ?? '').not.toContain('CONTINUES')
     expect((await packContext(['survival'], 'А если нет огня?', 't5', '')) ?? '').not.toContain('CONTINUES')
   })
+  it('asks the local model for the follow-up as a full question, searches with it and names it next to the question', async () => {
+    state.threads = { t7: { metadata: { bastywin: { specialistIds: ['survival'] } } } }
+    state.installed = { survival: { collection: 'c-surv' } }
+    state.hits = [{ text: '[Disinfecting water] Add 2 drops of bleach per litre and wait 30 minutes.', score: 0.7, file_id: 'w' }]
+    const { packContext, standalonePrompt, standaloneOf } = await import('./retrieval')
+    const asked: string[] = []
+    const model = async (p: { system: string; user: string }) => {
+      asked.push(p.user)
+      return /follow-up question/.test(p.system) ? { question: 'Как сделать воду из реки безопасной для питья без огня?' } : { helpful: [1] }
+    }
+    const block = (await packContext(['survival'], 'А если нет огня?', 't7', 'Как сделать воду из реки безопасной для питья?', model)) ?? ''
+    expect(block).toContain('In full it asks: «Как сделать воду из реки безопасной для питья без огня?»')
+    // next to the question: after the passages
+    expect(block.indexOf('In full it asks')).toBeGreaterThan(block.indexOf('Disinfecting water'))
+    // the passage check got the full question
+    expect(asked.some((u) => u.startsWith('QUESTION:\nКак сделать воду из реки безопасной для питья без огня?'))).toBe(true)
+    expect(standalonePrompt('Q1', 'and Q2?').user).toContain('FOLLOW-UP:\nand Q2?')
+    expect(standaloneOf({ question: '  ' })).toBe('')
+    expect(standaloneOf('no')).toBe('')
+  })
   it('says it also when no passage fits the follow-up', async () => {
     state.threads = { t6: { metadata: { bastywin: { specialistIds: ['survival'] } } } }
     state.installed = { survival: { collection: 'c-surv' } }
