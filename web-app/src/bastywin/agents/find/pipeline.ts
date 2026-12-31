@@ -20,7 +20,7 @@ import { searchPlaces } from '../leads/places'
 import { redditAge } from '../leads/clients'
 import type { Candidate, Contact, Hit, Lead, Profile, Run, RunEvent } from '../leads/types'
 import { runsOn } from '../../browse/dates'
-import { aboutPlan, anglesPrompt, asPlan, coded, doubtfulNo, focusText, isRoute, isDateCond, isRu, otherMarket, offerMust, planWords, wantsToBuy, listPrompt, moneyIn, readFacts, placeQueries, planPrompt, priceOf, resultPrompt, seedQueries, triagePrompt, withPrice, withSort } from './prompts'
+import { aboutPlan, anglesPrompt, asPlan, coded, doubtfulNo, focusText, isRoute, isDateCond, isRu, otherMarket, offerMust, planWords, wantsToBuy, listPrompt, moneyIn, ownPrice, readFacts, placeQueries, planPrompt, priceOf, resultPrompt, seedQueries, triagePrompt, withPrice, withSort } from './prompts'
 import { nextDaily } from './schedule'
 import { GROUND_FACT, datesIn, inRange, type DateRange, averagePrice, backChecks, dateInUrl, otherCabin, serviceOffer, siblingKind, pickupNear, checkNear, limitEchoed, linkYearOff, otherTownInUrl, townInUrl as townInUrlOf, isUsed, checkAudience, checkDates, checkMode, checkPrice, checkTrip, codeChecked, isModeCond, codeVerdict, echoes, isBack, isPriceCond, partName, routeInUrl, unechoed, ownSays, type Checks, type Verdict } from './conditions'
 import { blockPage, botPageQuery, queryKey, uselessQuery } from './queries'
@@ -1267,7 +1267,8 @@ export class FindRunner {
           continue
         }
       }
-      const entryFacts = readFacts(p.fields ?? [], e.facts)
+      // its price as its own words have it, not the page's headline price (ownPrice)
+      const entryFacts = ownPrice(readFacts(p.fields ?? [], e.facts), e.note ?? '')
       // the list entry's note as the page has it: the model's own verdicts and the request written back taken out
       const note0 = unechoed(e.note ?? '', must, checks)
       const own = [name, note0 && !echoes(note0, run.brief.description) ? note0 : '', e.location ?? ''].join(' ')

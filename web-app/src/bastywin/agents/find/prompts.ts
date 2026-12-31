@@ -553,6 +553,33 @@ export function moneyIn(text: string): string | undefined {
   return text.replace(/\u00a0/g, ' ').match(MONEY)?.[0].trim()
 }
 
+// the money a price is in, by its sign or word: a list entry's own prices replace a fact only in the same money
+const moneyKind = (t: string) =>
+  /₽|руб|(?<![\p{L}])р\.|\brub\b/iu.test(t) ? 'rub' : /€|\beur\b|евро/iu.test(t) ? 'eur' : /£|\bgbp\b/i.test(t) ? 'gbp' : /\$|\busd\b|долл/iu.test(t) ? 'usd' : ''
+// an amount off, back or as a bonus is no price of the thing («скидка 500 ₽», «кешбэк 171 ₽», "save $50")
+const NOT_PAID = /(?:скидк\p{L}*|экономи\p{L}*|кешб[эе]к\p{L}*|кэшб[эе]к\p{L}*|бонус\p{L}*|баллов|сбор\p{L}*|залог\p{L}*|save|saving|off|discount|cashback|bonus|fee|deposit)[\s:–—-]*(?:от\s+|from\s+)?$/iu
+
+/**
+ * A list entry's price as its own words state it: a price fact that its note does not have, while the note names
+ * prices of its own in the same money, gives way to the note's lowest one. 12-31 phone run 22: biletyplus's train page
+ * gave 056М, 202Й and 232М each «от 1539 р. (самый дешевый)», the page's headline price; 056М's own words read
+ * «Плацкарт от 2 411 ₽, Купе от 3 536 ₽, СВ от 13 057 ₽».
+ */
+export function ownPrice(facts: Array<{ label: string; value: string }>, note: string): Array<{ label: string; value: string }> {
+  const i = facts.findIndex((f) => f.value && PRICE_LABEL.test(f.label))
+  const said = i >= 0 ? priceNumber(facts[i].value) : NaN
+  const kind = i >= 0 ? moneyKind(facts[i].value) : ''
+  if (!Number.isFinite(said) || !kind) return facts
+  const text = note.replace(/[\u00a0\u202f]/g, ' ')
+  const own = [...text.matchAll(new RegExp(MONEY.source, 'gi'))]
+    .filter((m) => !NOT_PAID.test(text.slice(Math.max(0, (m.index ?? 0) - 24), m.index)) && moneyKind(m[0]) === kind)
+    .map((m) => ({ text: m[0].trim(), n: priceNumber(m[0]) }))
+    .filter((x) => Number.isFinite(x.n) && x.n >= 10)
+  if (!own.length || own.some((x) => Math.abs(x.n - said) < 0.5)) return facts
+  const low = own.reduce((a, b) => (b.n < a.n ? b : a))
+  return facts.map((f, j) => (j === i ? { ...f, value: low.text } : f))
+}
+
 /** A price no buyer pays: the market value, the list price, the old price ("Market Price: $20,820", "Старая цена"). */
 const REFERENCE = /^(?:market\s+(?:price|value)|msrp|list\s+price|retail(?:\s+price)?|was|old\s+price|regular\s+price|original\s+price|рыночная\s+цена|старая\s+цена|цена\s+без\s+скидки|было)(?![\p{L}])\s*:?/iu
 /** The price the buyer pays, as shops label it ("E-Price: $15,999", "Sale price", "Цена со скидкой"). */

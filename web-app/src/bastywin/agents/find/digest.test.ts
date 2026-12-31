@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { firmsDigest, listLink, offerDigest, sameOffer, shownUrl, tidyFact, unnamedPart } from './digest'
 import { requestChecks } from './conditions'
-import { priceOf } from './prompts'
+import { ownPrice, priceOf } from './prompts'
 import type { Lead, Profile } from '../leads/types'
 
 const p = { must: ['under 100 euro', 'December 26–30'] } as Profile
@@ -771,5 +771,21 @@ describe('an offer\'s own words that repeat its name (12-30 phone run 14: each t
     expect(unnamedPart('130Х Москва — Казань РЖД/ФПК Дешевле всех 00:20 Казанский вокзал 13 ч 07 мин 13:27 Казань-Пасс. Плацкарт 1', name)).toBe('13 ч 07 мин · Плацкарт 1')
     expect(unnamedPart('130Х Москва — Казань 00:20', name)).toBe('')
     expect(unnamedPart('Купе, бельё включено, 2 места у окна', name)).toBe('Купе, бельё включено, 2 места у окна')
+  })
+})
+
+describe('a list entry\'s price is its own (12-31 phone run 22: three trains at biletyplus\'s headline «от 1539 р.»)', () => {
+  const note = 'Отправление 13:00 Москва Казанский вокзал, Прибытие 00:27 Казань Казань-2 (Восстание-Пасс.). 11 ч 27 мин. Плацкарт от 2 411 ₽, Купе от 3 536 ₽, СВ от 13 057 ₽. Ежедневно по 29 апреля 2027.'
+  it('a price its words do not have gives way to their lowest one', () => {
+    expect(ownPrice([{ label: 'цена', value: 'от 1539 р. (самый дешевый)' }, { label: 'график', value: '' }], note)).toEqual([{ label: 'цена', value: 'от 2 411 ₽' }, { label: 'график', value: '' }])
+  })
+  it('a price its words have, words with no price, or another money: as it was', () => {
+    const f = [{ label: 'цена', value: 'от 3 536 ₽' }]
+    expect(ownPrice(f, note)).toBe(f)
+    expect(ownPrice([{ label: 'цена', value: 'от 1539 р.' }], 'Отправление 13:00, прибытие 00:27')[0].value).toBe('от 1539 р.')
+    expect(ownPrice([{ label: 'price', value: '€25' }], note)[0].value).toBe('€25')
+  })
+  it('an amount off or back is no price of it', () => {
+    expect(ownPrice([{ label: 'цена', value: '3 000 ₽' }], 'Велосипед, скидка 500 ₽, кешбэк 171 ₽')[0].value).toBe('3 000 ₽')
   })
 })
