@@ -299,6 +299,13 @@ describe('conditions the code checks (owner 12-24: his ticket task kept 1 result
     expect(checkTrip(mk, routeInUrl('https://www.aviasales.ru/routes/kzn/mow'))).toBe('no')
     expect(checkTrip(mk, routeInUrl('https://www.aviasales.ru/routes/mow/kzn'))).toBe('yes')
     expect(checkTrip(mk, routeInUrl('https://www.aviasales.ru/search/MOW1001KZN1'))).toBe('yes')
+    // a train board's route page in transliterated names (12-31 phone run 30: tutu.ru's Kazan → Moscow page)
+    expect(routeInUrl('https://www.tutu.ru/poezda/Kazan/Moskva/')).toBe('Kazan→Moskva')
+    expect(checkTrip({ from: ['Москвы'], to: ['Казань'] }, routeInUrl('https://www.tutu.ru/poezda/Kazan/Moskva/'))).toBe('no')
+    expect(checkTrip({ from: ['Москвы'], to: ['Казань'] }, routeInUrl('https://www.tutu.ru/poezda/Moskva/Kazan/?date=02.01.2027'))).toBe('yes')
+    expect(routeInUrl('https://www.tutu.ru/poezda/Kazanskiy_vokzal/')).toBe('')
+    // only a link's route is read in Latin letters: a page's "permit" is no Пермь
+    expect(checkTrip({ from: ['Москва'], to: ['Пермь'] }, 'parking permit required')).toBe('unknown')
     expect(checkTrip(mk, 'Победа, SVO→LED, 2 990 ₽')).toBe('no')
     expect(checkTrip({ from: ['New York'], to: ['Miami'] }, 'Frontier EWR→MIA 10 Jan, 105 €')).toBe('yes')
     const dt = { from: ['Dubrovnik', 'Tivat'], to: [] }

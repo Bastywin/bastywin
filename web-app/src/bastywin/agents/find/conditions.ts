@@ -551,10 +551,16 @@ function checkTripNames(trip: Trip, text: string): Verdict {
   const low = placed.toLowerCase()
   // a place by its words, or by its airports' codes ("Ferno [VA] (MXP)", "Orio al Serio (BGY)" for Milan on a schedule
   // page that never writes "Milan": it6 12-24 dropped 10 of exa.ai's 11 Dubrovnik-Milan itineraries as other routes)
+  // a link's route in transliterated names («Kazan→Moskva», routeInUrl): a place by its first Latin letters, only there
+  // (in a page's words «perm» would be in "permit")
+  const linkRoute = /^[A-Za-z-]{3,}→[A-Za-z-]{3,}$/.test(text)
   const at = (p: string) => {
     const i = placeAt(low, p)
     const c = codeAt(placed, codesOf(p))
-    return i < 0 ? c : c < 0 ? i : Math.min(i, c)
+    const l = latin(p).slice(0, 4)
+    const t = linkRoute && l.length === 4 ? low.split('→').findIndex((w) => w.startsWith(l)) : -1
+    const found = [i, c, t < 0 ? -1 : t === 0 ? 0 : low.indexOf('→') + 1].filter((x) => x >= 0)
+    return found.length ? Math.min(...found) : -1
   }
   const starts = trip.from.map(at).filter((i) => i >= 0)
   const ends = trip.to.map(at).filter((i) => i >= 0)
@@ -651,6 +657,10 @@ export function routeInUrl(url: string): string {
     return ''
   }
   const segs = path.split('/').filter(Boolean)
+  // a train or bus board's route page in transliterated names: tutu.ru's «/poezda/Kazan/Moskva/» is Kazan → Moscow
+  // (12-31 phone run 30: a 128М row of that page was kept for the trip from Moscow)
+  const board = segs.findIndex((x) => /^(?:poezda|elektrichki|avtobusy?)$/i.test(x))
+  if (board >= 0 && /^[A-Za-z-]{3,}$/.test(segs[board + 1] ?? '') && /^[A-Za-z-]{3,}$/.test(segs[board + 2] ?? '')) return `${segs[board + 1]}→${segs[board + 2]}`
   for (let i = 0; i < segs.length; i++) {
     const one = segs[i].match(/^([a-z]{3})(?:[-_]|\d{4})([a-z]{3})\d*$/i)
     if (one) return `${one[1].toUpperCase()}→${one[2].toUpperCase()}`
