@@ -17,6 +17,28 @@ export const BASTYON_URL = 'https://bastyon.com/'
 export const MATRIX_DOMAIN = 'matrix.pocketnet.app'
 /** A voice message larger than this is not passed to the app (about 10 minutes of speech). */
 export const MAX_AUDIO_BYTES = 6_000_000
+/** The longest wait for one step of a page round: a voice download, a decryption, joining a chat. */
+export const PAGE_STEP_MS = 60_000
+
+/**
+ * Time limits for the page rounds (Bastyon and Forta), after `st` is set. Every wait in a round is limited: one
+ * voice download that never answered kept the round busy, and with it every later message, voice or text, unread
+ * (12-31 real-app test: 4 voice messages in a row, no answer). A voice message that failed is tried once more in
+ * the next round, then handed back as `audio_failed`, so the person hears "could not make it out", never nothing.
+ */
+export const PAGE_LIMITS = `
+  const STEP_MS = ${PAGE_STEP_MS}
+  if (!st.tries) st.tries = {}
+  const within = (p, what) => new Promise((ok, no) => {
+    const t = setTimeout(() => no(new Error(what + ': no answer in ' + Math.round(STEP_MS / 1000) + ' s')), STEP_MS)
+    Promise.resolve(p).then((v) => { clearTimeout(t); ok(v) }, (e) => { clearTimeout(t); no(e) })
+  })
+  const audioFailed = (id, ts, e) => {
+    st.tries[id] = (st.tries[id] || 0) + 1
+    if (st.tries[id] < 2) { delete st.seen[id]; return }
+    st.out.push({ kind: 'audio_failed', id, ts, text: String((e && e.message) || e) })
+  }
+`
 
 /** Bastyon's chat id for an address: "@" + hex of its characters + ":" + server (bastyon-chat `hexEncode`). */
 export function matrixIdOf(address: string, domain = MATRIX_DOMAIN): string {
@@ -40,6 +62,8 @@ export type PageItem =
   | { kind: 'text'; id: string; ts: number; text: string }
   | { kind: 'audio'; id: string; ts: number; mime: string; b64: string }
   | { kind: 'too_big'; id: string; ts: number }
+  /** A voice message that could not be fetched or decrypted twice: the person is asked to type it. */
+  | { kind: 'audio_failed'; id: string; ts: number; text: string }
   | { kind: 'sent'; job: string }
   | { kind: 'send_error'; job: string; text: string }
   | { kind: 'error'; id?: string; ts?: number; text: string }
@@ -65,6 +89,7 @@ export function pollScript(owner: string, since: number): string {
   const SINCE = ${Math.max(0, Math.floor(since))}
   const MAX = ${MAX_AUDIO_BYTES}
   const st = w.__bwRemote || (w.__bwRemote = { out: [], seen: {}, busy: false })
+  ${PAGE_LIMITS}
   const core = w.matrixchat
   const app = w.app
   const me = (app && app.user && app.user.address && app.user.address.value) || ''
@@ -91,7 +116,7 @@ export function pollScript(owner: string, since: number): string {
       const mine = room.getMember(client.getUserId())
       const by = mine && mine.events && mine.events.member && mine.events.member.getSender()
       if (by === OWNER) {
-        try { await client.joinRoom(room.roomId) } catch (e) { st.out.push({ kind: 'error', text: 'join: ' + String((e && e.message) || e) }) }
+        try { await within(client.joinRoom(room.roomId), 'join') } catch (e) { st.out.push({ kind: 'error', text: 'join: ' + String((e && e.message) || e) }) }
       }
     }
     const room = roomOf()
@@ -104,19 +129,21 @@ export function pollScript(owner: string, since: number): string {
       if (c['m.relates_to'] && c['m.relates_to'].rel_type === 'm.replace') { st.seen[id] = 1; continue }
       if (c.msgtype === 'm.encrypted' && !room.pcrypto) continue
       st.seen[id] = 1
+      const audio = c.msgtype === 'm.audio'
       try {
-        if (c.msgtype === 'm.audio') {
-          const buf = c.info && c.info.secrets ? await core.mtrx.getAudio(room, ev) : await core.mtrx.getAudioUnencrypt(room, ev)
+        if (audio) {
+          const buf = await within(c.info && c.info.secrets ? core.mtrx.getAudio(room, ev) : core.mtrx.getAudioUnencrypt(room, ev), 'voice download')
           if (buf.byteLength > MAX) st.out.push({ kind: 'too_big', id, ts })
           else st.out.push({ kind: 'audio', id, ts, mime: (c.info && c.info.mimetype) || '', b64: b64(buf) })
         } else if (c.msgtype === 'm.encrypted') {
-          const de = await room.pcrypto.decryptEvent(ev.event)
+          const de = await within(room.pcrypto.decryptEvent(ev.event), 'decryption')
           st.out.push({ kind: 'text', id, ts, text: String((de && de.body) || '') })
         } else if (c.msgtype === 'm.text' || c.msgtype === 'm.notice') {
           st.out.push({ kind: 'text', id, ts, text: String(c.body || '') })
         }
       } catch (e) {
-        st.out.push({ kind: 'error', id, ts, text: String((e && e.message) || e) })
+        if (audio) audioFailed(id, ts, e)
+        else st.out.push({ kind: 'error', id, ts, text: String((e && e.message) || e) })
       }
     }
   }

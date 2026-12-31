@@ -13,7 +13,7 @@
  * Same contract as bastyonScripts.ts: a synchronous script returns a JSON string; asynchronous work runs as a
  * background round in the page and its results wait in `window.__bwRemote` for the next poll.
  */
-import { MAX_AUDIO_BYTES } from './bastyonScripts'
+import { MAX_AUDIO_BYTES, PAGE_LIMITS } from './bastyonScripts'
 
 export const FORTA_URL = 'https://forta.chat/'
 
@@ -49,6 +49,7 @@ export function fortaPollScript(owner: string, since: number): string {
   const MAX = ${MAX_AUDIO_BYTES}
   const st = w.__bwRemote || (w.__bwRemote = { out: [], seen: {}, busy: false })
   ${STORES}
+  ${PAGE_LIMITS}
   const me = (auth && auth.address) || ''
   const route = location.hash || ''
   const status = !auth ? 'loading' : /register/.test(route) ? 'no_profile' : !me ? 'signed_out' : !auth.matrixReady || !client ? 'chat_starting' : 'ready'
@@ -58,12 +59,20 @@ export function fortaPollScript(owner: string, since: number): string {
     for (let i = 0; i < a.length; i += 0x8000) s += String.fromCharCode.apply(null, a.subarray(i, i + 0x8000))
     return btoa(s)
   }
+  // a download that hangs is cut off with the step's time limit, so the connection is not kept open either
   const download = async (url) => {
     const http = url.indexOf('mxc://') === 0 ? ms.mxcToHttp(url) : url
-    let r = await fetch(http)
-    if (r.status === 401 || r.status === 403) r = await fetch(http, { headers: { Authorization: 'Bearer ' + client.getAccessToken() } })
-    if (!r.ok) throw new Error('voice download ' + r.status)
-    return r.blob()
+    const ctl = typeof AbortController === 'function' ? new AbortController() : null
+    const opts = (headers) => (ctl ? { headers, signal: ctl.signal } : { headers })
+    const t = ctl ? setTimeout(() => ctl.abort(), STEP_MS) : 0
+    try {
+      let r = await fetch(http, opts({}))
+      if (r.status === 401 || r.status === 403) r = await fetch(http, opts({ Authorization: 'Bearer ' + client.getAccessToken() }))
+      if (!r.ok) throw new Error('voice download ' + r.status)
+      return await r.blob()
+    } finally {
+      clearTimeout(t)
+    }
   }
   const round = async () => {
     for (const room of client.getRooms()) {
@@ -71,7 +80,7 @@ export function fortaPollScript(owner: string, since: number): string {
       const mine = room.getMember(client.getUserId())
       const by = mine && mine.events && mine.events.member && mine.events.member.getSender()
       if (by !== OWNER) continue
-      try { chat && chat.acceptInvite ? await chat.acceptInvite(room.roomId) : await client.joinRoom(room.roomId) }
+      try { await within(chat && chat.acceptInvite ? chat.acceptInvite(room.roomId) : client.joinRoom(room.roomId), 'join') }
       catch (e) { st.out.push({ kind: 'error', text: 'join: ' + String((e && e.message) || e) }) }
     }
     const room = roomOf()
@@ -83,29 +92,32 @@ export function fortaPollScript(owner: string, since: number): string {
       if (st.seen[id] || ts < SINCE || ev.getSender() !== OWNER || ev.getType() !== 'm.room.message') continue
       const c = (ev.event && ev.event.content) || {}
       if (c['m.relates_to'] && c['m.relates_to'].rel_type === 'm.replace') { st.seen[id] = 1; continue }
-      const rc = await cryptoOf(room.roomId)
+      const rc = await within(cryptoOf(room.roomId), 'chat keys')
       if ((c.msgtype === 'm.encrypted' || (c.info && c.info.secrets) || c.secrets) && !rc) continue
+      if (st.seen[id]) continue
       st.seen[id] = 1
+      const mime = (c.info && c.info.mimetype) || ''
+      const audio = c.msgtype === 'm.audio' || (c.msgtype === 'm.file' && /^audio\\//.test(mime))
       try {
-        const mime = (c.info && c.info.mimetype) || ''
-        if (c.msgtype === 'm.audio' || (c.msgtype === 'm.file' && /^audio\\//.test(mime))) {
+        if (audio) {
           const secrets = (c.info && c.info.secrets) || c.secrets
-          let blob = await download(c.url)
+          let blob = await within(download(c.url), 'voice download')
           if (secrets && secrets.keys) {
-            const key = await rc.decryptKey({ content: { info: { secrets }, pbody: { secrets } }, sender: ownerHex, origin_server_ts: ts })
-            blob = await rc.decryptFile(blob, key, mime)
+            const key = await within(rc.decryptKey({ content: { info: { secrets }, pbody: { secrets } }, sender: ownerHex, origin_server_ts: ts }), 'voice key')
+            blob = await within(rc.decryptFile(blob, key, mime), 'voice decryption')
           }
-          const buf = await blob.arrayBuffer()
+          const buf = await within(blob.arrayBuffer(), 'voice')
           if (buf.byteLength > MAX) st.out.push({ kind: 'too_big', id, ts })
           else st.out.push({ kind: 'audio', id, ts, mime, b64: b64(buf) })
         } else if (c.msgtype === 'm.encrypted') {
-          const de = await rc.decryptEvent(ev.event)
+          const de = await within(rc.decryptEvent(ev.event), 'decryption')
           st.out.push({ kind: 'text', id, ts, text: String((de && de.body) || '') })
         } else if (c.msgtype === 'm.text' || c.msgtype === 'm.notice') {
           st.out.push({ kind: 'text', id, ts, text: String(c.body || '') })
         }
       } catch (e) {
-        st.out.push({ kind: 'error', id, ts, text: String((e && e.message) || e) })
+        if (audio) audioFailed(id, ts, e)
+        else st.out.push({ kind: 'error', id, ts, text: String((e && e.message) || e) })
       }
     }
   }

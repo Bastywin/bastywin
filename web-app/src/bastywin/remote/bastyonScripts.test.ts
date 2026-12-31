@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { isBastyonAddress, matrixIdOf, parsePageResult, pollScript, sendScript, type PollResult } from './bastyonScripts'
+import { isBastyonAddress, matrixIdOf, PAGE_STEP_MS, parsePageResult, pollScript, sendScript, type PollResult } from './bastyonScripts'
 import { endedText, parts } from './remote'
 
 const OWNER_ADDR = 'PHdW4pwWbFdoofVhSEfPSHgradmrvZdbE5'
@@ -79,6 +79,31 @@ describe('Bastyon page scripts', () => {
     ])
     await tick()
     expect(parsePageResult<PollResult>(run(pollScript(OWNER, 100))).out).toEqual([])
+  })
+
+  it('a voice message that never downloads holds no later message: tried twice, then "could not make it out"', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const chat = room('!chat', 'join', [ME, OWNER], [
+        { id: 'v1', ts: 200, sender: OWNER, content: { msgtype: 'm.audio', info: { secrets: {}, mimetype: 'audio/mpeg' } } },
+        { id: 't1', ts: 210, sender: OWNER, content: { msgtype: 'm.text', body: 'are you there?' } },
+      ])
+      const { win, run } = page([chat])
+      const mtrx = (win.matrixchat as { mtrx: Record<string, unknown> }).mtrx
+      const getAudio = vi.fn(() => new Promise<ArrayBuffer>(() => undefined))
+      mtrx.getAudio = getAudio
+      const poll = () => parsePageResult<PollResult>(run(pollScript(OWNER, 100))).out
+      expect(poll()).toEqual([])
+      await vi.advanceTimersByTimeAsync(PAGE_STEP_MS + 1000)
+      expect(poll()).toEqual([{ kind: 'text', id: 't1', ts: 210, text: 'are you there?' }])
+      await vi.advanceTimersByTimeAsync(PAGE_STEP_MS + 1000)
+      expect(poll()).toEqual([{ kind: 'audio_failed', id: 'v1', ts: 200, text: expect.stringMatching(/voice download: no answer/) }])
+      await vi.advanceTimersByTimeAsync(PAGE_STEP_MS + 1000)
+      expect(poll()).toEqual([])
+      expect(getAudio).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it("joins the person's invitation and nobody else's", async () => {

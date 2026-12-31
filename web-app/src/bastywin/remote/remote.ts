@@ -231,8 +231,13 @@ async function whileTyping<T>(work: () => Promise<T>): Promise<T> {
   }
 }
 
-async function answer(item: Extract<PageItem, { kind: 'text' | 'audio' | 'too_big' }>) {
+async function answer(item: Extract<PageItem, { kind: 'text' | 'audio' | 'too_big' | 'audio_failed' }>) {
   if (item.kind === 'too_big') return send(say.tooBig(useGeneralSetting.getState().currentLanguage === 'ru'))
+  // the chat page could not fetch or decrypt it, twice: the person hears so instead of waiting for nothing
+  if (item.kind === 'audio_failed') {
+    console.warn('[bastywin] remote voice:', item.text)
+    return send(say.voiceFailed(useGeneralSetting.getState().currentLanguage === 'ru'))
+  }
   if (item.kind === 'text') {
     const cmd = readCommand(item.text)
     if (cmd) await run(cmd, isRu(item.text), item.text)

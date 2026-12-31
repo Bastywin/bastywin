@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { matrixIdOf, parsePageResult, type PollResult } from './bastyonScripts'
+import { matrixIdOf, PAGE_STEP_MS, parsePageResult, type PollResult } from './bastyonScripts'
 import { fortaPollScript, fortaSendScript, fortaTypingScript } from './fortaScripts'
 
 const OWNER_ADDR = 'PHdW4pwWbFdoofVhSEfPSHgradmrvZdbE5'
@@ -41,7 +41,7 @@ function crypto(encrypts = true) {
 }
 
 /** A forta.chat page as the scripts see it: the Vue app with its Pinia stores. */
-function page(rooms: ReturnType<typeof room>[], opts: { hash?: string; address?: string; crypto?: ReturnType<typeof crypto> } = {}) {
+function page(rooms: ReturnType<typeof room>[], opts: { hash?: string; address?: string; crypto?: ReturnType<typeof crypto>; fetch?: (url: string) => Promise<Response> } = {}) {
   const rc = opts.crypto ?? crypto()
   const joinRoom = vi.fn(async () => undefined)
   const acceptInvite = vi.fn(async () => undefined)
@@ -57,7 +57,7 @@ function page(rooms: ReturnType<typeof room>[], opts: { hash?: string; address?:
   const doc = { querySelector: (q: string) => (q === '#app' ? app : null) }
   const fetchFn = async (url: string) => {
     fetched.push(url)
-    return new Response(new Uint8Array([1, 2, 3]))
+    return opts.fetch ? opts.fetch(url) : new Response(new Uint8Array([1, 2, 3]))
   }
   const win: Record<string, unknown> = {}
   const run = (js: string) =>
@@ -95,6 +95,43 @@ describe('Forta Chat page scripts', () => {
     expect(rc.decryptKey).toHaveBeenCalledWith(expect.objectContaining({ sender: OWNER_HEX, origin_server_ts: 220 }))
     await settle()
     expect(parsePageResult<PollResult>(run(fortaPollScript(OWNER, 100))).out).toEqual([])
+  })
+
+  it('a voice download that never answers holds no later message: tried twice, then "could not make it out"', async () => {
+    // 12-31 real-app test: one voice download hung, the round never ended and 4 voice messages got no answer
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const chat = room('!chat', 'join', [ME, OWNER], [
+        { id: 'v1', ts: 200, sender: OWNER, content: { msgtype: 'm.audio', url: 'mxc://server/hangs', info: { mimetype: 'audio/ogg' } } },
+        { id: 't1', ts: 210, sender: OWNER, content: { msgtype: 'm.text', body: 'are you there?' } },
+      ])
+      const { run, fetched } = page([chat], { fetch: () => new Promise<Response>(() => undefined) })
+      const poll = () => parsePageResult<PollResult>(run(fortaPollScript(OWNER, 100))).out
+      expect(poll()).toEqual([])
+      await vi.advanceTimersByTimeAsync(PAGE_STEP_MS + 1000)
+      expect(poll()).toEqual([{ kind: 'text', id: 't1', ts: 210, text: 'are you there?' }])
+      await vi.advanceTimersByTimeAsync(PAGE_STEP_MS + 1000)
+      expect(poll()).toEqual([{ kind: 'audio_failed', id: 'v1', ts: 200, text: expect.stringMatching(/voice download: no answer/) }])
+      await vi.advanceTimersByTimeAsync(PAGE_STEP_MS + 1000)
+      expect(poll()).toEqual([])
+      expect(fetched).toEqual(['https://media/server/hangs', 'https://media/server/hangs'])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('a voice download that failed once is fetched again and heard', async () => {
+    const chat = room('!chat', 'join', [ME, OWNER], [
+      { id: 'v1', ts: 200, sender: OWNER, content: { msgtype: 'm.audio', url: 'mxc://server/v1', info: { mimetype: 'audio/ogg' } } },
+    ])
+    let calls = 0
+    const { run } = page([chat], { fetch: async () => (++calls === 1 ? new Response('busy', { status: 502 }) : new Response(new Uint8Array([1, 2, 3]))) })
+    const poll = () => parsePageResult<PollResult>(run(fortaPollScript(OWNER, 100))).out
+    expect(poll()).toEqual([])
+    await settle()
+    expect(poll()).toEqual([])
+    await settle()
+    expect(poll()).toEqual([{ kind: 'audio', id: 'v1', ts: 200, mime: 'audio/ogg', b64: 'AQID' }])
   })
 
   it("accepts the person's invitation and nobody else's", async () => {
