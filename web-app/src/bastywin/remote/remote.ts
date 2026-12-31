@@ -115,6 +115,9 @@ let ticking = false
 let pair: PairCode | undefined
 let pairSince = 0
 let asking: { address: string; name: string; sender: string; room: string; joined: boolean; ts: number; code: string } | undefined
+/** Pairing texts the chat's listener answered already: a QR opened within the minute it looks back does not answer
+ * them again (12-31 joint test: the phone's repeat of its code, answered "ok", would have been read as a wrong code). */
+const pairAnswered = new Set<string>()
 const ruApp = () => useGeneralSetting.getState().currentLanguage === 'ru'
 /** The person's Matrix id (their chat with the computer is never left), or '' when no phone is connected. */
 const ownerId = () => {
@@ -229,6 +232,7 @@ async function handle(item: PageItem) {
     if (pair) return
     const code = pairCodeIn(item.text)!
     const again = loadRemote().pairedCode
+    pairAnswered.add(item.id)
     return send(again && sameCode(again, code) ? pairReply.ok(ruApp()) : pairReply.no('expired', ruApp()))
   }
   useRemote.setState((st) => ({ handled: st.handled + 1 }))
@@ -636,7 +640,13 @@ async function pairTick(id: string) {
     }
     if (!pair) return
     const code = pairCodeIn(item.text)
-    if (code === undefined) continue
+    if (code === undefined || pairAnswered.has(item.id)) continue
+    // the connected phone sending its code again while a QR is up (its app restarted): still connected
+    const again = loadRemote().pairedCode
+    if (item.sender === ownerId() && again && sameCode(again, code)) {
+      await sendTo(item.sender, pairReply.ok(ruApp()))
+      continue
+    }
     // the phone that waits for Allow, asking again
     if (asking && asking.sender === item.sender && sameCode(asking.code, code)) continue
     // received now: a text that took longer than the code's time is told so
