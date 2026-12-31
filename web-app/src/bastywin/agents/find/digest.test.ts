@@ -342,6 +342,20 @@ describe('a daily answer keeps the good offers of earlier days (it6 12-24: a CAP
     expect(text).not.toContain('Prices for other dates')
     expect(text).not.toContain('cargurus')
   })
+  it('a fare for another date meets every other condition (12-31 phone run 30: a flat ad on a station page)', () => {
+    const train = { must: ['поезд 128М', '2 января'] } as Profile
+    const text = offerDigest(
+      train,
+      [
+        lead('2-х комнатная квартира на улице: Глинищевский переулок 5/7', '16 671 ₽', 42, 'https://www.tutu.ru/poezda/Kazanskiy_vokzal/', { differs: ['2 января'], unknown: ['поезд 128М'] }),
+        lead('Поезд 128М', 'от 1 898 ₽', 52, 'https://rasp.example/128m', { differs: ['2 января'], meets: ['поезд 128М'] }),
+      ],
+      { ru: true, good: 60, queries: 1, pages: 3 }
+    )
+    expect(text).toContain('Цены этого маршрута на другие даты:')
+    expect(text).toContain('Поезд 128М')
+    expect(text).not.toContain('квартира')
+  })
 })
 
 describe('firms are answered by code (it6 12-24: the model said none met every condition while PONS met all three)', () => {

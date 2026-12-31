@@ -354,7 +354,9 @@ export function offerDigest(
   // MIRAGE MR-W662 at 4 125 ₽ in both lists)
   const probable = good.filter((l) => l.unknown?.length && !fits.some((f) => sameOffer(f, l)))
   // fares of the trip on other days; an offer that differs otherwise (another place, a train) is no answer at all
-  const other = results.filter((l) => l.differs?.length && l.differs.every(isDateCond) && priceOf(l.facts) && !odd.has(l)).sort((a, b) => apart(a) - apart(b) || worth(a) - worth(b))
+  // a fare for another date meets every other condition (12-31 phone run 30: «2-х комнатная квартира … 16 671 ₽», an ad on
+  // tutu.ru's station page, its train unknown, was a price of the route for another date)
+  const other = results.filter((l) => l.differs?.length && l.differs.every(isDateCond) && !l.unknown?.length && priceOf(l.facts) && !odd.has(l)).sort((a, b) => apart(a) - apart(b) || worth(a) - worth(b))
   // the closest ones are offers: a price when a price is asked, a thing's name, not a site's (it8 12-25: "Trip.com — до
   // 200 евро", "edreams.it — цена не указана" were the closest tickets)
   const siteOnly = (l: Lead) => /^[\p{L}\p{N}-]+\.[a-z]{2,6}(?:\.[a-z]{2})?$/iu.test(l.name.trim())
