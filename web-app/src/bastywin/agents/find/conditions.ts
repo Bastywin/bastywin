@@ -30,8 +30,10 @@ export type State = { want: 'used' | 'new' }
 export type Quantity = { cond: string; n: number }
 export type Duration = { cond: string; max: number }
 export type Mode = { cond: string; want: 'air' | 'rail' | 'bus' }
+/** The one train or flight a request names («на поезд 130Х», "flight DP 6843"), its number as code compares it. */
+export type Vehicle = { cond: string; code: string }
 export type Near = { cond: string; place: string; metro?: number; states?: string[] }
-export type Checks = { price?: PriceLimit; dates?: DateRange; back?: DateRange; trip?: Trip; yearMin?: number; named?: Named[]; specs?: Spec[]; audience?: Audience; state?: State; quantity?: Quantity; duration?: Duration; mode?: Mode; near?: Near }
+export type Checks = { price?: PriceLimit; dates?: DateRange; back?: DateRange; trip?: Trip; yearMin?: number; named?: Named[]; specs?: Spec[]; audience?: Audience; state?: State; quantity?: Quantity; duration?: Duration; mode?: Mode; vehicle?: Vehicle; near?: Near }
 export type Verdict = 'yes' | 'no' | 'unknown'
 
 const MONTHS: Array<[number, RegExp]> = [
@@ -1155,6 +1157,48 @@ const BUS_SAYS = /(?:автовокзал|автостанци|(?<![\p{L}])(?:а
 const SEA_SAYS = /(?<![\p{L}])(?:паром\p{L}*|ferry|ferries|катамаран\p{L}*)(?![\p{L}])/iu
 const MODE_TEXT: Record<Mode['want'], [string, string]> = { air: ['самолётом', 'by plane'], rail: ['поездом', 'by train'], bus: ['автобусом', 'by bus'] }
 
+// a train's letter in a Latin lookalike («130X»): the same train
+const LOOKALIKE: Record<string, string> = { A: 'А', B: 'В', E: 'Е', K: 'К', M: 'М', H: 'Н', O: 'О', C: 'С', T: 'Т', X: 'Х', Y: 'У' }
+const TRAIN_NOS = new RegExp(TRAIN_NO.source, 'gu')
+const LATIN_TRAIN_NOS = /(?<![\p{L}\p{N}]|\d\s)\d{3}[ABEKMHOCTXY](?![a-z\p{N}])/gu
+const FLIGHT_NOS = new RegExp(FLIGHT_NO.source, 'gu')
+const codeOf = (c: string) => c.toUpperCase().replace(/[\s-]+/g, '').replace(/[ABEKMHOCTXY]$/, (x) => LOOKALIKE[x] ?? x)
+
+function vehicleCodes(text: string): { trains: string[]; flights: string[] } {
+  return {
+    trains: [...(text.match(TRAIN_NOS) ?? []), ...(text.match(LATIN_TRAIN_NOS) ?? [])].map(codeOf),
+    flights: (text.match(FLIGHT_NOS) ?? []).map(codeOf),
+  }
+}
+
+/**
+ * The one train or flight a trip's request names (12-31 phone run 27: «Найди билеты на поезд 130Х из Москвы в Казань на
+ * субботу» listed 274Х, 056М and 128М as meeting every condition: the plan had left the train out).
+ */
+export function requestVehicle(description: string): Vehicle | undefined {
+  const { trains, flights } = vehicleCodes(description)
+  const [t, f] = [[...new Set(trains)], [...new Set(flights)]]
+  const ru = /[А-Яа-яЁё]/.test(description)
+  // with the way's word (a «300К» budget is no train)
+  if (t.length === 1 && !f.length && RAIL_ASK.test(description)) return { cond: ru ? `поезд ${t[0]}` : `train ${t[0]}`, code: t[0] }
+  if (f.length === 1 && !t.length && (AIR_ASK.test(description) || /(?<![\p{L}])рейс\p{L}*/iu.test(description))) return { cond: ru ? `рейс ${f[0]}` : `flight ${f[0]}`, code: f[0] }
+  return undefined
+}
+
+/** A condition that names that train or flight ("поезд 130Х", "130Х"). */
+export function isVehicleCond(cond: string, v: Vehicle): boolean {
+  const c = vehicleCodes(cond)
+  return cond === v.cond || (/^\d/.test(v.code) ? c.trains : c.flights).includes(v.code)
+}
+
+/** An offer's own words name that train or flight (yes), only others (no), or none (unknown: a fare without a number). */
+export function checkVehicle(v: Vehicle, text: string): Verdict {
+  const c = vehicleCodes(text)
+  const named = /^\d/.test(v.code) ? c.trains : c.flights
+  if (named.includes(v.code)) return 'yes'
+  return named.length ? 'no' : 'unknown'
+}
+
 /** How the trip is to be made, when the request names one way only ("билет на самолёт Москва — Казань"). */
 export function requestMode(description: string): Mode | undefined {
   const asked = (['air', 'rail', 'bus'] as const).filter((w) => ({ air: AIR_ASK, rail: RAIL_ASK, bus: BUS_ASK })[w].test(description))
@@ -1431,6 +1475,7 @@ export function requestChecks(description: string, must: string[], item = '', pl
   const quantity = requestQuantity(description)
   const duration = requestDuration(description)
   const mode = trip ? requestMode(description) : undefined
+  const vehicle = trip ? requestVehicle(description) : undefined
   // the place the plan asks the offer to be in ("near Denver"); a trip's places are its ends, checked apart
   const near = trip ? undefined : must.map(requestNear).find(Boolean)
   const named = [item, ...must]
@@ -1443,6 +1488,7 @@ export function requestChecks(description: string, must: string[], item = '', pl
         !(quantity && isQtyCond(m, quantity)) &&
         !(duration && isDurationCond(m, duration)) &&
         !(mode && isModeCond(m, mode)) &&
+        !(vehicle && isVehicleCond(m, vehicle)) &&
         m !== near?.cond
     )
     // a size and a make in one condition ("посудомоечная машина Bosch 45 см"): the make is still checked, the size
@@ -1466,6 +1512,7 @@ export function requestChecks(description: string, must: string[], item = '', pl
     ...(quantity ? { quantity } : {}),
     ...(duration ? { duration } : {}),
     ...(mode ? { mode } : {}),
+    ...(vehicle ? { vehicle } : {}),
     ...(near ? { near } : {}),
   }
 }
@@ -1493,6 +1540,7 @@ export function withChecks(must: string[], checks: Checks, isDate: (c: string) =
       !(checks.quantity && isQtyCond(m, checks.quantity)) &&
       !(checks.duration && isDurationCond(m, checks.duration)) &&
       !(checks.mode && isModeCond(m, checks.mode)) &&
+      !(checks.vehicle && isVehicleCond(m, checks.vehicle)) &&
       (isPriceCond(m) || !samePrice(m, checks.price))
   )
   const price = checks.price && !rest.some(isPriceCond) ? [priceText(checks.price, /[А-Яа-яЁё]/.test(must.join(' ')))] : []
@@ -1504,7 +1552,8 @@ export function withChecks(must: string[], checks: Checks, isDate: (c: string) =
   const state = checks.state && !rest.some(isStateCond) ? [checks.state.want === 'used' ? (ru ? 'б/у' : 'used') : ru ? 'новый' : 'new'] : []
   const quantity = checks.quantity ? [checks.quantity.cond] : []
   const duration = checks.duration ? [checks.duration.cond] : []
-  const mode = checks.mode ? [checks.mode.cond] : []
+  // the one train or flight says the way too: «поезд 130Х», not «поезд 130Х, поездом»
+  const mode = checks.vehicle ? [checks.vehicle.cond] : checks.mode ? [checks.mode.cond] : []
   return [...specs.map((sp) => sp.cond), ...quantity, ...mode, ...audience, ...state, ...rest, ...price, ...duration, ...(checks.dates ? [checks.dates.text] : [])].slice(0, 6)
 }
 
@@ -1622,6 +1671,8 @@ export function codeVerdict(
   }
   // how long the trip takes: the times the offer and its facts give, never the model's word
   if (checks.duration && isDurationCond(cond, checks.duration)) return checkDuration(checks.duration, `${own} ${dateTexts[0] ?? ''}`)
+  // the one train or flight asked for: the offer's own words; a fare that names no number is open, never the model's yes
+  if (checks.vehicle && isVehicleCond(cond, checks.vehicle)) return checkVehicle(checks.vehicle, `${own} ${dateTexts[0] ?? ''}`)
   // how the trip is made: a station, a berth or a bus terminal named is no flight; nothing named leaves the model's word
   if (checks.mode && isModeCond(cond, checks.mode)) {
     const v = checkMode(checks.mode, `${own} ${dateTexts[0] ?? ''}`)
@@ -1697,7 +1748,8 @@ export function codeChecked(cond: string, checks: Checks | undefined, isDate: (c
       (checks.yearMin && isYearCond(cond, checks.yearMin)) ||
       checks.specs?.some((sp) => sp.cond === cond) ||
       checks.named?.some((n) => n.cond === cond) ||
-      (checks.near?.cond === cond && placed(checks.near))
+      (checks.near?.cond === cond && placed(checks.near)) ||
+      (checks.vehicle && isVehicleCond(cond, checks.vehicle))
   )
 }
 

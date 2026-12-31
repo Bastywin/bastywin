@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { serviceOffer, pickupNear, checkDates, checkNamed, partName, echoes, unechoed, checkPrice, checkTrip, checkYear, codeVerdict, datesIn, isTripCond, namedTokens, priceLimit, requestChecks, requestDates, requestTrip, routeInUrl, withChecks, yearMin, requestSpecs, checkSpec, requestAudience, checkAudience, requestState, checkState, isStateCond, headingSays, requestQuantity, checkQuantity, requestDuration, checkDuration, durationsIn, requestMode, checkMode, isModeCond, requestNear, checkNear, requestBack, isBack, backChecks, dateEvidence, otherCabin, siblingKind, dateInUrl, averagePrice, clockClash, checkSeason, ownSays, runsOnlyOn } from './conditions'
+import { serviceOffer, pickupNear, checkDates, checkNamed, partName, echoes, unechoed, checkPrice, checkTrip, checkYear, codeVerdict, datesIn, isTripCond, namedTokens, priceLimit, requestChecks, requestDates, requestTrip, routeInUrl, withChecks, yearMin, requestSpecs, checkSpec, requestAudience, checkAudience, requestState, checkState, isStateCond, headingSays, requestQuantity, checkQuantity, requestDuration, checkDuration, durationsIn, requestMode, checkMode, isModeCond, requestVehicle, checkVehicle, isVehicleCond, requestNear, checkNear, requestBack, isBack, backChecks, dateEvidence, otherCabin, siblingKind, dateInUrl, averagePrice, clockClash, checkSeason, ownSays, runsOnlyOn } from './conditions'
 import { asPlan, isDateCond, offerMust, requestQuery, seedQueries, specificItem, withSort } from './prompts'
 
 const OWNER = 'Find me tickets from Dubrovnik or Tivat on days December 26th through December 30th to any European city that are under 100 euro.'
@@ -574,6 +574,35 @@ describe('the wrong way with no end named (it6 12-24: "Helsinki HEL Dubrovnik DB
     expect(checkTrip(any, 'Ryanair: STN→DBV 10:05')).toBe('no')
     expect(checkTrip(any, 'Ryanair: DBV→STN 10:05–12:00')).toBe('yes')
     expect(checkTrip(any, 'Ryanair flights from Dubrovnik (DBV) to Helsinki Vantaa (HEL)')).toBe('yes')
+  })
+})
+
+describe('the one train or flight a request names (12-31 phone run 27: «на поезд 130Х … на субботу» listed every train as a fit)', () => {
+  const req = 'Найди билеты на поезд 130Х из Москвы в Казань на субботу подешевле.'
+  it('reads it with its way, and code judges each offer by its own number', () => {
+    const v = requestVehicle(req)
+    expect(v).toEqual({ cond: 'поезд 130Х', code: '130Х' })
+    expect(requestVehicle('find a flight DP 6843 from Moscow to Kazan on Sunday')).toEqual({ cond: 'flight DP6843', code: 'DP6843' })
+    // no number, two, or no way's word: none
+    expect(requestVehicle('Найди билеты на поезд из Москвы в Казань')).toBeUndefined()
+    expect(requestVehicle('поезд 130Х или 128М из Москвы в Казань')).toBeUndefined()
+    expect(requestVehicle('тур из Москвы в Анталью до 300К')).toBeUndefined()
+    expect(checkVehicle(v!, 'tutu.ru: 130Х Казанский вокзал Казань Пасс 00:20–13:27')).toBe('yes')
+    expect(checkVehicle(v!, 'Поезд 130X — от 1810 ₽')).toBe('yes')
+    expect(checkVehicle(v!, 'tutu.ru: 274Х Казанский вокзал Казань Пасс 16:15–05:01')).toBe('no')
+    expect(checkVehicle(v!, 'Москва, Казанский вкз. Казань Пасс, сидячий 19:16–07:50')).toBe('unknown')
+    expect(isVehicleCond('поезд 130Х', v!)).toBe(true)
+    expect(isVehicleCond('поездом', v!)).toBe(false)
+  })
+  it('is one of the plan\'s conditions, in place of the way, and never the model\'s yes', () => {
+    const c = requestChecks(req, ['поездом', 'поезд 130Х', '2 января'], 'билеты на поезд', ['Москва', 'Казань'], undefined, new Date('2026-12-31T12:00:00Z'))
+    expect(c.vehicle).toEqual({ cond: 'поезд 130Х', code: '130Х' })
+    expect(c.named ?? []).toEqual([])
+    const must = withChecks(['поездом', 'поезд 130Х', '2 января'], c, isDateCond)
+    expect(must).toContain('поезд 130Х')
+    expect(must).not.toContain('поездом')
+    expect(codeVerdict('поезд 130Х', c, isDateCond, ['', ''], [], 'tutu.ru: 274Х Казанский вокзал Казань Пасс')).toBe('no')
+    expect(codeVerdict('поезд 130Х', c, isDateCond, ['', ''], [], 'onetwotrip.com: Москва, Казанский вкз. Казань Пасс')).toBe('unknown')
   })
 })
 
