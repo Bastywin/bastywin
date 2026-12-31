@@ -54,6 +54,27 @@ describe('conditions the code checks (owner 12-24: his ticket task kept 1 result
     expect(checkDates(span, 'кроме 01.01')).toBe('unknown')
     expect(checkDates(span, 'Отправление 2 января, кроме 01.01')).toBe('yes')
   })
+  it("a trip's arrival day is not its day (12-31 phone run 21: onetwotrip's Friday trains listed for Saturday)", () => {
+    const sat = requestDates('на 2 января')!
+    const fri = requestDates('на 1 января')!
+    const row = 'Детали и маршрут 4.7 Пассажирам нравится качество еды 1 янв 20:40 11 ч 20 мин 2 янв 08:00 Москва, Казанский вкз Казань П'
+    expect(checkDates(sat, row)).toBe('no')
+    expect(checkDates(fri, row)).toBe('yes')
+    expect(checkDates(sat, '01.01 23:23 → 02.01 10:49')).toBe('no')
+    expect(checkDates(sat, 'Jan 1 21:05 3h 10m Jan 2 00:15')).toBe('no')
+    // two departures in a list are both days
+    expect(checkDates(sat, 'Отправление 1 янв 20:40, 2 янв 08:00')).toBe('yes')
+  })
+  it('even or odd days against the day asked (12-31 phone run 21: 286М «по чётным с 26.12» not on 2 January)', () => {
+    const sat = requestDates('на 2 января')!
+    const fri = requestDates('на 1 января')!
+    expect(checkDates(sat, 'Плацкарт от 1 891 ₽ Купе от 2 111 ₽ по чётным с 26.12')).toBe('yes')
+    expect(checkDates(fri, 'Плацкарт от 1 891 ₽ Купе от 2 111 ₽ по чётным с 26.12')).toBe('no')
+    expect(checkDates(fri, 'по нечётным числам')).toBe('yes')
+    expect(checkDates(sat, 'по чётным с 10.01 по 30.01')).toBe('no')
+    expect(checkDates(sat, 'по чётным с 26.12 по 31.12')).toBe('no')
+    expect(checkDates(sat, 'по чётным с 26.12 по 10.01')).toBe('yes')
+  })
 
   it('a day in the range meets it, other days do not, no day says nothing', () => {
     const r = requestDates(OWNER)!

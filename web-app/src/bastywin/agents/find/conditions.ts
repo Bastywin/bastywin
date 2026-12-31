@@ -207,15 +207,62 @@ export function inRange(mmdd: string, r: DateRange): boolean {
  */
 export function checkDates(r: DateRange, ...texts: string[]): Verdict {
   for (const t of texts) {
-    const { kept, excepted } = exceptedDays(t)
+    const { kept: rest, excepted } = exceptedDays(t)
     if (excepted.length && askedDaysOf(r).every((d) => excepted.includes(d))) return 'no'
+    // a trip's arrival is not its day (12-31 phone run 21: onetwotrip «1 янв 20:40 11 ч 20 мин 2 янв 08:00» left on
+    // Friday and was listed as a Saturday train)
+    const kept = withoutArrival(rest)
     const days = datesIn(kept)
-    if (!days.length) continue
+    const parity = parityVerdict(kept, r)
+    if (!days.length) {
+      if (parity) return parity
+      continue
+    }
     if (days.some((d) => inRange(d, r) && !excepted.includes(d))) return 'yes'
+    // «по чётным с 26.12» (12-31 phone run 21: 286М runs on even days, judged not on 2 January)
+    if (parity) return parity
     // a season that covers the days asked ("Nonstop on 3/30 to 12/31"): no date of its own, so not another date
     return seasonCovers(kept, r) ? 'unknown' : 'no'
   }
   return 'unknown'
+}
+
+const ROW_DAY = `(?:\\d{1,2}\\s+${MONTH_WORD}|${MONTH_WORD}\\s+\\d{1,2}(?!\\d)|\\d{1,2}[./]\\d{1,2}(?:[./]\\d{2,4})?)`
+const ROW_TIME = '\\d{1,2}:\\d{2}'
+// the time on the way («11 ч 20 мин», "11h 20m", «45 мин»): with it, or an arrow, the second day is the arrival
+const ROW_SPAN = '(?:\\d{1,2}\\s*(?:ч|h)\\p{L}*\\.?(?:\\s*\\d{1,2}\\s*(?:мин|м|m)\\p{L}*\\.?)?|\\d{1,2}\\s*(?:мин|m)\\p{L}*\\.?)'
+/** «1 янв 20:40 11 ч 20 мин 2 янв 08:00»: departure day and time, the time on the way, arrival day and time. */
+const DEP_ARR = new RegExp(`(?<dep>${ROW_DAY}\\s*,?\\s*${ROW_TIME})(?<span>\\s*(?:→|—|–|-)?\\s*${ROW_SPAN}\\s*(?:→|—|–|-)?\\s*|\\s*(?:→|—|–)\\s*)${ROW_DAY}(?<arr>\\s*,?\\s*${ROW_TIME})`, 'giu')
+
+/** The text without the arrival days of departure-arrival rows. */
+export function withoutArrival(text: string): string {
+  return text.replace(DEP_ARR, (...a: unknown[]) => {
+    const g = a[a.length - 1] as { dep: string; span: string; arr: string }
+    return `${g.dep}${g.span}${g.arr}`
+  })
+}
+
+const PARITY = /(?<![\p{L}])по\s+(не)?ч[её]тным(?:\s+(?:числам|дням|датам))?/iu
+
+/**
+ * Runs on even or odd days («по чётным с 26.12 по 10.01»), against one asked day: the other parity is a no; the same
+ * one is a yes within the start and end it says (a start more than half a year back is taken as last year's).
+ */
+function parityVerdict(text: string, r: DateRange): Verdict | undefined {
+  const m = PARITY.exec(text)
+  if (!m || r.from !== r.to) return undefined
+  const day = Number(r.from.slice(3))
+  if ((day % 2 === 0) === Boolean(m[1])) return 'no'
+  const tail = text.slice((m.index ?? 0) + m[0].length, (m.index ?? 0) + m[0].length + 40)
+  const start = /(?<![\p{L}])с\s+(\S+(?:\s+\p{L}+)?)/iu.exec(tail)
+  const end = /(?<![\p{L}])(?:по|до)\s+(\S+(?:\s+\p{L}+)?)/iu.exec(tail)
+  const ordinal = (mmdd: string) => (Number(mmdd.slice(0, 2)) - 1) * 31 + Number(mmdd.slice(3))
+  const after = (a: string, b: string) => (ordinal(b) - ordinal(a) + 372) % 372 <= 186
+  const from = start ? datesIn(start[1])[0] : undefined
+  const to = end ? datesIn(end[1])[0] : undefined
+  if (from && !after(from, r.from)) return 'no'
+  if (to && !after(r.from, to)) return 'no'
+  return 'yes'
 }
 
 // «кроме 27.12, 29.12, 01.01», «за исключением 1 января», «не курсирует 1 января», "except Jan 1", "no service on 1/1"
