@@ -123,7 +123,30 @@ export function unsafeStep(question: string, answer: string): string | undefined
   const lightly = /не\s+(?:надавливайте|давите|нажимайте|прижимайте)(?:\s+[\p{L}]+){0,3}?\s+(?:сильно|крепко|туго)|(?:don'?t|do not)\s+press(?:\s+\w+){0,3}?\s+(?:hard|firmly|tight)/iu
   if (bleeding && lightly.test(answer))
     return 'CHECK OF YOUR LAST ANSWER: it told the person not to press hard on the bleeding wound. Firm, steady pressure on the wound is what stops bleeding. Write the answer again, the same steps, without telling them to press lightly.'
+  // what to do, never the wrong step again: naming «cold or a compress» here made Gemma write them in 10 answers of
+  // 16; this line, 0 of 16 (12-31 probe)
+  if (bleeding && weakerNext(answer))
+    return 'CHECK OF YOUR LAST ANSWER: its step for bleeding that pressing has not stopped was wrong. The right step: keep pressing without lifting the cloth, put more cloth on top, press harder, and call emergency help (112) at once. Write the answer again, the same steps, with the right one.'
   return undefined
+}
+
+/**
+ * Bleeding that pressing did not stop, answered with cold or a compress (12-30 phone run 14: «3. Если кровотечение не
+ * останавливается после 10 минут давления, перейдите к шагу 4. 4. При необходимости примите холод: … холодный компресс»,
+ * 112 only after it; a probe on Gemma: «Если кровотечение не останавливается, приложите компресс» in 1 answer of 16).
+ * Not when the same words keep the pressing or call for help.
+ */
+function weakerNext(answer: string): boolean {
+  const re = /(?:не\s+(?:останавлива|прекраща|уменьша)\p{L}*|(?:doesn'?t|does\s+not|won'?t)\s+stop)([^\n]{0,120}(?:\n[^\n]{0,70})?)/giu
+  for (const m of answer.matchAll(re)) {
+    const tail = m[1]
+    const weak = /компресс|холод|л[её]д(?![\p{L}])|\bice\b|\bcold\b|compress/iu.exec(tail)
+    if (!weak) continue
+    const before = tail.slice(0, weak.index)
+    if (/112|911|скор|экстренн|продолжа|не\s+отпуска|сильнее|давящ|emergency|ambulance|keep\s+press|harder/iu.test(before)) continue
+    return true
+  }
+  return false
 }
 
 /** chatAnswer, written once more when it gives a first-aid step the wrong way round (unsafeStep). */
@@ -145,7 +168,8 @@ const TY_IMPERATIVE = new Set(
     'убери зафиксируй наклони опусти согни вытри протри промокни смени замени добавь вскипяти кипяти процеди налей вылей ' +
     'позови попроси дыши сядь ляг выпей съешь надень укрой укутай согрей охлади приготовь прими продолжай ' +
     'укройся согрейся оставайся постарайся обратись свяжись переоденься вернись укутайся двигайся спрячься держись садись ' +
-    'ложись успокойся умойся'
+    'ложись успокойся умойся звони дави надави прижимай отпускай поднимай отрывай снимай вызывай накладывай меняй клади ' +
+    'пытайся'
   ).split(' ')
 )
 

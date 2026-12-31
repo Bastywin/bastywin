@@ -232,6 +232,22 @@ describe('a first-aid step the wrong way round is written again (12-30: «не �
     expect(unsafeStep(q, '1. Прижмите чистую ткань к ране и сильно надавите, держите 10 минут.')).toBeUndefined()
     expect(unsafeStep('Обжёг руку кипятком', 'Не давите на волдырь сильно.')).toBeUndefined()
   })
+
+  it('finds a weaker step after pressing failed (12-30 phone run 14: cold after «не останавливается после 10 минут»)', () => {
+    const q = 'Я порезал руку ножом, кровь идёт сильно. Что мне делать прямо сейчас?'
+    const run14 =
+      '1. Остановите кровотечение: Приложите чистую ткань или марлю к порезу и сильно надавите на него.\n2. Поднимите поврежденную руку выше уровня сердца.\n' +
+      '3. Если кровотечение не останавливается после 10 минут давления, перейдите к шагу 4.\n4. При необходимости примите холод: Приложите к месту пореза чистый холодный компресс.\n' +
+      '5. Если ситуация не улучшается, немедленно вызывайте скорую помощь, набрав 112.'
+    expect(unsafeStep(q, run14)).toContain('keep pressing')
+    expect(unsafeStep(q, run14)).not.toMatch(/cold|compress/i)
+    expect(unsafeStep(q, 'Прижмите рану. Если кровотечение не останавливается, приложите компресс. При сильном кровотечении звоните 112.')).toBeDefined()
+    expect(unsafeStep('My cut is bleeding a lot', "If the bleeding doesn't stop, put ice on it.")).toBeDefined()
+    // the pressing kept, or help called first: no weaker step
+    expect(unsafeStep(q, 'Если кровотечение не останавливается, продолжайте давить и звоните 112. Потом холодный компресс уменьшит отёк.')).toBeUndefined()
+    expect(unsafeStep(q, 'Если кровотечение не останавливается за 10 минут, вызывайте скорую (112).\nНе прикладывайте лёд прямо к коже.')).toBeUndefined()
+    expect(unsafeStep('Обжёг руку кипятком', 'Если боль не уменьшается, приложите холодный компресс.')).toBeUndefined()
+  })
 })
 
 describe('a Russian answer on «вы» throughout (12-30 phone run 12: «наложи второй слой» after «Приложите»)', () => {
@@ -241,6 +257,8 @@ describe('a Russian answer on «вы» throughout (12-30 phone run 12: «нал�
     )
     expect(vyForms('Держи руку выше сердца. Укройся курткой и обратись к врачу.')).toBe('Держите руку выше сердца. Укройтесь курткой и обратитесь к врачу.')
     expect(vyForms('Сядь, ляг и позвони 112.')).toBe('Сядьте, лягте и позвоните 112.')
+    // 12-31 probe, the bleeding rewrite: «Не отпускай…», «дави ещё сильнее», «звони»
+    expect(vyForms('Не отпускай ткань, дави сильнее и звони 112. Не пытайся снять повязку.')).toBe('Не отпускайте ткань, давите сильнее и звоните 112. Не пытайтесь снять повязку.')
     // already «вы», nouns that look alike, English: unchanged
     expect(vyForms('Приложите салфетку. Держите её 10 минут. Положение руки — выше сердца.')).toBe('Приложите салфетку. Держите её 10 минут. Положение руки — выше сердца.')
     expect(vyForms('Keep the hand raised.')).toBe('Keep the hand raised.')
