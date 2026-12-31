@@ -185,6 +185,15 @@ export function departuresExtract(doc: Document): { items: Array<{ times: string
   const NUM = String.raw`(?:\d{1,3}(?:[    .,]\d{3})+(?:\s?[.,]\d{1,2})?|\d+(?:\s?[.,]\d{1,2})?)`
   const PRICE = new RegExp(String.raw`(?:${CUR}\s?${NUM})|(?:${NUM}\s?${CUR})`)
   const TIME = /(?<![\d:])(?:[01]?\d|2[0-3]):[0-5]\d(?![\d:])/g
+  // a class with no seats left shows its old price (12-31 phone run 22, tutu.ru: «Сидячий Мест нет ~ 1 659 ₽ Плацкарт
+  // Мест нет ~ 2 734 ₽ Купе 3 ниж, 3 верх от 8 590 ₽»; 130Х was the Saturday answer at 1 659 ₽): the row's price is
+  // its first one with seats, none when every class is gone
+  const SOLD = /(?:мест\s+нет|нет\s+мест|билетов\s+нет|нет\s+билетов|распродан\p{L}*|sold\s*out|no\s+(?:seats|tickets)(?:\s+left)?)\s*[~≈]?\s*$/iu
+  const firstPrice = (t: string) => {
+    const re = new RegExp(PRICE.source, 'g')
+    for (let m = re.exec(t); m; m = re.exec(t)) if (!SOLD.test(t.slice(Math.max(0, m.index - 30), m.index))) return m[0]
+    return ''
+  }
   // (12-25, it9) "<b>9:40</b>Внуково": a clock time is never part of a word
   const apart = (s: string) =>
     s.replace(/((?<![\d:])(?:[01]?\d|2[0-3]):[0-5]\d)(?=\p{L})/gu, '$1 ').replace(/(?<=\p{L})((?:[01]?\d|2[0-3]):[0-5]\d(?![\d:]))/gu, ' $1')
@@ -219,7 +228,7 @@ export function departuresExtract(doc: Document): { items: Array<{ times: string
     .map((el) => {
       const t = apart(clean(words(el)))
       const a = (el.closest('a[href]') || el.querySelector('a[href]')) as HTMLAnchorElement | null
-      return { times: (t.match(TIME) || []).slice(0, 2), price: (PRICE.exec(t) || [''])[0], text: t.slice(0, 240), link: a ? a.href : '' }
+      return { times: (t.match(TIME) || []).slice(0, 2), price: firstPrice(t), text: t.slice(0, 240), link: a ? a.href : '' }
     })
   return { items }
 }

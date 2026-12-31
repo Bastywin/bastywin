@@ -342,6 +342,28 @@ describe('a ticket row read cell by cell (it6 12-24 ru-tickets-watch: "Моск�
   })
 })
 
+describe('a class with no seats is no price (12-31 phone run 22: tutu.ru 130Х «Сидячий Мест нет ~ 1 659 ₽» was the Saturday answer)', () => {
+  const row = (n: string, classes: string) =>
+    `<div class="train"><div class="n">${n}</div><div class="t">00:20</div><div class="w">13 ч 7 м в пути</div><div class="t">13:27</div>` +
+    `<div class="s">2 янв, сб Казанский вокзал Москва</div><div class="s">2 янв, сб Казань Пасс Казань</div>${classes}<button>Выбрать места</button></div>`
+  const cls = (name: string, seats: string, price: string) => `<div class="cls"><span>${name}</span><span>${seats}</span><span>${price}</span></div>`
+  const doc = new DOMParser().parseFromString(
+    `<html><body><div class="list">` +
+      row('130Х', cls('Сидячий', 'Мест нет', '~ 1 659 ₽') + cls('Плацкарт', 'Мест нет', '~ 2 734 ₽') + cls('Купе', '3 ниж, 3 верх', 'от 8 590 ₽')) +
+      row('232М', cls('Плацкарт', '1 ниж', 'от 3 181 ₽') + cls('Купе', 'Мест нет', '~ 3 543 ₽')) +
+      row('128М', cls('Сидячий', 'Мест нет', '~ 1 762 ₽') + cls('Плацкарт', 'Sold out', '2 900 ₽')) +
+      `</div></body></html>`,
+    'text/html',
+  )
+  it('takes the first price with seats, none when every class is gone', () => {
+    const { items } = departuresExtract(doc)
+    expect(items).toHaveLength(3)
+    expect(items[0].price).toMatch(/^8 590\s?₽$/)
+    expect(items[1].price).toMatch(/^3 181\s?₽$/)
+    expect(items[2].price).toBe('')
+  })
+})
+
 describe('a row name without buttons, fare leftovers or cut words (12-25, it8 ru-tickets-watch)', () => {
   it('cleans the Yandex row text', () => {
     const name = routeWords('DP 6843 Москва — Казань Победа Boeing 737-800 Шереметьево 07:05 Казань 08:45 э коном от 3 499 ₽ Купить')
