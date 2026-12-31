@@ -2,7 +2,7 @@ import type { Lead, Profile } from '../leads/types'
 import { stationCities } from '../../browse/stations'
 import { namesPlace } from './place'
 import { isDateCond, priceOf } from './prompts'
-import { GROUND_FACT, clockClash, durationsIn, moneyTotal, namesTripEnd, namesTripPlace, routeInUrl, unechoed } from './conditions'
+import { GROUND_FACT, clockClash, depArrTimes, durationsIn, moneyTotal, namesTripEnd, namesTripPlace, routeInUrl, unechoed } from './conditions'
 
 // «50 778 р.» is roubles (it10 12-25: shown as "currency not shown")
 const money = (v: string) =>
@@ -381,7 +381,11 @@ export function offerDigest(
       : ru
         ? 'цена не указана'
         : 'no price shown'
+    // a departure time that is the row's arrival (12-31 phone run 21: onetwotrip «1 янв 23:23 11 ч 26 мин 2 янв 10:49»
+    // shown as «· 10:49»): both times, as the row has them
+    const row = depArrTimes(l.what ?? '')
     const facts = (l.facts ?? [])
+      .map((f) => (row && /отправ|depart/i.test(f.label) && f.value.trim() === row.arr ? { ...f, value: `${row.dep}–${row.arr}` } : f))
       // a field the model answered with a bare "yes" or "unknown" says nothing to the reader (it6: "· yes")
       .filter((f) => f.value && !BARE.test(f.value.trim()) && f.value !== priceOf(l.facts)?.value && !/price|cost|fare|цен|стоим|тариф/i.test(f.label) && !GROUND_FACT.test(f.label))
       // a field that mostly says the name again keeps only what is new (12-31 phone run 16: «130Х Казанский вокзал

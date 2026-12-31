@@ -242,6 +242,15 @@ export function withoutArrival(text: string): string {
   })
 }
 
+/** A departure-arrival row's two times («1 янв 20:40 11 ч 20 мин 2 янв 08:00» -> 20:40, 08:00). */
+export function depArrTimes(text: string): { dep: string; arr: string } | undefined {
+  const g = new RegExp(DEP_ARR.source, 'iu').exec(text)?.groups
+  const time = (t?: string) => t?.match(/\d{1,2}:\d{2}/g)?.pop()
+  const dep = time(g?.dep)
+  const arr = time(g?.arr)
+  return dep && arr ? { dep, arr } : undefined
+}
+
 const PARITY = /(?<![\p{L}])по\s+(не)?ч[её]тным(?:\s+(?:числам|дням|датам))?/iu
 
 /**

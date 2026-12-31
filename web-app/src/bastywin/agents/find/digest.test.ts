@@ -293,6 +293,28 @@ describe("a trip's ways on the asked days with no fare (it6 12-24: exa.ai's Dubr
     expect(text).not.toMatch(/\d, \d, \d/)
     expect(text.match(/Отправление/g)?.length).toBe(1)
   })
+  it("a departure time that is the row's arrival shows both times (12-31 phone run 21)", () => {
+    const train = {
+      must: ['поездом', '1 января'],
+      checks: { trip: { from: ['Москвы'], to: ['Казань'] }, dates: { from: '01-01', to: '01-01', text: '1 января' } },
+    } as unknown as Profile
+    const text = offerDigest(
+      train,
+      [
+        lead('024М «Двухэтажный Состав»', 'от 8 659 ₽', 80, 'https://www.onetwotrip.com/ru/poezda/moskva_kazan/', {
+          facts: [
+            { label: 'цена', value: 'от 8 659 ₽' },
+            { label: 'время отправления', value: '10:49' },
+          ],
+          what: 'Детали и маршрут 4.5 1 янв 23:23 11 ч 26 мин 2 янв 10:49 Москва, Казанский вкз',
+          meets: ['поездом', '1 января'],
+        }),
+      ],
+      { ru: true, good: 60, queries: 1, pages: 4 }
+    )
+    expect(text).toContain('024М «Двухэтажный Состав» — от 8 659 ₽ · 23:23–10:49')
+    expect(text).not.toContain('₽ · 10:49')
+  })
   it('a non-trip purchase has no such part', () => {
     const text = offerDigest(p, [lead('kiwi.com fare', '', 50, 'https://kiwi.example/', { facts: [] })], { ru: false, good: 60, queries: 3, pages: 9 })
     expect(text).not.toContain('Ways to make')
