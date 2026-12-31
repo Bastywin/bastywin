@@ -371,6 +371,8 @@ export class FindRunner {
     if (plan.resultKind === 'offer') plan.must = withSort(plan.item ?? '', plan.must ?? [], [...plan.segments, ...(plan.keywords ?? [])], run.brief.description)
     run.profile = plan
     await this.save(run)
+    // stopped while the plan was written: the plan stays, the search does not start
+    if (run.status === 'stopped') return run
     await this.log('info', `looking for: ${plan.item} · ${plan.segments.join('; ')}${plan.areas.length ? ` · in ${plan.areas.join('; ')}` : ''}${plan.must?.length ? ` · must: ${plan.must.join('; ')}` : ''}`)
     return this.start()
   }

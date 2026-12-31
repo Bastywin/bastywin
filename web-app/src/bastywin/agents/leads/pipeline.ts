@@ -1739,7 +1739,11 @@ export class LeadRunner {
  * because the step in flight saved its copy afterwards and nothing ran it any more).
  */
 export function withPersonStatus(copy: Run, stored: Run | undefined): Run {
-  if (copy.status === 'running' && stored && (stored.status === 'stopped' || stored.status === 'paused')) {
+  // a stop wins over a plan in the works too (12-31 phone run 16: «стоп» answered «Остановлено» for a ticket search
+  // being planned; the plan's save wrote "profiling" over it, the search started and came back 15 minutes later)
+  const stoppedMeanwhile = stored?.status === 'stopped' && ['profiling', 'review', 'paused'].includes(copy.status)
+  if (stoppedMeanwhile || (copy.status === 'running' && stored && (stored.status === 'stopped' || stored.status === 'paused'))) {
+    stored = stored!
     copy.status = stored.status
     copy.note = stored.note
     // paused for its turn: the mark that makes it go on by itself and the time it paused go with the status (12-30

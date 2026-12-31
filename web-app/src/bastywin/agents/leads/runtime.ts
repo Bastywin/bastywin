@@ -425,6 +425,11 @@ async function planTask(runId: string): Promise<void> {
   try {
     await webReady(ac.signal)
     await new FindRunner(makeDeps(run.model), runId).plan(ac.signal)
+    // stopped while it was planned: it stays stopped (startRun turns "stopped" into "running": that is Continue)
+    if ((await leadStore.getRun(runId))?.status === 'stopped') {
+      await refresh()
+      return
+    }
   } catch (e) {
     const r = (await leadStore.getRun(runId))!
     r.status = 'failed'

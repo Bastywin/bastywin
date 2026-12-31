@@ -176,6 +176,11 @@ describe('a step saving its copy of the run', () => {
     const turn = withPersonStatus(copy(), { ...copy(), status: 'paused' as const, waiting: true, pausedAt: 1234 })
     expect(turn).toMatchObject({ status: 'paused', waiting: true, pausedAt: 1234 })
     expect(withPersonStatus({ ...copy(), waiting: true }, { ...copy(), status: 'paused' as const, pausedAt: 99 })).not.toHaveProperty('waiting')
+    // stopped while its plan was written (12-31 phone run 16: the plan's save made it "profiling" again, and it ran)
+    expect(withPersonStatus({ ...copy(), status: 'profiling' as const }, stopped)).toMatchObject({ status: 'stopped', note: 'by_you' })
+    expect(withPersonStatus({ ...copy(), status: 'paused' as const, waiting: true }, stopped)).not.toHaveProperty('waiting')
+    // a plan saved while the person paused nothing keeps its own status
+    expect(withPersonStatus({ ...copy(), status: 'profiling' as const }, { ...copy(), status: 'paused' as const }).status).toBe('profiling')
   })
 })
 
