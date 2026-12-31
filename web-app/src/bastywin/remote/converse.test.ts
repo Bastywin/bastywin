@@ -27,7 +27,7 @@ vi.mock('../store', () => ({
   specialistById: (id: string) => SPECS.find((s) => s.id === id),
 }))
 
-import { PHONE_RULES, chooseRoute, dropRepeats, respond, specRoutes, unsafeStep, vyForms } from './converse'
+import { PHONE_RULES, chooseRoute, dropRepeats, respond, specRoutes, topicLines, unsafeStep, vyForms } from './converse'
 import type { ChatLine } from './router'
 
 const said = (text: string, before: ChatLine[] = []): ChatLine[] => [...before, { role: 'user', text }]
@@ -273,5 +273,23 @@ describe('a Russian answer on «вы» throughout (12-30 phone run 12: «нал�
     // already «вы», nouns that look alike, English: unchanged
     expect(vyForms('Приложите салфетку. Держите её 10 минут. Положение руки — выше сердца.')).toBe('Приложите салфетку. Держите её 10 минут. Положение руки — выше сердца.')
     expect(vyForms('Keep the hand raised.')).toBe('Keep the hand raised.')
+  })
+})
+
+describe('a specialist answers from its own turns (12-31 phone run 17: a ticket report in a bleeding question\'s prompt)', () => {
+  it('keeps its questions and answers and the last question; drops reports and other routes', () => {
+    const lines = [
+      { role: 'user' as const, text: 'Как согреться ночью в лесу?' },
+      { role: 'assistant' as const, text: '1. Найдите укрытие…', route: 'spec:survival' },
+      { role: 'user' as const, text: 'Найди билеты на поезд в Казань на субботу' },
+      { role: 'assistant' as const, text: 'Ищу до 15 мин…', route: 'search' },
+      { role: 'assistant' as const, text: 'Готово: «Найди билеты…» Подходят: 6…' },
+      { role: 'user' as const, text: 'Переведи на английский: встреча в понедельник' },
+      { role: 'assistant' as const, text: 'The meeting is on Monday.', route: 'translate' },
+      { role: 'user' as const, text: 'Я порезал руку, кровь идёт сильно' },
+    ]
+    expect(topicLines(lines, 'spec:survival').map((l) => l.text)).toEqual(['Как согреться ночью в лесу?', '1. Найдите укрытие…', 'Я порезал руку, кровь идёт сильно'])
+    // the last line stays even when nothing came before it
+    expect(topicLines(lines.slice(2), 'spec:survival').map((l) => l.text)).toEqual(['Я порезал руку, кровь идёт сильно'])
   })
 })

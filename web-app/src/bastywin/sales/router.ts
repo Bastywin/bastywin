@@ -11,7 +11,12 @@ import type { SalesCard, WriteSettings } from './types'
 
 export type SalesAction = 'answer' | 'find_leads' | 'write_messages'
 
-export type ChatLine = { role: 'user' | 'assistant'; text: string }
+export type ChatLine = {
+  role: 'user' | 'assistant'
+  text: string
+  /** Who answered (an assistant line of the phone chat): the route its turn took; none for a job's report. */
+  route?: string
+}
 
 const obj = (properties: Record<string, unknown>) => ({
   type: 'object',

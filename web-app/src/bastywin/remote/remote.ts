@@ -429,10 +429,14 @@ function transcript(threadId: string): ChatLine[] {
     .getState()
     .getMessages(threadId)
     .filter((m) => m.role === 'user' || m.role === 'assistant')
-    .map((m) => ({
-      role: m.role as 'user' | 'assistant',
-      text: forPhone((m.content ?? []).map((c) => c?.text?.value ?? '').join('').trim()),
-    }))
+    .map((m) => {
+      const route = m.role === 'assistant' ? (m.metadata as { bastywinRemoteRoute?: unknown } | undefined)?.bastywinRemoteRoute : undefined
+      return {
+        role: m.role as 'user' | 'assistant',
+        text: forPhone((m.content ?? []).map((c) => c?.text?.value ?? '').join('').trim()),
+        ...(typeof route === 'string' ? { route } : {}),
+      }
+    })
     .filter((l) => l.text)
 }
 

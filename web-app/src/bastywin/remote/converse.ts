@@ -295,6 +295,18 @@ export type Turn = {
  * Answers the latest message by its route. Sales and Translation first try their own turn (a lead search, messages
  * to leads, a translation by the translation model); when that says "just answer", their specialist answers.
  */
+/**
+ * The turns a specialist answers from: its own (the question, and each earlier question its route answered with the
+ * answer), not a search's report or another route's turns. 12-31 phone run 17: «Я порезал руку ножом…» went to the
+ * survival specialist with the last ten lines of the chat, among them a ticket search's report and a translation:
+ * about 700 tokens the answer had no use for (a minute of reading on a computer without a graphics card).
+ */
+export function topicLines(lines: ChatLine[], route: string): ChatLine[] {
+  return lines.filter((l, i) =>
+    l.role === 'assistant' ? l.route === route : i === lines.length - 1 || (lines[i + 1]?.role === 'assistant' && lines[i + 1].route === route),
+  )
+}
+
 /** The live status of jobs started from this chat, for answers to "how is my search going?". */
 // 12-30 real-app phone test: «Как там поиск билетов? Сколько уже нашлось?» got only «На данный момент найдено 1 вариант»
 export function withJobs(system: string, jobs?: string): string {
@@ -351,7 +363,7 @@ export async function respond(
     const users = lines.filter((l) => l.role === 'user')
     const before = previousRoute === route && users.length > 1 ? users[users.length - 2].text : ''
     const reference = await packContext([id], last, threadId, before, (p) => askModel(p, model)).catch(() => undefined)
-    return { text: dropRepeats(await safeAnswer(withJobs(specSystem(specialistById(id), ru), jobs), lines, model, reference, earlier)), runs: [] }
+    return { text: dropRepeats(await safeAnswer(withJobs(specSystem(specialistById(id), ru), jobs), topicLines(lines, route), model, reference, earlier)), runs: [] }
   }
   // "which of them is the cheapest?": the lowest price in the results, read by code (results.ts)
   const checked = cheapestHint(lines, last) || undefined
