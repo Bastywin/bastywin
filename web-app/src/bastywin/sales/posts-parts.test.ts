@@ -46,6 +46,15 @@ describe('a post in two parts: the tip by the model, who the sender is from thei
     expect(checkTip({ title: 'Английский за ужином', body: good }, sender, group, [`${good}\n\nМеня зовут Ольга.`]).join(' | ')).toContain('gives the tip the post for another group gave')
   })
 
+  it('the trade said in the sender\'s own words, and found in the title too (12-30 phone run 15: «маник, салон»)', () => {
+    const sender = 'маникюрный салон, Пермь, район Мотовилиха'
+    const p = tipPrompt(sender, group, 'Russian')
+    expect(p.user).toContain('The tip is about: маникюрный, салон. Say one of these words in it.')
+    const nails = 'Перед нанесением любого покрытия важно убедиться, что ногти абсолютно чистые и без остатков жира или лака. Это критически важно для того, чтобы покрытие хорошо держалось и не отслаивалось в будущем.'
+    expect(checkTip({ title: 'Чистые ногти', body: nails }, sender, group).join(' | ')).toContain('give a practical tip about маникюрный, салон, and say one of these words in it')
+    expect(checkTip({ title: 'Как продлить маникюр', body: nails }, sender, group).join(' | ')).not.toContain("not about the sender's trade")
+  })
+
   it('the whole post: tip, who, how to reach', () => {
     expect(assemblePost('Совет.', 'Меня зовут Ольга.', 'Ольга', true)).toBe('Совет.\n\nМеня зовут Ольга.\n\nПишите в личные сообщения.')
   })

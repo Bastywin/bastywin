@@ -56,20 +56,28 @@ export function contactLine(sender: string, ru: boolean): string {
 
 /** The trade words of the sender's own text: its content words, places (capitalised) and the agent ask aside. */
 function tradeWords(sender: string): string[] {
+  return [...new Set(tradeTerms(sender).map(tradeStem))]
+}
+const tradeStem = (w: string) => w.toLowerCase().replace(/ё/g, 'е').slice(0, 5)
+
+/**
+ * The trade words as the sender wrote them, one per stem, for the model to read: told «The tip is about: маник,
+ * салон…», a tip on clean nails before a coating said neither and was left flagged (12-30 phone run 15).
+ */
+function tradeTerms(sender: string): string[] {
   // a capital opening a sentence is no place or name: «Английский для детей…», «Ателье по ремонту…» (it14 12-30)
   const opening = new Set((sender.match(/(?:^|[.!?:;]\s+)([\p{L}-]{4,})/gu) ?? []).map((m) => m.replace(/^[.!?:;\s]+/u, '')))
-  return [
-    ...new Set(
-      (sender.match(/[\p{L}-]{4,}/gu) ?? [])
-        .filter((w) => !/^[A-ZА-ЯЁ]/.test(w) || /^[A-ZА-ЯЁ]{2,}$/.test(w) || opening.has(w))
-        .map((w) => w.toLowerCase().replace(/ё/g, 'е').slice(0, 5))
-        .filter((w) => !TRADE_STOP.has(w))
-    ),
-  ]
+  const seen = new Set<string>()
+  return (sender.match(/[\p{L}-]{4,}/gu) ?? [])
+    .filter((w) => !/^[A-ZА-ЯЁ]/.test(w) || /^[A-ZА-ЯЁ]{2,}$/.test(w) || opening.has(w))
+    .map((w) => (/^[A-ZА-ЯЁ]{2,}$/.test(w) ? w : w.toLowerCase()))
+    .filter((w) => !TRADE_STOP.has(tradeStem(w)) && !seen.has(tradeStem(w)) && (seen.add(tradeStem(w)), true))
 }
 // words about the business, not its trade: "небольшая клининговая компания, три человека" asked a post to open with
 // "небол, клини, компа, челов" (it8 12-25)
-const TRADE_STOP = new Set(['котор', 'чтобы', 'хочу', 'нужно', 'очень', 'всего', 'можно', 'через', 'местн', 'групп', 'клиен', 'наход', 'which', 'would', 'their', 'there', 'about', 'local', 'group', 'clien', 'find', 'with', 'from', 'that', 'this', 'для', 'мене', 'меня', 'небол', 'больш', 'компа', 'челов', 'фирма', 'фирмы', 'коман', 'работ', 'своих', 'своей', 'свою', 'наша', 'нашей', 'заказ', 'small', 'compa', 'peopl', 'three', 'busin', 'team'])
+const TRADE_STOP = new Set(['котор', 'чтобы', 'хочу', 'нужно', 'очень', 'всего', 'можно', 'через', 'местн', 'групп', 'клиен', 'наход', 'which', 'would', 'their', 'there', 'about', 'local', 'group', 'clien', 'find', 'with', 'from', 'that', 'this', 'для', 'мене', 'меня', 'небол', 'больш', 'компа', 'челов', 'фирма', 'фирмы', 'коман', 'работ', 'своих', 'своей', 'свою', 'наша', 'нашей', 'заказ', 'small', 'compa', 'peopl', 'three', 'busin', 'team',
+  // where, not what (12-30 phone run 15: «маникюрный салон, Пермь, район Мотовилиха» gave «район» as a trade word)
+  'район', 'город', 'улица', 'улице', 'микро', 'облас', 'посел', 'distr', 'area', 'city', 'town'])
 
 const GREETING_TITLE = /^(?:добро пожаловать|привет|здравствуйте|всем привет|welcome|hello|hi\b|greetings)/i
 // a sender who writes as a team ("у нас небольшая компания", "we")
@@ -147,7 +155,7 @@ export function senderAsOther(body: string, sender: string): string | undefined 
 export function postPrompt(sender: string, group: Lead, language: string, earlier: string[] = []): Prompt {
   const ru = language === 'Russian' || language === 'Ukrainian'
   const about = (group.excerpt || group.what || '').replace(/\s+/g, ' ').slice(0, 400)
-  const trade = tradeWords(sender).slice(0, 6)
+  const trade = tradeTerms(sender).slice(0, 6)
   // it12 12-27 ru-tutor-parent-posts: three groups got the same game tip in other words ("not the same text as for
   // another group")
   const tips = earlier.map((b) => postOpening(b).slice(0, 140)).filter(Boolean).slice(-4)
@@ -174,7 +182,7 @@ export function postPrompt(sender: string, group: Lead, language: string, earlie
       '- title: 3-8 words naming the tip or the offer, never a greeting or "welcome".',
     user:
       `ABOUT THE SENDER: ${sender.slice(0, 600)}\n\nTHE GROUP: ${group.name}${group.location ? ` (${group.location})` : ''}${group.members ? `, ${group.members}` : ''}${about ? `\nWhat it is: ${about}` : ''}` +
-      (trade.length ? `\n\nThe tip is about: ${trade.join(', ')}…` : '') +
+      (trade.length ? `\n\nThe tip is about: ${trade.join(', ')}. Say one of these words in it.` : '') +
       (tips.length ? `\n\nPosts for other groups already open with these tips; give a different one, about another side of the trade, in other words:\n${tips.map((t) => `- ${t}`).join('\n')}` : ''),
     schema: { type: 'object', properties: { title: { type: 'string' }, body: { type: 'string' } }, required: ['title', 'body'], additionalProperties: false },
     maxTokens: 450,
@@ -229,7 +237,7 @@ export const TIP_ANGLES = [
 /** The useful part of a group post: one tip for the members from the sender's trade; nothing about the sender. */
 export function tipPrompt(sender: string, group: Lead, language: string, earlier: string[] = [], wish = ''): Prompt {
   const about = (group.excerpt || group.what || '').replace(/\s+/g, ' ').slice(0, 400)
-  const trade = tradeWords(sender).slice(0, 6)
+  const trade = tradeTerms(sender).slice(0, 6)
   const tips = earlier.map((b) => postOpening(b).slice(0, 140)).filter(Boolean).slice(-4)
   return {
     system:
@@ -244,7 +252,7 @@ export function tipPrompt(sender: string, group: Lead, language: string, earlier
       '- title: 3-8 words naming the tip, never a greeting or "welcome".',
     user:
       `ABOUT THE SENDER: ${sender.slice(0, 600)}\n\nTHE GROUP: ${group.name}${group.location ? ` (${group.location})` : ''}${group.members ? `, ${group.members}` : ''}${about ? `\nWhat it is: ${about}` : ''}` +
-      (trade.length ? `\n\nThe tip is about: ${trade.join(', ')}…` : '') +
+      (trade.length ? `\n\nThe tip is about: ${trade.join(', ')}. Say one of these words in it.` : '') +
       `\nThe tip's angle: ${TIP_ANGLES[earlier.length % TIP_ANGLES.length]}.` +
       (wish.trim() ? `\n\nThe person's wish about the post: ${wish.trim()}` : '') +
       (tips.length ? `\n\nPosts for other groups already give these tips; give a different one, about another side of the trade, in other words:\n${tips.map((t) => `- ${t}`).join('\n')}` : ''),
@@ -273,8 +281,8 @@ export function checkTip(d: { title: string; body: string }, sender: string, gro
   if (names.length) problems.push(`invents names (${names.join(', ')}): leave every name out`)
   const trade = tradeWords(sender)
   const opening = postOpening(d.body)
-  const openStems = new Set((d.body.match(/[\p{L}-]{4,}/gu) ?? []).map((w) => w.toLowerCase().replace(/ё/g, 'е').slice(0, 5)))
-  if (trade.length && !trade.some((w) => openStems.has(w))) problems.push(`the tip is not about the sender's trade: give a practical tip about ${trade.slice(0, 4).join(', ')}`)
+  const openStems = new Set((`${d.title}\n${d.body}`.match(/[\p{L}-]{4,}/gu) ?? []).map(tradeStem))
+  if (trade.length && !trade.some((w) => openStems.has(w))) problems.push(`the tip is not about the sender's trade: give a practical tip about ${tradeTerms(sender).slice(0, 4).join(', ')}, and say one of these words in it`)
   const same = earlier.find((b) => repeated(`${postOpening(b)}\n${opening}`) !== undefined)
   if (same) problems.push(`gives the tip the post for another group gave («${postOpening(same).slice(0, 80)}»): give a different tip`)
   if (GREETING_TITLE.test(d.title.trim())) problems.push('the title is a greeting: name the tip')
@@ -311,7 +319,7 @@ export function checkPost(d: { title: string; body: string }, sender: string, gr
   const trade = tradeWords(sender)
   const opening = postOpening(d.body)
   const openStems = new Set((opening.match(/[\p{L}-]{4,}/gu) ?? []).map((w) => w.toLowerCase().replace(/ё/g, 'е').slice(0, 5)))
-  if (trade.length && !trade.some((w) => openStems.has(w))) problems.push(`the first lines are not about the sender's trade: open with a practical tip about ${trade.slice(0, 4).join(', ')}`)
+  if (trade.length && !trade.some((w) => openStems.has(w))) problems.push(`the first lines are not about the sender's trade: open with a practical tip about ${tradeTerms(sender).slice(0, 4).join(', ')}, and say one of these words in it`)
   const same = earlier.find((b) => repeated(`${postOpening(b)}\n${opening}`) !== undefined)
   if (same) problems.push(`opens with the tip the post for another group gave («${postOpening(same).slice(0, 80)}»): give a different tip`)
   const other = senderAsOther(d.body, sender)
