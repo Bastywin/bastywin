@@ -55,8 +55,9 @@ function reportFor(lines: ChatLine[], question: string): string | undefined {
   for (const l of lines) if (l.role === 'assistant' && REPORT.test(l.text)) newest.set(head(l.text), l)
   const found: Array<{ text: string; score: number }> = []
   for (const l of lines) {
+    // a report that found nothing is a report too: an older one's offers are no answer about it (12-30 phone run 13:
+    // «130Х от 1 683 ₽» from a search two runs before, after «Ничего подходящего не нашлось» for this Friday)
     if (l.role !== 'assistant' || !REPORT.test(l.text) || newest.get(head(l.text)) !== l) continue
-    if (entries(l.text).length < 1) continue
     const bag = words(l.text)
     found.push({ text: l.text, score: q.filter((w) => bag.some((b) => sameWord(w, b))).length })
   }
@@ -73,6 +74,8 @@ export function cheapestHint(lines: ChatLine[], question: string): string {
   if (!ASKS_CHEAPEST.test(question)) return ''
   const report = reportFor(lines, question)
   if (!report) return ''
+  if (!entries(report).length)
+    return `CHECKED BY CODE in the results above: the latest report on this («${report.split('\n')[0].trim().slice(0, 160)}») lists no offers. Say that this search found nothing; name no ticket or price from earlier searches.`
   const first = firstList(report)
   const later = entries(report).length > first.length
   const priced = first

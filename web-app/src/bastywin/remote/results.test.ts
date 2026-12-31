@@ -88,6 +88,18 @@ describe('the newest report, unless an older one is far more on topic (phone run
   })
 })
 
+describe('the newest report found nothing (phone run 13 12-30: «130Х от 1 683 ₽» from a search two runs before)', () => {
+  it('says this search found nothing, never an older one\'s offer', () => {
+    const old = { role: 'assistant' as const, text: ['Готово: «Найди билеты на поезд из Москвы в Казань на субботу подешевле.»', '', 'Подходят по всем условиям (поездом, 2 января): 2. Сначала самые дешёвые:', '1. Поезд 130Х — от 1 683 ₽ · 00:20 — https://rasp.ru/a', '2. Поезд 274Х — от 2 970 ₽ · 16:15 — https://rasp.ru/b'].join('\n') }
+    const none = { role: 'assistant' as const, text: 'Готово: «Найди билеты на поезд из Москвы в Казань на эту пятницу подешевле. Ищи 15 минут.»\n\nНичего подходящего не нашлось (поездом, 1 января). Запросов: 1, прочитано страниц: 7.' }
+    const q = 'Какой из найденных билетов самый дешевый и во сколько отправляется поезд?'
+    const h = cheapestHint([old, { role: 'user', text: 'статус' }, none, { role: 'user', text: q }], q)
+    expect(h).toContain('lists no offers')
+    expect(h).toContain('на эту пятницу')
+    expect(h).not.toContain('1 683')
+  })
+})
+
 describe('nothing meets every condition (phone run 11 12-30: an other-date fare named as the cheapest, no word of it)', () => {
   it('says so, and names what the entry lacks', () => {
     const report = { role: 'assistant' as const, text: ['Готово: «Найди билеты на поезд из Москвы в Казань на эту пятницу подешевле. Ищи 15 минут.»', '', 'Ничего не выполняет все условия (поездом, 1 января).', 'Цены этого маршрута на другие даты:', '1. Москва — Казань — От 1 574 ₽ (Сидячий) · 00:20 - 13:27 · не 1 января — https://www.tutu.ru/poezda/Kazan/Kazanskiy_vokzal/', '2. Москва — Казань-2 — Плацкарт от 2 011 ₽ · 09:18 · не 1 января — https://www.tutu.ru/poezda/Kazanskiy_vokzal/Kazan/', 'Запросов: 3, прочитано страниц: 6.'].join('\n') }
