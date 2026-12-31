@@ -31,6 +31,25 @@ describe('the cheapest of the results, checked by code', () => {
   })
 })
 
+describe('one lowest price for several entries (12-30 phone run 14: three trains at 1 683 ₽, none named)', () => {
+  it('lists each of them and asks for their names and times', () => {
+    const report: ChatLine = {
+      role: 'assistant',
+      text:
+        'Готово: «Найди билеты на поезд из Москвы в Казань на эту пятницу подешевле. Ищи 15 минут.»\n\nПодходят по всем условиям (поездом, 1 января): 4. Сначала самые дешёвые:\n' +
+        '1. raspisanija.ru: 130Х Москва — Казань 00:20–13:27 — 1 683 ₽ — https://raspisanija.ru/train/130h\n' +
+        '2. raspisanija.ru: 112М Москва — Круглое Поле 16:15–04:52 — 1 683 ₽ — https://raspisanija.ru/train/112m\n' +
+        '3. raspisanija.ru: 056М Москва — Екатеринбург 13:15–00:27 — 1 727 ₽ — https://raspisanija.ru/train/056m',
+    }
+    const h = cheapestHint([report], 'Какой из найденных билетов самый дешёвый, и во сколько отправляется поезд?')
+    expect(h).toContain('2 entries of the first list share the lowest price')
+    expect(h).toContain('entry 1: raspisanija.ru: 130Х')
+    expect(h).toContain('entry 2: raspisanija.ru: 112М')
+    expect(h).not.toContain('056М')
+    expect(cheapestHint([rav4], 'Which of them is the cheapest RAV4?')).toContain('by its own name or number')
+  })
+})
+
 describe('the cheapest is from the first list (phone run 9 12-30: «от 1190 ₽» was a price on other dates)', () => {
   it('leaves out prices on other dates', () => {
     const report = {

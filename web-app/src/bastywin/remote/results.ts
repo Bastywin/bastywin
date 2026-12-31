@@ -89,13 +89,20 @@ export function cheapestHint(lines: ChatLine[], question: string): string {
   if (!priced.length || (priced.length < 2 && !later)) return ''
   const low = priced.reduce((a, b) => (b.eur < a.eur ? b : a))
   const cut = low.text.length > 260 ? `${low.text.slice(0, 260)} …` : low.text
+  // one price for several (12-30 phone run 14: 130Х 00:20, 112М 16:15 and 096Н 16:23 all at 1 683 ₽; the answer was
+  // «Самый дешевый билет — 1 683 ₽, отправление 00:20», no train named)
+  const ties = priced.filter((e) => Math.abs(e.eur - low.eur) <= low.eur * 0.005)
+  const short = (t: string) => (t.length > 160 ? `${t.slice(0, 160)} …` : t)
   // a warning only when the entry has one (run 9: «Внимание: этот билет может быть не самым удобным по времени
   // отправления» for an entry with none)
-  const warn = WARNING_IN.test(cut) ? ', and say the warning its entry carries' : '; add no warning or advice of your own'
+  const warned = ties.length > 1 ? ties.some((e) => WARNING_IN.test(short(e.text))) : WARNING_IN.test(cut)
+  const warn = warned ? ', and say the warning its entry carries' : '; add no warning or advice of your own'
   const others = later ? '\nThe lists after the first one are other dates, the way back or offers not confirmed: never the cheapest.' : ''
   // (phone run 11 12-30: «Самый дешевый билет — … от 1 574 ₽, отправление в 00:20» for a fare marked «не 1 января»)
   const none = NONE_FITS.test(report) ? '\nNothing in these results meets every condition: say so first, then name this one with what its entry says it lacks (another date, not confirmed).' : ''
-  return `CHECKED BY CODE in the results above: the lowest price is entry ${low.n} of the first list: ${cut}\nName this one as the cheapest, with its price, date and time as written${warn}.${others}${none}`
+  if (ties.length > 1)
+    return `CHECKED BY CODE in the results above: ${ties.length} entries of the first list share the lowest price:\n${ties.slice(0, 4).map((e) => `entry ${e.n}: ${short(e.text)}`).join('\n')}\nSay that these cost the same, and name each by its own name or number (a train, a flight, a shop) with its time as written${warn}.${others}${none}`
+  return `CHECKED BY CODE in the results above: the lowest price is entry ${low.n} of the first list: ${cut}\nName this one as the cheapest, by its own name or number (a train, a flight, a shop), with its price, date and time as written${warn}.${others}${none}`
 }
 
 /** The warnings the results put on a price or an offer (agents/find/digest.ts): the answer must not leave them out. */
