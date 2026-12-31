@@ -86,11 +86,21 @@ export function ownWords(what: string, name: string): string {
     .split(/[.;]\s+(?=(?:condition check|meets? (?:the )?criteria|recommended|found|just found|price is|it is|this (?:is|meets|offer)|соответствует|подходит|рекомендуем)\b)/i)[0]
     .replace(/\b(?:condition check|meets? (?:the )?criteria)\b.*$/i, '')
     .replace(/^select\s+/i, '')
+    // a timetable's calendar of running days (12-31 phone run 18: «11 ч 20 мин в пути, 1, 2, 3, 4, 5, … 16,…»):
+    // day numbers with no month say nothing
+    .replace(DAY_RUN, '')
     .trim()
-    .replace(/[.,;:]$/, '')
-  if (!head || head.toLowerCase() === name.trim().toLowerCase()) return ''
-  return head.length > 110 ? `${head.slice(0, 110).replace(/\s+\S*$/, '')}…` : head
+    .replace(/[\s.,;:·]+$/, '')
+  // the name again at the start (12-31 phone run 18, rome2rio: «Отправление: суббота, 2 января 2027 г · Отправление:
+  // суббота, 2 января 2027 г. 12:20 AM → …»): only what follows it
+  const bare = name.trim().replace(/[.,;:]+$/, '')
+  const own = bare && head.toLowerCase().startsWith(bare.toLowerCase()) ? head.slice(bare.length).replace(/^[\s.,;:·—–-]+/u, '') : head
+  if (!own || own.toLowerCase() === name.trim().toLowerCase()) return ''
+  return own.length > 110 ? `${own.slice(0, 110).replace(/\s+\S*$/, '')}…` : own
 }
+
+/** Four or more day numbers in a row («31 декабря, 1, 2, 3, 4,…»), the first may carry its month. */
+const DAY_RUN = /(?<![\p{L}\p{N}:.])(?:(?:[12]?\d|3[01])(?:\s+\p{L}+)?,\s*)(?:(?:[12]?\d|3[01]),\s*){2,}(?:(?:[12]?\d|3[01])(?![\p{L}\p{N}:.]))?,?\s*…?/gu
 
 /**
  * The answer to a purchase (a ticket, a car, a dishwasher), written by code: the offers that meet everything, cheapest

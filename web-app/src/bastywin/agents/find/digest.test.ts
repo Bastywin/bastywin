@@ -261,6 +261,38 @@ describe("a trip's ways on the asked days with no fare (it6 12-24: exa.ai's Dubr
     expect(text).toContain('1. Москва — Казань фирменный «Премиум» · 20:40')
     expect(text).not.toContain('→ Казанский вокзал')
   })
+  it("a way says no timetable calendar and not its name twice (12-31 phone run 18)", () => {
+    const train = {
+      must: ['поездом', '2 января'],
+      checks: { trip: { from: ['Москвы'], to: ['Казань'] }, dates: { from: '01-02', to: '01-02', text: '2 января' } },
+    } as unknown as Profile
+    const text = offerDigest(
+      train,
+      [
+        lead('Москва — Казань фирменный «Премиум»', '', 80, 'https://rasp.yandex.ru/train/moscow--kazan', {
+          facts: [],
+          what: '20:40 отправление, 08:00 прибытие, 11 ч 20 мин в пути, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20',
+          meets: ['поездом', '2 января'],
+        }),
+        lead('Москва — Казань', '', 80, 'https://rasp.yandex.ru/train/moscow--kazan', {
+          facts: [],
+          what: '19:16 отправление, 07:50 прибытие, 12 ч 34 мин в пути, 31 декабря, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13',
+          meets: ['поездом', '2 января'],
+        }),
+        lead('Отправление: суббота, 2 января 2027 г', '', 80, 'https://www.rome2rio.com/ru/x', {
+          facts: [],
+          what: 'Отправление: суббота, 2 января 2027 г. 12:20 AM → 1:27 PM, 13 ч 7 мин',
+          meets: ['поездом', '2 января'],
+        }),
+      ],
+      { ru: true, good: 60, queries: 1, pages: 6 }
+    )
+    expect(text).toContain('1. Москва — Казань фирменный «Премиум» · 20:40 отправление, 08:00 прибытие, 11 ч 20 мин в пути — ')
+    expect(text).toContain('Москва — Казань · 19:16 отправление, 07:50 прибытие, 12 ч 34 мин в пути — ')
+    expect(text).toContain('Отправление: суббота, 2 января 2027 г · 12:20 AM → 1:27 PM, 13 ч 7 мин — ')
+    expect(text).not.toMatch(/\d, \d, \d/)
+    expect(text.match(/Отправление/g)?.length).toBe(1)
+  })
   it('a non-trip purchase has no such part', () => {
     const text = offerDigest(p, [lead('kiwi.com fare', '', 50, 'https://kiwi.example/', { facts: [] })], { ru: false, good: 60, queries: 3, pages: 9 })
     expect(text).not.toContain('Ways to make')
