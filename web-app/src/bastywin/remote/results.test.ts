@@ -71,6 +71,23 @@ describe('the same search again: its newest report (phone run 10 12-30: the run 
   })
 })
 
+describe('the newest report, unless an older one is far more on topic (phone run 12 12-30: the Saturday report of an hour before)', () => {
+  it('reads the report just sent, though an older one of another request shares a few more words', () => {
+    const saturday = {
+      role: 'assistant' as const,
+      text: ['Готово: «Найди билеты на поезд из Москвы в Казань на субботу подешевле.»', '', 'Подходят по всем условиям (поездом, 2 января): 6. Сначала самые дешёвые:', '1. Поезд 130Х — от 1 810 ₽ (Купе) · 00:20 — https://rasp.ru/moskva/kazan_pass_stantsiya/train', '2. Поезд 274Х — от 2 970 ₽ (Плацкарт) · 16:15 — https://rasp.ru/moskva/kazan_pass_stantsiya/train', 'Как можно добраться в эти дни (поезд отправляется …):', '1. 024М скорый — https://traintickets.ru/raspisanie/poezd_024'].join('\n'),
+    }
+    const friday = {
+      role: 'assistant' as const,
+      text: ['Готово: «Найди билеты на поезд из Москвы в Казань на эту пятницу подешевле. Ищи 15 минут.»', '', 'Ничего не выполняет все условия (поездом, 1 января).', 'Цены этого маршрута на другие даты:', '1. Поезд 232М — от 1190 руб · 01:20 · не 1 января — https://rasp.ru/moskva/kazan/train', 'Ближайшие, но страница не подтверждает всё:', '1. поезд Москва — Казань — 3 561 ₽ · не подтверждено: 1 января — https://avia.tutu.ru/'].join('\n'),
+    }
+    const q = 'Какой из найденных билетов самый дешевый и во сколько отправляется поезд?'
+    const h = cheapestHint([saturday, { role: 'user', text: 'статус' }, friday, { role: 'user', text: q }], q)
+    expect(h).toContain('232М')
+    expect(h).not.toContain('130Х')
+  })
+})
+
 describe('nothing meets every condition (phone run 11 12-30: an other-date fare named as the cheapest, no word of it)', () => {
   it('says so, and names what the entry lacks', () => {
     const report = { role: 'assistant' as const, text: ['Готово: «Найди билеты на поезд из Москвы в Казань на эту пятницу подешевле. Ищи 15 минут.»', '', 'Ничего не выполняет все условия (поездом, 1 января).', 'Цены этого маршрута на другие даты:', '1. Москва — Казань — От 1 574 ₽ (Сидячий) · 00:20 - 13:27 · не 1 января — https://www.tutu.ru/poezda/Kazan/Kazanskiy_vokzal/', '2. Москва — Казань-2 — Плацкарт от 2 011 ₽ · 09:18 · не 1 января — https://www.tutu.ru/poezda/Kazanskiy_vokzal/Kazan/', 'Запросов: 3, прочитано страниц: 6.'].join('\n') }

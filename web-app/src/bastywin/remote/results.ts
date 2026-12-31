@@ -39,7 +39,12 @@ function firstList(report: string): Array<{ n: string; text: string }> {
   return out
 }
 
-/** The report the question is about: the one sharing most words with it, the newest on a tie. */
+/**
+ * The report the question is about: the newest one, unless an older one shares at least twice its words with the
+ * question (12-30 phone run 12: «самый дешевый» right after the Friday train report was answered from the Saturday
+ * report of an hour before, «130Х от 1 810 ₽», which shared one word more; "the cheapest bike" after a ticket report
+ * still finds the bike report).
+ */
 function reportFor(lines: ChatLine[], question: string): string | undefined {
   const q = [...new Set(words(question))]
   // the same request searched again: only its newest report (12-30 phone run 10: «самый дешевый — 1 683 ₽, 00:20» came
@@ -48,15 +53,16 @@ function reportFor(lines: ChatLine[], question: string): string | undefined {
   const head = (t: string) => t.split('\n')[0].trim()
   const newest = new Map<string, ChatLine>()
   for (const l of lines) if (l.role === 'assistant' && REPORT.test(l.text)) newest.set(head(l.text), l)
-  let best: { text: string; score: number } | undefined
+  const found: Array<{ text: string; score: number }> = []
   for (const l of lines) {
     if (l.role !== 'assistant' || !REPORT.test(l.text) || newest.get(head(l.text)) !== l) continue
     if (entries(l.text).length < 1) continue
     const bag = words(l.text)
-    const score = q.filter((w) => bag.some((b) => sameWord(w, b))).length
-    if (!best || score >= best.score) best = { text: l.text, score }
+    found.push({ text: l.text, score: q.filter((w) => bag.some((b) => sameWord(w, b))).length })
   }
-  return best?.text
+  if (!found.length) return undefined
+  const top = Math.max(...found.map((f) => f.score))
+  return [...found].reverse().find((f) => f.score * 2 >= top)?.text
 }
 
 /**
