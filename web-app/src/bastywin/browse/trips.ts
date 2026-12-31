@@ -283,7 +283,8 @@ export function departureResults(list: Departure[], lang: 'en' | 'ru'): Kept[] {
   return priced.slice(0, 30).map((d) => ({
     key: `trip:${d.site}|${d.date ?? 'date?'}|${d.dep}|${d.arr ?? ''}|${d.price ?? d.priceText}|${d.route}`,
     name: `${d.site}: ${d.route} ${d.dep}${d.arr ? `–${d.arr}` : ''}`.trim(),
-    what: d.text.slice(0, 120),
+    // room for a train's own end past the asked one («056М Москва — Екатеринбург … Казань-Пасс.», 12-30 phone run 15)
+    what: d.text.slice(0, 200),
     location: d.route,
     fit: (d.price !== undefined && d.price === cheapest ? 80 : 72) - (d.date ? 0 : 10),
     why: d.date ? '' : ru ? 'дата на сайте не указана' : 'the site shows no date for it',

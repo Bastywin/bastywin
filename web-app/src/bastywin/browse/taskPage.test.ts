@@ -185,6 +185,17 @@ describe('a page a task found, read in a site window', () => {
     expect(r.departures.map((d) => [d.date, d.dep])).toEqual([['2027-01-02', '00:20']])
     expect(r.otherPlace).toBe(1)
     expect(stationCities('Санкт-Петербург Московский вокзал 23:55 → Москва Ленинградский вокзал')).toBe('Санкт-Петербург вокзал 23:55 → Москва Москва вокзал')
+    // a train that goes on further: its name gets the asked end (12-30 phone run 15, raspisanija.ru)
+    const through = formRows(
+      [row('056М Москва — Екатеринбург · РЖД/ФПК Быстрее всех 13:15 Казанский вокзал 11 ч 12 мин 00:27 на следующий день Казань-Пасс. Плацкарт 1 763 ₽')],
+      [],
+      { ...ask, date: '2027-01-01' },
+      'Москва — Казань, 1 января',
+      'raspisanija.ru',
+      'https://raspisanija.ru/train/moskva/kazan/'
+    )
+    expect(through.departures).toHaveLength(1)
+    expect(through.departures[0].route).toMatch(/^056М Москва — Екатеринбург · .* → Казань-Пасс$/)
   })
 
   it('a human check is never got around: the site is skipped as blocked, not read another way', async () => {
@@ -345,5 +356,6 @@ describe('a row name without buttons, fare leftovers or cut words (12-25, it8 ru
     // tutu.ru's row (12-30 phone run 15: read out as «130Х 130Х 7,9 7 м в пути Казанский вокзал Казань Пасс 7 м в пути , пт Казанский»)
     expect(routeWords('130Х 130Х 7,9 00:20 13 ч 7 м в пути 13:27 Казанский вокзал Казань Пасс 00:20 13 ч 7 м в пути 13:27 1 янв, пт Казанский вокзал Москва 1 янв, пт')).toBe('130Х Казанский вокзал Казань Пасс')
     expect(routeWords('Санкт-Петербург — Казань-2 23:10')).toBe('Санкт-Петербург — Казань-2')
+    expect(routeWords('056М Москва — Казань 13:15')).toBe('056М Москва — Казань')
   })
 })

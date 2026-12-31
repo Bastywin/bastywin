@@ -318,7 +318,9 @@ export function routeWords(text: string): string {
     .replace(ROW_BUTTONS, ' ')
     .replace(/\d{4}-\d{2}-\d{2}|(?<![\d:])\d{1,2}[./]\d{1,2}(?:[./]\d{2,4})?/g, ' ')
     .replace(new RegExp(String.raw`(?<!\p{L})(?:(?:mon|tue|wed|thu|fri|sat|sun|пн|вт|ср|чт|пт|сб|вс)\p{L}*\.?,?\s+)?(?:\d{1,2}\s+${MON}|${MON}\s+\d{1,2})(?!\d)(?:,?\s+\d{4})?`, 'giu'), ' ')
-    .replace(/(?<![\p{L}\d])\d+\s*(?:h|hr|hrs|m|min|ч|час\p{L}*|мин|м)(?!\p{L})\.?/giu, ' ')
+    .replace(/(?<![\p{L}\d])\d+\s*(?:h|hr|hrs|m|min|ч|час\p{L}*|мин)(?!\p{L})\.?/giu, ' ')
+    // tutu.ru's «7 м» (minutes): lower case after a space only, never a train's letter («056М»)
+    .replace(/(?<![\p{L}\d])\d+\s+м(?!\p{L})\.?/gu, ' ')
     // what tutu.ru's rows add (12-30 phone run 15: «130Х 130Х 7,9 7 м в пути Казанский вокзал Казань Пасс 7 м в пути ,
     // пт Казанский» read out as the train's name): «в пути», a weekday left after its date, car numbers «7,9»
     .replace(/(?<!\p{L})(?:время\s+в\s+пути|в\s+пути|in\s+transit|travel\s+time)(?!\p{L})/giu, ' ')
@@ -329,6 +331,17 @@ export function routeWords(text: string): string {
     .replace(FARE_TAIL, '')
     .replace(/^[\s,·|–—→-]+|[\s,·|–—→-]+$/g, '')
   return cutWords(saidOnce(t), 80).replace(/[\s,·|–—→-]+$/g, '')
+}
+
+/**
+ * A row's name with the asked end when its own words left it out: a train that goes on further (12-30 phone run 15,
+ * raspisanija.ru: «056М Москва — Екатеринбург · РЖД/ФПК Быстрее всех Казанский вокзал на следующий», its Kazan
+ * station past the name's 80 letters, was dropped as another route) → «… → Казань-Пасс».
+ */
+function withEnd(route: string, fromEnd: string, toNames: string[]): string {
+  if (mentionAt(stationCities(route), toNames) >= 0) return route
+  const end = /^[\p{L}\d.-]+(?:[\s-]+(?:Пасс\p{L}*\.?|Пассажирск\p{L}*|\d))?/u.exec(fromEnd)?.[0]?.replace(/[.,]+$/, '')
+  return end ? `${route} → ${end}` : route
 }
 
 /**
@@ -385,7 +398,7 @@ export function formRows(rows: RawRow[], before: RawRow[], ask: RouteAsk, header
       continue
     }
     const p = r.price ? parsePrice(r.price, '') : undefined
-    out.push({ site, url: r.link || pageUrl, date, dep: r.times[0], arr: r.times[1], price: p?.value, currency: p?.currency || undefined, priceText: r.price || undefined, text: r.text, route: routeWords(r.text) })
+    out.push({ site, url: r.link || pageUrl, date, dep: r.times[0], arr: r.times[1], price: p?.value, currency: p?.currency || undefined, priceText: r.price || undefined, text: r.text, route: withEnd(routeWords(r.text), placed.slice(t), toNames) })
   }
   return { departures: out, fresh: fresh.length, otherPlace, otherDate, placeSample }
 }
