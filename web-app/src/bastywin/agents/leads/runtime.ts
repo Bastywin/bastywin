@@ -17,7 +17,7 @@ import type { Prompt } from './prompts'
 import type { Brief, Hit, Profile, Run } from './types'
 import { readPage } from '../../pageRead'
 import { autostartAfterTasks } from '@/bastywin/autostart'
-import { parseModelJson, withJsonRetry } from './llmRetry'
+import { answerText, parseModelJson, withJsonRetry } from './llmRetry'
 import { taskBrowse } from '../../browse/taskBrowse'
 import { nextInTurn, pausedForTurn, resumedDeadline } from './turns'
 
@@ -66,35 +66,26 @@ export function localModelId(preferred?: string): string | undefined {
 export async function askModel(p: Prompt, modelId?: string, signal?: AbortSignal): Promise<unknown> {
   const id = localModelId(modelId)
   if (!id) throw new Error('no_local_model')
-  const choice = { id }
-  let ac: AbortController | undefined
-  if (signal) {
-    ac = new AbortController()
-    if (signal.aborted) ac.abort()
-    else signal.addEventListener('abort', () => ac!.abort(), { once: true })
-  }
   const { EngineManager } = await import('@janhq/core')
-  const engine = EngineManager.instance().get(LLAMACPP) as unknown as {
-    chat(opts: Record<string, unknown>, ac?: AbortController): Promise<{ choices: Array<{ message: { content: string } }> }>
-  }
+  const engine = EngineManager.instance().get(LLAMACPP) as unknown as Parameters<typeof answerText>[0] | undefined
   if (!engine) throw new Error('no_local_model')
-  const res = await engine.chat(
+  // the answer itself, never a hidden thinking section that ate every token (llmRetry.ts answerText)
+  const text = await answerText(
+    engine,
     {
-    model: choice.id,
-    stream: false,
-    messages: [
-      { role: 'system', content: p.system },
-      { role: 'user', content: p.user },
-    ],
-    max_tokens: p.maxTokens,
-    temperature: p.temperature ?? 0.4,
-    ...(p.schema ? { response_format: { type: 'json_schema', json_schema: { name: 'answer', schema: p.schema } } } : {}),
-    chat_template_kwargs: { enable_thinking: false },
-    thinking_budget_tokens: 0,
+      model: id,
+      messages: [
+        { role: 'system', content: p.system },
+        { role: 'user', content: p.user },
+      ],
+      max_tokens: p.maxTokens,
+      temperature: p.temperature ?? 0.4,
+      ...(p.schema ? { response_format: { type: 'json_schema', json_schema: { name: 'answer', schema: p.schema } } } : {}),
+      chat_template_kwargs: { enable_thinking: false },
+      thinking_budget_tokens: 0,
     },
-    ac
+    signal
   )
-  const text = res.choices?.[0]?.message?.content ?? ''
   if (!p.schema) return text
   return parseModelJson(text)
 }

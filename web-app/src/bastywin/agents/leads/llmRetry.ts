@@ -66,3 +66,56 @@ function salvage(t: string): unknown {
     return undefined
   }
 }
+
+type AnswerChunk = { choices?: Array<{ delta?: { content?: string | null; reasoning_content?: string | null } }> }
+type AnswerEngine = { chat(opts: Record<string, unknown>, ac?: AbortController): Promise<unknown> }
+
+/** Streamed starts a model may spend opening a thinking section before the request goes once more, unstreamed. */
+export const THINK_TRIES = 6
+
+/**
+ * The model's answer text, never a hidden thinking section. Gemma 4 on the app's llama.cpp (b12359) opens one in about
+ * half of the structured calls, whatever `enable_thinking: false` and the zero thinking budget say, and spends every
+ * token in it: the content comes back empty, "JSON Parse error: Unexpected EOF" (12-31, the writer's tip prompt on the
+ * app's own engine: 2 of 3, 3 of 3 and 3 of 4 times all 300 tokens thinking; phone runs 11, 13 and 21 lost a group's
+ * post that way). Neither `reasoning_format: none`, `reasoning_budget_tokens: 0` nor banning the `<|channel>` token
+ * stopped it: the model spells the tag in plain pieces. Streamed, a thinking start shows in the first token: that try
+ * is stopped and the request sent again (its prompt is cached: about a second each on a CPU), up to THINK_TRIES times;
+ * then once more unstreamed, as before.
+ */
+export async function answerText(engine: AnswerEngine, body: Record<string, unknown>, signal?: AbortSignal, tries = THINK_TRIES): Promise<string> {
+  const linked = () => {
+    const ac = new AbortController()
+    const stop = () => ac.abort()
+    if (signal?.aborted) ac.abort()
+    else signal?.addEventListener('abort', stop, { once: true })
+    return { ac, done: () => signal?.removeEventListener('abort', stop) }
+  }
+  for (let i = 0; i < tries; i++) {
+    const { ac, done } = linked()
+    let thinking = false
+    let content = ''
+    try {
+      const stream = (await engine.chat({ ...body, stream: true }, ac)) as AsyncIterable<AnswerChunk>
+      for await (const chunk of stream) {
+        const d = chunk.choices?.[0]?.delta
+        if (d?.reasoning_content && !content.trim()) {
+          thinking = true
+          ac.abort()
+          break
+        }
+        content += d?.content ?? ''
+      }
+    } finally {
+      done()
+    }
+    if (!thinking) return content
+  }
+  const { ac, done } = linked()
+  try {
+    const res = (await engine.chat({ ...body, stream: false }, ac)) as { choices?: Array<{ message?: { content?: string | null } }> }
+    return res.choices?.[0]?.message?.content ?? ''
+  } finally {
+    done()
+  }
+}
