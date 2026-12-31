@@ -185,6 +185,32 @@ describe('a group gets a post to its members (it7 12-25: the chat\'s drafts repl
     expect(d.body).toContain('\n\nМеня зовут Наталья, Ателье «Иголка». Ателье по ремонту одежды в Мотовилихе, Пермь: подшить брюки, заменить молнию. Мелкий ремонт делаем за день, работаем у остановки.\n\n')
     expect(d.problems).toBeUndefined()
   })
+
+  it('a first write cut off twice gets a steadier retry, then one without the group page text (12-30 phone run 13)', async () => {
+    const store = new MemoryDraftStore()
+    const card = { description: 'Ателье по ремонту одежды в Мотовилихе, Пермь', sender: 'Наталья', company: 'Ателье «Иголка»' }
+    const job: DraftJob = { id: 'j3', threadId: 't', runId: 'r1', createdAt: 0, status: 'writing', card, settings: { channel: 'post', count: 1, kinds: ['group'] }, signature: 'Наталья', written: 0 }
+    await store.putJob(job)
+    const group = lead({ key: 'g', kind: 'group', name: 'Подслушано Пермь', url: 'https://t.me/podslushano_perm', contacts: [], people: [], what: 'новости Перми', excerpt: 'Волонтеры обнаружили молодого фламинго' })
+    const prompts: Prompt[] = []
+    const llm = async (p: Prompt) => {
+      prompts.push(p)
+      if (p.user.includes('фламинго')) throw new SyntaxError('JSON Parse error: Unexpected EOF')
+      return {
+        title: 'Как продлить жизнь брюкам',
+        body: 'Если брюки стали длинными, не подворачивайте их: край быстро протирается. Подшить брюки лучше сразу, пока ткань целая: так вещь прослужит ещё не один сезон.',
+      }
+    }
+    await new DraftRunner({ llm, store, run: async () => ({ id: 'r1', status: 'done' }) as Run, leads: async () => [group], now: () => 5, sleep: async () => undefined }, 'j3').loop(new AbortController().signal)
+    const [d] = await store.drafts('j3')
+    expect(prompts[1].maxTokens).toBeGreaterThan(prompts[0].maxTokens)
+    expect(prompts[1].temperature).toBe(0.2)
+    // the bare try and any rewrite after it go without the page text that broke the answer
+    expect(prompts.length).toBeGreaterThanOrEqual(3)
+    expect(prompts.slice(2).filter((p) => p.user.includes('фламинго'))).toEqual([])
+    expect(d).toMatchObject({ channel: 'post', subject: 'Как продлить жизнь брюкам' })
+    expect(d.body).toContain('Подшить брюки')
+  })
 })
 
 describe('«напиши первому»: a lead that cannot be written to is not the one message asked for (12-30 phone run 9)', () => {

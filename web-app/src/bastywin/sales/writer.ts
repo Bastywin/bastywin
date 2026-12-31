@@ -197,6 +197,27 @@ export function writePrompt(card: SalesCard, profile: Profile | undefined, lead:
   }
 }
 
+/**
+ * The first draft. A small model sometimes runs out of room mid-answer (broken JSON): once more with twice the room and
+ * a steadier hand (as the search's withJsonRetry), then, for a post, without the page text it may have run on with.
+ */
+async function firstWrite(llm: WriterDeps['llm'], prompt: Prompt, signal?: AbortSignal, bare?: () => Prompt): Promise<{ out: unknown; used: Prompt }> {
+  const steady = (p: Prompt): Prompt => ({ ...p, maxTokens: Math.max(p.maxTokens * 2, p.maxTokens + 300), temperature: 0.2 })
+  try {
+    return { out: await llm(prompt, signal), used: prompt }
+  } catch (e) {
+    if (signal?.aborted) throw e
+    try {
+      return { out: await llm(steady(prompt), signal), used: steady(prompt) }
+    } catch (e2) {
+      if (signal?.aborted || !bare) throw e2
+      // the rewrites go on from the prompt that worked, not the one that broke twice
+      const used = steady(bare())
+      return { out: await llm(used, signal), used }
+    }
+  }
+}
+
 const GENDER_PROBLEM = /shows the sender's gender/
 
 /** A rewrite that failed (cut off mid-answer, the model not reached) is no rewrite: nothing replaces the draft. Stopping still stops. */
@@ -379,12 +400,7 @@ export async function writeOne(
     : []
   const prompt = writePrompt(job.card, profile, lead, channel, language, job.settings, siteText, examples)
   // a small model sometimes runs out of room mid-answer (broken JSON): once more, with more room
-  let best = asWritten(
-    await deps.llm(prompt, signal).catch((e) => {
-      if (signal?.aborted) throw e
-      return deps.llm({ ...prompt, maxTokens: prompt.maxTokens + 300 }, signal)
-    })
-  )
+  let best = asWritten((await firstWrite(deps.llm, prompt, signal)).out)
   // checked as it will be sent: the model's own sign-off off, the signature put on by code
   const names = [job.card.sender ?? '', job.card.company ?? '', job.signature ?? '']
   const sender = cardSender(job.card, profile, job.settings.note)
@@ -484,15 +500,15 @@ async function writePost(deps: Pick<WriterDeps, 'llm' | 'now'>, job: DraftJob, p
   const split = language === languageOf(sender)
   const prompt = split ? tipPrompt(sender, lead, language, earlier, job.settings.note ?? '') : postPrompt(sender, lead, language, earlier)
   const check = (d: Written) => (split ? checkTip(d, sender, lead, earlier) : checkPost(d, sender, lead, '', earlier))
-  let best = asWritten(
-    await deps.llm(prompt, signal).catch((e) => {
-      if (signal?.aborted) throw e
-      return deps.llm({ ...prompt, maxTokens: prompt.maxTokens + 300 }, signal)
-    })
+  const first = await firstWrite(deps.llm, prompt, signal, () =>
+    // the last try without the group's own page text (12-30 phone run 13: both «Подслушано Пермь» groups broke off
+    // mid-answer twice, «could not write: JSON Parse error: Unexpected EOF»; the next group was written)
+    split ? tipPrompt(sender, { ...lead, excerpt: '', what: '' }, language, earlier, job.settings.note ?? '') : postPrompt(sender, { ...lead, excerpt: '', what: '' }, language, earlier)
   )
+  let best = asWritten(first.out)
   let problems = check(best)
   for (let i = 0; i < 2 && problems.length; i++) {
-    const again = asWritten(await deps.llm(rewritePrompt(prompt, best, problems), signal).catch((e) => rewriteFailed(e, signal)))
+    const again = asWritten(await deps.llm(rewritePrompt(first.used, best, problems), signal).catch((e) => rewriteFailed(e, signal)))
     const left = check(again)
     if (again.body && left.length <= problems.length) {
       best = again
