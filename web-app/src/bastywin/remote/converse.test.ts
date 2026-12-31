@@ -233,6 +233,17 @@ describe('a first-aid step the wrong way round is written again (12-30: «не �
     expect(unsafeStep('Обжёг руку кипятком', 'Не давите на волдырь сильно.')).toBeUndefined()
   })
 
+  it('finds an answer to bleeding that never says to press (12-31 phone run 16)', () => {
+    const q = 'Я порезал руку ножом, кровь идёт сильно. Что мне делать прямо сейчас?'
+    const run16 =
+      '1. Приложите чистую марлевую салфетку или чистую ткань к порезу.\n2. Приложите к салфетке стерильный перевязочный материал.\n3. Приложите к перевязи чистую, сухую повязку.\n' +
+      '4. Поднимите поврежденную руку выше уровня сердца, если это возможно.\n7. Если состояние ухудшается, немедленно вызовите скорую помощь, набрав 112.'
+    expect(unsafeStep(q, run16)).toContain('press a clean cloth firmly')
+    expect(unsafeStep(q, run16)).not.toMatch(/cold|compress|lightly/i)
+    expect(unsafeStep('My cut is bleeding a lot', 'Hold a clean cloth on it and press firmly for 10 minutes.')).toBeUndefined()
+    expect(unsafeStep('Обжёг руку кипятком', 'Охладите под прохладной водой 20 минут.')).toBeUndefined()
+  })
+
   it('finds a weaker step after pressing failed (12-30 phone run 14: cold after «не останавливается после 10 минут»)', () => {
     const q = 'Я порезал руку ножом, кровь идёт сильно. Что мне делать прямо сейчас?'
     const run14 =
@@ -245,7 +256,7 @@ describe('a first-aid step the wrong way round is written again (12-30: «не �
     expect(unsafeStep('My cut is bleeding a lot', "If the bleeding doesn't stop, put ice on it.")).toBeDefined()
     // the pressing kept, or help called first: no weaker step
     expect(unsafeStep(q, 'Если кровотечение не останавливается, продолжайте давить и звоните 112. Потом холодный компресс уменьшит отёк.')).toBeUndefined()
-    expect(unsafeStep(q, 'Если кровотечение не останавливается за 10 минут, вызывайте скорую (112).\nНе прикладывайте лёд прямо к коже.')).toBeUndefined()
+    expect(unsafeStep(q, 'Прижмите ткань к ране.\nЕсли кровотечение не останавливается за 10 минут, вызывайте скорую (112).\nНе прикладывайте лёд прямо к коже.')).toBeUndefined()
     expect(unsafeStep('Обжёг руку кипятком', 'Если боль не уменьшается, приложите холодный компресс.')).toBeUndefined()
   })
 })
