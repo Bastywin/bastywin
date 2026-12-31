@@ -213,6 +213,33 @@ describe("a trip's ways on the asked days with no fare (it6 12-24: exa.ai's Dubr
     // the trip «из Москвы»: «Москва Казанский вокзал» is its start, not where the train goes
     expect(text).not.toContain('→ Москва Казанский вокзал')
   })
+  it('a fare row says only what its name does not, and a way priced above is not listed again (12-31 phone run 16)', () => {
+    const train = {
+      must: ['поездом', '1 января'],
+      checks: { trip: { from: ['Москвы'], to: ['Казань'] }, dates: { from: '01-01', to: '01-01', text: '1 января' } },
+    } as unknown as Profile
+    const dated = 'https://www.tutu.ru/poezda/Moskva/Kazan/?date=01.01.2027&travelers=1'
+    const text = offerDigest(
+      train,
+      [
+        lead('tutu.ru: 130Х Казанский вокзал Казань Пасс 00:20–13:27', '1 716 ₽', 80, dated, {
+          facts: [
+            { label: 'price', value: '1 716 ₽' },
+            { label: 'поезд', value: '130Х Казанский вокзал Казань Пасс 01.01 00:20–13:27' },
+          ],
+          meets: ['поездом', '1 января'],
+        }),
+        lead('tutu.ru: 128М Казанский вокзал Казань Пасс 19:16–07:50', '1 962 ₽', 80, dated, { meets: ['поездом', '1 января'] }),
+        lead('128М', '', 80, 'https://www.tutu.ru/poezda/Moskva/Kazan/', { facts: [], what: 'N/A', meets: ['поездом', '1 января'] }),
+        lead('096Н', '', 80, 'https://www.tutu.ru/poezda/Moskva/Kazan/', { facts: [], what: 'N/A', meets: ['поездом', '1 января'] }),
+      ],
+      { ru: true, good: 60, queries: 2, pages: 7 }
+    )
+    expect(text).toContain('1. tutu.ru: 130Х Казанский вокзал Казань Пасс 00:20–13:27 — 1 716 ₽ · 01.01 — ')
+    expect(text.match(/128М/g)?.length).toBe(1)
+    expect(text).toContain('1. 096Н — https://www.tutu.ru/')
+    expect(text).not.toContain('N/A')
+  })
   it('a non-trip purchase has no such part', () => {
     const text = offerDigest(p, [lead('kiwi.com fare', '', 50, 'https://kiwi.example/', { facts: [] })], { ru: false, good: 60, queries: 3, pages: 9 })
     expect(text).not.toContain('Ways to make')

@@ -168,7 +168,9 @@ export function unnamedPart(fact: string, name: string): string {
     return (core.toLowerCase().match(/[\p{L}]+/gu) ?? []).every((w) => named.has(w))
   }
   const toks = fact.split(/\s+/).filter(Boolean)
-  const marks = toks.map(said)
+  // a field cut at its length mid-word («… Казанский вокзал К»): the piece of a word the name has is said too
+  const cutOf = (tok: string) => /^\p{L}+$/u.test(tok) && [...named].some((w) => w.startsWith(tok.toLowerCase()))
+  const marks = toks.map((t, i) => said(t) || (i === toks.length - 1 && cutOf(t)))
   const words = toks.filter((t) => /[\p{L}\d]/u.test(t))
   const repeats = toks.filter((t, i) => marks[i] && /[\p{L}\d]/u.test(t)).length
   if (!words.length || repeats * 2 < words.length) return fact
@@ -360,7 +362,9 @@ export function offerDigest(
     const facts = (l.facts ?? [])
       // a field the model answered with a bare "yes" or "unknown" says nothing to the reader (it6: "· yes")
       .filter((f) => f.value && !BARE.test(f.value.trim()) && f.value !== priceOf(l.facts)?.value && !/price|cost|fare|цен|стоим|тариф/i.test(f.label) && !GROUND_FACT.test(f.label))
-      .map((f) => tidyFact(f.value, shown).slice(0, 60))
+      // a field that mostly says the name again keeps only what is new (12-31 phone run 16: «130Х Казанский вокзал
+      // Казань Пасс 00:20–13:27 — 1 716 ₽ · 130Х Казанский вокзал Казань Пасс 01.01 00:20–13:27»)
+      .map((f) => unnamedPart(tidyFact(f.value, shown), l.name).slice(0, 60))
       .filter((f) => f && !inName(f, l.name))
       .slice(0, 2)
     if (!facts.length && l.what) {
@@ -447,8 +451,19 @@ export function offerDigest(
     // (12-30 phone run 11: «024М скорый → Москва Казанский вокзал», the trip from «Москвы») a start in any case form
     const start = Boolean(loc && p.checks?.trip?.from.some((f) => namesPlace(f, loc) || namesTripPlace(f, loc)))
     const where = loc && !start && !l.name.toLowerCase().includes(loc.toLowerCase()) ? ` → ${loc}` : ''
-    return `${i + 1}. ${l.name.trim()}${where}${l.what ? ` · ${ownWords(l.what, l.name) || l.what.slice(0, 120)}` : ''} — ${shownUrl(l.url)}`
+    // (12-31 phone run 16: «128М · N/A») a model's "not known" is no words of the page
+    const words = l.what ? ownWords(l.what, l.name) || l.what.slice(0, 120) : ''
+    return `${i + 1}. ${l.name.trim()}${where}${words && !BARE.test(words.trim()) ? ` · ${words}` : ''} — ${shownUrl(l.url)}`
   }
+  // a way already listed with its fare above (12-31 phone run 16: 128М at 1 962 ₽ from tutu's dated page, then again
+  // «128М · N/A» from its page without a date under «цены на странице нет»), by its train's or flight's number
+  const codeOf = (name: string) => name.match(/(?<![\p{L}\p{N}])(?:\d{2,4}\p{Lu}|[A-Z]{2}\s?\d{2,4})(?![\p{L}\p{N}])/u)?.[0].replace(/\s+/g, '')
+  const priced = [...fits, ...probable].map((l) => ` ${l.name.replace(/\s+/g, ' ')} `)
+  const listedAbove = (l: Lead) => {
+    const c = codeOf(l.name)
+    return Boolean(c) && priced.some((n) => new RegExp(`(?<![\\p{L}\\p{N}])${c}(?![\\p{L}\\p{N}])`, 'u').test(n.replace(/([A-Z]{2})\s(\d)/g, '$1$2')))
+  }
+  const waysLeft = ways.filter((l) => !listedAbove(l))
   const out: string[] = []
   if (fits.length) {
     const worse = fits.filter((l) => beaten(l, fits))
@@ -482,9 +497,9 @@ export function offerDigest(
     out.push(ru ? 'Цены этого маршрута на другие даты:' : 'Prices for other dates:')
     out.push(...other.slice(0, 3).map(line))
   }
-  if (ways.length) {
+  if (waysLeft.length) {
     out.push(ru ? 'Как можно добраться в эти дни (цены на странице нет — проверьте у перевозчика):' : 'Ways to make the trip on your dates (the page shows no fare; check with the airline):')
-    out.push(...ways.slice(0, 5).map(wayLine))
+    out.push(...waysLeft.slice(0, 5).map(wayLine))
   }
   if (nearby.length) {
     out.push(ru ? 'Через ближний аэропорт (дорогу до него считайте сами):' : 'Through a nearby airport (add the road to it):')
