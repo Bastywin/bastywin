@@ -46,11 +46,12 @@ export function inventedNames(text: string, known: string, theirs = ''): string[
 
 /**
  * How to reach the sender, written by code at the end of a post: the model wrote "связаться со мной по адресу [имя]"
- * (it6 12-24). The person fills in the placeholders.
+ * (it6 12-24). A phone only when the card has one: a post is ready to send as it is (12-30 phone run 13: «@prm301»
+ * got «Пишите в личные сообщения или звоните: [телефон].», read out on the phone like that).
  */
 export function contactLine(sender: string, ru: boolean): string {
   const phone = sender.match(/(?:\+?\d[\d\s()-]{8,}\d)/)?.[0]
-  return ru ? `Пишите в личные сообщения${phone ? ` или звоните: ${phone}` : ' или звоните: [телефон]'}.` : `Message me directly${phone ? ` or call ${phone}` : ' or call [phone]'}.`
+  return ru ? `Пишите в личные сообщения${phone ? ` или звоните: ${phone}` : ''}.` : `Message me directly${phone ? ` or call ${phone}` : ''}.`
 }
 
 /** The trade words of the sender's own text: its content words, places (capitalised) and the agent ask aside. */

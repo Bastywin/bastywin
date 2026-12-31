@@ -165,7 +165,7 @@ describe('posts and letters say only what the person gave (it4 12-24: «ател
     expect(msg('МамаЧат | Ростов-на-Дону')!.body).not.toContain('Ольга')
     expect(msg('Подслушано Ростов-на-Дону')?.channel).toBe('post')
     // the way to reach the sender is written by code (it6: "связаться со мной по адресу [имя]")
-    expect(msg('Подслушано Ростов-на-Дону')!.body).toMatch(/\n\nПишите в личные сообщения или звоните: \[телефон\]\.$/)
+    expect(msg('Подслушано Ростов-на-Дону')!.body).toMatch(/\n\nПишите в личные сообщения\.$/)
     expect(msg('Подслушано Ростов-на-Дону')!.problems, JSON.stringify(msg('Подслушано Ростов-на-Дону'))).toBeUndefined()
     expect(msg('Мамы Ростова На Дону')).toBeUndefined()
     expect(msg('Школа №86')).toBeUndefined()

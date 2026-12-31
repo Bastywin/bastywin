@@ -43,7 +43,7 @@ describe('a post in two parts: the tip by the model, who the sender is from thei
   })
 
   it('the whole post: tip, who, how to reach', () => {
-    expect(assemblePost('Совет.', 'Меня зовут Ольга.', 'Ольга', true)).toBe('Совет.\n\nМеня зовут Ольга.\n\nПишите в личные сообщения или звоните: [телефон].')
+    expect(assemblePost('Совет.', 'Меня зовут Ольга.', 'Ольга', true)).toBe('Совет.\n\nМеня зовут Ольга.\n\nПишите в личные сообщения.')
   })
 })
 
