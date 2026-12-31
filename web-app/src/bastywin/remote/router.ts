@@ -198,7 +198,8 @@ export function asRoute(x: unknown, specs: SpecRoute[]): Route {
  * A line of the app's own labels that the model wrote back as a heading (phone run 9 12-30: «TRANSLATION TARGET:
  * English» above the translation; the specialist's prompt names that line, and on the phone none was added).
  */
-const APP_LABEL = /^[ \t]*(?:\*\*)?(?:TRANSLATION TARGET|ANSWER LANGUAGE|STATE OF THIS CHAT|VIDEOS AND RECORDINGS IN THIS CHAT|CHECKED BY CODE)\b[^\n]{0,60}?:?(?:\*\*)?[ \t]*(?:[\p{L} ()-]{0,40})[ \t]*$\n?/gmu
+// in any case (12-30 phone run 13: «Translation Target: English» above the translation)
+const APP_LABEL = /^[ \t]*(?:\*\*)?(?:TRANSLATION TARGET|ANSWER LANGUAGE|STATE OF THIS CHAT|VIDEOS AND RECORDINGS IN THIS CHAT|CHECKED BY CODE)\b[^\n]{0,60}?:?(?:\*\*)?[ \t]*(?:[\p{L} ()-]{0,40})[ \t]*$\n?/gimu
 
 export function forPhone(text: string): string {
   return (
