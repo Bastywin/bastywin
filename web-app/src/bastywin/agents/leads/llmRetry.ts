@@ -67,6 +67,15 @@ function salvage(t: string): unknown {
   }
 }
 
+/** A request's own stop, which the task's stop also pulls. */
+function linkedAbort(signal?: AbortSignal) {
+  const ac = new AbortController()
+  const stop = () => ac.abort()
+  if (signal?.aborted) ac.abort()
+  else signal?.addEventListener('abort', stop, { once: true })
+  return { ac, done: () => signal?.removeEventListener('abort', stop) }
+}
+
 type AnswerChunk = { choices?: Array<{ delta?: { content?: string | null; reasoning_content?: string | null } }> }
 type AnswerEngine = { chat(opts: Record<string, unknown>, ac?: AbortController): Promise<unknown> }
 
@@ -84,13 +93,7 @@ export const THINK_TRIES = 6
  * then once more unstreamed, as before.
  */
 export async function answerText(engine: AnswerEngine, body: Record<string, unknown>, signal?: AbortSignal, tries = THINK_TRIES): Promise<string> {
-  const linked = () => {
-    const ac = new AbortController()
-    const stop = () => ac.abort()
-    if (signal?.aborted) ac.abort()
-    else signal?.addEventListener('abort', stop, { once: true })
-    return { ac, done: () => signal?.removeEventListener('abort', stop) }
-  }
+  const linked = () => linkedAbort(signal)
   for (let i = 0; i < tries; i++) {
     const { ac, done } = linked()
     let thinking = false
@@ -115,6 +118,46 @@ export async function answerText(engine: AnswerEngine, body: Record<string, unkn
   try {
     const res = (await engine.chat({ ...body, stream: false }, ac)) as { choices?: Array<{ message?: { content?: string | null } }> }
     return res.choices?.[0]?.message?.content ?? ''
+  } finally {
+    done()
+  }
+}
+
+type CompleteEngine = { complete?(opts: Record<string, unknown>, ac?: AbortController): Promise<{ text: string; tokens?: number }> }
+
+/** Gemma 4 (not TranslateGemma, whose own format runner.ts writes): the default local model. */
+export const isGemma4 = (model: string) => /(?<!translate)gemma-?4(?=[-_.\s]|$)/i.test(model)
+
+// the model's turn tags inside a page or a user's text would end its turn there
+const noTurnTags = (t: string) => t.replace(/<\|?(?:turn|channel|think)\|?>/g, '').trim()
+
+/** Gemma 4's chat template, thinking off (no `<|think|>`): what the engine's /apply-template gives for these two turns. */
+export function gemma4Prompt(system: string, user: string): string {
+  return `<|turn>system\n${noTurnTags(system)}<turn|>\n<|turn>user\n${noTurnTags(user)}<turn|>\n<|turn>model\n`
+}
+
+/**
+ * A JSON answer from Gemma 4, the form binding from its first token: asked as a plain completion in the model's own
+ * turn format, so no thinking section can start. Why (12-31): through the chat endpoint the app's llama.cpp (b12359)
+ * lets the model think before the form begins, and Gemma 4 does so in about half of the calls whatever
+ * `enable_thinking: false` says: phone run 22 lost the «ПОДСЛУШАНО ПЕРМЬ» post after 6 stopped tries and 300 + 600
+ * tokens of thinking. On the same engine and prompt: chat 2 of 4 failed (22 s each), completion 8 of 8 whole JSON
+ * (5-6 s each). Writing an empty thinking section as the answer's start did not help: the model then thought in plain
+ * text, and the engine refuses that start together with a form. Undefined when the engine has no plain completion.
+ */
+export async function formAnswer(
+  engine: CompleteEngine,
+  q: { model: string; system: string; user: string; schema: unknown; maxTokens?: number; temperature: number },
+  signal?: AbortSignal
+): Promise<string | undefined> {
+  if (typeof engine.complete !== 'function') return undefined
+  const { ac, done } = linkedAbort(signal)
+  try {
+    const r = await engine.complete(
+      { model: q.model, prompt: gemma4Prompt(q.system, q.user), max_tokens: q.maxTokens, temperature: q.temperature, json_schema: q.schema },
+      ac
+    )
+    return r.text
   } finally {
     done()
   }

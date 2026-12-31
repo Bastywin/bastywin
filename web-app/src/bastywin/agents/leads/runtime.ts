@@ -17,7 +17,7 @@ import type { Prompt } from './prompts'
 import type { Brief, Hit, Profile, Run } from './types'
 import { readPage } from '../../pageRead'
 import { autostartAfterTasks } from '@/bastywin/autostart'
-import { answerText, parseModelJson, withJsonRetry } from './llmRetry'
+import { answerText, formAnswer, isGemma4, parseModelJson, withJsonRetry } from './llmRetry'
 import { taskBrowse } from '../../browse/taskBrowse'
 import { nextInTurn, pausedForTurn, resumedDeadline } from './turns'
 
@@ -67,8 +67,19 @@ export async function askModel(p: Prompt, modelId?: string, signal?: AbortSignal
   const id = localModelId(modelId)
   if (!id) throw new Error('no_local_model')
   const { EngineManager } = await import('@janhq/core')
-  const engine = EngineManager.instance().get(LLAMACPP) as unknown as Parameters<typeof answerText>[0] | undefined
+  const engine = EngineManager.instance().get(LLAMACPP) as unknown as (Parameters<typeof answerText>[0] & Parameters<typeof formAnswer>[0]) | undefined
   if (!engine) throw new Error('no_local_model')
+  const temperature = p.temperature ?? 0.4
+  // Gemma 4: the form from the first token, no thinking can start (llmRetry.ts formAnswer); an engine error (a form it
+  // cannot read) falls back to the chat request
+  if (p.schema && isGemma4(id)) {
+    const text = await formAnswer(engine, { model: id, system: p.system, user: p.user, schema: p.schema, maxTokens: p.maxTokens, temperature }, signal).catch((e) => {
+      if (signal?.aborted) throw e
+      console.warn('[askModel] plain completion failed, asking by chat:', e)
+      return undefined
+    })
+    if (text !== undefined) return parseModelJson(text)
+  }
   // the answer itself, never a hidden thinking section that ate every token (llmRetry.ts answerText)
   const text = await answerText(
     engine,
@@ -79,7 +90,7 @@ export async function askModel(p: Prompt, modelId?: string, signal?: AbortSignal
         { role: 'user', content: p.user },
       ],
       max_tokens: p.maxTokens,
-      temperature: p.temperature ?? 0.4,
+      temperature,
       ...(p.schema ? { response_format: { type: 'json_schema', json_schema: { name: 'answer', schema: p.schema } } } : {}),
       chat_template_kwargs: { enable_thinking: false },
       thinking_budget_tokens: 0,
