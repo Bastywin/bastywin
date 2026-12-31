@@ -471,6 +471,12 @@ function checkTripNames(trip: Trip, text: string): Verdict {
   return 'yes'
 }
 
+/** A known place's name in the other alphabet («Москвы» → Moscow, Москва; Dubrovnik → Дубровник); none for others. */
+function otherNames(place: string): string[] {
+  const k = kiwiPlace(place.split(',')[0].trim())
+  return k.codes.length ? [k.name, k.ru].filter((n) => n && n.toLowerCase() !== place.toLowerCase()) : []
+}
+
 /** City codes that cover all of a city's airports (aviasales' "MOW", Kayak's "LON"). */
 const METRO: Record<string, string> = {
   'moscow-russia': 'MOW',
@@ -578,10 +584,13 @@ export function otherRoute(text: string): boolean {
 export function isTripCond(cond: string, trip?: Trip): boolean {
   if (!trip) return false
   const low = cond.toLowerCase()
+  // a place in either alphabet, for the places the app knows (12-30 phone run 13: the plan's «from Moscow to Kazan» for
+  // «из Москвы в Казань» was not taken for the trip and was left to the model, in English, in a Russian report)
+  const named = (p: string) => placeAt(low, p) >= 0 || otherNames(p).some((n) => placeAt(low, n) >= 0)
   // "маршрут: Москва — Казань", "route New York - Miami": a start and an end named together is the trip itself
-  if (trip.to.length && trip.from.some((p) => placeAt(low, p) >= 0) && trip.to.some((p) => placeAt(low, p) >= 0)) return true
+  if (trip.to.length && trip.from.some(named) && trip.to.some(named)) return true
   // "arrival in Milan", "прилёт в Милан", "вылет из Тивата" name an end too (it6 12-24: "arrival in Milan" left to the model)
-  if (/(?:^|\s)(?:from|to|in|at|из|в|во|до)\s/.test(` ${low}`) && [...trip.from, ...trip.to].some((p) => placeAt(low, p) >= 0)) return true
+  if (/(?:^|\s)(?:from|to|in|at|из|в|во|до)\s/.test(` ${low}`) && [...trip.from, ...trip.to].some(named)) return true
   return ANY.test(low.replace(/^(?:to|в|до)\s+/, '')) && /city|cities|город|europe|европ|country|стран/i.test(low)
 }
 
