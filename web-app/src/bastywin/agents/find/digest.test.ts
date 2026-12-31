@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { firmsDigest, listLink, offerDigest, sameOffer, shownUrl, tidyFact } from './digest'
+import { firmsDigest, listLink, offerDigest, sameOffer, shownUrl, tidyFact, unnamedPart } from './digest'
 import { requestChecks } from './conditions'
 import { priceOf } from './prompts'
 import type { Lead, Profile } from '../leads/types'
@@ -660,5 +660,14 @@ describe('a fact that is the name again is not shown twice (phone run 9 12-30: r
       ],
     })
     expect(offerDigest({ must: ['поездом'] } as Profile, [own], { ru: true, good: 60, queries: 1, pages: 1 })).toContain('· плацкарт, 13 ч 7 мин в пути')
+  })
+})
+
+describe('an offer\'s own words that repeat its name (12-30 phone run 14: each train said twice on the phone)', () => {
+  it('keeps only what the name does not say; words mostly new stay as they are', () => {
+    const name = '130Х Москва — Казань · РЖД/ФПК Дешевле всех Казанский вокзал Казань-Пасс. 00:20–13:27'
+    expect(unnamedPart('130Х Москва — Казань РЖД/ФПК Дешевле всех 00:20 Казанский вокзал 13 ч 07 мин 13:27 Казань-Пасс. Плацкарт 1', name)).toBe('13 ч 07 мин · Плацкарт 1')
+    expect(unnamedPart('130Х Москва — Казань 00:20', name)).toBe('')
+    expect(unnamedPart('Купе, бельё включено, 2 места у окна', name)).toBe('Купе, бельё включено, 2 места у окна')
   })
 })

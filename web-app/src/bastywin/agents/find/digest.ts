@@ -151,6 +151,39 @@ export function inName(fact: string, name: string): boolean {
   return rest.every((w) => named.has(w))
 }
 
+/**
+ * The part of an offer's own words its name does not already say, when they mostly repeat it (12-30 phone run 14:
+ * «130Х Москва — Казань · РЖД/ФПК … 00:20–13:27 — 1 683 ₽ · 130Х Москва — Казань РЖД/ФПК Дешевле всех 00:20 Казанский
+ * вокзал 13 ч 07 мин 13:27 Казань-Пасс. Плацкарт 1», read out twice on the phone). The new runs, joined with « · »;
+ * '' when nothing is new; the words as they are when most of them are new. A number is said when the name has it
+ * whole («13:27»), not as a part of a time («13 ч» is new).
+ */
+export function unnamedPart(fact: string, name: string): string {
+  const named = new Set(name.toLowerCase().match(/[\p{L}]+/gu) ?? [])
+  const esc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const said = (tok: string) => {
+    const core = tok.replace(/^[^\p{L}\d]+|[^\p{L}\d]+$/gu, '')
+    if (!core) return true
+    if (/\d/.test(core)) return new RegExp(`(?<![\\d:.,])${esc(core)}(?![\\d:.,])`, 'u').test(name)
+    return (core.toLowerCase().match(/[\p{L}]+/gu) ?? []).every((w) => named.has(w))
+  }
+  const toks = fact.split(/\s+/).filter(Boolean)
+  const marks = toks.map(said)
+  const words = toks.filter((t) => /[\p{L}\d]/u.test(t))
+  const repeats = toks.filter((t, i) => marks[i] && /[\p{L}\d]/u.test(t)).length
+  if (!words.length || repeats * 2 < words.length) return fact
+  const runs: string[][] = []
+  toks.forEach((t, i) => {
+    if (marks[i]) return runs.push([])
+    if (!runs.length) runs.push([])
+    runs[runs.length - 1].push(t)
+  })
+  return runs
+    .map((r) => r.join(' ').replace(/^[\s,;:·—-]+|[\s,;:·—-]+$/gu, ''))
+    .filter((r) => /[\p{L}\d]/u.test(r))
+    .join(' · ')
+}
+
 export function tidyFact(value: string, price = ''): string {
   const digits = (t: string) => t.replace(/\D/g, '')
   const p = digits(price)
@@ -332,7 +365,7 @@ export function offerDigest(
       .slice(0, 2)
     if (!facts.length && l.what) {
       // the conditions read back by the model are not shown as the offer's words
-      const own = tidyFact(ownWords(unechoed(l.what, p.must ?? [], p.checks), l.name), shown)
+      const own = unnamedPart(tidyFact(ownWords(unechoed(l.what, p.must ?? [], p.checks), l.name), shown), l.name)
       if (own && !inName(own, l.name)) facts.push(own)
     }
     const was0 = l.history?.length ? priceOf(l.history[l.history.length - 1].facts)?.value : undefined
@@ -354,7 +387,7 @@ export function offerDigest(
     // times that are not this flight's (a1 12-25: "9:40 Внуково - 18:00 Казань" for a 3 h 25 m flight)
     const clash = clockClash(`${l.name} ${l.what ?? ''} ${(l.facts ?? []).filter((f) => !GROUND_FACT.test(f.label)).map((f) => f.value).join(' ')}`)
       ? ru
-        ? ' · время вылета и прилёта не сходится со временем в пути — проверьте на странице'
+        ? ' · время в пути не сходится с часами отправления и прибытия — проверьте на странице'
         : ' · the times shown do not match the time on the way, check the page'
       : ''
     const cheap = low.has(l)
