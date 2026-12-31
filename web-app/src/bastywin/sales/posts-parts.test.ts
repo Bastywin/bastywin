@@ -18,6 +18,10 @@ describe('a post in two parts: the tip by the model, who the sender is from thei
     )
     // a request that names them already
     expect(aboutSender({ description: 'Я Ольга, репетитор по английскому для детей в Ростове-на-Дону.', sender: 'Ольга' }, true)).toBe('Я Ольга, репетитор по английскому для детей в Ростове-на-Дону.')
+    // where, when the description does not say it (12-30 phone run 14: «Маникюрный салон.»)
+    expect(aboutSender({ description: 'маникюрный салон', area: 'Пермь, район Мотовилиха' }, true)).toBe('Маникюрный салон, Пермь, район Мотовилиха.')
+    expect(aboutSender({ description: 'Ателье по ремонту одежды в Мотовилихе, Пермь', area: 'Пермь, район Мотовилиха' }, true)).toBe('Ателье по ремонту одежды в Мотовилихе, Пермь.')
+    expect(aboutSender({ description: 'Handyman: small repairs', area: 'Leeds' }, false)).toBe('Handyman: small repairs, Leeds.')
   })
 
   it('the request without the ask to the agent', () => {

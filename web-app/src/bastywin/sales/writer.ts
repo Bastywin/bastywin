@@ -526,7 +526,7 @@ async function writePost(deps: Pick<WriterDeps, 'llm' | 'now'>, job: DraftJob, p
   // who the sender is and how to reach them in the language the post came out in (12-30 phone run 8: a Russian tip
   // ended «Message me directly or call [phone].»)
   const ru = /^(?:Russian|Ukrainian)$/.test(languageOf(best.body, '', language))
-  const about = aboutSender({ description: job.card.description || profile?.offer, difference: job.card.difference, sender: job.card.sender, company: job.card.company }, ru)
+  const about = aboutSender({ description: job.card.description || profile?.offer, difference: job.card.difference, sender: job.card.sender, company: job.card.company, area: job.card.area }, ru)
   return {
     id: `${job.id}|${lead.key}`,
     jobId: job.id,

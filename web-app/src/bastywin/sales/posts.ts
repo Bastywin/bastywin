@@ -189,7 +189,7 @@ export function postPrompt(sender: string, group: Lead, language: string, earlie
  * who the sender is comes from the person's own words (the card or their request), put together by code, so it is
  * said once, in their voice, with nothing invented.
  */
-export type SenderParts = { description?: string; difference?: string; sender?: string; company?: string }
+export type SenderParts = { description?: string; difference?: string; sender?: string; company?: string; area?: string }
 
 /** Who the sender is, from their own words: "Меня зовут Наталья, Ателье «Иголка». Ателье по ремонту… Мелкий ремонт…". */
 export function aboutSender(parts: SenderParts, ru: boolean): string {
@@ -203,7 +203,14 @@ export function aboutSender(parts: SenderParts, ru: boolean): string {
   // the description may name them already ("Я Ольга, репетитор…", "Ателье «Иголка» в Мотовилихе")
   const named = (w?: string) => !!w && desc.toLowerCase().includes(w.toLowerCase())
   const who = name && !named(name) ? (ru ? `Меня зовут ${name}` : `I'm ${name}`) + (company && !named(company) ? `, ${company}` : '') : company && !named(company) ? company : ''
-  return [sentence(who), sentence(desc), sentence(parts.difference)].filter(Boolean).join(' ')
+  // where, when the description does not say it: a city group's members look for someone near them (12-30 phone run
+  // 14: «Маникюрный салон.», the card's «Пермь, район Мотовилиха» left out)
+  const area = (parts.area ?? '').replace(/\s+/g, ' ').trim().replace(/[\s.;,:—-]+$/u, '')
+  const places = area.match(/\p{Lu}[\p{L}-]{3,}/gu) ?? []
+  const said = `${desc} ${who}`.toLowerCase().replace(/ё/g, 'е')
+  const where = area && places.length && !places.some((p) => said.includes(p.toLowerCase().replace(/ё/g, 'е').slice(0, 5))) ? area : ''
+  const what = desc && where ? `${desc.replace(/[\s.;,:—-]+$/u, '')}, ${where}` : desc
+  return [sentence(who), sentence(what), sentence(parts.difference)].filter(Boolean).join(' ')
 }
 
 /**
