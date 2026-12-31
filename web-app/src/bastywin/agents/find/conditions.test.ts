@@ -565,6 +565,14 @@ describe('how the trip is made (it6 12-24: a train with a плацкарт fare 
     expect(checkMode(air, 'Победа MOW → KZN 1 694 ₽')).toBe('yes')
     expect(checkMode({ cond: 'by plane', want: 'air' }, 'Frecciarossa FR 9525 Milano Centrale')).toBe('no')
     expect(checkMode({ cond: 'поездом', want: 'rail' }, 'Авиабилеты Москва — Казань, Аэрофлот')).toBe('no')
+    // hand luggage, airports by their codes, a flight site's address (12-31 phone run 17: aviasales rows "by train")
+    const rail = { cond: 'поездом', want: 'rail' as const }
+    expect(checkMode(rail, 'chipfly.ru: с багажом 10 кг Ручная кладь → KZN 1 15:30–17:15')).toBe('no')
+    expect(checkMode(rail, 'с багажом 23 кг Москва SVO 1 ч 40 м прямой KZN Казань 10:40–12:20')).toBe('no')
+    expect(checkMode(rail, 'Москва → Казань 15:30–17:15 https://www.aviasales.ru/search/MOW0101KZN1')).toBe('no')
+    // money codes are no airports, and a train row stays a train
+    expect(checkMode(rail, 'Москва → Казань 00:20–13:27, 20 USD / 18 EUR')).toBe('unknown')
+    expect(checkMode(rail, 'tutu.ru: 130Х Казанский вокзал Казань Пасс 00:20–13:27')).toBe('yes')
   })
   it('a Moscow station named after Kazan is no Kazan (12-30 phone run 14: tutu.ru rows)', () => {
     const trip = requestTrip('Найди билеты на поезд из Москвы в Казань')!

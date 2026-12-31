@@ -22,7 +22,7 @@ import type { Candidate, Contact, Hit, Lead, Profile, Run, RunEvent } from '../l
 import { runsOn } from '../../browse/dates'
 import { aboutPlan, anglesPrompt, asPlan, coded, doubtfulNo, focusText, isRoute, isDateCond, isRu, otherMarket, offerMust, planWords, wantsToBuy, listPrompt, moneyIn, readFacts, placeQueries, planPrompt, priceOf, resultPrompt, seedQueries, triagePrompt, withPrice, withSort } from './prompts'
 import { nextDaily } from './schedule'
-import { GROUND_FACT, datesIn, inRange, type DateRange, averagePrice, backChecks, dateInUrl, otherCabin, serviceOffer, siblingKind, pickupNear, checkNear, limitEchoed, linkYearOff, otherTownInUrl, townInUrl as townInUrlOf, isUsed, checkAudience, checkDates, checkPrice, checkTrip, codeChecked, codeVerdict, echoes, isBack, isPriceCond, partName, routeInUrl, unechoed, ownSays, type Checks, type Verdict } from './conditions'
+import { GROUND_FACT, datesIn, inRange, type DateRange, averagePrice, backChecks, dateInUrl, otherCabin, serviceOffer, siblingKind, pickupNear, checkNear, limitEchoed, linkYearOff, otherTownInUrl, townInUrl as townInUrlOf, isUsed, checkAudience, checkDates, checkMode, checkPrice, checkTrip, codeChecked, isModeCond, codeVerdict, echoes, isBack, isPriceCond, partName, routeInUrl, unechoed, ownSays, type Checks, type Verdict } from './conditions'
 import { blockPage, botPageQuery, queryKey, uselessQuery } from './queries'
 import { firmsDigest, oddPrice, offerDigest } from './digest'
 import { entryLink } from './links'
@@ -1052,12 +1052,16 @@ export class FindRunner {
       for (const m of p.must ?? []) {
         if (isPriceCond(m) || (c.dates && isDateCond(m))) continue
         said[m] = codeVerdict(m, c, isDateCond, [facts, own], [price, own], `${l.name} ${own}`)
+        // how the trip is made, when the row does not say: the results page's address (aviasales.ru/search/…), else
+        // open. No model reads a site window's rows, so "not said" was neither met nor open, and the answer listed
+        // them as meeting every condition (12-31 phone run 17: ten aviasales flights «Подходят … (поездом)»)
+        if (c.mode && isModeCond(m, c.mode) && said[m] === undefined) said[m] = checkMode(c.mode, `${l.name} ${own} ${facts} ${l.url}`)
         if (said[m] === 'no') return `not ${m}`
       }
       // what the row confirms and what it leaves open: an open code-checked condition (a size, a make, who it is for)
       // keeps it below the fits (it8 12-25: WB's "велосипед горный" at 3 000 ₽ listed as meeting «взрослый»)
       const who = c.audience ? checkAudience(c.audience, `${l.name} ${own}`) : undefined
-      const open = Object.keys(said).filter((m) => said[m] === 'unknown' && (codeChecked(m, c, isDateCond) || m === c.audience?.cond))
+      const open = Object.keys(said).filter((m) => said[m] === 'unknown' && (codeChecked(m, c, isDateCond) || m === c.audience?.cond || (c.mode && isModeCond(m, c.mode))))
       if (c.audience && who === 'unknown' && !open.includes(c.audience.cond)) open.push(c.audience.cond)
       // a used thing collected in person that names no town: below the ones in the place (it8 12-25: eBay's UK-wide
       // auctions at fit 70-85 over the Marple, Bolton and Swinton bikes at 64)

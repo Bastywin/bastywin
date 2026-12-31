@@ -345,3 +345,51 @@ describe('a search engine\'s results page is never a result (it8 12-25: online.y
     expect(searchPage('https://www.kiwi.com/en/search/results/tivat/milan')).toBe(false)
   })
 })
+
+describe('a site window\'s row by its way of travel (12-31 phone run 17: aviasales flights «Подходят … (поездом)»)', () => {
+  it('drops a flight from a flight site, leaves a row that names no way open, keeps a train', async () => {
+    let t = Date.UTC(2026, 11, 31, 6, 40)
+    const store = new MemoryStore()
+    const ASK = 'Найди билеты на поезд из Москвы в Казань на эту пятницу подешевле.'
+    const row = (key: string, name: string, what: string, price: string, url: string) => ({
+      key, runId: '', kind: 'business' as const, name, what, location: '', fit: 80, why: '', url, contacts: [], people: [], sources: [url],
+      query: 'trip', engine: 'site', foundAt: t,
+      facts: [{ label: 'price', value: price }, { label: 'route', value: `Москва → Казань ${what}` }],
+    })
+    const browse: TaskBrowse = {
+      open: async () => {
+        throw new Error('no pages here')
+      },
+      begin: async (run, s) => {
+        await s.putLead({ ...row('air', 'chipfly.ru: с багажом 10 кг Ручная кладь → KZN 1 15:30–17:15', '01.01 15:30–17:15', '6 079 ₽', 'https://www.aviasales.ru/search/MOW0101KZN1'), runId: run.id })
+        await s.putLead({ ...row('bare', 'tickets.example: Москва → Казань 00:20–13:27', '01.01 00:20–13:27', '1 700 ₽', 'https://tickets.example/moskva-kazan/'), runId: run.id })
+        await s.putLead({ ...row('train', 'tutu.ru: 130Х Казанский вокзал Казань Пасс 00:20–13:27', '01.01 00:20–13:27', '1 716 ₽', 'https://www.tutu.ru/poezda/Moskva/Kazan/?date=01.01.2027'), runId: run.id })
+        return { queries: 1, pages: 1 }
+      },
+      end: async () => undefined,
+    }
+    const llm = async (p: Prompt): Promise<unknown> => {
+      if (p.system.startsWith('You plan a long web search')) {
+        return { goal: ASK, item: 'поезд', kinds: ['поезд'], must: ['поездом', '1 января'], places: ['Москва', 'Казань'], fields: ['цена'], languages: ['ru'], resultKind: 'offer' }
+      }
+      if (p.system.startsWith('You plan web searches for a long search')) return { queries: [] }
+      if (!p.schema) return '1. 130Х 1 716 ₽.'
+      return {}
+    }
+    const deps: Deps = { llm, search: async () => [], fetch: async () => { throw { message: 'HTTP 404' } }, engines: ['duckduckgo'], store, now: () => t, sleep: async (ms) => { t += ms }, browse }
+    const run = newRun({ description: ASK, hours: 0.1, maxLeads: 0, mode: 'find' }, t)
+    await store.putRun(run)
+    const r = new FindRunner(deps, run.id)
+    await r.plan()
+    await r.loop(new AbortController().signal)
+    const leads = await store.leads(run.id)
+    const by = (k: string) => leads.find((l) => l.key === k)
+    expect((await store.getRun(run.id))?.profile?.checks?.mode?.want).toBe('rail')
+    expect(by('air')).toBeUndefined()
+    expect(store.events.some((e) => e.text.includes('skipped chipfly.ru') && e.text.includes('not поездом'))).toBe(true)
+    expect(by('bare')?.unknown).toContain('поездом')
+    expect(by('bare')!.fit).toBeLessThan(GOOD_FIT)
+    expect(by('train')?.meets).toContain('поездом')
+    expect(by('train')?.unknown).toBeUndefined()
+  })
+})

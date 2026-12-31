@@ -1038,8 +1038,10 @@ const CLOCKS = new RegExp(
 const AIR_ASK = /(?<![\p{L}])(?:самол[её]т\p{L}*|авиа\p{L}*|перел[её]т\p{L}*|(?:по|до|у|вы|при)?лет(?:еть|ать)\p{L}*|flights?|fly|flying|planes?|airfares?|airlines?)(?![\p{L}])/iu
 const RAIL_ASK = /(?<![\p{L}])(?:поезд(?!к)\p{L}*|ж\/д|жд|электричк\p{L}*|сапсан\p{L}*|ласточк\p{L}*|trains?|rail\p{L}*)(?![\p{L}])/iu
 const BUS_ASK = /(?<![\p{L}])(?:автобус\p{L}*|bus(?:es)?)(?![\p{L}])/iu
+// (12-31 phone run 17: aviasales' rows through chipfly.ru, «с багажом 23 кг Ручная кладь 10 кг Москва SVO 1 ч 40 м прямой
+// KZN Казань 10:40–12:20», no word above, were "by train"): hand luggage, the flight sites by name
 const AIR_SAYS =
-  /(?<![\p{L}])(?:самол[её]т\p{L}*|авиа\p{L}*|аэропорт\p{L}*|аэрофлот\p{L}*|boeing|airbus|суперджет\p{L}*|superjet|sukhoi|сухой|embraer|bombardier|flights?|airlines?|airways|airports?|planes?|шереметьев\p{L}*|домодедов\p{L}*|внуков\p{L}*|пулков\p{L}*)(?![\p{L}])/iu
+  /(?<![\p{L}])(?:ручн\p{L}*\s+клад\p{L}*|carry-?on|hand\s+luggage|aviasales\p{L}*|skyscanner|kayak|momondo|chipfly|чипфлай|самол[её]т\p{L}*|авиа\p{L}*|аэропорт\p{L}*|аэрофлот\p{L}*|boeing|airbus|суперджет\p{L}*|superjet|sukhoi|сухой|embraer|bombardier|flights?|airlines?|airways|airports?|planes?|шереметьев\p{L}*|домодедов\p{L}*|внуков\p{L}*|пулков\p{L}*)(?![\p{L}])/iu
 // an airline by its name (it12 12-27 ru-tickets-watch: airports.ru's «Победа», «Nordwind», «Smartavia» rows were "not
 // by plane", the small model's word); names that are also places or words («Россия», «Сибирь», «Ямал») are left out
 const AIR_CARRIER =
@@ -1088,8 +1090,15 @@ function modesIn(text: string): { air: boolean; rail: boolean; bus: boolean; sea
   const bus = BUS_SAYS.test(text)
   const sea = SEA_SAYS.test(text)
   const rail = RAIL_SAYS.test(text) || (!AIR_SAYS.test(text) && !bus && TRAIN_NO.test(text))
-  const air = AIR_SAYS.test(text) || (!rail && !bus && !sea && (AIR_CARRIER.test(text) || FLIGHT_NO.test(text)))
+  const air = AIR_SAYS.test(text) || (!rail && !bus && !sea && (AIR_CARRIER.test(text) || FLIGHT_NO.test(text) || airportCodes(text)))
   return { air, rail, bus, sea }
+}
+
+/** Two airports by their codes in a Russian row («Москва SVO … KZN Казань»): Latin capitals there are no train's. */
+function airportCodes(text: string): boolean {
+  if (!/[а-яё]/i.test(text)) return false
+  const codes = new Set(text.match(/(?<![A-Za-z\d])(?!USD|EUR|RUB|GBP|CHF|CNY|JPY|KZT|BYN|UAH|TRY|AED|VIP|WIF)[A-Z]{3}(?![A-Za-z\d])/g) ?? [])
+  return codes.size >= 2
 }
 
 /** A list's heading that names the asked way and no other («Расписание поездов Москва — Казань», not «поезд, автобус, самолёт»). */
