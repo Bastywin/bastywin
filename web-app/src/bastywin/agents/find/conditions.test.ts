@@ -40,6 +40,20 @@ describe('conditions the code checks (owner 12-24: his ticket task kept 1 result
     expect(checkDates(fri, 'Поезд 130Х — от 1 810 ₽ (Купе). Отправление 31 декабря, 1, 2, 3, 4 января и в др. дни')).toBe('yes')
     expect(checkDates(fri, 'Отправление 2, 3, 4 января')).toBe('no')
   })
+  it('a day the offer excepts is no day it runs (12-31 phone run 21: 232М «кроме … 01.01» fitting 1 January)', () => {
+    const fri = requestDates('на 1 января')!
+    expect(checkDates(fri, 'ежедневно с 26.12 по 11.01, кроме 27.12, 29.12, 01.01')).toBe('no')
+    expect(checkDates(fri, 'СК ФПК 232М — от 1 891 ₽', 'ежедневно с 26.12 по 11.01, кроме 27.12, 29.12, 01.01')).toBe('no')
+    expect(checkDates(fri, 'Не курсирует 1 января. Отправление 23:10')).toBe('no')
+    expect(checkDates(fri, 'Runs daily except Jan 1')).toBe('no')
+    // other days excepted: the season still holds the asked day, and a day said outside the exception counts
+    expect(checkDates(fri, 'ежедневно с 26.12 по 11.01, кроме 27.12, 29.12')).toBe('unknown')
+    expect(checkDates(fri, 'Отправление 31 декабря, 1, 2 января; кроме 5 января')).toBe('yes')
+    // a span asked: only all of its days excepted is a no
+    const span = requestDates('с 1 по 3 января')!
+    expect(checkDates(span, 'кроме 01.01')).toBe('unknown')
+    expect(checkDates(span, 'Отправление 2 января, кроме 01.01')).toBe('yes')
+  })
 
   it('a day in the range meets it, other days do not, no day says nothing', () => {
     const r = requestDates(OWNER)!

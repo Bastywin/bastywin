@@ -200,16 +200,56 @@ export function inRange(mmdd: string, r: DateRange): boolean {
   return r.from <= r.to ? mmdd >= r.from && mmdd <= r.to : mmdd >= r.from || mmdd <= r.to
 }
 
-/** A date condition against what an offer says: a day in the range, only other days, or no day at all. */
+/**
+ * A date condition against what an offer says: a day in the range, only other days, or no day at all. Days the text
+ * excepts are no days it runs (12-31 phone run 21: «СК ФПК 232М — от 1 891 ₽ · ежедневно с 26.12 по 11.01, кроме 27.12,
+ * 29.12, 01.01» was listed as fitting 1 January).
+ */
 export function checkDates(r: DateRange, ...texts: string[]): Verdict {
   for (const t of texts) {
-    const days = datesIn(t)
+    const { kept, excepted } = exceptedDays(t)
+    if (excepted.length && askedDaysOf(r).every((d) => excepted.includes(d))) return 'no'
+    const days = datesIn(kept)
     if (!days.length) continue
-    if (days.some((d) => inRange(d, r))) return 'yes'
+    if (days.some((d) => inRange(d, r) && !excepted.includes(d))) return 'yes'
     // a season that covers the days asked ("Nonstop on 3/30 to 12/31"): no date of its own, so not another date
-    return seasonCovers(t, r) ? 'unknown' : 'no'
+    return seasonCovers(kept, r) ? 'unknown' : 'no'
   }
   return 'unknown'
+}
+
+// «кроме 27.12, 29.12, 01.01», «за исключением 1 января», «не курсирует 1 января», "except Jan 1", "no service on 1/1"
+const EXCEPT = /(?<![\p{L}])(?:кроме|за\s+исключением|не\s+(?:курсирует|ходит|летает|отправляется)|except(?:\s+on)?|excluding|no\s+(?:service|trains?|flights?|departures?)\s+on)\s*:?\s*/giu
+
+/** The days a text excepts, and the text without those parts. */
+export function exceptedDays(text: string): { kept: string; excepted: string[] } {
+  const excepted: string[] = []
+  let kept = ''
+  let at = 0
+  for (const m of text.matchAll(EXCEPT)) {
+    const start = (m.index ?? 0) + m[0].length
+    // the excepted days run to the clause's end: «кроме 27.12, 29.12, 01.01 · Плацкарт» or «…; в другие дни»
+    const end = text.slice(start).search(/[;()·]|\.(?!\d)|\s—\s/)
+    const part = text.slice(start, end < 0 ? text.length : start + end)
+    for (const d of datesIn(part)) if (!excepted.includes(d)) excepted.push(d)
+    kept += text.slice(at, m.index ?? 0)
+    at = start + part.length
+  }
+  return { kept: kept + text.slice(at), excepted }
+}
+
+/** Every day of a range (at most 62), as MM-DD. */
+function askedDaysOf(r: DateRange): string[] {
+  const out: string[] = []
+  const [fm, fd] = r.from.split('-').map(Number)
+  const day = new Date(Date.UTC(2001, fm - 1, fd))
+  for (let i = 0; i < 62; i++) {
+    const mmdd = `${String(day.getUTCMonth() + 1).padStart(2, '0')}-${String(day.getUTCDate()).padStart(2, '0')}`
+    out.push(mmdd)
+    if (mmdd === r.to) break
+    day.setUTCDate(day.getUTCDate() + 1)
+  }
+  return out
 }
 
 const DAY_TOKEN = '(?:\\d{1,2}[./]\\d{1,2}(?:[./]\\d{2,4})?|[A-Za-z]{3,9}\\.?\\s\\d{1,2}|\\d{1,2}\\s[A-Za-zА-Яа-яЁё]{3,9})'
