@@ -14,7 +14,7 @@
  *   whoever answered before.
  */
 import type { Prompt } from '../agents/leads/prompts'
-import type { ChatLine } from '../sales/router'
+import { writesToLeads, type ChatLine } from '../sales/router'
 import { taskHint } from '../tasks'
 import { durationOf } from './commands'
 import { localSourcesLine } from '../sourcesLine'
@@ -65,24 +65,8 @@ export function ruleRoute(text: string): Route | undefined {
   return undefined
 }
 
-/**
- * «Напиши короткое сообщение первому из найденных клиентов», "write to the top 5": messages to the leads a lead search
- * of this chat found. 12-30 phone run 7: the router's own words ("one message to a person is chat") sent it to a plain
- * answer, which wrote «Меня зовут [Ваше имя]…» to nobody in particular, not to the groups and partners found.
- */
-const WRITE_TO_FOUND = new RegExp(
-  [
-    String.raw`(?:напиши|напишите|написать|составь|составьте|подготовь|подготовьте|сочини|(?:отправь|отправьте|пошли|пошлите)(?!\s+(?:мне|нам)(?![\p{L}])))[^.!?]{0,60}?(?:найденн|первому|первой|первым|первых|всем|каждому|клиент|лид|сообществ|групп|партн[её]р)`,
-    // "send the first one a short hello" (route eval 12-30); "send me the first one again" is about the answer, not a lead
-    String.raw`\b(?:write|draft|compose|(?:send|message|text|e-?mail|contact)(?!\s+(?:me|us)\b))\b[^.!?]{0,60}?\b(?:found|first|top|each|all of them|them|leads?|clients?|customers?|groups?|partners?)\b`,
-  ].join('|'),
-  'iu'
-)
-
-/** A request to write to the leads found (only meaningful when a lead search ran in this chat). */
-export function writesToLeads(text: string): boolean {
-  return WRITE_TO_FOUND.test(text.replace(/\s+/g, ' '))
-}
+/** A request to write to the leads found (sales/router.ts: the Sales chat reads it by the same rule). */
+export { writesToLeads }
 
 const ABOUT = {
   chat: 'a plain answer at once: conversation, questions answered from general knowledge, advice, explanations, writing a letter, a post or a message, summarising, follow-ups about earlier answers',

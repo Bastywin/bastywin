@@ -6,7 +6,7 @@ import { groupKey, isGroup, membersIn } from '../agents/leads/pipeline'
 import { paramsB } from '../specialistPick'
 import { splitBastywinCards } from './cardBlocks'
 import { MemoryDraftStore } from './draftStore'
-import { actionPrompt, asAction, asDetails, convoText, mergeCard } from './router'
+import { actionPrompt, asAction, asDetails, convoText, mergeCard, ruleAction } from './router'
 import type { DraftJob } from './types'
 import { channelFor, checkDraft, DraftRunner, dropSignOff, writtenToSender, languageOf, leadsToWrite, repeated, SIGNATURE, withSignature, writePrompt } from './writer'
 import { crc32, makeXlsx, toCsv } from './xlsx'
@@ -274,6 +274,13 @@ describe('the Sales router', () => {
     expect(asDetails({ website: 'https://www.nails-perm.ru/' }, known, undefined, first, chat + '\nМой сайт nails-perm.ru').card.website).toBe('https://www.nails-perm.ru/')
     expect(asDetails({}, { description: 'x', website: 'https://nails-perm.ru' }, undefined, first, 'сайт: https://nails-perm.ru').card.website).toBe('https://nails-perm.ru')
     expect(asAction({ action: 'write_messages', request: 'write them emails' }).action).toBe('write_messages')
+    // a plain request to write to the leads found, by code; a question about it goes to the model (phone run 12)
+    expect(ruleAction('Напиши короткое сообщение первому из найденных клиентов.')).toEqual({ action: 'write_messages', request: 'Напиши короткое сообщение первому из найденных клиентов.' })
+    expect(ruleAction('now write emails to the top 10')?.action).toBe('write_messages')
+    expect(ruleAction('Как написать сообщение найденным клиентам?')).toBeUndefined()
+    expect(ruleAction('Should I write to all of them?')).toBeUndefined()
+    expect(ruleAction('Найди клиентов для салона')).toBeUndefined()
+    expect(ruleAction('Я продаю униформу для отелей')).toBeUndefined()
     // a job needs the words that ask for it
     expect(asAction({ action: 'find_leads', request: '' }).action).toBe('answer')
     expect(asAction({ action: 'delete everything', request: 'x' }).action).toBe('answer')

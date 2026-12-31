@@ -8,7 +8,7 @@ import type { Run } from '../agents/leads/types'
 import { specialistIdsOfThread } from '../retrieval'
 import { IdbDraftStore } from './draftStore'
 import { linksIn, readSite } from '../siteReader'
-import { actionPrompt, asAction, asDetails, detailsPrompt, settingsPrompt, type ChatLine } from './router'
+import { actionPrompt, asAction, asDetails, detailsPrompt, ruleAction, settingsPrompt, type ChatLine } from './router'
 import { SALES_ID } from './specialist'
 import type { DraftJob, SalesCard } from './types'
 import { DraftRunner } from './writer'
@@ -129,7 +129,8 @@ export async function salesTurn(threadId: string, lines: ChatLine[], modelId?: s
   const last = [...lines].reverse().find((l) => l.role === 'user')?.text ?? ''
   const lang = ru(last) ? 'ru' : 'en'
   const state = await salesState(threadId)
-  const { action, request } = asAction(await askModel(actionPrompt(lines, state), modelId))
+  // a plain request to write to the leads found is that, by code (the model once read it as a question to answer)
+  const { action, request } = ruleAction(last) ?? asAction(await askModel(actionPrompt(lines, state), modelId))
   if (action === 'answer') return undefined
   // "write an e-mail to this business: rioja.com" is one message, written in the answer from their site (the chat
   // reads the link), not a job for the search's leads

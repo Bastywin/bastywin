@@ -219,6 +219,38 @@ function inChat(value: string, chat: string): boolean {
   return own.length > 0 && own.every((w) => have.has(w))
 }
 
+/**
+ * «Напиши короткое сообщение первому из найденных клиентов», "write to the top 5": messages to the leads a lead search
+ * of this chat found. 12-30 phone run 7: the router's own words ("one message to a person is chat") sent it to a plain
+ * answer, which wrote «Меня зовут [Ваше имя]…» to nobody in particular, not to the groups and partners found.
+ */
+const WRITE_TO_FOUND = new RegExp(
+  [
+    String.raw`(?:напиши|напишите|написать|составь|составьте|подготовь|подготовьте|сочини|(?:отправь|отправьте|пошли|пошлите)(?!\s+(?:мне|нам)(?![\p{L}])))[^.!?]{0,60}?(?:найденн|первому|первой|первым|первых|всем|каждому|клиент|лид|сообществ|групп|партн[её]р)`,
+    // "send the first one a short hello" (route eval 12-30); "send me the first one again" is about the answer, not a lead
+    String.raw`\b(?:write|draft|compose|(?:send|message|text|e-?mail|contact)(?!\s+(?:me|us)\b))\b[^.!?]{0,60}?\b(?:found|first|top|each|all of them|them|leads?|clients?|customers?|groups?|partners?)\b`,
+  ].join('|'),
+  'iu'
+)
+
+/** A request to write to the leads found (only meaningful when a lead search ran in this chat). */
+export function writesToLeads(text: string): boolean {
+  return WRITE_TO_FOUND.test(text.replace(/\s+/g, ' '))
+}
+
+const QUESTION = /\?|^\s*(?:как|что|почему|зачем|когда|где|стоит\s+ли|можно\s+ли|нужно\s+ли|how|what|why|when|where|should|can|could|would|is|are|do|does)(?![\p{L}])/iu
+
+/**
+ * The action when the words cannot be misread: a plain request to write to the leads found (not a question about it).
+ * 12-30 phone run 12: the phone router sent «Напиши короткое сообщение первому из найденных клиентов» here by this
+ * rule, then the model read it as a question to answer («Напишите, пожалуйста, мне имя человека и компанию»).
+ */
+export function ruleAction(last: string): { action: SalesAction; request: string } | undefined {
+  const t = last.replace(/\s+/g, ' ').trim()
+  if (t && !QUESTION.test(t) && writesToLeads(t)) return { action: 'write_messages', request: t }
+  return undefined
+}
+
 /** A job only when the model can quote the words that ask for it: a small model's guess alone never starts hours of work. */
 export function asAction(x: unknown): { action: SalesAction; request: string } {
   const o = (x ?? {}) as { action?: string; request?: string }
