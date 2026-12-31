@@ -48,6 +48,27 @@ export function channelFor(lead: Lead, pref: WriteSettings['channel'] = 'auto'):
   return natural === pref ? natural : undefined
 }
 
+/**
+ * Why no message was written although the search found leads: the kinds or the way asked for left them all out (the
+ * phone said only «Сообщения не написаны.», 12-31 run 16).
+ */
+export function noneToWrite(settings: WriteSettings, found: number, ru: boolean): string | undefined {
+  const KIND: Record<string, [string, string]> = { business: ['компаниям', 'companies'], person: ['людям', 'people'], group: ['группам', 'groups'] }
+  const WAY: Record<string, [string, string]> = {
+    email: ['по e-mail', 'by e-mail'],
+    post: ['постами', 'as posts'],
+    reply: ['ответами в обсуждениях', 'as replies in threads'],
+    linkedin: ['в LinkedIn', 'on LinkedIn'],
+  }
+  const i = ru ? 0 : 1
+  const kinds = settings.kinds.map((k) => KIND[k]?.[i]).filter(Boolean).join(ru ? ' и ' : ' and ')
+  const asked = [kinds && !ru ? `to ${kinds}` : kinds, WAY[settings.channel]?.[i] ?? ''].filter(Boolean).join(' ')
+  if (!asked) return undefined
+  return ru
+    ? `вы просили писать только ${asked}, а среди найденных (${found}) таких нет. Скажите «напиши всем найденным», чтобы писать остальным.`
+    : `you asked to write only ${asked}, and none of the ${found} found fit. Say "write to all of them" to write to the others.`
+}
+
 /** Which leads get a message, best first. */
 export function leadsToWrite(leads: Lead[], settings: WriteSettings): Lead[] {
   const out = leads
@@ -584,7 +605,9 @@ export class DraftRunner {
           await this.deps.sleep(20_000, signal)
           continue
         }
-        await this.deps.store.putJob({ ...job, status: 'done', written })
+        const found = all.length ? 0 : (await this.deps.leads(job.runId)).length
+        const note = !drafts.length && found ? noneToWrite(job.settings, found, /[а-яё]/i.test(job.card.description ?? '')) : undefined
+        await this.deps.store.putJob({ ...job, status: 'done', written, ...(note ? { note } : {}) })
         return this.deps.store.getJob(this.jobId)
       }
       if (job.status !== 'writing') await this.deps.store.putJob({ ...job, status: 'writing' })

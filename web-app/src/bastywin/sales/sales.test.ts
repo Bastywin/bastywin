@@ -8,7 +8,7 @@ import { splitBastywinCards } from './cardBlocks'
 import { MemoryDraftStore } from './draftStore'
 import { actionPrompt, asAction, asDetails, convoText, mergeCard, ruleAction } from './router'
 import type { DraftJob } from './types'
-import { channelFor, checkDraft, DraftRunner, dropSignOff, writtenToSender, languageOf, leadsToWrite, repeated, SIGNATURE, withSignature, writePrompt } from './writer'
+import { channelFor, checkDraft, DraftRunner, dropSignOff, noneToWrite, writtenToSender, languageOf, leadsToWrite, repeated, SIGNATURE, withSignature, writePrompt } from './writer'
 import { crc32, makeXlsx, toCsv } from './xlsx'
 
 const lead = (over: Partial<Lead>): Lead => ({
@@ -186,6 +186,21 @@ describe('a group gets a post to its members (it7 12-25: the chat\'s drafts repl
     expect(d.problems).toBeUndefined()
   })
 
+  it('says why nothing was written when the kinds asked for left every lead out (12-31 phone run 16)', async () => {
+    const store = new MemoryDraftStore()
+    const job: DraftJob = { id: 'j4', threadId: 't', runId: 'r1', createdAt: 0, status: 'writing', card: { description: 'Маникюрный салон в Перми' }, settings: { channel: 'auto', count: 1, kinds: ['person'] }, signature: '', written: 0 }
+    await store.putJob(job)
+    const group = lead({ key: 'g', kind: 'group', name: 'Подслушано Пермь', url: 'https://t.me/podslushano_perm', contacts: [], people: [] })
+    const llm = async () => ({ title: 'x', body: 'x' })
+    const out = await new DraftRunner({ llm, store, run: async () => ({ id: 'r1', status: 'done' }) as Run, leads: async () => [group], now: () => 5, sleep: async () => undefined }, 'j4').loop(new AbortController().signal)
+    expect(out).toMatchObject({ status: 'done', written: 0 })
+    expect(out?.note).toBe('вы просили писать только людям, а среди найденных (1) таких нет. Скажите «напиши всем найденным», чтобы писать остальным.')
+    expect(noneToWrite({ channel: 'email', count: 0, kinds: ['business'] }, 4, false)).toBe(
+      'you asked to write only to companies by e-mail, and none of the 4 found fit. Say "write to all of them" to write to the others.',
+    )
+    expect(noneToWrite({ channel: 'auto', count: 1, kinds: [] }, 4, true)).toBeUndefined()
+  })
+
   it('a first write cut off twice gets a steadier retry, then one without the group page text (12-30 phone run 13)', async () => {
     const store = new MemoryDraftStore()
     const card = { description: 'Ателье по ремонту одежды в Мотовилихе, Пермь', sender: 'Наталья', company: 'Ателье «Иголка»' }
@@ -276,6 +291,14 @@ describe('the Sales router', () => {
     expect(asDetails({ hours: 'x' }, known).hours).toBe(0)
     expect(d.card.website).toBeUndefined()
     expect(d.write).toMatchObject({ channel: 'auto', count: 10, kinds: ['group'], language: undefined })
+    // a kind of lead or a way to write only when the request names it (12-31 phone run 16: «клиентов» read as people,
+    // every group found left out)
+    const ask = 'Напиши короткое сообщение первому из найденных клиентов.'
+    expect(asDetails({}, known, { count: 1, kinds: ['person'], channel: 'email' }, ask).write).toMatchObject({ count: 1, kinds: [], channel: 'auto' })
+    expect(asDetails({}, known, { kinds: ['group'], channel: 'post' }, 'Напиши пост во все найденные группы').write).toMatchObject({ kinds: ['group'], channel: 'post' })
+    expect(asDetails({}, known, { kinds: ['business'], channel: 'email' }, 'email the top 10 companies').write).toMatchObject({ kinds: ['business'], channel: 'email' })
+    expect(asDetails({}, known, { kinds: ['person'] }, 'Напиши только людям, не группам').write.kinds).toEqual(['person'])
+    expect(asDetails({}, known, { channel: 'post' }, 'Постарайся написать коротко').write.channel).toBe('auto')
     // a language only when the request names it
     expect(asDetails({}, known, { language: 'Russian', language_words: '' }, 'напиши им сообщения').write.language).toBeUndefined()
     expect(asDetails({}, known, { language: 'Spanish', language_words: 'по-испански' }, 'напиши им по-испански').write.language).toBe('Spanish')

@@ -167,8 +167,16 @@ export function asDetails(x: unknown, known: SalesCard, settings?: unknown, requ
   }
   const w = (settings ?? {}) as Record<string, unknown>
   const num = (v: unknown) => (Number.isFinite(Number(v)) ? Math.max(0, Math.round(Number(v))) : 0)
-  const kinds = Array.isArray(w.kinds) ? (w.kinds.filter((k) => k === 'business' || k === 'person' || k === 'group') as LeadKind[]) : []
-  const channel = ['email', 'post', 'reply', 'linkedin'].includes(String(w.channel)) ? (w.channel as WriteSettings['channel']) : 'auto'
+  // which leads and which way only when the request's own words name them (12-31 phone run 16: «Напиши короткое
+  // сообщение первому из найденных клиентов» was read as people only, the 15 groups found were all left out, and the
+  // phone got «Сообщения не написаны.»): «клиенты» are the leads found, whatever kind
+  const kinds = Array.isArray(w.kinds)
+    ? (w.kinds.filter((k: unknown) => (k === 'business' || k === 'person' || k === 'group') && (!request || KIND_WORDS[k].test(request))) as LeadKind[])
+    : []
+  const channel =
+    ['email', 'post', 'reply', 'linkedin'].includes(String(w.channel)) && (!request || CHANNEL_WORDS[w.channel as keyof typeof CHANNEL_WORDS].test(request))
+      ? (w.channel as WriteSettings['channel'])
+      : 'auto'
   return {
     card: mergeCard(known, o as Partial<SalesCard>),
     // a quarter of an hour is a time too ("ищи пятнадцать минут" was rounded to 0, then the default day)
@@ -183,6 +191,19 @@ export function asDetails(x: unknown, known: SalesCard, settings?: unknown, requ
       note: said(w.note) || undefined,
     },
   }
+}
+
+/** The words that name a kind of lead or a way to write in a request to write messages. */
+const KIND_WORDS: Record<LeadKind, RegExp> = {
+  business: /компани|фирм|организаци|предприяти|бизнес|магазин|business|compan|firm|shop|store|agenc/iu,
+  person: /(?<!\p{L})(?:люд|человек|частн\p{L}*\s+лиц|person|people|individual)/iu,
+  group: /групп|сообществ|паблик|(?<!\p{L})(?:чат|канал|форум)|group|communit|channel|forum|(?<!\p{L})chat/iu,
+}
+const CHANNEL_WORDS = {
+  email: /e-?mail|(?<!\p{L})(?:почт|имейл|емейл|мейл|электронн)/iu,
+  post: /(?<!\p{L})(?:пост|посты|поста|постов|постом|публикаци\p{L}*|post|posts)(?!\p{L})/iu,
+  reply: /(?<!\p{L})(?:ответ|ответы|ответом|коммент\p{L}*|reply|replies|comment\p{L}*)(?!\p{L})/iu,
+  linkedin: /linkedin|линкедин/iu,
 }
 
 function languageAsked(w: Record<string, unknown>, request: string): string | undefined {
