@@ -53,6 +53,14 @@ describe('a post in two parts: the tip by the model, who the sender is from thei
     const nails = 'Перед нанесением любого покрытия важно убедиться, что ногти абсолютно чистые и без остатков жира или лака. Это критически важно для того, чтобы покрытие хорошо держалось и не отслаивалось в будущем.'
     expect(checkTip({ title: 'Чистые ногти', body: nails }, sender, group).join(' | ')).toContain('give a practical tip about маникюрный, салон, and say one of these words in it')
     expect(checkTip({ title: 'Как продлить маникюр', body: nails }, sender, group).join(' | ')).not.toContain("not about the sender's trade")
+    // the lead search's own words of the trade count too (12-31 phone run 17: «…подходит для ваших ногтей…», the search's
+    // sellers «дизайнер ногтей»); «услуги» is any trade's word
+    const run17 = 'При выборе покрытия обращайте внимание на состав. Более качественные материалы часто имеют более долгий срок службы. Убедитесь, что вы выбираете продукт, который подходит для ваших ногтей, чтобы избежать проблем с отслоением.'
+    const search = 'Услуги по маникюру и педикюру. педикюр. салон красоты. дизайнер ногтей'
+    expect(checkTip({ title: 'Как выбрать покрытие', body: run17 }, 'маникюрный салон', group).join(' | ')).toContain("not about the sender's trade")
+    expect(checkTip({ title: 'Как выбрать покрытие', body: run17 }, 'маникюрный салон', group, [], search).join(' | ')).not.toContain("not about the sender's trade")
+    const parking = 'Зимой оставляйте машину подальше от крыш: с них падают сосульки и снег. Проверяйте прогноз и выбирайте открытые стоянки, где услуги уборки снега работают каждый день и машину не засыпает за ночь целиком.'
+    expect(checkTip({ title: 'Парковка зимой', body: parking }, 'маникюрный салон', group, [], search).join(' | ')).toContain("not about the sender's trade")
   })
 
   it('the whole post: tip, who, how to reach', () => {

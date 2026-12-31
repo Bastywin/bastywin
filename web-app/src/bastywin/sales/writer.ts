@@ -520,7 +520,9 @@ async function writePost(deps: Pick<WriterDeps, 'llm' | 'now'>, job: DraftJob, p
   // asked in another language than the card's is written whole by the model, as before
   const split = language === languageOf(sender)
   const prompt = split ? tipPrompt(sender, lead, language, earlier, job.settings.note ?? '') : postPrompt(sender, lead, language, earlier)
-  const check = (d: Written) => (split ? checkTip(d, sender, lead, earlier) : checkPost(d, sender, lead, '', earlier))
+  // the trade in the lead search's words too: what it sells and what sellers of it are called
+  const trade = [profile?.offer ?? '', ...(profile?.sellerWords ?? []), ...(profile?.sellerKinds ?? [])].filter((w) => w.trim()).join('. ')
+  const check = (d: Written) => (split ? checkTip(d, sender, lead, earlier, trade) : checkPost(d, sender, lead, '', earlier))
   const first = await firstWrite(deps.llm, prompt, signal, () =>
     // the last try without the group's own page text (12-30 phone run 13: both «Подслушано Пермь» groups broke off
     // mid-answer twice, «could not write: JSON Parse error: Unexpected EOF»; the next group was written)

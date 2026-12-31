@@ -77,7 +77,9 @@ function tradeTerms(sender: string): string[] {
 // "небол, клини, компа, челов" (it8 12-25)
 const TRADE_STOP = new Set(['котор', 'чтобы', 'хочу', 'нужно', 'очень', 'всего', 'можно', 'через', 'местн', 'групп', 'клиен', 'наход', 'which', 'would', 'their', 'there', 'about', 'local', 'group', 'clien', 'find', 'with', 'from', 'that', 'this', 'для', 'мене', 'меня', 'небол', 'больш', 'компа', 'челов', 'фирма', 'фирмы', 'коман', 'работ', 'своих', 'своей', 'свою', 'наша', 'нашей', 'заказ', 'small', 'compa', 'peopl', 'three', 'busin', 'team',
   // where, not what (12-30 phone run 15: «маникюрный салон, Пермь, район Мотовилиха» gave «район» as a trade word)
-  'район', 'город', 'улица', 'улице', 'микро', 'облас', 'посел', 'distr', 'area', 'city', 'town'])
+  'район', 'город', 'улица', 'улице', 'микро', 'облас', 'посел', 'distr', 'area', 'city', 'town',
+  // any trade's word («Услуги по маникюру», a lead search's offer)
+  'услуг', 'servi'])
 
 const GREETING_TITLE = /^(?:добро пожаловать|привет|здравствуйте|всем привет|welcome|hello|hi\b|greetings)/i
 // a sender who writes as a team ("у нас небольшая компания", "we")
@@ -266,7 +268,12 @@ const SELF_RU = /(?<![\p{L}])(?:я|мы|меня|мне|нас|нам|наш\p{L
 const SELF_EN = /\b(?:I|I'm|I've|I'll|[Ww]e|[Ww]e're|[Ww]e've|[Oo]ur|[Oo]urs|[Mm]y)\b/
 
 /** What is wrong with a tip (tipPrompt's body), in words the model can act on. */
-export function checkTip(d: { title: string; body: string }, sender: string, group: Lead, earlier: string[] = []): string[] {
+/**
+ * `tradeAlso`: more words of the trade, the lead search's own (what it sells, its kind of seller). 12-31 phone run 17:
+ * a tip on choosing a nail coating «…подходит для ваших ногтей…» for «маникюрный салон» was flagged "not about the
+ * trade" for saying neither word; the search had «дизайнер ногтей» among its sellers' words.
+ */
+export function checkTip(d: { title: string; body: string }, sender: string, group: Lead, earlier: string[] = [], tradeAlso = ''): string[] {
   const problems: string[] = []
   const words = d.body.split(/\s+/).filter(Boolean).length
   if (words < 25) problems.push(`too short (${words} words): 35-70 words`)
@@ -279,7 +286,7 @@ export function checkTip(d: { title: string; body: string }, sender: string, gro
   if (self) problems.push(`it speaks of the sender («${self[0]}»): the tip is for the members only; the app adds who the sender is`)
   const names = inventedNames(`${d.title}\n${d.body}`, `${sender}\n${group.name}\n${group.location ?? ''}`)
   if (names.length) problems.push(`invents names (${names.join(', ')}): leave every name out`)
-  const trade = tradeWords(sender)
+  const trade = [...new Set([...tradeWords(sender), ...tradeWords(tradeAlso)])]
   const opening = postOpening(d.body)
   const openStems = new Set((`${d.title}\n${d.body}`.match(/[\p{L}-]{4,}/gu) ?? []).map(tradeStem))
   if (trade.length && !trade.some((w) => openStems.has(w))) problems.push(`the tip is not about the sender's trade: give a practical tip about ${tradeTerms(sender).slice(0, 4).join(', ')}, and say one of these words in it`)
