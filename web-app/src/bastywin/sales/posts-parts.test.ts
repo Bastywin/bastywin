@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Lead } from '../agents/leads/types'
-import { aboutSender, assemblePost, checkTip, tipPrompt } from './posts'
+import { aboutSender, assemblePost, checkTip, tipPrompt, twicePhrase } from './posts'
 import { senderText } from './taskMessages'
 
 const group = { kind: 'group', name: 'Мамы Ростова На Дону', url: 'https://t.me/rostovnadonu_mama', location: 'Ростов-на-Дону', what: 'чат мам' } as unknown as Lead
@@ -44,6 +44,15 @@ describe('a post in two parts: the tip by the model, who the sender is from thei
     const self = 'Я занимаюсь с детьми через игры. ' + good
     expect(checkTip({ title: 'Совет', body: self }, sender, group).join(' | ')).toContain('it speaks of the sender')
     expect(checkTip({ title: 'Английский за ужином', body: good }, sender, group, [`${good}\n\nМеня зовут Ольга.`]).join(' | ')).toContain('gives the tip the post for another group gave')
+  })
+
+  it('a phrase said in two sentences is sent back (12-31 phone run 23: «обращайте внимание» twice)', () => {
+    const run23 = 'При выборе покрытия для ногтей обращайте внимание на состав. Обращайте внимание на то, что материал имеет качественную базу, это поможет избежать отслоений и сохранить красоту маникюра дольше. Идеально выбирать услуги в салонах, где используют проверенные материалы.'
+    expect(twicePhrase(run23)).toBe('обращайте внимание')
+    expect(checkTip({ title: 'Как выбрать покрытие', body: run23 }, 'маникюрный салон, Пермь, район Мотовилиха', group).join(' | ')).toContain('says «обращайте внимание» in two sentences')
+    // once in a sentence, or twice in one sentence, is no repeat
+    expect(twicePhrase('Обращайте внимание на состав. Хороший мастер покажет флакон.')).toBeUndefined()
+    expect(twicePhrase('Проверенные материалы держатся дольше, а проверенные материалы не вредят ногтям.')).toBeUndefined()
   })
 
   it('the trade said in the sender\'s own words, and found in the title too (12-30 phone run 15: «маник, салон»)', () => {

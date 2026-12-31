@@ -282,6 +282,8 @@ export function checkTip(d: { title: string; body: string }, sender: string, gro
   if (/!/.test(d.body + d.title)) problems.push('has exclamation marks')
   const again = repeated(d.body)
   if (again) problems.push(`says the same thing twice («${again.slice(0, 80)}»): say it once`)
+  const twice = !again && twicePhrase(d.body)
+  if (twice) problems.push(`says «${twice}» in two sentences: say it once, the second sentence in other words`)
   const self = SELF_RU.exec(d.body) ?? SELF_EN.exec(d.body)
   if (self) problems.push(`it speaks of the sender («${self[0]}»): the tip is for the members only; the app adds who the sender is`)
   const names = inventedNames(`${d.title}\n${d.body}`, `${sender}\n${group.name}\n${group.location ?? ''}`)
@@ -446,6 +448,26 @@ export function offerTwice(body: string, offer: string): string | undefined {
       return stems.filter((x) => words.includes(x)).length >= need
     })
   return naming.length >= 2 ? naming[1] : undefined
+}
+
+/**
+ * Two long words said together in two sentences: a post that reads padded. 12-31 phone run 23, the «ПОДСЛУШАНО ПЕРМЬ»
+ * tip: «При выборе покрытия для ногтей обращайте внимание на состав. Обращайте внимание на то, что материал…».
+ */
+export function twicePhrase(body: string): string | undefined {
+  const sentences = body.split(/(?<=[.!?…])\s+|\n+/).filter((x) => x.trim())
+  const first = new Map<string, number>()
+  for (let i = 0; i < sentences.length; i++) {
+    const w = sentences[i].toLowerCase().replace(/ё/g, 'е').match(/\p{L}+/gu) ?? []
+    for (let k = 0; k + 1 < w.length; k++) {
+      if (w[k].length < 5 || w[k + 1].length < 5) continue
+      const key = `${w[k].slice(0, 6)} ${w[k + 1].slice(0, 6)}`
+      const at = first.get(key)
+      if (at === undefined) first.set(key, i)
+      else if (at !== i) return `${w[k]} ${w[k + 1]}`
+    }
+  }
+  return undefined
 }
 
 export function repeated(body: string): string | undefined {
