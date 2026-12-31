@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { newRun, withPersonStatus } from './pipeline'
+import { newRun, plainUrl, withPersonStatus } from './pipeline'
 import { authority, firmWords, foreignGroup, groupKey, groupName, profilePage, otherCountry, resumePage, groupShown, homePage, jobAd, notFound, opensPage, plausibleName, sameOwnName, sameWords, sectionOfSite } from './pipeline'
 
 describe('a name that says the model found none (it7 12-25: a lead "N/A" from nhs.uk\'s common cold page)', () => {
@@ -196,5 +196,15 @@ describe('one firm by its own name and kind (it15 12-30 ru-bakery-messages: «А
     expect(sameOwnName('Стоматология «Улыбка»', 'Детский клуб «Улыбка»')).toBe(false)
     expect(sameOwnName('Свадебное агентство «Март»', 'МАРТ свадебное агентство + студия декора')).toBe(false)
     expect(sameOwnName('Кафе «Ок»', 'Салон «Ок»')).toBe(false)
+  })
+})
+
+describe('a link as the model wrote it (12-31 phone run 18: «https://www.tutu.ru/poezda/Moskva/Kazan/ (implied)» shown as the link)', () => {
+  it('keeps the address alone', () => {
+    expect(plainUrl('https://www.tutu.ru/poezda/Moskva/Kazan/ (implied)')).toBe('https://www.tutu.ru/poezda/Moskva/Kazan/')
+    expect(plainUrl(' https://a.example/x?b=1&amp;c=2. ')).toBe('https://a.example/x?b=1&c=2')
+    expect(plainUrl('example.com/a)')).toBe('example.com/a')
+    expect(plainUrl('https://en.wikipedia.org/wiki/Foo_(bar)')).toBe('https://en.wikipedia.org/wiki/Foo_(bar)')
+    expect(plainUrl('')).toBe('')
   })
 })

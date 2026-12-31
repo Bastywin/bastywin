@@ -530,7 +530,11 @@ export function urlKey(url: string): string {
 
 /** A URL as written in HTML ("?a=1&amp;b=2") made plain ("?a=1&b=2"). */
 export function plainUrl(url: string): string {
-  return url.trim().replace(/&amp;/gi, '&')
+  // the address alone: a model's word after it is no part of it (12-31 phone run 18: «https://www.tutu.ru/poezda/Moskva/
+  // Kazan/ (implied)» was read and shown as the link); a sentence's comma or full stop after it neither
+  const token = (url.trim().split(/\s+/)[0] ?? '').replace(/&amp;/gi, '&').replace(/[,.;:]+$/, '')
+  // a closing bracket of the text around it, not of the address ("(see example.com/a)"; wiki's "/Foo_(bar)" stays)
+  return token.endsWith(')') && !token.includes('(') ? token.slice(0, -1) : token
 }
 
 /**

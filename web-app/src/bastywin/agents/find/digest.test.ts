@@ -240,6 +240,27 @@ describe("a trip's ways on the asked days with no fare (it6 12-24: exa.ai's Dubr
     expect(text).toContain('1. 096Н — https://www.tutu.ru/')
     expect(text).not.toContain('N/A')
   })
+  it('one train at one price is listed once; a way from a Moscow station is not said to go there (12-31 phone run 18)', () => {
+    const train = {
+      must: ['поездом', '1 января'],
+      checks: { trip: { from: ['Москвы'], to: ['Казань'] }, dates: { from: '01-01', to: '01-01', text: '1 января' } },
+    } as unknown as Profile
+    const text = offerDigest(
+      train,
+      [
+        lead('raspisanija.ru: 130Х Москва — Казань · РЖД/ФПК Казанский вокзал Казань-Пасс. 00:20–13:27', '1 683 ₽', 80, 'https://raspisanija.ru/train/130h-moskva-kazan/', { meets: ['поездом', '1 января'] }),
+        lead('130Х', '1 683 ₽', 75, 'https://raspisanija.ru/train/moskva/kazan/', { meets: ['поездом', '1 января'] }),
+        lead('raspisanija.ru: 112М Москва — Круглое Поле · Казань-2 16:15–04:52', '1 683 ₽', 80, 'https://raspisanija.ru/train/112m-moskva-krugloe-pole/', { meets: ['поездом', '1 января'] }),
+        lead('Москва — Казань фирменный «Премиум»', '', 80, 'https://rasp.yandex.ru/train/moscow--kazan', { facts: [], what: '20:40 отправление, 08:00 прибытие, 11 ч 20 мин в пути', location: 'Казанский вокзал', meets: ['поездом', '1 января'] }),
+      ],
+      { ru: true, good: 60, queries: 1, pages: 9 }
+    )
+    expect(text).toContain('Подходят по всем условиям (поездом, 1 января): 2.')
+    expect(text.match(/130Х/g)?.length).toBe(1)
+    expect(text).toContain('112М')
+    expect(text).toContain('1. Москва — Казань фирменный «Премиум» · 20:40')
+    expect(text).not.toContain('→ Казанский вокзал')
+  })
   it('a non-trip purchase has no such part', () => {
     const text = offerDigest(p, [lead('kiwi.com fare', '', 50, 'https://kiwi.example/', { facts: [] })], { ru: false, good: 60, queries: 3, pages: 9 })
     expect(text).not.toContain('Ways to make')

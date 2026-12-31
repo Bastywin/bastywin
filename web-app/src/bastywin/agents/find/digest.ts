@@ -1,4 +1,5 @@
 import type { Lead, Profile } from '../leads/types'
+import { stationCities } from '../../browse/stations'
 import { namesPlace } from './place'
 import { isDateCond, priceOf } from './prompts'
 import { GROUND_FACT, clockClash, durationsIn, moneyTotal, namesTripEnd, namesTripPlace, routeInUrl, unechoed } from './conditions'
@@ -217,10 +218,21 @@ const offerWords = (s: string) =>
       .filter((w) => w.length > 1)
   )
 
-/** The same offer: the same price, and the shorter name's words (three at least) nearly all in the other. */
+/** A train's or a flight's number in a name («130Х», «SU 1282» as «SU1282»). */
+export function transportCode(name: string): string | undefined {
+  return name.match(/(?<![\p{L}\p{N}])(?:\d{2,4}\p{Lu}|[A-Z]{2}\s?\d{2,4})(?![\p{L}\p{N}])/u)?.[0].replace(/\s+/g, '')
+}
+
+/**
+ * The same offer: the same price, and the shorter name's words (three at least) nearly all in the other, or the same
+ * train's or flight's number (12-31 phone run 18: «raspisanija.ru: 130Х Москва — Казань …» and «130Х», the route
+ * page's summary line, both 1 683 ₽, both listed as fitting).
+ */
 export function sameOffer(a: Lead, b: Lead): boolean {
   const pa = priceOf(a.facts)?.price
   if (pa === undefined || pa !== priceOf(b.facts)?.price) return false
+  const code = transportCode(a.name)
+  if (code && code === transportCode(b.name)) return true
   const [x, y] = [offerWords(a.name), offerWords(b.name)]
   const [s, l] = x.size <= y.size ? [x, y] : [y, x]
   return s.size >= 3 && [...s].filter((w) => l.has(w)).length >= s.size * 0.8
@@ -327,7 +339,7 @@ export function offerDigest(
     .sort((a, b) => apart(a) - apart(b) || doubt(a) - doubt(b) || Number(listed.has(a)) - Number(listed.has(b)) || worth(a) - worth(b) || b.fit - a.fit)
   // "meets every condition" is said only of what the page confirms (it7 12-25: listings "not confirmed: adult bike" were
   // listed under it); the rest that look good follow apart
-  const fits = good.filter((l) => !l.unknown?.length)
+  const fits = good.filter((l) => !l.unknown?.length).filter((l, i, all) => !all.slice(0, i).some((m) => sameOffer(m, l)))
   // one offer read twice, from its card and from a category page, is listed once, where it meets everything (it11 12-25:
   // MIRAGE MR-W662 at 4 125 ₽ in both lists)
   const probable = good.filter((l) => l.unknown?.length && !fits.some((f) => sameOffer(f, l)))
@@ -449,7 +461,8 @@ export function offerDigest(
     // for a flight to Miami)
     const loc = l.location?.trim() ?? ''
     // (12-30 phone run 11: «024М скорый → Москва Казанский вокзал», the trip from «Москвы») a start in any case form
-    const start = Boolean(loc && p.checks?.trip?.from.some((f) => namesPlace(f, loc) || namesTripPlace(f, loc)))
+    // (12-31 phone run 18: «Москва — Казань фирменный «Премиум» → Казанский вокзал») a Moscow station by its city
+    const start = Boolean(loc && p.checks?.trip?.from.some((f) => namesPlace(f, loc) || namesTripPlace(f, loc) || namesTripPlace(f, stationCities(loc))))
     const where = loc && !start && !l.name.toLowerCase().includes(loc.toLowerCase()) ? ` → ${loc}` : ''
     // (12-31 phone run 16: «128М · N/A») a model's "not known" is no words of the page
     const words = l.what ? ownWords(l.what, l.name) || l.what.slice(0, 120) : ''
@@ -457,10 +470,9 @@ export function offerDigest(
   }
   // a way already listed with its fare above (12-31 phone run 16: 128М at 1 962 ₽ from tutu's dated page, then again
   // «128М · N/A» from its page without a date under «цены на странице нет»), by its train's or flight's number
-  const codeOf = (name: string) => name.match(/(?<![\p{L}\p{N}])(?:\d{2,4}\p{Lu}|[A-Z]{2}\s?\d{2,4})(?![\p{L}\p{N}])/u)?.[0].replace(/\s+/g, '')
   const priced = [...fits, ...probable].map((l) => ` ${l.name.replace(/\s+/g, ' ')} `)
   const listedAbove = (l: Lead) => {
-    const c = codeOf(l.name)
+    const c = transportCode(l.name)
     return Boolean(c) && priced.some((n) => new RegExp(`(?<![\\p{L}\\p{N}])${c}(?![\\p{L}\\p{N}])`, 'u').test(n.replace(/([A-Z]{2})\s(\d)/g, '$1$2')))
   }
   const waysLeft = ways.filter((l) => !listedAbove(l))
