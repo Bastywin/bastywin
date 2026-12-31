@@ -3,7 +3,7 @@ import { FixtureEngine, fixtureClock } from './__tests__/fixtureEngine'
 import { Trace, stepLine } from './trace'
 import type { BrowseDeps } from './engine'
 import type { SnapField } from './types'
-import { clickDay, dateForms, dateInRow, datedRouteUrl, departuresExtract, formRows, readTaskPage, routeFields, routeWords, stationCities, type RawRow, ownLinks } from './taskPage'
+import { carClassOf, clickDay, dateForms, dateInRow, datedRouteUrl, departuresExtract, formRows, readTaskPage, routeFields, routeWords, stationCities, type RawRow, ownLinks } from './taskPage'
 import { taskBrowse } from './taskBrowse'
 // @ts-expect-error jsdom ships no types here; only tests use it
 import { JSDOM } from 'jsdom'
@@ -196,6 +196,26 @@ describe('a page a task found, read in a site window', () => {
     )
     expect(through.departures).toHaveLength(1)
     expect(through.departures[0].route).toMatch(/^056М Москва — Екатеринбург · .* → Казань-Пасс$/)
+    // a fare table's classes are no part of the name; the class the price is for is said (12-31 phone run 26, onetwotrip.com)
+    const fares = formRows(
+      [{ ...row('1 янв 19:16 12 ч 34 мин 2 янв 07:50 Москва, Казанский вкз. Казань Пасс Сидячий 4 места от 1 925 ₽ Плацкарт 2 места от 3 471 ₽ СВ 7 мест от 16 021 ₽'), price: '1 925 ₽' }],
+      [],
+      { ...ask, date: '2027-01-01' },
+      '',
+      'onetwotrip.com',
+      'https://www.onetwotrip.com/ru/poezda/moskva_kazan/'
+    )
+    expect(fares.departures.map((d) => [d.route, d.price])).toEqual([['Москва, Казанский вкз. Казань Пасс, сидячий', 1925]])
+  })
+
+  it('a fare table: its classes leave the name, the price says its class', () => {
+    const text = 'Москва, Казанский вкз. Казань Пасс Плацкарт 150 мест от 2 210 ₽ Купе 131 место от 7 262 ₽ СВ 28 мест от 14 078 ₽'
+    expect(routeWords(text)).toBe('Москва, Казанский вкз. Казань Пасс')
+    expect(carClassOf(text, '2 210 ₽')).toBe('плацкарт')
+    expect(carClassOf(text, '7 262 ₽')).toBe('купе')
+    expect(carClassOf(text, '')).toBe('')
+    expect(carClassOf('Москва — Казань 1 763 ₽', '1 763 ₽')).toBe('')
+    expect(routeWords('Москва, Казанский вкз. Казань Пасс Купе 43 места от 12 025 ₽ СВ 9 мест от 24 200 ₽ Люкс 4 места от 69 506 ₽')).toBe('Москва, Казанский вкз. Казань Пасс')
   })
 
   it('a human check is never got around: the site is skipped as blocked, not read another way', async () => {
@@ -377,6 +397,10 @@ describe('a row name without buttons, fare leftovers or cut words (12-25, it8 ru
     expect(routeWords('Москва — Казань с пересадкой 07:05')).toBe('Москва — Казань с пересадкой')
     // tutu.ru's row (12-30 phone run 15: read out as «130Х 130Х 7,9 7 м в пути Казанский вокзал Казань Пасс 7 м в пути , пт Казанский»)
     expect(routeWords('130Х 130Х 7,9 00:20 13 ч 7 м в пути 13:27 Казанский вокзал Казань Пасс 00:20 13 ч 7 м в пути 13:27 1 янв, пт Казанский вокзал Москва 1 янв, пт')).toBe('130Х Казанский вокзал Казань Пасс')
+    // its «leaves in 6 h 9 min» (12-31 phone run 25: named «130Х Казанский вокзал Через Казань Пасс»)
+    expect(routeWords('130Х 130Х 7,9 00:20 13 ч 7 м в пути 13:27 Казанский вокзал Через 6 ч 9 м Казань Пасс 00:20 13 ч 7 м в пути 13:27 1 янв, пт Казанский вокзал Москва Через 6 ч 9 м 1 янв, пт Казань Пасс Казань Маршрут 11')).toBe('130Х Казанский вокзал Казань Пасс')
+    expect(routeWords('Москва — Уфа через Казань 07:05')).toBe('Москва — Уфа через Казань')
+    expect(routeWords('ICE 512 Berlin → Hamburg departs in 2 h 5 min 07:05')).toBe('ICE 512 Berlin → Hamburg')
     expect(routeWords('Санкт-Петербург — Казань-2 23:10')).toBe('Санкт-Петербург — Казань-2')
     expect(routeWords('056М Москва — Казань 13:15')).toBe('056М Москва — Казань')
   })

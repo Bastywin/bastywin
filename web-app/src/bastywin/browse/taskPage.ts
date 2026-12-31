@@ -319,14 +319,31 @@ const FARE_TAIL = /(?:\s+(?:эконом\p{L}*|бизнес\p{L}*|комфорт
 const SPLIT_LETTER = /(?<!\p{L})([бгджзйлмнпрстфхцчшщэюБГДЖЗЙЛМНПРСТФХЦЧШЩЭЮ])\s+(\p{Ll}{2,})/gu
 const cutWords = (t: string, n: number) => (t.length <= n ? t : t.slice(0, t.slice(0, n + 1).lastIndexOf(' ') > n / 2 ? t.slice(0, n + 1).lastIndexOf(' ') : n))
 
+// a fare table's car classes with their seats left (12-31 phone run 26, onetwotrip.com: «Москва, Казанский вкз. Казань
+// Пасс Сидячий 4 места от 1 925 ₽ Плацкарт 2 места от 3 471 ₽ СВ 7 мест от 16 021 ₽» named «… Сидячий 4 места от Плацкарт 2»)
+const CAR_CLASS = String.raw`(?<!\p{L})(сидяч\p{L}*|плацкарт\p{L}*|купе|св|люкс|общ\p{L}*|seated|sleeper|couchette|standard|first|second)\s+\d+\s+(?:мест\p{L}*|seats?|places?)(?:\s+(?:от|from))?(?!\p{L})`
+
+/** The car class the row's price is written after in its fare table («Сидячий 4 места от 1 925 ₽»), lower case; else ''. */
+export function carClassOf(text: string, price: string): string {
+  const at = price ? text.indexOf(price) : -1
+  if (at < 0) return ''
+  for (const m of text.matchAll(new RegExp(CAR_CLASS, 'giu')))
+    if (m.index + m[0].length <= at && at - (m.index + m[0].length) <= 2) return m[1].toLowerCase()
+  return ''
+}
+
 export function routeWords(text: string): string {
   const t = text
+    .replace(new RegExp(CAR_CLASS, 'giu'), ' ')
     .replace(SPLIT_LETTER, (m, a: string, b: string) => (/^[сС]$/.test(a) ? m : a + b))
     .replace(ROW_TIME, ' ')
     .replace(ROW_PRICE, ' ')
     .replace(ROW_BUTTONS, ' ')
     .replace(/\d{4}-\d{2}-\d{2}|(?<![\d:])\d{1,2}[./]\d{1,2}(?:[./]\d{2,4})?/g, ' ')
     .replace(new RegExp(String.raw`(?<!\p{L})(?:(?:mon|tue|wed|thu|fri|sat|sun|пн|вт|ср|чт|пт|сб|вс)\p{L}*\.?,?\s+)?(?:\d{1,2}\s+${MON}|${MON}\s+\d{1,2})(?!\d)(?:,?\s+\d{4})?`, 'giu'), ' ')
+    // how soon it leaves, with its word (12-31 phone run 25, tutu.ru: «Казанский вокзал Через 6 ч 9 м Казань Пасс»
+    // named the train «130Х Казанский вокзал Через Казань Пасс» once the hours went)
+    .replace(/(?<!\p{L})(?:через|(?:departs\s+|leaves\s+)?in)\s+(?:\d+\s*(?:д|дн\p{L}*|ч|час\p{L}*|м|мин\p{L}*|d|days?|h|hr|hrs|hours?|m|min|mins|minutes?)(?!\p{L})\.?\s*)+/giu, ' ')
     .replace(/(?<![\p{L}\d])\d+\s*(?:h|hr|hrs|m|min|ч|час\p{L}*|мин)(?!\p{L})\.?/giu, ' ')
     // tutu.ru's «7 м» (minutes): lower case after a space only, never a train's letter («056М»)
     .replace(/(?<![\p{L}\d])\d+\s+м(?!\p{L})\.?/gu, ' ')
@@ -352,6 +369,9 @@ function withEnd(route: string, fromEnd: string, toNames: string[]): string {
   const end = /^[\p{L}\d.-]+(?:[\s-]+(?:Пасс\p{L}*\.?|Пассажирск\p{L}*|\d))?/u.exec(fromEnd)?.[0]?.replace(/[.,]+$/, '')
   return end ? `${route} → ${end}` : route
 }
+
+/** A train's name with the car class its price is for («…, сидячий»: a seat for the night is no berth). */
+const withClass = (route: string, cls: string) => (cls && !new RegExp(`(?<!\\p{L})${cls}(?!\\p{L})`, 'iu').test(route) ? `${route}, ${cls}` : route)
 
 /**
  * A row's words said once: a word twice in a row once («130Х 130Х»), and the row cut where it starts over (tutu.ru
@@ -407,7 +427,7 @@ export function formRows(rows: RawRow[], before: RawRow[], ask: RouteAsk, header
       continue
     }
     const p = r.price ? parsePrice(r.price, '') : undefined
-    out.push({ site, url: r.link || pageUrl, date, dep: r.times[0], arr: r.times[1], price: p?.value, currency: p?.currency || undefined, priceText: r.price || undefined, text: r.text, route: withEnd(routeWords(r.text), placed.slice(t), toNames) })
+    out.push({ site, url: r.link || pageUrl, date, dep: r.times[0], arr: r.times[1], price: p?.value, currency: p?.currency || undefined, priceText: r.price || undefined, text: r.text, route: withClass(withEnd(routeWords(r.text), placed.slice(t), toNames), carClassOf(r.text, r.price)) })
   }
   return { departures: out, fresh: fresh.length, otherPlace, otherDate, placeSample }
 }
