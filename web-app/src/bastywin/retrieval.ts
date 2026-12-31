@@ -196,7 +196,7 @@ export async function packContext(
   // ещё не останавливается?» lost its sense with no block at all)
   if (!reference.length && !examples.length) {
     if (!judge || !hits.some((h) => !isWritingExample(h.text))) return undefined
-    out.push(OWN_KNOWLEDGE, DANGER_NOW, /[А-Яа-яЁё]/.test(question) ? ANSWER_LENGTH.ru : ANSWER_LENGTH.en, answerLanguageLine(question))
+    out.push(OWN_KNOWLEDGE, ...dangerLines(`${lookFor}\n${question}`), /[А-Яа-яЁё]/.test(question) ? ANSWER_LENGTH.ru : ANSWER_LENGTH.en, answerLanguageLine(question))
     if (continues) out.push('', continuesLine(continues, full))
     return out.join('\n')
   }
@@ -220,7 +220,7 @@ export async function packContext(
         // 12-23 offline test: "the library does not cover it" followed by vague advice helped nobody; a passage that
         // does not fit the situation (an indoor blackout tip for a night outdoors) misled the answer
         'Use a passage only where it fits the person\'s situation. Where none fits, answer from your own knowledge, concretely and correctly, without saying what the library lacks. When something can hurt someone (health, fire, gas, money, the law), name the specific danger and the rule that avoids it. If you used passages, end the answer with one short line "Sources:" listing their titles, each once; do not name sources anywhere else in the answer: nothing in brackets after sentences or list items.',
-        DANGER_NOW,
+        ...dangerLines(`${lookFor}\n${question}`),
         // 12-30 real-app phone test: «Кипячение.» with no time, though the passage gives it
         "Keep each step's numbers from the passages (how long, how much, how hot, how far): a step without its number is no instruction.",
       ]
@@ -261,6 +261,19 @@ const OWN_KNOWLEDGE =
 // ситуацию», and its follow-up only «продолжайте давить» — no raising the hand, no more cloth on top, no tourniquet
 const DANGER_NOW =
   'When the person is hurt or in danger right now, give the steps in the order to do them, each with the concrete how (where and how hard to press and for how long, what to raise, cool or cover, what not to do), then the sign that means calling emergency help (112 in Europe and Russia, 911 in North America); leave out advice that does not help at this moment.'
+
+// a body hurt or ill right now: a wound, a burn, a bite, poisoning, breathing, cold injury, pain
+const HURT =
+  /(?:кров|порез|поранил|(?<![\p{L}])ран(?:а|у|ы|е|ой|ен\p{L}*)(?![\p{L}])|ожог|обж[её]г|ошпар|перелом|слома|вывих|растяж|ушиб|укус|укуси|ужал|отрав|задыха|подавил|не\s+дыш|сознани|обморок|судорог|приступ|инсульт|инфаркт|переохлажд|обмороз|отмороз|дрож|тошн|рвот|(?<![\p{L}])бол(?:ь|ит|ьно|и)(?![\p{L}])|травм|током|аллерги|отёк|отек|температур|bleed|blood|(?<![\p{L}])cut(?![\p{L}])|wound|(?<![\p{L}])burn(?:ed|t|s)?(?![\p{L}])|scald|broke|broken|fractur|sprain|bitten|(?<![\p{L}])bite(?![\p{L}])|sting|stung|poison|chok|breath|unconscious|passed\s+out|faint|seizure|stroke|heart\s+attack|hypotherm|frostbit|shiver|vomit|(?<![\p{L}])pain|hurt|injur|allerg|swell|swollen|fever|dizzy)/iu
+
+/**
+ * The urgent-steps line, for a question on a body hurt or ill right now. 12-31 probe on Gemma, «How do I stay warm at
+ * night in the forest if I have no tent?» with no passage fitting: fire in 8 answers of 16 with the line, 13 of 16
+ * without it («leave out advice that does not help at this moment»); 12-30 phone run 14 said no fire at all.
+ */
+export function dangerLines(question: string): string[] {
+  return HURT.test(question) ? [DANGER_NOW] : []
+}
 
 /**
  * A library passage as the model reads it: "Source: <title>" on its own line, then the text. Packs store a

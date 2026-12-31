@@ -13,7 +13,7 @@ vi.mock('./online', () => ({ webSearchActive: () => false }))
 vi.mock('./store', () => ({ specialistById: () => undefined, useBastywin: { getState: () => ({ installed: state.installed }) } }))
 vi.mock('./chat', () => ({ ANSWER_LENGTH: { en: 'short', ru: 'кратко' }, MORE_DETAIL: { en: 'm', ru: 'м' } }))
 
-import { fitPrompt, fits, homeForOutdoors, isFollowUp, isWritingExample, passageBlock, searchText, sharpest, specialistContext } from './retrieval'
+import { dangerLines, fitPrompt, fits, homeForOutdoors, isFollowUp, isWritingExample, passageBlock, searchText, sharpest, specialistContext } from './retrieval'
 
 describe('fewer, sharper library passages', () => {
   it('keeps the best passage and close runners-up, at most three', () => {
@@ -144,6 +144,15 @@ describe('passages that do not fit the situation are left out before the answer'
     // a failed check keeps them all
     const kept = (await specialistContext('t3', 'Я порезал руку ножом', async () => { throw new Error('engine down') })) ?? ''
     expect(kept).toContain('Hand-to-hand')
+  })
+})
+
+describe('the urgent-steps line only for a body hurt or ill right now (12-31: it cut fire from «stay warm in the forest»)', () => {
+  it('goes with wounds, burns, bites, poisoning and cold injury; not with staying warm, water or fire-making', () => {
+    for (const q of ['Я порезал руку ножом, кровь идёт сильно', 'Мой ребёнок обжёг руку кипятком', 'I think I have hypothermia, I am shivering and confused', 'My friend was bitten by a snake', 'А если через десять минут она всё ещё течёт?\nЯ порезал руку, кровь идёт', 'Болит живот и рвота после грибов'])
+      expect(dangerLines(q)).toHaveLength(1)
+    for (const q of ['How do I stay warm at night in the forest if I have no tent?', 'Как согреться ночью в лесу, если нет палатки?', 'Как сделать воду из реки безопасной для питья?', 'Как развести огонь без спичек?', 'How much water should I store per person?', 'Как рано темнеет зимой?'])
+      expect(dangerLines(q)).toEqual([])
   })
 })
 
