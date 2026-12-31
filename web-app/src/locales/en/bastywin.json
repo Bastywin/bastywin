@@ -723,6 +723,23 @@
     },
     "handled_one": "{{count}} message handled",
     "handled_other": "{{count}} messages handled",
-    "privacy": "Bastywin never sees the account's key: you sign in on {{app}}'s own page, and Bastywin only reads your chat with this account on this computer. Voice messages are heard by the speech model on this computer. Nothing goes through our servers."
+    "privacy": "Bastywin never sees the account's key: you sign in on {{app}}'s own page, and Bastywin only reads your chat with this account on this computer. Voice messages are heard by the speech model on this computer. Nothing goes through our servers.",
+    "pair": {
+      "start": "Connect my phone with a QR code",
+      "startHint": "Instead of typing your address: scan a code with Forta on your phone.",
+      "needAccount": "First sign in the computer’s account (step 2), then the QR code can be shown.",
+      "scan": "On your phone, in Forta Chat: scan this code and confirm. The chat with this computer opens and phone control is on.",
+      "noKeys": "Bastywin gets no access to your account or its keys: your phone only sends this one-time code in your chat with this computer.",
+      "left": "Valid for {{time}}",
+      "renew": "New code",
+      "cancel": "Cancel",
+      "qrLabel": "QR code to connect your phone",
+      "ask": "{{name}} ({{address}}) wants to control this computer from the phone.",
+      "someone": "Someone",
+      "replaces": "This replaces {{address}}: its messages will no longer be answered.",
+      "allow": "Allow",
+      "refuse": "Refuse",
+      "disconnect": "Disconnect the phone"
+    }
   }
 }

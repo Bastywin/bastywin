@@ -40,7 +40,8 @@ import {
   type PageStatus,
   type PollResult,
 } from './bastyonScripts'
-import { FORTA_URL, fortaPollScript, fortaSendScript, fortaTypingScript } from './fortaScripts'
+import { FORTA_URL, fortaLeaveScript, fortaPairScript, fortaPollScript, fortaSendScript, fortaTypingScript } from './fortaScripts'
+import { PAIR_MS, PAIR_TRIES, addressOfMatrixId, checkPair, newPairCode, pairCodeIn, pairLink, pairReply, sameCode, type PairCode, type PairRefusal } from './pairing'
 import { PHONE_DRAFTS, draftText, durationOf, isRu, jobsAbout, leftText, minutesLeft, readCommand, say, shortText, skippedText, stopChoice, type RemoteCommand } from './commands'
 
 const KEY = 'bw-remote'
@@ -59,7 +60,8 @@ type RemoteRun = { runId: string; text: string; ru: boolean; kind?: 'search' | '
 /** threadId: the conversation in the app; route: who answered the previous message (a short follow-up stays there). */
 /** The messenger the computer's account is signed in to: Forta Chat (preferred) or Bastyon web; same network. */
 export type RemoteService = 'forta' | 'bastyon'
-type Saved = { enabled: boolean; owner: string; since: number; runs: RemoteRun[]; threadId?: string; route?: Route; service: RemoteService }
+/** pairedCode: the QR code the person's phone was connected with (pairing.ts); the same text again is answered "ok". */
+type Saved = { enabled: boolean; owner: string; since: number; runs: RemoteRun[]; threadId?: string; route?: Route; service: RemoteService; pairedCode?: string }
 
 const SERVICE: Record<RemoteService, { url: string; poll: typeof fortaPollScript; send: typeof fortaSendScript; typing?: typeof fortaTypingScript; title: string }> = {
   forta: { url: FORTA_URL, poll: fortaPollScript, send: fortaSendScript, typing: fortaTypingScript, title: 'Forta Chat' },
@@ -72,7 +74,7 @@ export function loadRemote(): Saved {
     const s = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Saved>
     return {
       enabled: !!s.enabled, owner: s.owner ?? '', since: s.since ?? 0, runs: s.runs ?? [], threadId: s.threadId, route: s.route,
-      service: s.service === 'bastyon' ? 'bastyon' : 'forta',
+      service: s.service === 'bastyon' ? 'bastyon' : 'forta', pairedCode: s.pairedCode,
     }
   } catch {
     return { enabled: false, owner: '', since: 0, runs: [], service: 'forta' }
@@ -95,6 +97,10 @@ export type RemoteState = {
   /** Messages handled since the app started. */
   handled: number
   windowShown: boolean
+  /** The QR code on screen for "connect my phone": what it holds and until when (pairing.ts). */
+  pair?: { link: string; until: number }
+  /** A phone that sent the code on screen, waiting for Allow or Refuse; `replaces`: the address answered until now. */
+  pairAsk?: { address: string; name: string; replaces?: string }
 }
 
 export const useRemote = create<RemoteState>(() => ({ status: 'off', handled: 0, windowShown: false }))
@@ -105,6 +111,16 @@ let lastMessageAt = 0
 /** The running poll loop; a loop from before a stop and start ends by itself. */
 let loopGen = 0
 let ticking = false
+/** The code on screen while the person connects a phone, the time the QR was opened, and the phone waiting for Allow. */
+let pair: PairCode | undefined
+let pairSince = 0
+let asking: { address: string; name: string; sender: string; room: string; joined: boolean; ts: number; code: string } | undefined
+const ruApp = () => useGeneralSetting.getState().currentLanguage === 'ru'
+/** The person's Matrix id (their chat with the computer is never left), or '' when no phone is connected. */
+const ownerId = () => {
+  const o = loadRemote().owner
+  return o ? matrixIdOf(o) : ''
+}
 
 async function ensureWindow(): Promise<string> {
   if (windowId) return windowId
@@ -128,7 +144,7 @@ export function startRemote() {
     await tick()
     // stopped meanwhile (disableRemote cleared the timer), or stopped and started again
     if (!timer || gen !== loopGen) return
-    timer = setTimeout(() => void loop(), Date.now() - lastMessageAt < FAST_FOR_MS ? POLL_FAST_MS : POLL_MS)
+    timer = setTimeout(() => void loop(), pair || Date.now() - lastMessageAt < FAST_FOR_MS ? POLL_FAST_MS : POLL_MS)
   }
   timer = setTimeout(() => void loop(), 0)
 }
@@ -186,6 +202,7 @@ async function tick() {
       for (const item of r.out) await handle(item)
       await reportEnded()
     }
+    if (pair && s.service === 'forta' && r.status === 'ready') await pairTick(id)
   } catch (e) {
     const msg = String((e as Error)?.message ?? e)
     // the window was closed (by the person, or with the other site windows): it opens again next time
@@ -205,6 +222,14 @@ async function handle(item: PageItem) {
   if (item.kind === 'error') {
     console.warn('[bastywin] remote:', item.text)
     return
+  }
+  // a pairing text in the person's chat: no request. While a QR code is shown the pairing round reads it; otherwise
+  // it is the phone asking again after Allow (its answer lost) or an old code
+  if (item.kind === 'text' && pairCodeIn(item.text) !== undefined) {
+    if (pair) return
+    const code = pairCodeIn(item.text)!
+    const again = loadRemote().pairedCode
+    return send(again && sameCode(again, code) ? pairReply.ok(ruApp()) : pairReply.no('expired', ruApp()))
   }
   useRemote.setState((st) => ({ handled: st.handled + 1 }))
   lastMessageAt = Date.now()
@@ -564,6 +589,116 @@ export function parts(text: string, size = PART): string[] {
   }
   if (cur.trim()) out.push(cur)
   return out
+}
+
+/**
+ * Shows a QR code for "connect my phone" (Forta Chat, the computer's account signed in and its chat running); false
+ * when it cannot be shown yet.
+ */
+export function startPairing(): boolean {
+  const st = useRemote.getState()
+  if (loadRemote().service !== 'forta' || st.status !== 'ready' || !st.me) return false
+  // the server's clock may be a little behind this computer's
+  pairSince = Date.now() - 60_000
+  asking = undefined
+  showCode(undefined)
+  startRemote()
+  return true
+}
+
+function showCode(before: PairCode | undefined) {
+  pair = newPairCode(Date.now(), before)
+  useRemote.setState({ pair: { link: pairLink(useRemote.getState().me ?? '', pair.code), until: pair.at + PAIR_MS }, pairAsk: undefined })
+}
+
+/** A new code on screen (the person asked, or the old one ran out). */
+export function renewPairing() {
+  if (pair && !asking) showCode(pair)
+}
+
+/** The QR code closed: nothing more is joined or read for pairing. */
+export function stopPairing() {
+  pair = undefined
+  asking = undefined
+  useRemote.setState({ pair: undefined, pairAsk: undefined })
+}
+
+type PairItem = { kind: 'pair'; id: string; ts: number; sender: string; name: string; room: string; joined: boolean; text: string } | { kind: 'error'; text: string }
+
+/** One pairing round: the texts with a code, each checked; a good one waits for Allow on screen. */
+async function pairTick(id: string) {
+  const r = parsePageResult<{ status: string; out: PairItem[] }>(await tauriEngine().eval(id, fortaPairScript(pairSince), 15_000))
+  if (pair && !asking && Date.now() - pair.at > PAIR_MS) showCode(pair)
+  for (const item of r.out) {
+    if (item.kind !== 'pair') {
+      console.warn('[bastywin] pairing:', item.text)
+      continue
+    }
+    if (!pair) return
+    const code = pairCodeIn(item.text)
+    if (code === undefined) continue
+    // the phone that waits for Allow, asking again
+    if (asking && asking.sender === item.sender && sameCode(asking.code, code)) continue
+    // received now: a text that took longer than the code's time is told so
+    let verdict = checkPair(item.text, pair, Date.now())
+    const address = addressOfMatrixId(item.sender)
+    if (verdict === 'ok' && !address) verdict = 'wrong'
+    if (verdict === 'ok' && address) {
+      pair.used = true
+      asking = { address, name: item.name, sender: item.sender, room: item.room, joined: item.joined, ts: item.ts, code: code }
+      const owner = loadRemote().owner
+      useRemote.setState({ pairAsk: { address, name: item.name, replaces: owner && owner !== address ? owner : undefined } })
+      continue
+    }
+    if (verdict === 'none') continue
+    await sendTo(item.sender, pairReply.no(verdict as PairRefusal, ruApp()))
+    if (item.joined && item.sender !== ownerId()) await leaveRoom(item.room)
+    if (verdict === 'wrong' && ++pair.wrong >= PAIR_TRIES) showCode(pair)
+  }
+}
+
+/**
+ * Allow: the phone's address is the one phone control answers from now on (only its messages after the pairing text
+ * count), phone control on, and the phone told it is connected. Returns the address.
+ */
+export async function allowPairing(): Promise<string | undefined> {
+  const a = asking
+  if (!a) return undefined
+  save({ owner: a.address, enabled: true, since: a.ts + 1, service: 'forta', pairedCode: a.code })
+  stopPairing()
+  startRemote()
+  await sendTo(a.sender, pairReply.ok(ruApp()))
+  return a.address
+}
+
+/** Refuse: the phone is told so, a room joined for it is left, and a new code goes on screen. */
+export async function refusePairing() {
+  const a = asking
+  if (!a) return
+  asking = undefined
+  useRemote.setState({ pairAsk: undefined })
+  await sendTo(a.sender, pairReply.no('refused', ruApp()))
+  if (a.joined && a.sender !== ownerId()) await leaveRoom(a.room)
+  if (pair) showCode(pair)
+}
+
+/** Disconnect: no phone is answered any more, phone control off. A phone connects again with a new QR code. */
+export async function disconnectPhone() {
+  save({ owner: '', enabled: false, pairedCode: undefined })
+  stopPairing()
+  await disableRemote()
+}
+
+/** Sends `text` to someone's 1:1 chat with the computer's account (the pairing answers, before they are the owner). */
+async function sendTo(sender: string, text: string) {
+  const id = windowId
+  if (!id) return
+  const r = parsePageResult<{ ok: boolean; error?: string }>(await tauriEngine().eval(id, fortaSendScript(sender, text, Math.random().toString(36).slice(2)), 15_000))
+  if (!r.ok) useRemote.setState({ error: r.error })
+}
+
+async function leaveRoom(room: string) {
+  if (windowId) await tauriEngine().eval(windowId, fortaLeaveScript(room), 15_000).catch(() => undefined)
 }
 
 async function send(text: string) {

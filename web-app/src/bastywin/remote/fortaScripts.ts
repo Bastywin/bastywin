@@ -174,3 +174,76 @@ export function fortaTypingScript(owner: string, on: boolean): string {
   return JSON.stringify({ ok: true })
 })()`
 }
+
+/**
+ * While the QR code for "connect my phone" is on screen (pairing.ts): joins invitations from anyone, and hands back
+ * the pairing texts (`bastywin-pair:…`) written since `since` (ms) in any 1:1 room of the computer's account, a new
+ * one or one it already shares, with the sender as the Matrix server authenticated it and that person's name. Any
+ * other text is not handed back. The rooms joined here are remembered, so a stranger's room can be left again.
+ */
+export function fortaPairScript(since: number): string {
+  return `(() => {
+  const w = window
+  const OWNER = ''
+  const SINCE = ${Math.max(0, Math.floor(since))}
+  const st = w.__bwPair || (w.__bwPair = { out: [], seen: {}, tries: {}, joined: {}, busy: false })
+  ${STORES}
+  ${PAGE_LIMITS}
+  const me = (auth && auth.address) || ''
+  const route = location.hash || ''
+  const status = !auth ? 'loading' : /register/.test(route) ? 'no_profile' : !me ? 'signed_out' : !auth.matrixReady || !client ? 'chat_starting' : 'ready'
+  const round = async () => {
+    const self = client.getUserId()
+    for (const room of client.getRooms()) {
+      if (room.getMyMembership() !== 'invite' || st.joined[room.roomId]) continue
+      st.joined[room.roomId] = 1
+      try { await within(chat && chat.acceptInvite ? chat.acceptInvite(room.roomId) : client.joinRoom(room.roomId), 'join') }
+      catch (e) { st.out.push({ kind: 'error', text: 'join: ' + String((e && e.message) || e) }) }
+    }
+    for (const room of client.getRooms()) {
+      if (room.getMyMembership() !== 'join' || room.getJoinedMembers().length > 2) continue
+      for (const ev of room.getLiveTimeline().getEvents()) {
+        const id = ev.getId()
+        const ts = ev.getTs()
+        const sender = ev.getSender()
+        if (st.seen[id] || ts < SINCE || sender === self || ev.getType() !== 'm.room.message') continue
+        const c = (ev.event && ev.event.content) || {}
+        if (c.msgtype !== 'm.encrypted' && c.msgtype !== 'm.text') { st.seen[id] = 1; continue }
+        let text = ''
+        if (c.msgtype === 'm.encrypted') {
+          const rc = await within(cryptoOf(room.roomId), 'chat keys')
+          if (!rc || st.seen[id]) continue
+          try { const de = await within(rc.decryptEvent(ev.event), 'decryption'); text = String((de && de.body) || '') }
+          catch (e) { st.seen[id] = 1; continue }
+        } else text = String(c.body || '')
+        st.seen[id] = 1
+        text = text.trim()
+        if (text.indexOf('bastywin-pair:') !== 0) continue
+        const m = room.getMember(sender)
+        st.out.push({ kind: 'pair', id, ts, sender, name: String((m && m.name) || ''), room: room.roomId, joined: !!st.joined[room.roomId], text: text.slice(0, 200) })
+      }
+    }
+  }
+  if (status === 'ready' && !st.busy) {
+    st.busy = true
+    round().catch((e) => st.out.push({ kind: 'error', text: String((e && e.message) || e) })).finally(() => { st.busy = false })
+  }
+  return JSON.stringify({ status, me, out: st.out.splice(0) })
+})()`
+}
+
+/** Leaves a room the pairing round joined (a stranger's, a wrong or late code); never any other room. */
+export function fortaLeaveScript(roomId: string): string {
+  return `(() => {
+  const w = window
+  const OWNER = ''
+  const ROOM = ${JSON.stringify(roomId)}
+  ${STORES}
+  const st = w.__bwPair
+  if (!client || !st || !st.joined[ROOM]) return JSON.stringify({ ok: false })
+  delete st.joined[ROOM]
+  const p = client.leave(ROOM)
+  if (p && p.catch) p.catch(() => undefined)
+  return JSON.stringify({ ok: true })
+})()`
+}

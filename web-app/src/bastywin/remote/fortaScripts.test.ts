@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import { matrixIdOf, PAGE_STEP_MS, parsePageResult, type PollResult } from './bastyonScripts'
-import { fortaPollScript, fortaSendScript, fortaTypingScript } from './fortaScripts'
+import { fortaLeaveScript, fortaPairScript, fortaPollScript, fortaSendScript, fortaTypingScript } from './fortaScripts'
 
 const OWNER_ADDR = 'PHdW4pwWbFdoofVhSEfPSHgradmrvZdbE5'
 const OWNER = matrixIdOf(OWNER_ADDR)
@@ -48,7 +48,8 @@ function page(rooms: ReturnType<typeof room>[], opts: { hash?: string; address?:
   const sendEncryptedText = vi.fn(async () => undefined)
   const sendText = vi.fn(async () => undefined)
   const fetched: string[] = []
-  const client = { getRooms: () => rooms, getUserId: () => ME, joinRoom, getAccessToken: () => 'token' }
+  const leave = vi.fn(async () => undefined)
+  const client = { getRooms: () => rooms, getUserId: () => ME, joinRoom, leave, getAccessToken: () => 'token' }
   const ms = { client, sendEncryptedText, sendText, mxcToHttp: (u: string) => `https://media/${u.slice(6)}` }
   const auth = { address: opts.address ?? 'PMachineAddressXXXXXXXXXXXXXXXXXXX', matrixReady: true, matrixKit: { matrixService: ms }, pcrypto: { rooms: Object.fromEntries(rooms.map((r) => [r.roomId, rc])) }, privateKey: 'NEVER-READ' }
   const chat = { acceptInvite, ensureRoomCrypto: async () => rc }
@@ -62,7 +63,7 @@ function page(rooms: ReturnType<typeof room>[], opts: { hash?: string; address?:
   const win: Record<string, unknown> = {}
   const run = (js: string) =>
     new Function('window', 'document', 'location', 'fetch', 'btoa', `return ${js}`)(win, doc, { hash: opts.hash ?? '#/chat' }, fetchFn, (s: string) => Buffer.from(s, 'binary').toString('base64'))
-  return { run, rc, auth, joinRoom, acceptInvite, sendEncryptedText, sendText, fetched }
+  return { run, rc, auth, joinRoom, acceptInvite, sendEncryptedText, sendText, fetched, leave }
 }
 
 const settle = async () => {
@@ -193,5 +194,44 @@ describe('Forta Chat page scripts', () => {
     for (const js of [fortaPollScript(OWNER, 0), fortaSendScript(OWNER, 'x', 'j'), fortaTypingScript(OWNER, true)]) {
       expect(js).not.toMatch(/privateKey|\.private\b|mnemonic/)
     }
+  })
+})
+
+describe('connect my phone: the pairing round while the QR code is shown (owner 12-31)', () => {
+  type PairOut = { status: string; out: Array<Record<string, unknown>> }
+  it('joins anyone\'s invitation, and hands back only new pairing texts in 1:1 rooms, with the authenticated sender', async () => {
+    const invite = room('!new', 'invite', [], [], STRANGER)
+    const shared = room('!shared', 'join', [ME, OWNER], [
+      { id: 'old', ts: 50, sender: OWNER, content: { msgtype: 'm.encrypted', body: 'bastywin-pair:v1:AAAAAAAAAAAAAAAAAAAAAA' } },
+      { id: 'p1', ts: 200, sender: OWNER, content: { msgtype: 'm.encrypted', body: 'x' } },
+      { id: 'hi', ts: 210, sender: OWNER, content: { msgtype: 'm.text', body: 'hello' } },
+      { id: 'mine', ts: 220, sender: ME, content: { msgtype: 'm.text', body: 'bastywin-pair:v1:BBBBBBBBBBBBBBBBBBBBBB' } },
+    ])
+    const group = room('!group', 'join', [ME, OWNER, STRANGER], [{ id: 'g1', ts: 300, sender: STRANGER, content: { msgtype: 'm.text', body: 'bastywin-pair:v1:CCCCCCCCCCCCCCCCCCCCCC' } }])
+    const rc = crypto()
+    rc.decryptEvent.mockImplementation(async () => ({ msgtype: 'm.text', body: '  bastywin-pair:v1:DDDDDDDDDDDDDDDDDDDDDD ' }))
+    const { run, acceptInvite, auth } = page([invite, shared, group], { crypto: rc })
+    expect(parsePageResult<PairOut>(run(fortaPairScript(100)))).toMatchObject({ status: 'ready', out: [] })
+    await settle()
+    expect(acceptInvite).toHaveBeenCalledWith('!new')
+    const out = parsePageResult<PairOut>(run(fortaPairScript(100))).out
+    expect(out).toEqual([{ kind: 'pair', id: 'p1', ts: 200, sender: OWNER, name: '', room: '!shared', joined: false, text: 'bastywin-pair:v1:DDDDDDDDDDDDDDDDDDDDDD' }])
+    await settle()
+    expect(parsePageResult<PairOut>(run(fortaPairScript(100))).out).toEqual([])
+    // the key is never read
+    expect(JSON.stringify(out)).not.toContain(auth.privateKey)
+  })
+
+  it('leaves only a room the pairing round joined', async () => {
+    const invite = room('!new', 'invite', [], [], STRANGER)
+    const shared = room('!shared', 'join', [ME, OWNER], [])
+    const { run, leave } = page([invite, shared])
+    run(fortaPairScript(100))
+    await settle()
+    expect(parsePageResult<{ ok: boolean }>(run(fortaLeaveScript('!shared')))).toEqual({ ok: false })
+    expect(parsePageResult<{ ok: boolean }>(run(fortaLeaveScript('!new')))).toEqual({ ok: true })
+    expect(leave).toHaveBeenCalledTimes(1)
+    expect(leave).toHaveBeenCalledWith('!new')
+    expect(parsePageResult<{ ok: boolean }>(run(fortaLeaveScript('!new')))).toEqual({ ok: false })
   })
 })
