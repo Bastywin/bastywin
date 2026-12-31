@@ -1076,8 +1076,11 @@ export class FindRunner {
       const route = cx.trip ? ([own, facts, where, coded].some((t) => checkTrip(cx.trip!, t) === 'yes') ? 'yes' : 'unknown') : 'yes'
       const date = cx.dates ? checkDates(cx.dates, own, facts) : 'yes'
       if (date === 'no') return back ? 'a fare home on another day' : { ...l, fit: Math.min(l.fit, GOOD_FIT - 8), differs: [c.dates!.text] }
-      // its route, date or price not shown by the row itself: the page's claim, kept low
-      if (route !== 'yes' || date === 'unknown' || (c.price && !price)) return { ...l, ...leg, ...marks, fit: Math.min(l.fit, FIND_LIMITS.minFit) }
+      // its route, date or price not shown by the row itself: the page's claim, kept low; a day it does not show is
+      // said open (12-30 phone run 14: raspisanija.ru's ten trains with no day on them were listed as meeting
+      // «1 января»: its form had taken the day, its results page showed none)
+      const undated = date === 'unknown' && cx.dates ? { unknown: [...(marks.unknown ?? []), cx.dates.text] } : {}
+      if (route !== 'yes' || date === 'unknown' || (c.price && !price)) return { ...l, ...leg, ...marks, ...undated, fit: Math.min(l.fit, FIND_LIMITS.minFit) }
       return { ...l, ...leg, ...marks }
     }
     return new Proxy(store, {

@@ -63,6 +63,15 @@ describe('a site window\'s fares meet the same checks (it2 12-24: US–Dubrovnik
           ],
           runId: run.id,
         })
+        // a row with no day of its own: the day is open, not met (12-30 phone run 14: raspisanija.ru)
+        await s.putLead({
+          ...lead('f', 'kiwi.com: Dubrovnik → Kraków 08:00', 'Dubrovnik DBV → Kraków KRK, Ryanair', '31 €'),
+          facts: [
+            { label: 'price', value: '31 €' },
+            { label: 'route', value: 'Dubrovnik → Kraków 08:00–10:10' },
+          ],
+          runId: run.id,
+        })
         // the ticket sites' own searches count (12-28: a tyre task with 29 shop offers said "Searches: 0, pages read: 0")
         return { queries: 2, pages: 2 }
       },
@@ -101,6 +110,8 @@ describe('a site window\'s fares meet the same checks (it2 12-24: US–Dubrovnik
     expect(by('b')?.fit).toBeGreaterThanOrEqual(GOOD_FIT)
     expect(by('c')!.fit).toBeLessThan(GOOD_FIT)
     expect(by('d')?.differs).toEqual(['December 26–30'])
+    expect(by('f')?.unknown).toEqual(['December 26–30'])
+    expect(by('f')!.fit).toBeLessThan(GOOD_FIT)
     expect(by('e')?.fit).toBeGreaterThanOrEqual(GOOD_FIT)
     expect(by('b2')).toBeUndefined()
     expect(by('e2')).toBeUndefined()
