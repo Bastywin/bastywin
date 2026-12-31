@@ -41,7 +41,7 @@ import {
   type PollResult,
 } from './bastyonScripts'
 import { FORTA_URL, fortaPollScript, fortaSendScript, fortaTypingScript } from './fortaScripts'
-import { PHONE_DRAFTS, draftText, durationOf, isRu, jobsAbout, leftText, minutesLeft, readCommand, say, shortText, skippedText, type RemoteCommand } from './commands'
+import { PHONE_DRAFTS, draftText, durationOf, isRu, jobsAbout, leftText, minutesLeft, readCommand, say, shortText, skippedText, stopChoice, type RemoteCommand } from './commands'
 
 const KEY = 'bw-remote'
 const POLL_MS = 12_000
@@ -307,23 +307,23 @@ async function run(cmd: RemoteCommand, ru: boolean, said: string) {
     return send(all.length ? all.join('\n') : say.nothing(ru))
   }
   if (cmd.kind === 'stop') {
-    let n = 0
+    const active: typeof s.runs = []
     for (const r of s.runs) {
       if (r.kind === 'drafts') {
         const job = await draftStore.getJob(r.runId).catch(() => undefined)
-        if (job && ['writing', 'waiting', 'paused'].includes(job.status)) {
-          await stopDrafts(r.runId)
-          n++
-        }
+        if (job && ['writing', 'waiting', 'paused'].includes(job.status)) active.push(r)
         continue
       }
       const run = await leadStore.getRun(r.runId)
-      if (run && ['profiling', 'running', 'paused', 'scheduled', 'review'].includes(run.status)) {
-        await stopRun(r.runId)
-        n++
-      }
+      if (run && ['profiling', 'running', 'paused', 'scheduled', 'review'].includes(run.status)) active.push(r)
     }
-    return send(n ? say.stopped(n, ru) : say.nothing(ru))
+    if (!active.length) return send(say.nothing(ru))
+    // «останови поиск билетов»: only the jobs it names; when it names none of them, none (a guess could stop the
+    // search they wanted to keep)
+    const chosen = cmd.about ? stopChoice(active, cmd.about) : active
+    if (!chosen.length) return send(say.noneNamed(active.map((r) => shortText(r.text)), ru))
+    for (const r of chosen) await (r.kind === 'drafts' ? stopDrafts(r.runId) : stopRun(r.runId))
+    return send(cmd.about ? say.stoppedNamed(chosen.map((r) => shortText(r.text)), ru) : say.stopped(chosen.length, ru))
   }
   await converse(said, ru)
 }

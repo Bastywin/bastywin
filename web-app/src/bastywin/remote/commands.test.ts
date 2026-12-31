@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { durationOf, readCommand, say, PHONE_DRAFTS, draftText, asksProgress, jobsAbout, minutesLeft, leftText, skippedText } from './commands'
+import { durationOf, readCommand, say, PHONE_DRAFTS, draftText, asksProgress, jobsAbout, minutesLeft, leftText, skippedText, stopChoice } from './commands'
 
 describe('remote commands: the time a message asks for', () => {
   it.each([
@@ -119,6 +119,28 @@ describe('a request cut for a phone line', () => {
     const { shortText } = await import('./commands')
     expect(shortText('Найди клиентов для моего маникюрного салона в Перми в районе Мотовилиха. Ищи 15 минут.')).toBe('Найди клиентов для моего маникюрного салона в Перми в районе Мотовилиха. Ищи 15…')
     expect(shortText('стоп')).toBe('стоп')
+  })
+})
+
+describe('a stop that names a job (12-31: «Останови поиск билетов» was no command)', () => {
+  it('is a stop with what it names; plain stops and new requests stay as they were', () => {
+    for (const s of ['Останови поиск билетов', 'Хватит искать билеты.', 'Отмени поиск клиентов', 'Стоп, поиск билетов больше не нужен', 'Stop the ticket search', 'Cancel the search for tickets', 'Перестань писать сообщения клиентам'])
+      expect(readCommand(s)).toEqual({ kind: 'stop', about: s })
+    expect(readCommand('Останови поиск')).toEqual({ kind: 'stop' })
+    for (const s of ['Хватит искать билеты, найди лучше клиентов', 'Почему ты остановил поиск билетов?', 'Не останавливай поиск клиентов', 'stop smoking clinics in Leeds'])
+      expect(readCommand(s)?.kind).not.toBe('stop')
+  })
+  it('stops the jobs it names, by kind when it says which, none when it names none', () => {
+    const runs = [
+      { text: 'Найди билеты на поезд из Москвы в Казань на эту пятницу подешевле. Ищи 15 минут.', kind: 'search' },
+      { text: 'Найди клиентов для моего маникюрного салона в Перми в районе Мотовилиха.', kind: 'leads' },
+      { text: 'Напиши короткое сообщение первому из найденных клиентов.', kind: 'drafts' },
+    ]
+    expect(stopChoice(runs, 'Останови поиск билетов').map((r) => r.kind)).toEqual(['search'])
+    expect(stopChoice(runs, 'Отмени поиск клиентов').map((r) => r.kind)).toEqual(['leads'])
+    expect(stopChoice(runs, 'Перестань писать сообщения клиентам').map((r) => r.kind)).toEqual(['drafts'])
+    expect(stopChoice(runs.slice(0, 1), 'Отмени поиск клиентов')).toEqual([])
+    expect(stopChoice(runs, 'Хватит искать квартиру')).toEqual([])
   })
 })
 

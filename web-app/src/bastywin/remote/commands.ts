@@ -10,7 +10,8 @@ import type { Draft } from '../sales/types'
 export type RemoteCommand =
   /** `about`: a question on one job («как там поиск билетов?»): the status of the jobs it names */
   | { kind: 'status'; about?: string }
-  | { kind: 'stop' }
+  /** `about`: a stop that names a job («останови поиск билетов»): only the running jobs it names */
+  | { kind: 'stop'; about?: string }
   | { kind: 'help' }
   | { kind: 'task'; text: string; hours: number }
 
@@ -82,6 +83,16 @@ export function durationOf(text: string): { hours?: number; rest: string; shorte
 
 const STATUS = /^\s*(status|tasks?|what'?s (?:up|running)|статус|задачи|что там|как (?:там|дела)[\s\w]*)\s*[?!.]*\s*$/i
 const STOP = /^\s*(stop|stop all|cancel|стоп|останови(?:сь)?|отмена|отмени|прекрати)(?:\s+(?:all|everything|все|всё|задачи|поиск))?\s*[!.]*\s*$/i
+/**
+ * «Останови поиск билетов», «Хватит искать клиентов», "stop the ticket search": a stop that names a job. A stop verb
+ * first and a job word; a new request in the same message («…и найди клиентов») is no stop.
+ */
+const STOP_ONE = /^\s*(?:пожалуйста[,\s]+)?(?:стоп|останови(?:те)?|отмени(?:те)?|прекрати(?:те)?|хватит|перестань(?:те)?|заверши(?:те)?|stop|cancel|end)(?=[\s,.!:]|$)/iu
+const STOP_JOB = /(?:поиск|искать|ищешь|билет|клиент|задач|сообщени|письм|search|looking|job|task|ticket|lead|customer|messag|writing)/i
+export function stopsOne(text: string): boolean {
+  const t = text.replace(/\s+/g, ' ').trim()
+  return t.length <= 120 && STOP_ONE.test(t) && STOP_JOB.test(t) && !NEW_TASK.test(t.replace(/\bthe search for\b/gi, 'the search')) && durationOf(t).hours === undefined
+}
 const HELP = /^\s*(help|\?|what can you do|помощь|помоги|что ты умеешь|как (?:это )?работает)\s*[?!.]*\s*$/i
 
 /**
@@ -105,9 +116,27 @@ const stems = (s: string) =>
 /** The jobs a question names («как там поиск билетов?» -> the train ticket search), or all of them when it names none. */
 export function jobsAbout<T extends { text: string }>(runs: T[], about?: string): T[] {
   if (!about) return runs
-  const asked = stems(about)
-  const named = runs.filter((r) => [...stems(r.text)].some((w) => asked.has(w)))
+  const named = jobsNamed(runs, about)
   return named.length ? named : runs
+}
+
+/**
+ * The running jobs a stop names: by their words, then by kind when it says which («поиск клиентов» is the search, not
+ * the messages to the clients it found); none when it names none.
+ */
+export function stopChoice<T extends { text: string; kind?: string }>(active: T[], about: string): T[] {
+  const named = jobsNamed(active, about)
+  const drafts = /сообщени|письм|messag|writing|draft/i.test(about)
+  const search = /поиск|искать|ищешь|search|looking/i.test(about)
+  if (drafts === search) return named
+  const kind = named.filter((r) => (r.kind === 'drafts') === drafts)
+  return kind.length ? kind : named
+}
+
+/** The jobs a message names by their own words; none when it names none. */
+export function jobsNamed<T extends { text: string }>(runs: T[], about: string): T[] {
+  const asked = stems(about)
+  return runs.filter((r) => [...stems(r.text)].some((w) => asked.has(w)))
 }
 
 /** Minutes a job has left: a paused one keeps what it had when it paused (agents/leads/turns.ts resumedDeadline). */
@@ -133,6 +162,7 @@ export function readCommand(message: string): RemoteCommand | undefined {
   if (STATUS.test(bare)) return { kind: 'status' }
   if (asksProgress(bare)) return { kind: 'status', about: bare }
   if (STOP.test(bare)) return { kind: 'stop' }
+  if (stopsOne(bare)) return { kind: 'stop', about: bare }
   if (HELP.test(bare)) return { kind: 'help' }
   const d = durationOf(text)
   return { kind: 'task', text: d.rest, hours: d.hours ?? TASK_DEFAULT_HOURS }
@@ -186,6 +216,12 @@ export const say = {
       : 'Talk or write to me like to an assistant; I decide who answers. For example: "how do I purify water without a filter?", "translate into Spanish: ...", "find the cheapest flights London to Rome next weekend, search for 2 hours", "find customers for my bakery in Leeds". Long searches run on the computer and I send the results here. "status" shows what is running, "stop" stops it.',
   nothing: (ru: boolean) => (ru ? 'Сейчас задач из чата нет.' : 'No tasks from the chat are running.'),
   stopped: (n: number, ru: boolean) => (ru ? `Остановил задач: ${n}.` : `Stopped ${n} task${n === 1 ? '' : 's'}.`),
+  /** A stop that named no running job: nothing stopped, what runs listed (12-31). */
+  noneNamed: (running: string[], ru: boolean) =>
+    ru
+      ? `Не нашёл такой задачи, ничего не остановил. Сейчас идут:\n${running.map((t) => `• ${t}`).join('\n')}\n«стоп» — остановить всё.`
+      : `No such task found, nothing stopped. Running now:\n${running.map((t) => `• ${t}`).join('\n')}\n"stop" stops them all.`,
+  stoppedNamed: (texts: string[], ru: boolean) => (ru ? `Остановил:\n${texts.map((t) => `• ${t}`).join('\n')}` : `Stopped:\n${texts.map((t) => `• ${t}`).join('\n')}`),
 }
 
 /** Messages to leads that go to the phone, the best leads first; the rest are in the app's card. */
