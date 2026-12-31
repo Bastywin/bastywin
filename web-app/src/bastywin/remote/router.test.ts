@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { asRoute, cardIds, decideRoute, forPhone, recentLines, routePrompt, ruleRoute, writesToLeads, type ChatLine } from './router'
+import { asRoute, cardIds, decideRoute, forPhone, withoutAppLabels, recentLines, routePrompt, ruleRoute, writesToLeads, type ChatLine } from './router'
 
 const SPECS = [{ id: 'survival', about: 'the Survival specialist: water, food, first aid, heat, power' }]
 
@@ -81,6 +81,9 @@ describe('answers for the phone', () => {
   const answer = 'Started a 1-hour search.\n\n```bastywin-leads\nr123\n```\n\n```followups\n- more\n```'
   it('drops the app-only cards and buttons', () => {
     expect(forPhone(answer)).toBe('Started a 1-hour search.')
+    // the app's chat keeps the cards, without the label the model wrote back (12-31 MP3 test: «TRANSLATION TARGET: English The meeting…»)
+    expect(withoutAppLabels('TRANSLATION TARGET: English\nThe meeting is postponed to Monday at ten in the morning.')).toBe('The meeting is postponed to Monday at ten in the morning.')
+    expect(withoutAppLabels('Started.\n\n```bastywin-leads\nrun1\n```')).toBe('Started.\n\n```bastywin-leads\nrun1\n```')
     expect(forPhone('## Water\nI can:\n\n*   **boil** it\n- filter it\n  * use tablets\n\n2 * 3 = 6')).toBe('Water\nI can:\n\n• boil it\n• filter it\n• use tablets\n\n2 * 3 = 6')
     // written without the fence, or left open (12-28 real-app test)
     expect(forPhone('Keep water.\n\nSources: The 24-hour experiment\n\nfollowups\nКак сохранить воду?\nЧто делать?')).toBe('Keep water.\n\nSources: The 24-hour experiment')

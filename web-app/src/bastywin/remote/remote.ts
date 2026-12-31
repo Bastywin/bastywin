@@ -27,9 +27,13 @@ import { useMessages } from '@/hooks/useMessages'
 import { useGeneralSetting } from '@/hooks/useGeneralSetting'
 import { getServiceHub } from '@/hooks/useServiceHub'
 import { newAssistantThreadContent, newUserThreadContent } from '@/lib/completion'
+import { useChatSessions } from '@/stores/chat-session-store'
+import { convertThreadMessagesToUIMessages } from '@/lib/messages'
+import { computeActivePath } from '@/lib/message-branching'
+import type { ThreadMessage } from '@janhq/core'
 import { chooseRoute, respond } from './converse'
 import { recall } from './memory'
-import { forPhone, type ChatLine, type Route } from './router'
+import { forPhone, withoutAppLabels, type ChatLine, type Route } from './router'
 import {
   BASTYON_URL,
   matrixIdOf,
@@ -370,7 +374,7 @@ async function converse(said: string, ru: boolean) {
   try {
     const threadId = await conversation()
     const model = localModelId()
-    useMessages.getState().addMessage(newUserThreadContent(threadId, said.trim()))
+    addToChat(newUserThreadContent(threadId, said.trim()))
     const lines = transcript(threadId)
     // a long conversation: earlier turns the message is about go with it (memory.ts)
     const earlier = recall(lines)
@@ -380,8 +384,9 @@ async function converse(said: string, ru: boolean) {
     const route = await chooseRoute(lines, previous, model, earlier, leadsFound)
     const previousSearch = [...loadRemote().runs].reverse().find((r) => r.kind === 'search')?.text
     const turn = await respond(route, lines, threadId, model, await jobsState(), earlier, previous, previousSearch)
-    const reply = newAssistantThreadContent(threadId, turn.text)
-    useMessages.getState().addMessage({ ...reply, metadata: { ...(reply.metadata ?? {}), bastywinRemoteRoute: route } })
+    // the app's own labels a small model wrote back («TRANSLATION TARGET: English») are no part of the answer
+    const reply = newAssistantThreadContent(threadId, withoutAppLabels(turn.text))
+    addToChat({ ...reply, metadata: { ...(reply.metadata ?? {}), bastywinRemoteRoute: route } })
     // a continued search keeps its full request: «статус» names it, and the next «то же, но…» builds on it
     const runs = turn.runs.map((r) => ({ runId: r.id, text: (r.kind === 'search' && turn.request ? turn.request : said).trim().slice(0, 200), ru, kind: r.kind }))
     // a search from the phone that is working now waits while the new one runs
@@ -457,6 +462,19 @@ async function conversation(): Promise<string> {
   return thread.id
 }
 
+/**
+ * A message joins the phone's chat in the app, and the chat shows it now when it is open (12-31 MP3 voice test: the
+ * page shows a chat session filled from the saved messages once, so the phone's turns were saved but not shown until
+ * Bastywin restarted). A session that is answering in the app itself is left alone; it is shown on its next fill.
+ */
+function addToChat(message: ThreadMessage) {
+  useMessages.getState().addMessage(message)
+  const session = useChatSessions.getState().sessions[message.thread_id]
+  if (!session || session.isStreaming) return
+  const root = (useThreads.getState().threads[message.thread_id]?.metadata as Record<string, unknown> | undefined)?.activeRootId as string | undefined
+  session.chat.messages = convertThreadMessagesToUIMessages(computeActivePath(useMessages.getState().getMessages(message.thread_id), root))
+}
+
 /** The conversation as lines (text only), oldest first. */
 function transcript(threadId: string): ChatLine[] {
   return useMessages
@@ -524,7 +542,7 @@ async function reportEnded() {
     const text = endedText(r, run.status, run.summary, run.note, run.stats.leads)
     // the results join the conversation too, so "and the second one?" has them
     const threadId = loadRemote().threadId
-    if (threadId && useThreads.getState().threads[threadId]) useMessages.getState().addMessage(newAssistantThreadContent(threadId, text))
+    if (threadId && useThreads.getState().threads[threadId]) addToChat(newAssistantThreadContent(threadId, text))
     await send(text)
   }
   if (changed) save({ runs: s.runs })
@@ -550,7 +568,7 @@ async function reportDrafts(r: RemoteRun): Promise<boolean> {
     const text = written(d) ? draftText(d, job.signature, r.ru) : skippedText(d, r.ru)
     if (written(d)) shown++
     // in the conversation too: "make the second one shorter" has it
-    if (threadId && useThreads.getState().threads[threadId]) useMessages.getState().addMessage(newAssistantThreadContent(threadId, text))
+    if (threadId && useThreads.getState().threads[threadId]) addToChat(newAssistantThreadContent(threadId, text))
     await send(text)
   }
   const looked = i > sent

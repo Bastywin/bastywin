@@ -201,6 +201,11 @@ export function asRoute(x: unknown, specs: SpecRoute[]): Route {
 // in any case (12-30 phone run 13: «Translation Target: English» above the translation)
 const APP_LABEL = /^[ \t]*(?:\*\*)?(?:TRANSLATION TARGET|ANSWER LANGUAGE|STATE OF THIS CHAT|VIDEOS AND RECORDINGS IN THIS CHAT|CHECKED BY CODE)\b[^\n]{0,60}?:?(?:\*\*)?[ \t]*(?:[\p{L} ()-]{0,40})[ \t]*$\n?/gimu
 
+/** An answer without the app's own labels the model wrote back as a heading. */
+export function withoutAppLabels(text: string): string {
+  return text.replace(APP_LABEL, '')
+}
+
 export function forPhone(text: string): string {
   return (
     // the "Sources:" line in the answer's language, judged on the answer without its buttons
