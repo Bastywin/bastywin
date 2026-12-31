@@ -342,5 +342,8 @@ describe('a row name without buttons, fare leftovers or cut words (12-25, it8 ru
     expect(long.endsWith(long.split(' ').pop()!)).toBe(true)
     expect('Острава ÚAN → Брно, автобус RegioJet с остановками в Простеёве, Оломоуце, Вишкове и Славкове у Брна').toContain(long)
     expect(routeWords('Москва — Казань с пересадкой 07:05')).toBe('Москва — Казань с пересадкой')
+    // tutu.ru's row (12-30 phone run 15: read out as «130Х 130Х 7,9 7 м в пути Казанский вокзал Казань Пасс 7 м в пути , пт Казанский»)
+    expect(routeWords('130Х 130Х 7,9 00:20 13 ч 7 м в пути 13:27 Казанский вокзал Казань Пасс 00:20 13 ч 7 м в пути 13:27 1 янв, пт Казанский вокзал Москва 1 янв, пт')).toBe('130Х Казанский вокзал Казань Пасс')
+    expect(routeWords('Санкт-Петербург — Казань-2 23:10')).toBe('Санкт-Петербург — Казань-2')
   })
 })

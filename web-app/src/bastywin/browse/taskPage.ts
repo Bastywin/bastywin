@@ -318,11 +318,32 @@ export function routeWords(text: string): string {
     .replace(ROW_BUTTONS, ' ')
     .replace(/\d{4}-\d{2}-\d{2}|(?<![\d:])\d{1,2}[./]\d{1,2}(?:[./]\d{2,4})?/g, ' ')
     .replace(new RegExp(String.raw`(?<!\p{L})(?:(?:mon|tue|wed|thu|fri|sat|sun|пн|вт|ср|чт|пт|сб|вс)\p{L}*\.?,?\s+)?(?:\d{1,2}\s+${MON}|${MON}\s+\d{1,2})(?!\d)(?:,?\s+\d{4})?`, 'giu'), ' ')
-    .replace(/(?<![\p{L}\d])\d+\s*(?:h|hr|hrs|m|min|ч|час\p{L}*|мин)(?!\p{L})\.?/giu, ' ')
+    .replace(/(?<![\p{L}\d])\d+\s*(?:h|hr|hrs|m|min|ч|час\p{L}*|мин|м)(?!\p{L})\.?/giu, ' ')
+    // what tutu.ru's rows add (12-30 phone run 15: «130Х 130Х 7,9 7 м в пути Казанский вокзал Казань Пасс 7 м в пути ,
+    // пт Казанский» read out as the train's name): «в пути», a weekday left after its date, car numbers «7,9»
+    .replace(/(?<!\p{L})(?:время\s+в\s+пути|в\s+пути|in\s+transit|travel\s+time)(?!\p{L})/giu, ' ')
+    .replace(/(?<!\p{L})(?:пн|вт|ср|чт|пт|сб|вс)\.?(?!\p{L})/giu, ' ')
+    .replace(/(?<![\p{L}\d-])\d+,\d+(?![\p{L}\d-])/gu, ' ')
+    .replace(/(?<=^|\s)[,;]+(?=\s|$)/g, ' ')
     .replace(/\s+/g, ' ')
     .replace(FARE_TAIL, '')
     .replace(/^[\s,·|–—→-]+|[\s,·|–—→-]+$/g, '')
-  return cutWords(t, 80).replace(/[\s,·|–—→-]+$/g, '')
+  return cutWords(saidOnce(t), 80).replace(/[\s,·|–—→-]+$/g, '')
+}
+
+/**
+ * A row's words said once: a word twice in a row once («130Х 130Х»), and the row cut where it starts over (tutu.ru
+ * writes each train's stations twice: «Казанский вокзал Казань Пасс … Казанский вокзал Москва»).
+ */
+function saidOnce(text: string): string {
+  const toks = text.split(' ').filter((t, i, a) => i === 0 || t.toLowerCase() !== a[i - 1].toLowerCase())
+  const pairs = new Set<string>()
+  for (let i = 0; i + 1 < toks.length; i++) {
+    const pair = `${toks[i].toLowerCase()} ${toks[i + 1].toLowerCase()}`
+    if (pairs.has(pair) && i >= 2) return toks.slice(0, i).join(' ')
+    pairs.add(pair)
+  }
+  return toks.join(' ')
 }
 
 export type RawRow = { times: string[]; price: string; text: string; link: string }
