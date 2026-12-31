@@ -1043,6 +1043,10 @@ const AIR_CARRIER =
   /(?<![\p{L}])(?:победа|pobeda|nordwind|нордвинд|nordstar|нордстар|smartavia|смартавиа|utair|ютэйр|ютейр|азимут|azimuth|s7(?:\s+airlines)?|red\s?wings|ред\s?вингс|икар|pegas\s?fly|пегас\s?флай|ryanair|wizz\s?air|easyjet|lufthansa|aegean|vueling|transavia|pegasus|air\s+serbia|air\s+montenegro|croatia\s+airlines|ita\s+airways|turkish\s+airlines|frontier\s+airlines|jetblue|spirit\s+airlines|delta\s+air\s?lines|united\s+airlines|american\s+airlines)(?![\p{L}])/iu
 // a flight number ("DP 6843", "SU-1282", "U6 263"); a train's is digits and a letter ("130Х")
 const FLIGHT_NO = /(?<![\p{L}\p{N}])(?:[A-Z]{2}|[A-Z]\d|\d[A-Z])\s?-?\d{3,4}(?![\p{N}])/u
+// a Russian train's number: three digits and a capital Cyrillic letter («130Х», «024МДвухэтажный», «146Э «Ингушетия»»);
+// 12-30 phone run 14, tutu.ru's list «202Й … 06:45» with no other train word was "not by train", the model's word
+// (not «Р»: «1 500Р» is a price)
+const TRAIN_NO = /(?<![\p{L}\p{N}]|\d\s)\d{3}[А-ОС-ЯЁ](?![а-яё\p{N}])/u
 // a schedule's rows run words together ("минплацкарт", "КазаньАэрофлот"): the words no other one contains are found inside
 const RAIL_SAYS =
   /(?:плацкарт|купейн|(?<![\p{L}])(?:поезд(?!к)\p{L}*|вокзал\p{L}*|купе|ж\/д|ржд|эрдц|фпк|электричк\p{L}*|ласточк\p{L}*|сапсан\p{L}*|trains?|rail\p{L}*|amtrak|trenitalia|frecciarossa|sncf|eurostar)(?![\p{L}]))/iu
@@ -1072,12 +1076,23 @@ export function isModeCond(cond: string, m: Mode): boolean {
  * named is a yes; only another way named (a station, a berth, a bus terminal) a no; none named unknown.
  */
 export function checkMode(m: Mode, text: string): Verdict {
-  const rail = RAIL_SAYS.test(text)
-  const bus = BUS_SAYS.test(text)
-  const sea = SEA_SAYS.test(text)
-  const air = AIR_SAYS.test(text) || (!rail && !bus && !sea && (AIR_CARRIER.test(text) || FLIGHT_NO.test(text)))
+  const { air, rail, bus, sea } = modesIn(text)
   if ({ air, rail, bus }[m.want]) return 'yes'
   return air || rail || bus || sea ? 'no' : 'unknown'
+}
+
+function modesIn(text: string): { air: boolean; rail: boolean; bus: boolean; sea: boolean } {
+  const bus = BUS_SAYS.test(text)
+  const sea = SEA_SAYS.test(text)
+  const rail = RAIL_SAYS.test(text) || (!AIR_SAYS.test(text) && !bus && TRAIN_NO.test(text))
+  const air = AIR_SAYS.test(text) || (!rail && !bus && !sea && (AIR_CARRIER.test(text) || FLIGHT_NO.test(text)))
+  return { air, rail, bus, sea }
+}
+
+/** A list's heading that names the asked way and no other («Расписание поездов Москва — Казань», not «поезд, автобус, самолёт»). */
+export function headingMode(m: Mode, heading: string): boolean {
+  const found = modesIn(heading)
+  return found[m.want] && (Object.keys(found) as Array<keyof typeof found>).every((k) => k === m.want || !found[k])
 }
 
 // the metro areas code can tell apart: their core cities, as written in English and Russian, and their US states
@@ -1502,6 +1517,8 @@ export function codeVerdict(
   // how the trip is made: a station, a berth or a bus terminal named is no flight; nothing named leaves the model's word
   if (checks.mode && isModeCond(cond, checks.mode)) {
     const v = checkMode(checks.mode, `${own} ${dateTexts[0] ?? ''}`)
+    // a list headed with that way only lists it (tutu.ru «Расписание поездов …»: its rows name no train)
+    if (v === 'unknown' && heading && headingMode(checks.mode, heading)) return 'yes'
     return v === 'unknown' ? undefined : v
   }
   // where it is: its location and own words, never the model's word ("near Denver" for a car in Selma, CA)

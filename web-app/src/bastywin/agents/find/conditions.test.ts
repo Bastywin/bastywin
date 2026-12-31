@@ -566,6 +566,21 @@ describe('how the trip is made (it6 12-24: a train with a плацкарт fare 
     expect(checkMode({ cond: 'by plane', want: 'air' }, 'Frecciarossa FR 9525 Milano Centrale')).toBe('no')
     expect(checkMode({ cond: 'поездом', want: 'rail' }, 'Авиабилеты Москва — Казань, Аэрофлот')).toBe('no')
   })
+  it('a train number is a train; a list headed with trains only lists trains (12-30 phone run 14: tutu.ru «202Й» was "not by train")', () => {
+    const rail = { cond: 'поездом', want: 'rail' as const }
+    expect(checkMode(rail, 'tutu.ru: 202Й Фирменный 06:45 — 3 120 ₽')).toBe('yes')
+    expect(checkMode(rail, 'tutu.ru: 024МДвухэтажный Фирменный 22:10')).toBe('yes')
+    expect(checkMode(rail, '146Э «Ингушетия» 23:05')).toBe('yes')
+    expect(checkMode({ cond: 'самолётом', want: 'air' }, 'tutu.ru: 202Й Фирменный 06:45')).toBe('no')
+    // a flight number, a price, a length: no train
+    expect(checkMode(rail, 'DP 6843 Москва — Казань 1 694 ₽')).toBe('no')
+    expect(checkMode(rail, 'Москва — Казань 1 694 ₽ · 800 м до метро')).toBe('unknown')
+    expect(checkMode(rail, 'Москва — Казань от 1 500Р')).toBe('unknown')
+    expect(checkMode(rail, 'Москва — Казань от 1 500К')).toBe('unknown')
+    const checks = requestChecks('Найди билеты на поезд из Москвы в Казань на субботу', ['поездом', '2 января'])
+    expect(codeVerdict('поездом', checks, isDateCond, ['', ''], [], 'Фирменный 06:45 — 3 120 ₽', '', 'Расписание поездов Москва — Казань')).toBe('yes')
+    expect(codeVerdict('поездом', checks, isDateCond, ['', ''], [], 'Фирменный 06:45 — 3 120 ₽', '', 'Москва — Казань: поезд, автобус, самолёт')).toBeUndefined()
+  })
   it('the condition is written once, by code, and the plan\'s own words for it go', () => {
     const m = { cond: 'самолётом', want: 'air' as const }
     expect(isModeCond('авиабилет', m)).toBe(true)
