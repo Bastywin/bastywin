@@ -3,7 +3,7 @@ import { FixtureEngine, fixtureClock } from './__tests__/fixtureEngine'
 import { Trace, stepLine } from './trace'
 import type { BrowseDeps } from './engine'
 import type { SnapField } from './types'
-import { clickDay, dateForms, dateInRow, datedRouteUrl, departuresExtract, formRows, readTaskPage, routeFields, routeWords, type RawRow, ownLinks } from './taskPage'
+import { clickDay, dateForms, dateInRow, datedRouteUrl, departuresExtract, formRows, readTaskPage, routeFields, routeWords, stationCities, type RawRow, ownLinks } from './taskPage'
 import { taskBrowse } from './taskBrowse'
 // @ts-expect-error jsdom ships no types here; only tests use it
 import { JSDOM } from 'jsdom'
@@ -166,6 +166,25 @@ describe('a page a task found, read in a site window', () => {
     )
     expect(r.departures.map((d) => [d.date, d.route])).toEqual([['2026-12-26', 'DBV Dubrovnik → BGY Milan Bergamo']])
     expect([r.otherPlace, r.otherDate]).toEqual([2, 0])
+  })
+
+  it('a station named after another city is the city it is in (12-30 phone run 14: tutu.ru «Казанский вокзал» read as Kazan)', () => {
+    const row = (text: string): RawRow => ({ times: (text.match(/\d\d:\d\d/g) ?? []).slice(0, 2), price: '', text, link: '' })
+    const ask = { from: 'Москва', to: 'Казань', date: '2027-01-02', lang: 'ru' as const, fromNames: ['Москва', 'SVO', 'DME', 'VKO'], toNames: ['Казань'] }
+    const r = formRows(
+      [
+        row('130Х 130Х 7,9 00:20 13 ч 7 м в пути 13:27 Казанский вокзал Казань Пасс 00:20 13 ч 7 м в пути 13:27 2 янв, сб Казанский вокзал Москва 2 янв, сб'),
+        row('129Х 07:00 Казань Пасс 19:55 Казанский вокзал 2 янв, сб'),
+      ],
+      [],
+      ask,
+      '',
+      'tutu.ru',
+      'https://www.tutu.ru/poezda/Moskva/Kazan/?date=02.01.2027'
+    )
+    expect(r.departures.map((d) => [d.date, d.dep])).toEqual([['2027-01-02', '00:20']])
+    expect(r.otherPlace).toBe(1)
+    expect(stationCities('Санкт-Петербург Московский вокзал 23:55 → Москва Ленинградский вокзал')).toBe('Санкт-Петербург вокзал 23:55 → Москва Москва вокзал')
   })
 
   it('a human check is never got around: the site is skipped as blocked, not read another way', async () => {

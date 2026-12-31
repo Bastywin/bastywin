@@ -10,6 +10,7 @@
 
 import { kiwiPlace } from '../../browse/recipes/kiwi'
 import { parseDates } from '../../browse/dates'
+import { stationCities } from '../../browse/stations'
 import { isCountry } from '../leads/places'
 import { namesPlace } from './place'
 
@@ -447,12 +448,14 @@ export function checkTrip(trip: Trip, text: string): Verdict {
 }
 
 function checkTripNames(trip: Trip, text: string): Verdict {
-  const low = text.toLowerCase()
+  // «Казанский вокзал» is in Moscow, not Kazan (browse/stations.ts); codes are found in the same text, at the same places
+  const placed = stationCities(text)
+  const low = placed.toLowerCase()
   // a place by its words, or by its airports' codes ("Ferno [VA] (MXP)", "Orio al Serio (BGY)" for Milan on a schedule
   // page that never writes "Milan": it6 12-24 dropped 10 of exa.ai's 11 Dubrovnik-Milan itineraries as other routes)
   const at = (p: string) => {
     const i = placeAt(low, p)
-    const c = codeAt(text, codesOf(p))
+    const c = codeAt(placed, codesOf(p))
     return i < 0 ? c : c < 0 ? i : Math.min(i, c)
   }
   const starts = trip.from.map(at).filter((i) => i >= 0)

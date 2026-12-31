@@ -3,6 +3,7 @@ import { withSite, hostOf, type BrowseDeps, type SiteWindow } from './engine'
 import { addressIn, contactsOnPage, CONTACT_LINK, pickLinks, REVIEW_LINK } from './navigator'
 import { parsePrice, refusal } from './recipes/shops'
 import type { SnapButton, SnapField, Snapshot } from './types'
+import { stationCities } from './stations'
 
 /**
  * A page a task found by search, read in a site window the way a person reads it (owner 12-24 "build it for
@@ -326,6 +327,8 @@ export function routeWords(text: string): string {
 
 export type RawRow = { times: string[]; price: string; text: string; link: string }
 
+export { stationCities }
+
 /**
  * The rows a form search really gave for the asked trip (owner's 12-24 run: a site's own static listings of other
  * routes and months were kept as departures on the asked day): rows that were on the page before the search are
@@ -346,8 +349,9 @@ export function formRows(rows: RawRow[], before: RawRow[], ask: RouteAsk, header
   let otherDate = 0
   let placeSample: string | undefined
   for (const r of fresh) {
-    const f = mentionAt(r.text, fromNames)
-    const t = mentionAt(r.text, toNames)
+    const placed = stationCities(r.text)
+    const f = mentionAt(placed, fromNames)
+    const t = mentionAt(placed, toNames)
     const codes = (r.text.match(/(?<![A-Za-z])[A-Z]{3}(?![A-Za-z])/g) ?? []).filter((c) => !CURRENCY_CODES.test(c))
     if (f < 0 || t < 0 || t < f || (fromCodes.length && codes.length && !fromCodes.includes(codes[0]))) {
       otherPlace++

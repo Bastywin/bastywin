@@ -566,6 +566,11 @@ describe('how the trip is made (it6 12-24: a train with a плацкарт fare 
     expect(checkMode({ cond: 'by plane', want: 'air' }, 'Frecciarossa FR 9525 Milano Centrale')).toBe('no')
     expect(checkMode({ cond: 'поездом', want: 'rail' }, 'Авиабилеты Москва — Казань, Аэрофлот')).toBe('no')
   })
+  it('a Moscow station named after Kazan is no Kazan (12-30 phone run 14: tutu.ru rows)', () => {
+    const trip = requestTrip('Найди билеты на поезд из Москвы в Казань')!
+    expect(checkTrip(trip, '130Х 00:20 13:27 Казанский вокзал Казань Пасс 2 янв, сб Казанский вокзал Москва')).toBe('yes')
+    expect(checkTrip(trip, '129Х 07:00 Казань Пасс 19:55 Казанский вокзал')).toBe('no')
+  })
   it('a train number is a train; a list headed with trains only lists trains (12-30 phone run 14: tutu.ru «202Й» was "not by train")', () => {
     const rail = { cond: 'поездом', want: 'rail' as const }
     expect(checkMode(rail, 'tutu.ru: 202Й Фирменный 06:45 — 3 120 ₽')).toBe('yes')
