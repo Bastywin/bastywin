@@ -213,6 +213,23 @@ describe('a search that continues the one before is searched in full (12-30 phon
     expect(await fullSearch('find a used RAV4 near Denver', 'find a math tutor in Leeds', ask)).toBe('')
   })
 
+  it('«этот же поезд» right after an answer that named one train is that train (12-31 phone run 26)', async () => {
+    const { fullSearch, sameOneOf, withOne } = await import('./converse')
+    const cheapest = 'Самый дешевый билет — 130Х Москва — Казань · 1 780 ₽ · 01.01 — отправление в 00:20.'
+    const ask = vi.fn(async () => ({ request: 'Найди билеты на поезд из Москвы в Казань на субботу подешевле.' }))
+    expect(await fullSearch('Найди билеты на поезд из Москвы в Казань на эту пятницу подешевле. Ищи 15 минут.', 'Поищи ещё билеты на этот же поезд, но на субботу. Ищи десять минут.', ask, cheapest)).toBe(
+      'Найди билеты на поезд 130Х из Москвы в Казань на субботу подешевле.'
+    )
+    // an answer with several trains, or none, or a request that is not about the same one: as it was
+    expect(sameOneOf('на этот же поезд, но на субботу', '1. 130Х … 1 780 ₽\n2. 128М … 1 962 ₽')).toBeUndefined()
+    expect(sameOneOf('на этот же поезд, но на субботу', 'Нашлось 4 варианта.')).toBeUndefined()
+    expect(sameOneOf('то же самое, но на субботу', cheapest)).toBeUndefined()
+    expect(sameOneOf('the same flight but on Sunday', 'The cheapest is DP 6843 at 07:05 for 3 499 ₽.')).toBe('DP 6843')
+    expect(withOne('find flights from Moscow to Kazan on Sunday', 'DP 6843')).toBe('find flights DP 6843 from Moscow to Kazan on Sunday')
+    expect(withOne('Найди билеты из Москвы в Казань на субботу.', '130Х')).toBe('Найди билеты из Москвы в Казань на субботу (130Х)')
+    expect(withOne('Найди поездку на поезде 130Х в субботу', '130Х')).toBe('Найди поездку на поезде 130Х в субботу')
+  })
+
   it('the task gets the full request, and the turn says it', async () => {
     addTask.mockReset()
     addTask.mockResolvedValue({ id: 'run9' })

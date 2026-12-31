@@ -78,12 +78,39 @@ export function followUpOf(answer: unknown, previous: string): string {
   return full.length >= 8 && full.length <= 300 && [...stems(full)].filter((w) => before.has(w)).length >= 2 ? full : ''
 }
 
-/** A follow-up search as one full request ('' when it is none or cannot be written): the previous as it was, or rewritten. */
-export async function fullSearch(previous: string | undefined, next: string, ask: (p: Prompt) => Promise<unknown>): Promise<string> {
+// «этот же поезд», "the same flight": one train or flight, not the route
+const SAME_ONE = /(?<![\p{L}])(?:(?:этот|тот|этого|того)\s+же\s+(?:поезд|рейс)\p{L}*|(?:the\s+)?same\s+(?:train|flight))(?![\p{L}])/iu
+// a Russian train's number («130Х»), a flight's ("DP 6843", "U6 263")
+const ONE_NO = /(?<![\p{L}\p{N}])(?:\d{3}[А-ЯЁ]|(?:[A-Z]{2}|[A-Z]\d|\d[A-Z])\s?\d{3,4})(?![\p{L}\p{N}])/gu
+
+/**
+ * The one train or flight «этот же поезд» means: the only number the answer just before named (12-31 phone run 26:
+ * «Самый дешевый билет — 130Х … отправление в 00:20», then «Поищи ещё билеты на этот же поезд, но на субботу» searched
+ * every train of the route); undefined when the answer named none or several.
+ */
+export function sameOneOf(next: string, lastAnswer: string | undefined): string | undefined {
+  if (!lastAnswer || !SAME_ONE.test(next)) return undefined
+  const codes = new Set((lastAnswer.match(ONE_NO) ?? []).map((c) => c.replace(/\s+/g, ' ')))
+  return codes.size === 1 ? [...codes][0] : undefined
+}
+
+/** The request with that train's or flight's number, after its word («на поезд 130Х из Москвы…»). */
+export function withOne(request: string, code: string): string {
+  if (request.includes(code)) return request
+  const word = /(?<![\p{L}])(поезд(?!к)\p{L}*|рейс\p{L}*|trains?|flights?)(?![\p{L}])/iu
+  return word.test(request) ? request.replace(word, `$1 ${code}`) : `${request.replace(/[.\s]+$/, '')} (${code})`
+}
+
+/**
+ * A follow-up search as one full request ('' when it is none or cannot be written): the previous as it was, or
+ * rewritten; with the one train or flight the answer before it named, when «этот же поезд» means that one.
+ */
+export async function fullSearch(previous: string | undefined, next: string, ask: (p: Prompt) => Promise<unknown>, lastAnswer?: string): Promise<string> {
   if (!previous?.trim() || !REFERS_BACK.test(next)) return ''
   const before = durationOf(previous).rest
-  if (plainRepeat(next)) return before
-  return followUpOf(await ask(followUpPrompt(before, durationOf(next).rest)).catch(() => undefined), before)
+  const full = plainRepeat(next) ? before : followUpOf(await ask(followUpPrompt(before, durationOf(next).rest)).catch(() => undefined), before)
+  const one = full ? sameOneOf(next, lastAnswer) : undefined
+  return one ? withOne(full, one) : full
 }
 
 /** Specialists with an installed library the router may pick (Sales and Translation have routes of their own). */
@@ -334,7 +361,8 @@ export async function respond(
   if (route === 'search') {
     const d = durationOf(last)
     // «на этот же поезд, но на субботу»: the request in full, from the search before it
-    const full = await fullSearch(previousSearch, last, (p) => askModel(p, model))
+    const lastAnswer = [...lines].reverse().find((l, i, all) => l.role === 'assistant' && all.slice(0, i).some((u) => u.role === 'user'))?.text
+    const full = await fullSearch(previousSearch, last, (p) => askModel(p, model), lastAnswer)
     const task: TaskRequest = { text: full || d.rest, hours: d.hours ?? TASK_DEFAULT_HOURS, stopAt: TASK_DEFAULT_STOP_AT }
     // the recalled turns too: "search again, cheaper" an hour later still knows what and where
     const recalled = earlier.filter((l) => l.role === 'user').map((l) => l.text.replace(/\s+/g, ' ').trim())
