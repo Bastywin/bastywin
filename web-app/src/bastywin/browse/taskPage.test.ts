@@ -118,6 +118,9 @@ describe('a page a task found, read in a site window', () => {
       // «2 янв» is no part of «12 янв»; without the short forms nothing is clicked, as before
       expect(clickDay(page(['12 янв. вт']).doc, '', { forms: d.forms, short: d.short }).clicked).toBe('')
       expect(clickDay(page(['02 янв. сб']).doc, '', { forms: d.forms }).clicked).toBe('')
+      // a full form inside another day (phone run 13: biletyplus.ru's «31 декабря, 4, 8, 12 января 2027»)
+      expect(clickDay(page(['31 декабря, 4, 8, 12 января 2027']).doc, '', { forms: d.forms, short: d.short }).clicked).toBe('')
+      expect(clickDay(page(['2 января 2027, сб']).doc, '', { forms: d.forms, short: d.short }).clicked).toBe('2 января 2027, сб')
     } finally {
       g.MouseEvent = had
     }

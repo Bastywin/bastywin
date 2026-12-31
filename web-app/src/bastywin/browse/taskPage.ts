@@ -160,8 +160,11 @@ export function clickDay(doc: Document, _url: string, arg?: unknown): { clicked:
   const shorts = (a.short ?? []).map((f) => new RegExp(`(?<![\\d\\p{L}])${esc(f)}(?![\\d\\p{L}])`, 'u'))
   const els = Array.from(doc.querySelectorAll('[data-date], [data-day], [data-value], [aria-label], [title], time[datetime]')).filter((el) => !/^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName))
   const vals = (el: Element) => ['data-date', 'data-day', 'data-value', 'aria-label', 'title', 'datetime'].map((k) => (el.getAttribute(k) || '').toLowerCase()).filter(Boolean)
+  // a whole day: «2 января 2027» is no part of «12 января 2027» (12-30 phone run 13: biletyplus.ru's «31 декабря, 4, 8,
+  // 12 января 2027» was clicked for 2 January)
+  const whole = forms.map((f) => new RegExp(`(?<!\\d)${esc(f)}(?!\\d)`, 'u'))
   const el =
-    els.find((x) => vals(x).some((v) => forms.some((f) => v === f || v.startsWith(f) || v.includes(f)))) ??
+    els.find((x) => vals(x).some((v) => whole.some((re) => re.test(v)))) ??
     els.find((x) => vals(x).some((v) => shorts.some((re) => re.test(v))))
   if (!el) return { clicked: '' }
   for (const type of ['mousedown', 'mouseup', 'click']) el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true }))
@@ -329,7 +332,7 @@ export type RawRow = { times: string[]; price: string; text: string; link: strin
  * not results; a row must name the start (and the end) itself, the first airport code it names must be the
  * start's; its date is its own or the results header's, and a date outside the asked days is not kept.
  */
-export function formRows(rows: RawRow[], before: RawRow[], ask: RouteAsk, header: string, site: string, pageUrl: string): { departures: Departure[]; fresh: number; otherPlace: number; otherDate: number } {
+export function formRows(rows: RawRow[], before: RawRow[], ask: RouteAsk, header: string, site: string, pageUrl: string): { departures: Departure[]; fresh: number; otherPlace: number; otherDate: number; placeSample?: string } {
   const norm = (t: string) => t.replace(/\s+/g, ' ').trim().toLowerCase()
   const seen = new Set(before.map((r) => norm(r.text)))
   const fresh = rows.filter((r) => !seen.has(norm(r.text)))
@@ -341,12 +344,14 @@ export function formRows(rows: RawRow[], before: RawRow[], ask: RouteAsk, header
   const out: Departure[] = []
   let otherPlace = 0
   let otherDate = 0
+  let placeSample: string | undefined
   for (const r of fresh) {
     const f = mentionAt(r.text, fromNames)
     const t = mentionAt(r.text, toNames)
     const codes = (r.text.match(/(?<![A-Za-z])[A-Z]{3}(?![A-Za-z])/g) ?? []).filter((c) => !CURRENCY_CODES.test(c))
     if (f < 0 || t < 0 || t < f || (fromCodes.length && codes.length && !fromCodes.includes(codes[0]))) {
       otherPlace++
+      placeSample ??= r.text.replace(/\s+/g, ' ').trim().slice(0, 140)
       continue
     }
     const date = dateInRow(r.text, ask.date) ?? headerDate
@@ -357,8 +362,15 @@ export function formRows(rows: RawRow[], before: RawRow[], ask: RouteAsk, header
     const p = r.price ? parsePrice(r.price, '') : undefined
     out.push({ site, url: r.link || pageUrl, date, dep: r.times[0], arr: r.times[1], price: p?.value, currency: p?.currency || undefined, priceText: r.price || undefined, text: r.text, route: routeWords(r.text) })
   }
-  return { departures: out, fresh: fresh.length, otherPlace, otherDate }
+  return { departures: out, fresh: fresh.length, otherPlace, otherDate, placeSample }
 }
+
+/** What a form's rows left out, for the trace; when none was kept, one row left out as another place, as it reads. */
+const leftOut = (rows: ReturnType<typeof formRows>, kept: number): string[] =>
+  [
+    rows.otherPlace ? `${rows.otherPlace} for other places${!kept && rows.placeSample ? `, e.g. «${rows.placeSample}»` : ''}` : '',
+    rows.otherDate ? `${rows.otherDate} on other dates` : '',
+  ].filter(Boolean)
 
 /** Types the route and date into the site's own form, picks its suggestions, sends it, reads the departures. */
 async function enterRoute(deps: BrowseDeps, w: SiteWindow, snap: Snapshot, ask: RouteAsk): Promise<NonNullable<TaskPage['route']>> {
@@ -430,7 +442,7 @@ async function enterRoute(deps: BrowseDeps, w: SiteWindow, snap: Snapshot, ask: 
     }
   }
   out.entered = true
-  const left = [rows.otherPlace ? `${rows.otherPlace} for other places` : '', rows.otherDate ? `${rows.otherDate} on other dates` : ''].filter(Boolean)
+  const left = leftOut(rows, out.departures.length)
   deps.trace.add('checked', `${out.departures.length} departures for ${ask.from} → ${ask.to}${left.length ? ` (left out: ${left.join(', ')})` : ''}`, site, after.url)
   return out
 }
@@ -487,7 +499,7 @@ async function readDated(deps: BrowseDeps, url: string, ask: RouteAsk, maxText: 
       const page = await w.extract(departuresExtract).catch(() => ({ items: [] as RawRow[] }))
       // the page is the site's own page for that day: what it lists is a result, the day in its address the header's
       const rows = formRows(page.items, [], ask, [dmy, snap.title, ...snap.headings].join(' · '), w.site, snap.url)
-      const left = [rows.otherPlace ? `${rows.otherPlace} for other places` : '', rows.otherDate ? `${rows.otherDate} on other dates` : ''].filter(Boolean)
+      const left = leftOut(rows, rows.departures.length)
       deps.trace.add('checked', `${rows.departures.length} departures for ${ask.from} → ${ask.to} on its page for ${dmy}${left.length ? ` (left out: ${left.join(', ')})` : ''}`, w.site, snap.url)
       return { snap, route: { ask, entered: true, url: snap.url, departures: rows.departures } }
     })
