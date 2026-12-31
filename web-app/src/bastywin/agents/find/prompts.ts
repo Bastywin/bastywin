@@ -821,6 +821,8 @@ export function priceNumber(text: string): number {
 }
 
 const PRICE_LABEL = /price|cost|fare|rate|цен|стоимост|тариф/i
+/** Any money, by its sign, code or word. */
+const ANY_MONEY = /[$€£₽¥₹₴₸₺]|руб|(?<![\p{L}])р\.|(?<![\p{L}])(?:usd|eur|rub|gbp|pln|czk|byn|uah|kzt|try|chf|aed|zł|kč|лв|грн|тенге|евро|долл\p{L}*|dollars?|euros?|pounds?)(?![\p{L}])/iu
 
 /** The price fact of a result: the field named like a price, else the only field. */
 const WATCH_ASK = /^(?:и\s+|and\s+)?(?:поищи|ищи|следи|последи|проверяй|проверь|смотри|отслеживай|сообщи|напиши|keep|watch|check|look|search|monitor|track|tell|let me know)(?![\p{L}])/iu
@@ -859,7 +861,12 @@ export function priceOf(facts: Array<{ label: string; value: string }> | undefin
   const value = DIFFERENCE.test(f.value) ? f.value.split(/[;()]|,\s|\s[-–—]\s/).find((x) => /\d/.test(x) && !DIFFERENCE.test(x))?.trim() : f.value
   // a limit is no price: "до 200 евро" is the request written back (it8 12-25, "Trip.com — до 200 евро")
   if (!value || /^\s*(?:до|не\s+(?:дороже|более|больше)|up\s+to|under|below|less\s+than|max(?:imum)?|no\s+more\s+than)\s/iu.test(value)) return undefined
-  const price = priceNumber(value)
+  // clock times with no money are no price (12-31 phone run 24: tutu's «16:38 12 ч 32 м в пути 05:10 1 янв, пт Казанский
+  // вокзал…» in 082И's price field, every class of it sold out; shown as «— 16:38 … (валюта не указана)» among the fits)
+  const CLOCK = /(?<![\d:])\d{1,2}:\d{2}(?![\d:])/g
+  if (CLOCK.test(value) && !ANY_MONEY.test(value)) return undefined
+  // the number is the money's, not an hour before it («20:40–08:00 от 8 590 ₽» was 20)
+  const price = priceNumber(value.replace(CLOCK, ' '))
   // a bare small number is a rating or a score, not a price ("3.00" in a shop directory's price field; it9 12-25)
   if (price < 10 && !/[\p{L}$€£₽¥₹₴₸₺]/u.test(value)) return undefined
   return Number.isFinite(price) && price > 0 ? { value, price } : undefined

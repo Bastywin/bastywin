@@ -49,6 +49,8 @@ describe('a post in two parts: the tip by the model, who the sender is from thei
   it('a phrase said in two sentences is sent back (12-31 phone run 23: «обращайте внимание» twice)', () => {
     const run23 = 'При выборе покрытия для ногтей обращайте внимание на состав. Обращайте внимание на то, что материал имеет качественную базу, это поможет избежать отслоений и сохранить красоту маникюра дольше. Идеально выбирать услуги в салонах, где используют проверенные материалы.'
     expect(twicePhrase(run23)).toBe('обращайте внимание')
+    const run24 = 'При выборе мастера обращайте внимание на портфолио. Ищите работы, где хорошо соблюден порядок и качество покрытия. Обратите внимание, как мастер работает с различными типами ногтей, чтобы убедиться в его профессиональном подходе.'
+    expect(twicePhrase(run24)).toBe('обратите внимание')
     expect(checkTip({ title: 'Как выбрать покрытие', body: run23 }, 'маникюрный салон, Пермь, район Мотовилиха', group).join(' | ')).toContain('says «обращайте внимание» in two sentences')
     // once in a sentence, or twice in one sentence, is no repeat
     expect(twicePhrase('Обращайте внимание на состав. Хороший мастер покажет флакон.')).toBeUndefined()

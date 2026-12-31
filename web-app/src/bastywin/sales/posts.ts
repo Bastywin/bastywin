@@ -461,7 +461,8 @@ export function twicePhrase(body: string): string | undefined {
     const w = sentences[i].toLowerCase().replace(/ё/g, 'е').match(/\p{L}+/gu) ?? []
     for (let k = 0; k + 1 < w.length; k++) {
       if (w[k].length < 5 || w[k + 1].length < 5) continue
-      const key = `${w[k].slice(0, 6)} ${w[k + 1].slice(0, 6)}`
+      // word starts, so a verb's other form counts («обращайте внимание» … «Обратите внимание», phone run 24)
+      const key = `${w[k].slice(0, 4)} ${w[k + 1].slice(0, 4)}`
       const at = first.get(key)
       if (at === undefined) first.set(key, i)
       else if (at !== i) return `${w[k]} ${w[k + 1]}`

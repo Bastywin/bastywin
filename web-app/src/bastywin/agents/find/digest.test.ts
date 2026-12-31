@@ -789,3 +789,13 @@ describe('a list entry\'s price is its own (12-31 phone run 22: three trains at 
     expect(ownPrice([{ label: 'цена', value: '3 000 ₽' }], 'Велосипед, скидка 500 ₽, кешбэк 171 ₽')[0].value).toBe('3 000 ₽')
   })
 })
+
+describe('clock times are no price (12-31 phone run 24: 082И «— 16:38 12 ч 32 м в пути 05:10 … (валюта не указана)» among the fits)', () => {
+  it('a price field holding a row\'s times and stations has no price; times beside money do', () => {
+    expect(priceOf([{ label: 'цена', value: '16:38 12 ч 32 м в пути 05:10 1 янв, пт Казанский вокзал 2 янв, сб Казань-2 − Восстание Пасс. Казань' }])).toBeUndefined()
+    expect(priceOf([{ label: 'цена', value: '9,2 20:40 11 ч 20 м в пути 08:00 1 янв' }])).toBeUndefined()
+    expect(priceOf([{ label: 'цена', value: '20:40–08:00 от 8 590 ₽' }])?.price).toBe(8590)
+    expect(priceOf([{ label: 'price', value: '06:03 EWR – 13:38 MIA, 109 EUR' }])?.price).toBe(109)
+    expect(priceOf([{ label: 'цена', value: '1 780' }])?.price).toBe(1780)
+  })
+})
