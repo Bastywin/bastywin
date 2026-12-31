@@ -1672,7 +1672,13 @@ export function codeVerdict(
   // how long the trip takes: the times the offer and its facts give, never the model's word
   if (checks.duration && isDurationCond(cond, checks.duration)) return checkDuration(checks.duration, `${own} ${dateTexts[0] ?? ''}`)
   // the one train or flight asked for: the offer's own words; a fare that names no number is open, never the model's yes
-  if (checks.vehicle && isVehicleCond(cond, checks.vehicle)) return checkVehicle(checks.vehicle, `${own} ${dateTexts[0] ?? ''}`)
+  // (12-31 phone run 29: with «поезд 130Х» in place of «поездом», aviasales' Победа and Nordwind fares were listed as
+  // close for the train: another way of travel named is no, whatever number it carries)
+  if (checks.vehicle && isVehicleCond(cond, checks.vehicle)) {
+    const text = `${own} ${dateTexts[0] ?? ''}`
+    if (checks.mode && checkMode(checks.mode, text) === 'no') return 'no'
+    return checkVehicle(checks.vehicle, text)
+  }
   // how the trip is made: a station, a berth or a bus terminal named is no flight; nothing named leaves the model's word
   if (checks.mode && isModeCond(cond, checks.mode)) {
     const v = checkMode(checks.mode, `${own} ${dateTexts[0] ?? ''}`)

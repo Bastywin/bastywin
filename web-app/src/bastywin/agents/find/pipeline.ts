@@ -22,7 +22,7 @@ import type { Candidate, Contact, Hit, Lead, Profile, Run, RunEvent } from '../l
 import { runsOn } from '../../browse/dates'
 import { aboutPlan, anglesPrompt, asPlan, coded, doubtfulNo, focusText, isRoute, isDateCond, isRu, otherMarket, offerMust, planWords, wantsToBuy, listPrompt, moneyIn, ownPrice, readFacts, placeQueries, planPrompt, priceOf, resultPrompt, seedQueries, triagePrompt, withPrice, withSort } from './prompts'
 import { nextDaily } from './schedule'
-import { GROUND_FACT, datesIn, inRange, type DateRange, averagePrice, backChecks, dateInUrl, otherCabin, serviceOffer, siblingKind, pickupNear, checkNear, limitEchoed, linkYearOff, otherTownInUrl, townInUrl as townInUrlOf, isUsed, checkAudience, checkDates, checkMode, checkPrice, checkTrip, codeChecked, isModeCond, codeVerdict, echoes, isBack, isPriceCond, partName, routeInUrl, unechoed, ownSays, type Checks, type Verdict } from './conditions'
+import { GROUND_FACT, datesIn, inRange, type DateRange, averagePrice, backChecks, dateInUrl, otherCabin, serviceOffer, siblingKind, pickupNear, checkNear, limitEchoed, linkYearOff, otherTownInUrl, townInUrl as townInUrlOf, isUsed, checkAudience, checkDates, checkMode, checkPrice, checkTrip, codeChecked, isModeCond, isVehicleCond, codeVerdict, echoes, isBack, isPriceCond, partName, routeInUrl, unechoed, ownSays, type Checks, type Verdict } from './conditions'
 import { blockPage, botPageQuery, queryKey, uselessQuery } from './queries'
 import { firmsDigest, oddPrice, offerDigest } from './digest'
 import { entryLink } from './links'
@@ -1056,6 +1056,8 @@ export class FindRunner {
         // open. No model reads a site window's rows, so "not said" was neither met nor open, and the answer listed
         // them as meeting every condition (12-31 phone run 17: ten aviasales flights «Подходят … (поездом)»)
         if (c.mode && isModeCond(m, c.mode) && said[m] === undefined) said[m] = checkMode(c.mode, `${l.name} ${own} ${facts} ${l.url}`)
+        // the one train asked for: a flight site's row is no train, by the results page's address too
+        if (c.mode && c.vehicle && isVehicleCond(m, c.vehicle) && said[m] === 'unknown' && checkMode(c.mode, `${l.name} ${own} ${facts} ${l.url}`) === 'no') said[m] = 'no'
         if (said[m] === 'no') return `not ${m}`
       }
       // what the row confirms and what it leaves open: an open code-checked condition (a size, a make, who it is for)

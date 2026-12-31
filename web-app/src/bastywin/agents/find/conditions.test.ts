@@ -603,6 +603,9 @@ describe('the one train or flight a request names (12-31 phone run 27: «на п
     expect(must).not.toContain('поездом')
     expect(codeVerdict('поезд 130Х', c, isDateCond, ['', ''], [], 'tutu.ru: 274Х Казанский вокзал Казань Пасс')).toBe('no')
     expect(codeVerdict('поезд 130Х', c, isDateCond, ['', ''], [], 'onetwotrip.com: Москва, Казанский вкз. Казань Пасс')).toBe('unknown')
+    // another way of travel is no train, whatever its number (12-31 phone run 29: aviasales' Победа listed as close)
+    expect(codeVerdict('поезд 130Х', c, isDateCond, ['', ''], [], 'Победа — от 1 694 ₽ · Ежедневно от 1 694 ₽')).toBe('no')
+    expect(codeVerdict('поезд 130Х', c, isDateCond, ['', ''], [], 'DP6843 → Шереметьево (SVO) · Рейс Москва – Казань, отправление 02.01.2027 06:45')).toBe('no')
   })
 })
 
