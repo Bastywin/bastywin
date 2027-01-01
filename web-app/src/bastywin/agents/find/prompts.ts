@@ -3,6 +3,7 @@ import type { Prompt } from '../leads/prompts'
 import type { Brief, Hit, Lead, Profile } from '../leads/types'
 import { dayText, namedTokens, requestChecks, requestTrip, serviceKind, withChecks } from './conditions'
 import type { Checks } from './conditions'
+import { boardAsk } from '../../browse/recipes/boards'
 
 /**
  * Long search ("Create a task" under a chat answer, owner 12-22): prompts for any kind of search, not only buyers:
@@ -780,9 +781,17 @@ export function seedQueries(p: Profile, brief: Brief): Array<{ text: string; ang
   // it), and never among the services around it (tyre fitting for tyres) unless the request asks for one
   const spec = p.resultKind === 'offer' ? (p.checks?.specs ?? []).map((sp) => sp.cond).filter((c) => !item.toLowerCase().includes(c.toLowerCase())).slice(0, 2).join(' ') : ''
   const kinds = p.resultKind === 'offer' && !trip ? p.segments.filter((k) => !serviceKind(k, brief.description)) : p.segments
+  // private people's ads asked for («из рук в руки», "peer-to-peer"): the words their ads and the boards use, so the
+  // web search reaches the boards of places the app has no list for (owner 01-01: a minivan rental in Minsk never
+  // reached Kufar)
+  const privateAds = boardAsk(brief.description)?.privateOnly
   for (const place of where) {
     const town = place.split(',')[0].trim()
     if (p.resultKind === 'offer') out.push({ text: `${ru ? 'купить' : ''} ${item} ${spec} ${ru ? '' : 'for sale'} ${town}`.replace(/\s+/g, ' ').trim(), angle: 'offer' })
+    if (privateAds) {
+      out.push({ text: `${item} ${town} ${ru ? 'от собственника' : 'by owner'}`.replace(/\s+/g, ' ').trim(), angle: 'private' })
+      out.push({ text: `${item} ${town} ${ru ? 'частные объявления' : 'classifieds private'}`.replace(/\s+/g, ' ').trim(), angle: 'private' })
+    }
     for (const k of kinds.slice(0, 3)) out.push({ text: `${short(k)} ${place}`.trim(), angle: 'kind' })
     if (trip && p.resultKind === 'offer') continue
     out.push({ text: `${ru ? 'лучшие' : 'best'} ${item} ${town}`.trim(), angle: 'rating' })

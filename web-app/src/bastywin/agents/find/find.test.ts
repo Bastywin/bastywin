@@ -489,6 +489,21 @@ describe('a name a list gives without a site (12-23 soak: "Essity N/A", "Аме�
   })
 })
 
+describe('private people\'s ads asked for (owner 01-01: a minivan rental in Minsk never reached Kufar)', () => {
+  it('searches the words their ads use, in each place; a plain request does not', () => {
+    const brief = { description: 'Найди аренду минивэна в Минске на выходные от частных лиц, из рук в руки', hours: 0.25, maxLeads: 25 }
+    const p = asPlan({ item: 'аренда минивэна', kinds: ['аренда минивэнов'], places: ['Минск'], must: ['на выходные'], resultKind: 'any' }, brief)
+    const qs = seedQueries(p, brief).map((q) => q.text)
+    expect(qs).toContain('аренда минивэна Минск от собственника')
+    expect(qs).toContain('аренда минивэна Минск частные объявления')
+    const en = { description: 'minivan rental in Warsaw from private people', hours: 0.25, maxLeads: 25 }
+    const pe = asPlan({ item: 'minivan rental', kinds: ['minivan rental'], places: ['Warsaw'], resultKind: 'any' }, en)
+    expect(seedQueries(pe, en).map((q) => q.text)).toContain('minivan rental Warsaw by owner')
+    const plain = { description: 'Найди аренду минивэна в Минске на выходные', hours: 0.25, maxLeads: 25 }
+    expect(seedQueries(asPlan({ item: 'аренда минивэна', places: ['Минск'], resultKind: 'any' }, plain), plain).some((q) => q.angle === 'private')).toBe(false)
+  })
+})
+
 describe('plans a small model gives with kinds that name nothing (12-23 full run)', () => {
   it('searches the thing, not "компании Москва", for cosmetics suppliers', () => {
     const brief = { description: 'Найди поставщиков профессиональной косметики для салонов красоты оптом по России', hours: 1, maxLeads: 0 }
