@@ -139,6 +139,8 @@ export type Run = {
   summary?: string
   /** find: runs every day instead of once. */
   schedule?: Schedule
+  /** find: a task changed in its chat: the search it replaced (what that one found stays in its card). */
+  amendedFrom?: string
   /** find, daily: each day's summary, oldest first. */
   summaries?: Array<{ at: number; text: string }>
   /** find, price watch: the cheapest offer below the person's price, when one was found. */

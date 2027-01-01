@@ -395,6 +395,8 @@ export async function addTask(
     alertBelow?: number
     /** Buying from the shop list (browsing agent): each run visits the shops themselves. */
     shops?: Run['brief']['shops']
+    /** A task changed in its chat: the search this one replaces. */
+    amendedFrom?: string
   },
   from?: { threadId?: string; model?: string }
 ): Promise<Run> {
@@ -415,6 +417,7 @@ export async function addTask(
   run.threadId = from?.threadId
   run.model = localModelId(from?.model)
   if (d) run.schedule = { at: d.at, days: Math.max(1, d.days), sessionHours: d.sessionHours, done: 0, nextAt: 0 }
+  if (request.amendedFrom) run.amendedFrom = request.amendedFrom
   await leadStore.putRun(run)
   await refresh()
   watchSchedules()
@@ -448,6 +451,7 @@ export async function amendTask(runId: string, request: string, keepTime = false
       watch: old.brief.watch,
       alertBelow: old.brief.alertBelow,
       shops: old.brief.shops,
+      amendedFrom: old.id,
     },
     { threadId: old.threadId, model: old.model }
   )
@@ -465,7 +469,20 @@ export async function taskFacts(runId: string): Promise<string | undefined> {
     `, ${run.stats.leads} found so far, ${run.stats.queries} searches made, ${run.stats.pages} pages read` +
     (left ? `, about ${left} min left.` : '.')
   const results = resultsSoFar(run, await leadStore.leads(runId))
-  return results ? `${status}\n\nBest results so far:\n${results}` : status
+  let facts = results ? `${status}\n\nBest results so far:\n${results}` : status
+  // the searches it replaced (changed in its chat): their results are in this chat too, in their cards (01-01
+  // real-app test: «кто из найденных пока дешевле всех?» was answered "nothing found yet" while the replaced
+  // search's card showed 3 good results)
+  let from = run.amendedFrom
+  for (let i = 0; from && i < 2; i++) {
+    const old = await leadStore.getRun(from)
+    if (!old) break
+    const found = old.stats.leads > 0 ? resultsSoFar(old, await leadStore.leads(old.id)) : undefined
+    if (found)
+      facts += `\n\nAn earlier search in this chat, replaced when the task was changed: "${old.brief.description.slice(0, 300)}" (${old.status}, ${old.stats.leads} found). Its best results (they may not meet the changed task):\n${found}`
+    from = old.amendedFrom
+  }
+  return facts
 }
 
 /** The latest Long search task started in this chat, if any (a task's own chat, or the phone's conversation). */
