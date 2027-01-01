@@ -142,7 +142,8 @@ export function RemoteCard() {
         </li>
       </ol>
       </details>
-      <div className="mt-4 text-sm" data-testid="bw-remote-state-row">
+      {/* while the account is being made, the steps above say what is going on */}
+      <div className={`mt-4 text-sm${st.setup ? ' hidden' : ''}`} data-testid="bw-remote-state-row">
         <span className="font-medium">{t('bastywin:remote.stateLabel')}</span> <span data-testid="bw-remote-state">{status}</span>
         {st.handled ? <span className="text-muted-foreground"> · {t('bastywin:remote.handled', { count: st.handled })}</span> : null}
       </div>
