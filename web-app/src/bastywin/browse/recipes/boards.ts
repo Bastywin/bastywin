@@ -129,7 +129,15 @@ export function notTheAd(l: Listing, q: BoardQuery): string | undefined {
   const asked = low(q.text)
   if (WANTED.test(title) || /(?<!\p{L})спрос(?!\p{L})/u.test(filed)) return 'someone looking for one (a "wanted" ad), not an offer'
   const stems = thingStems(q)
-  if (stems.length && !stems.some((s) => hasStem(title, s) || hasStem(filed, s))) {
+  const inTitle = stems.some((s) => hasStem(title, s))
+  // (real-app run 01-01) Kufar's heading lists the kinds an offer covers («Автобус,Микроавтобус,Минивэн,Легковой»): an
+  // ad whose title names another kind on that list is that kind («Аренда автобуса 20 мест», «Прокат легкового авто»)
+  if (stems.length && !inTitle) {
+    const kinds = (l.filed ?? '').split(' / ').map((part) => part.split(',').map((k) => low(k.trim())).filter(Boolean)).find((ks) => ks.some((k) => stems.some((s) => hasStem(k, s))))
+    const other = kinds?.find((k) => !stems.some((s) => hasStem(k, s)) && hasStem(title, stem(k)))
+    if (other) return `${other}, not the thing (the title names it)`
+  }
+  if (stems.length && !inTitle && !stems.some((s) => hasStem(filed, s))) {
     const thing = q.product.split(/\s+/).filter((w) => !NOT_THING.test(w)).join(' ') || q.product
     return `not the thing (no «${thing}» in the title)`
   }
@@ -168,8 +176,14 @@ export function sortAds(reads: ShopRead[], q: BoardQuery): { ads: Listing[]; rej
   }
   const who = (l: Listing) => (q.ask.privateOnly ? (l.business === false ? 0 : l.business === undefined ? 1 : 2) : 0)
   const price = (l: Listing) => (l.price ? usd(l.price, l.currency) : Infinity)
-  ads.sort((a, b) => who(a) - who(b) || price(a) - price(b))
+  ads.sort((a, b) => who(a) - who(b) || Number(!titleNames(a, q)) - Number(!titleNames(b, q)) || price(a) - price(b))
   return { ads, rejected }
+}
+
+/** The ad's own title names the thing (not only the board's heading: «Аренда авто с водителем» under «…,Минивэн»). */
+export function titleNames(l: Listing, q: Pick<BoardQuery, 'product' | 'names'>): boolean {
+  const title = low(l.title)
+  return thingStems(q).some((s) => hasStem(title, s))
 }
 
 /** Every board of the country, two at a time, with the query typed into its own search. */
@@ -198,7 +212,8 @@ export function boardResults(r: BoardResult, lang: 'en' | 'ru') {
     const who = x.business === true ? (ru ? 'компания или ИП' : 'a company or sole trader') : x.business === false ? (ru ? 'частное лицо' : 'a private person') : ''
     // a company's ad where private people were asked for: still shown (on Kufar most rentals are sole traders'), ranked
     // after theirs and said so
-    const fit = priv && x.business === true ? Math.max(60, 72 - i) : Math.max(60, 85 - i)
+    // only the heading names the thing: ranked after those whose title does
+    const fit = Math.max(60, (priv && x.business === true ? 72 : 85) - i - (titleNames(x, r.query) ? 0 : 8))
     return {
       key: `board:${x.url}`,
       name: x.title,
@@ -208,6 +223,7 @@ export function boardResults(r: BoardResult, lang: 'en' | 'ru') {
       why: '',
       url: x.url,
       facts: x.price !== undefined ? [{ label: ru ? 'цена' : 'price', value: money(x.price, x.currency) }] : [],
+      ...(x.business === undefined ? {} : { seller: x.business ? ('business' as const) : ('private' as const) }),
     }
   })
 }

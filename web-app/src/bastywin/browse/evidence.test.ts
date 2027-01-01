@@ -104,3 +104,12 @@ describe('a result rests on what its opened page shows', () => {
     expect((await inner.getLead('r1', 'tuning.example'))?.fit).toBe(90)
   })
 })
+
+describe('a board\'s ad (real-app run 01-01: Kufar rentals marked «страница не открыта», fit 39-41)', () => {
+  it('is read off the board\'s own results page, like a shop\'s offer: no snippet cap', () => {
+    const v = vouch(lead({ key: 'board:https://www.kufar.by/item/1066063568', fit: 85, facts: [{ label: 'цена', value: '250 р.' }] }), new PageBook())
+    expect(v.evidence).toBe('page')
+    expect(v.fit).toBe(85)
+    expect(v.unverified).toBeUndefined()
+  })
+})

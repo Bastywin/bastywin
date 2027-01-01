@@ -899,3 +899,45 @@ describe("a page's teaser or the railway alone is no ticket (01-01 phone run 34)
     expect(text).toContain('1 898 ₽')
   })
 })
+
+describe('private people asked for, a board marks the ads as companies\' (real-app run 01-01: Kufar minivan rentals in Minsk)', () => {
+  const ad = (name: string, price: string, seller: 'private' | 'business', id: number) =>
+    lead(name, price, seller === 'business' ? 72 : 85, `https://www.kufar.by/item/${id}`, {
+      key: `board:https://www.kufar.by/item/${id}`,
+      what: `kufar.by · Аренда и прокат · ${seller === 'business' ? 'компания или ИП' : 'частное лицо'}`,
+      location: 'Минск, Фрунзенский',
+      facts: [{ label: 'цена', value: price }],
+      seller,
+      evidence: 'page',
+    })
+  const pr = { must: ['на выходные', 'от частных лиц'], fields: ['цена'], resultKind: 'any', item: 'аренда минивэна', areas: ['Минск'] } as unknown as Profile
+  const companies = [ad('Аренда микроавтобуса 7+1 мест Минск VW Caravelle', '250 р.', 'business', 1), ad('Развозка сотрудников на работу. Аренда минивэна 8 мест', '40 р.', 'business', 2)]
+
+  it('they never meet «от частных лиц»: no private ad is said, theirs follow, cheapest first', () => {
+    const text = firmsDigest(pr, companies, { ru: true, good: 60, queries: 3, pages: 5 })
+    const lines = text.split('\n')
+    expect(text).not.toMatch(/Условия \(на выходные, от частных лиц\) выполнены|Подходят по всем условиям/)
+    expect(lines[0]).toBe('Ни один не подтверждает все условия (на выходные, от частных лиц).')
+    expect(lines[1]).toBe('Объявлений частных лиц не нашлось: здесь это предлагают только компании и ИП. Их объявления (2), сначала дешёвые:')
+    expect(lines[2]).toMatch(/^1\. Развозка сотрудников.*40 р\./)
+    expect(lines[3]).toMatch(/^2\. Аренда микроавтобуса 7\+1.*250 р\./)
+  })
+
+  it('a private person\'s ad meets it and comes first; the companies\' after, said so', () => {
+    const text = firmsDigest(pr, [...companies, ad('Минивэн напрокат на выходные, 7 мест', '90 р.', 'private', 3)], { ru: true, good: 60, queries: 3, pages: 5 })
+    const lines = text.split('\n')
+    expect(lines[0]).toBe('Подходят по всем условиям (на выходные, от частных лиц): 1.')
+    expect(lines[1]).toMatch(/^1\. Минивэн напрокат/)
+    expect(lines[2]).toBe('Ещё объявления компаний и ИП, не частных лиц (2):')
+  })
+
+  it('the offers\' answer too (a rental with a price limit is planned as offers)', () => {
+    const text = offerDigest({ ...pr, resultKind: 'offer' } as Profile, companies, { ru: true, good: 60, queries: 3, pages: 5 })
+    expect(text).not.toContain('Подходят по всем условиям')
+    expect(text).toContain('Объявлений частных лиц не нашлось: здесь это предлагают только компании и ИП. Их объявления (2), сначала дешёвые:')
+    // no condition about private people: company ads are plain results
+    const plain = firmsDigest({ ...pr, must: ['на выходные'] } as Profile, companies, { ru: true, good: 60, queries: 3, pages: 5 })
+    expect(plain).not.toContain('компании и ИП. Их объявления')
+    expect(plain).toContain('Развозка сотрудников')
+  })
+})

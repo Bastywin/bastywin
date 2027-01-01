@@ -294,6 +294,36 @@ export function listLink(l: Lead, all: Lead[]): boolean {
   return AD_SITES.test(host) && !/\d{5,}|[A-Za-z0-9]{16,}/.test(u.pathname)
 }
 
+/** A condition asking for private people («от частных лиц», «из рук в руки», "from private people"). */
+const PRIVATE_COND = /частн|из\s+рук\s+в\s+руки|без\s+посредник|собственник|хозя|владельц|private|by\s+(?:the\s+)?owner|peer|p2p|individual/iu
+
+/**
+ * Ads a board marks as a company's or a sole trader's where private people were asked for (real-app run 01-01: every
+ * Kufar rental of a minivan in Minsk is one, and the answer said «Условия (выходные, от частных лиц) выполнены»): they
+ * never count as meeting that condition; they are listed apart, and the answer says no private ad was found when none was.
+ */
+export function companyAds(p: Pick<Profile, 'must'>, results: Lead[]): { cond?: string; companies: Lead[] } {
+  const cond = (p.must ?? []).find((m) => PRIVATE_COND.test(m))
+  return cond ? { cond, companies: results.filter((l) => l.seller === 'business' && l.leg !== 'back') } : { companies: [] }
+}
+
+function companySection(co: { cond?: string; companies: Lead[] }, privates: number, ru: boolean, line: (l: Lead, i: number) => string): string[] {
+  if (!co.cond || !co.companies.length) return []
+  const price = (l: Lead) => {
+    const v = priceOf(l.facts)?.value
+    return v && /^\D{0,6}\d/.test(v.trim()) ? Number(firstNumber(v)) : Infinity
+  }
+  const list = [...co.companies].sort((a, b) => b.fit - a.fit).slice(0, 8).sort((a, b) => price(a) - price(b)).slice(0, 5)
+  const head = privates
+    ? ru
+      ? `Ещё объявления компаний и ИП, не частных лиц (${co.companies.length}):`
+      : `Also ads by companies or sole traders, not private people (${co.companies.length}):`
+    : ru
+      ? `Объявлений частных лиц не нашлось: здесь это предлагают только компании и ИП. Их объявления (${co.companies.length}), сначала дешёвые:`
+      : `No ads by private people were found: only companies or sole traders offer it here. Their ads (${co.companies.length}), cheapest first:`
+  return [head, ...list.map(line)]
+}
+
 export function offerDigest(
   p: Profile,
   all: Lead[],
@@ -301,7 +331,8 @@ export function offerDigest(
 ): string {
   const ru = o.ru
   // a return trip's fares home are answered apart, after the way there
-  const results = all.filter((l) => l.leg !== 'back')
+  const co = companyAds(p, all)
+  const results = all.filter((l) => l.leg !== 'back' && !co.companies.includes(l))
   const backs = all.filter((l) => l.leg === 'back')
   const must = (p.must ?? []).join(', ')
   // a price of one when the request wants a set ("комплект из 4 штук") and the offer does not say it is a set: the set
@@ -618,6 +649,7 @@ export function offerDigest(
       }
     }
   }
+  out.push(...companySection(co, fits.length + probable.length, ru, line))
   // the sites that showed a block page are not covered: the answer says so (it5 12-24: Avito refused the visit and the
   // answer read as if the whole market had been searched)
   const blocked = [...new Set(o.blocked ?? [])].slice(0, 6)
@@ -698,7 +730,8 @@ export function firmsDigest(p: Profile, results: Lead[], o: { ru: boolean; good:
   const where = (p.areas ?? []).join(' ')
   const exams = (l: Lead) => otherExams(l, where)
   const must = (p.must ?? []).join(', ')
-  const firms = oneFirm(results.filter((l) => !l.differs?.length && !otherSubject(l, p.item ?? '')))
+  const co = companyAds(p, results)
+  const firms = oneFirm(results.filter((l) => !l.differs?.length && !otherSubject(l, p.item ?? '') && !co.companies.includes(l)))
   const ok = firms.kept
   // a whole platform's home page, no place of its own, among people (preply.com among Minsk tutors, it12 12-27) is no
   // answer itself; a firm's own site is its home page
@@ -809,6 +842,7 @@ export function firmsDigest(p: Profile, results: Lead[], o: { ru: boolean; good:
     out.push(ru ? 'Похоже, подходят — уточните у них:' : 'Likely fits; confirm with them:')
     out.push(...rest.slice(0, Math.max(3, 5 - fits.length - sure.length)).map(line))
   }
+  out.push(...companySection(co, fits.length + sure.length + rest.length, ru, line))
   const blocked = [...new Set(o.blocked ?? [])].slice(0, 6)
   if (blocked.length) out.push(ru ? `Не прочитаны (сайт не пустил): ${blocked.join(', ')}.` : `Not read (the site refused the visit): ${blocked.join(', ')}.`)
   out.push(ru ? `Запросов: ${o.queries}, прочитано страниц: ${o.pages}.` : `Searches: ${o.queries}, pages read: ${o.pages}.`)

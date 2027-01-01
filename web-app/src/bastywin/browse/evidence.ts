@@ -98,7 +98,8 @@ function groupShown(lead: Lead, low: string): boolean {
 export function vouch(lead: Lead, book: PageBook, before?: Lead): Lead {
   const ru = /[а-яё]/i.test(`${lead.name} ${lead.what} ${lead.excerpt ?? ''}`)
   // read in site windows by a recipe (shops, flights, ticket sites): the price is the site's own
-  if (/^(shop|trip):/.test(lead.key)) return { ...lead, evidence: 'page' }
+  // a shop's offer, a fare, a board's ad: read off the site's own results page (title, price, link), not a search snippet
+  if (/^(shop|trip|board):/.test(lead.key)) return { ...lead, evidence: 'page' }
   const pages = [lead.url, ...lead.sources].map((u) => book.get(u)).filter((p): p is BookPage => Boolean(p))
   if (!pages.length) {
     // opened in an earlier session (or before the app restarted): what it showed then still stands

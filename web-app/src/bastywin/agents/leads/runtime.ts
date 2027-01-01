@@ -493,7 +493,14 @@ export function latestTaskIn(threadId: string): Run | undefined {
     .sort((a, b) => b.createdAt - a.createdAt)[0]
 }
 
+/** Tasks whose plan is being written now (this app session). */
+const planning = new Set<string>()
+
 async function planTask(runId: string): Promise<void> {
+  // (real-app run 01-01) the start-up check (resumeAgents, 20 s after the app opens) met a task made in those seconds,
+  // still being planned, and planned it again: two plans, two searches, the first thrown away
+  if (planning.has(runId)) return
+  planning.add(runId)
   const run = (await leadStore.getRun(runId))!
   const ac = new AbortController()
   try {
@@ -511,6 +518,8 @@ async function planTask(runId: string): Promise<void> {
     await leadStore.putRun(r)
     await refresh()
     return
+  } finally {
+    planning.delete(runId)
   }
   await startRun(runId)
 }

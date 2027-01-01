@@ -99,6 +99,24 @@ describe('Kufar ads for a minivan rental', () => {
   })
 })
 
+describe('Kufar\'s heading of kinds (real-app run 01-01)', () => {
+  const ad = (title: string, filed: string) => ({ site: 'kufar.by', title, filed, location: 'Минск, Фрунзенский', business: true, url: 'https://www.kufar.by/item/1' })
+  it('a title naming another kind on the heading\'s list is that kind; one naming none is kept after those naming the thing', () => {
+    expect(notTheAd(ad('Доставка сотрудников на работу. Аренда автобуса 20 мест', 'Пассажирские перевозки / Трансфер / Микроавтобус,Автобус,Минивэн,Легковой'), rent)).toMatch(/^автобус, not the thing/)
+    expect(notTheAd(ad('Аренда большого автобуса с водителем в Минске до 50 мест', 'Пассажирские перевозки / Трансфер / Автобус,Микроавтобус,Минивэн'), rent)).toMatch(/^автобус, not the thing/)
+    expect(notTheAd(ad('Прокат легкового авто', 'Пассажирские перевозки / Прочее / Микроавтобус,Минивэн,Легковой'), rent)).toMatch(/^легковой, not the thing/)
+    const minibus = ad('Пассажирские перевозки на микроавтобусе. Заказ автобуса на 15-20 мест', 'Пассажирские перевозки / Трансфер / Автобус,Микроавтобус,Минивэн')
+    expect(notTheAd(minibus, rent)).toBeUndefined()
+    const anyCar = ad('Аренда авто с водителем - Минск и вся Беларусь', 'Пассажирские перевозки / Авто под заказ / Автобус,Микроавтобус,Минивэн,Легковой')
+    expect(notTheAd(anyCar, rent)).toBeUndefined()
+    const { ads } = sortAds([{ ...read(), listings: [{ ...anyCar, price: 50, currency: 'BYN' }, { ...minibus, url: 'https://www.kufar.by/item/2', price: 60, currency: 'BYN' }] }], rent)
+    expect(ads.map((a) => a.title[0])).toEqual(['П', 'А'])
+    const kept = boardResults({ query: rent, reads: [], ads, rejected: [], checkedAt: 0 }, 'ru')
+    expect(kept[0].fit).toBeGreaterThan(kept[1].fit)
+    expect(kept.map((k) => k.seller)).toEqual(['business', 'business'])
+  })
+})
+
 describe('board helpers', () => {
   it('the thing stems: the query without the rental words, its names and known other names', () => {
     const s = thingStems({ product: 'аренда минивэна', names: ['микроавтобус'] })

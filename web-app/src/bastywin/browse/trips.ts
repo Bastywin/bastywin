@@ -191,7 +191,7 @@ function named(text: string, place: string): boolean {
 
 const money = (n: number, cur: string) => `${Math.round(n * 100) / 100} ${curSign(cur)}`
 
-type Kept = Pick<Lead, 'key' | 'name' | 'what' | 'location' | 'fit' | 'why' | 'url' | 'facts'>
+type Kept = Pick<Lead, 'key' | 'name' | 'what' | 'location' | 'fit' | 'why' | 'url' | 'facts'> & Partial<Pick<Lead, 'seller'>>
 
 /** Stores a fare or a departure; a price that changed since the last check is kept in its history. */
 async function keepOne(store: LeadStore, runId: string, k: Kept, query: string, engine: string, now: number) {
