@@ -870,3 +870,15 @@ describe('a fare names a carrier, a time or a ticket; a denied day is no day (it
     expect(deniedDate('Летает в 10 января (в расписании указано)', jan10)).toBe(false)
   })
 })
+
+describe("a site's ruble sign read as the letter R (01-01 phone run 34: ufs-online «от 2 865 R (валюта не указана)»)", () => {
+  it('a price after a number: roubles; the rand (R before the number) and other facts stay', async () => {
+    const { readFacts } = await import('./prompts')
+    expect(readFacts(['цена', 'вагон'], { цена: 'от 2 865 R', вагон: 'купе R' })).toEqual([
+      { label: 'цена', value: 'от 2 865 ₽' },
+      { label: 'вагон', value: 'купе R' },
+    ])
+    expect(readFacts(['price'], { price: 'R 2,865' })).toEqual([{ label: 'price', value: 'R 2,865' }])
+    expect(readFacts(['price'], { price: '1 200 RUB' })).toEqual([{ label: 'price', value: '1 200 RUB' }])
+  })
+})

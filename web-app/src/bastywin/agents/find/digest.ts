@@ -230,9 +230,11 @@ const offerWords = (s: string) =>
 
 const DATE_WORDS =
   /(?<![\p{L}])(?:январ\p{L}*|феврал\p{L}*|март\p{L}*|апрел\p{L}*|ма[йяе]|июн\p{L}*|июл\p{L}*|август\p{L}*|сентябр\p{L}*|октябр\p{L}*|ноябр\p{L}*|декабр\p{L}*|янв|фев|мар|апр|авг|сен|окт|ноя|дек|пн|вт|ср|чт|пт|сб|вс|понедельник\p{L}*|вторник\p{L}*|сред\p{L}*|четверг\p{L}*|пятниц\p{L}*|суббот\p{L}*|воскресень\p{L}*|отправлени\p{L}*|прибыти\p{L}*|вылет\p{L}*|рейсы|даты|дни|и|в|с|по|ежедневно|january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec|mon|tue|wed|thu|fri|sat|sun|monday|tuesday|wednesday|thursday|friday|saturday|sunday|departures?|arrivals?|dates?|days?|daily|and|on|from|to)(?![\p{L}])/giu
-// words that name a kind of ticket, not one (rome2rio's «Поезда — 28 € · курсируют 5 раз(а) в день», «Ж/д билеты онлайн»)
+// words that name a kind of ticket, not one (rome2rio's «Поезда — 28 € · курсируют 5 раз(а) в день», «Ж/д билеты онлайн»);
+// a page's teaser or the railway alone names none either (01-01 phone run 34: «Самый быстрый поезд — 494 ₽», «Russian
+// Railways (РЖД) — 50 €» among the close ones)
 const KIND_WORDS =
-  /(?<![\p{L}])(?:поезд\p{L}*|электричк\p{L}*|автобус\p{L}*|рейс\p{L}*|билет\p{L}*|авиабилет\p{L}*|ж\/д|жд|онлайн|дешёв\p{L}*|дешев\p{L}*|trains?|flights?|buses|bus|tickets?|online|cheap)(?![\p{L}])/giu
+  /(?<![\p{L}])(?:поезд\p{L}*|электричк\p{L}*|автобус\p{L}*|рейс\p{L}*|билет\p{L}*|авиабилет\p{L}*|ж\/д|жд|онлайн|дешёв\p{L}*|дешев\p{L}*|самы[йеяхм]\p{L}*|быстр\p{L}*|лучш\p{L}*|выгодн\p{L}*|прям\p{L}*|ржд|фпк|rzd|fpk|russian|railways?|trains?|flights?|buses|bus|tickets?|online|cheap\p{L}*|fast\p{L}*|quick\p{L}*|best|direct)(?![\p{L}])/giu
 const SOLD_OUT = /мест\s+нет|нет\s+мест|билетов\s+нет|нет\s+билетов|распродан\p{L}*|sold\s*out|no\s+(?:seats|tickets)/iu
 const SEATS_LEFT = /\d+\s*(?:мест\p{L}*|seats?|tickets?)|(?:есть|available)\s+(?:мест\p{L}*|seats)/iu
 

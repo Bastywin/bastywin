@@ -879,3 +879,23 @@ describe("a route's summary is no ticket (12-31 phone run 33: rome2rio «Пое�
     expect(text).toContain('1 959 ₽')
   })
 })
+
+describe("a page's teaser or the railway alone is no ticket (01-01 phone run 34)", () => {
+  it('«Самый быстрый поезд», «Russian Railways (РЖД)», «поезд 2.8» are in no list; a numbered train stays', () => {
+    const trip = { must: ['поездом', '1 января'], checks: requestChecks('Найди билеты на поезд из Москвы в Казань на 1 января подешевле', ['поездом', '1 января']) } as Profile
+    const text = offerDigest(
+      trip,
+      [
+        lead('Самый быстрый поезд', '494 ₽', 45, 'https://example.ru/a', { what: 'Москва — Казань', unknown: ['1 января'] }),
+        lead('Russian Railways (РЖД)', '50 €', 45, 'https://example.com/b', { what: 'Москва — Казань', unknown: ['1 января'] }),
+        lead('поезд 2.8', 'от 2 865 ₽', 45, 'https://www.ufs-online.ru/x', { what: 'Москва — Казань', unknown: ['1 января'] }),
+        lead('Поезд', 'от 1 898 ₽', 45, 'https://www.tbank.ru/travel/trains/', { what: '128М Москва — Казань 19:40 Сидячий', unknown: ['1 января'] }),
+      ],
+      { ru: true, good: 60, queries: 1, pages: 3 }
+    )
+    expect(text).not.toContain('494 ₽')
+    expect(text).not.toContain('50 €')
+    expect(text).not.toContain('2 865')
+    expect(text).toContain('1 898 ₽')
+  })
+})

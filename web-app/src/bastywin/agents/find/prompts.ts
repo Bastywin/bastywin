@@ -541,7 +541,10 @@ export function readFacts(fields: string[], facts: unknown): Array<{ label: stri
   const at = (f: string, i: number) =>
     Array.isArray(facts) ? facts[i] : facts && typeof facts === 'object' ? (facts as Record<string, unknown>)[f] : undefined
   return fields.map((label, i) => {
-    const v = String(at(label, i) ?? '').trim()
+    // «от 2 865 R»: a site's ruble sign read as the letter (ufs-online, 01-01 phone run 34: «(валюта не указана)»);
+    // the rand's R comes before the number
+    const v0 = String(at(label, i) ?? '').trim()
+    const v = PRICE_LABEL.test(label) ? v0.replace(/(\d)[\s\u00a0]?R(?![\p{L}\d])/gu, '$1 ₽') : v0
     return { label, value: names.has(v.toLowerCase()) || /^(?:unknown|n\/?a|none|empty|null|-|—|–|not (?:specified|stated|listed|mentioned|given|available|shown)|unspecified|не указан[аоы]?|нет данных|нет информации|неизвестно)\.?$/i.test(v) ? '' : v }
   })
 }
