@@ -18,6 +18,7 @@ import { writesToLeads, type ChatLine } from '../sales/router'
 import { taskHint } from '../tasks'
 import { durationOf } from './commands'
 import { localSourcesLine } from '../sourcesLine'
+import { APP_LABEL, withoutAppLabels } from '../appLabels'
 
 export type { ChatLine }
 
@@ -193,19 +194,9 @@ export function asRoute(x: unknown, specs: SpecRoute[]): Route {
   return 'chat'
 }
 
+export { withoutAppLabels }
+
 /** Removes what only the app shows (job cards, follow-up buttons) from an answer sent to the phone. */
-/**
- * A line of the app's own labels that the model wrote back as a heading (phone run 9 12-30: «TRANSLATION TARGET:
- * English» above the translation; the specialist's prompt names that line, and on the phone none was added).
- */
-// in any case (12-30 phone run 13: «Translation Target: English» above the translation)
-const APP_LABEL = /^[ \t]*(?:\*\*)?(?:TRANSLATION TARGET|ANSWER LANGUAGE|STATE OF THIS CHAT|VIDEOS AND RECORDINGS IN THIS CHAT|CHECKED BY CODE)\b[^\n]{0,60}?:?(?:\*\*)?[ \t]*(?:[\p{L} ()-]{0,40})[ \t]*$\n?/gimu
-
-/** An answer without the app's own labels the model wrote back as a heading. */
-export function withoutAppLabels(text: string): string {
-  return text.replace(APP_LABEL, '')
-}
-
 export function forPhone(text: string): string {
   return (
     // the "Sources:" line in the answer's language, judged on the answer without its buttons

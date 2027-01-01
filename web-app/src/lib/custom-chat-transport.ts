@@ -89,6 +89,7 @@ import { i18n } from '@/i18n/react-i18next-compat'
 import { isSalesThread, salesState, salesTurn } from '@/bastywin/sales/runtime'
 import { isTranslateThread, translateState, translateTurn } from '@/bastywin/translate/runtime'
 import { translateTargetLine } from '@/bastywin/translate/target'
+import { dropAppLabels } from '@/bastywin/appLabels'
 import { useGeneralSetting } from '@/hooks/useGeneralSetting'
 import { leadsTaskReply, taskContext, taskOf, taskReply } from '@/bastywin/tasks'
 import { addRun, addTask, askModel, profileRun } from '@/bastywin/agents/leads/runtime'
@@ -2004,7 +2005,7 @@ export class CustomChatTransport implements ChatTransport<UIMessage> {
     // tool loop instead, which answers it with a refusal the model can read.
     return routeRefusedToolCalls(
       // Bastywin: the answer's followups block becomes buttons (message metadata), never shown as text
-      splitFollowups(continuedStream),
+      splitFollowups(dropAppLabels(continuedStream)),
       (toolName) =>
         !(toolName in this.tools) &&
         ((CHAT_AGENT_TOOL_NAMES.has(toolName) &&
