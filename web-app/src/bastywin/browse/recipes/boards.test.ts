@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { kufarExtract, sellerOfUrl, toListings, type ShopRead } from './shops'
 import { SHOPS } from './shops.data'
-import { boardAsk, boardLanguage, boardResults, boardsFor, boardUrl, notTheAd, sortAds, thingStems, type BoardQuery } from './boards'
+import { boardAsk, boardLanguage, boardResults, boardsFor, boardUrl, notTheAd, sortAds, thingNames, thingStems, type BoardQuery } from './boards'
 import { shopsNotRead } from '../../agents/find/pipeline'
 
 /**
@@ -172,6 +172,12 @@ describe('board helpers', () => {
     expect(boardUrl(ka, { product: 'Kinderwagen gebraucht', text: 'x' })).toBe('https://www.kleinanzeigen.de/s-kinderwagen-gebraucht/k0')
     // Kufar keeps the town in its address
     expect(boardUrl(kufar, { product: 'аренда минивэна', city: 'minsk', text: 'x' })).toBe('https://www.kufar.by/l/r~minsk?query=%D0%B0%D1%80%D0%B5%D0%BD%D0%B4%D0%B0%20%D0%BC%D0%B8%D0%BD%D0%B8%D0%B2%D1%8D%D0%BD%D0%B0')
+  })
+
+  it('the names the ads are matched by leave out broader words (the log says these)', () => {
+    expect(thingNames({ product: 'аренда минивэна', names: ['минивэн', 'микроавтобус', 'трансфер', 'минивэны', 'аренда авто'] })).toEqual(['минивэн', 'микроавтобус', 'минивэны'])
+    // a car asked for: «авто» is its own word
+    expect(thingNames({ product: 'аренда авто', names: ['автомобиль', 'машина'] })).toEqual(['автомобиль', 'машина'])
   })
 
   it('Craigslist files owners and dealers apart by address', () => {

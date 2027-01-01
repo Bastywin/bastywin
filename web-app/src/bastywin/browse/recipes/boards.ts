@@ -93,17 +93,27 @@ const SAME: Array<[RegExp, string[]]> = [
 ]
 
 /** The stems an ad's title or heading must show one of: the query's thing words, the model's names, their known other names. */
-export function thingStems(q: Pick<BoardQuery, 'product' | 'names'>): string[] {
-  const words = low(`${q.product}`)
+const productWords = (product: string) =>
+  low(product)
     .split(/[^\p{L}\p{N}+]+/u)
     .filter((w) => w && !NOT_THING.test(w) && !/^\d+$/.test(w))
-  // a broader word is no other name of the thing («авто», «машина», «трансфер» for a minivan: «Аренда авто в Минске»
-  // passed, real-app runs 3-4); a name of several words is judged by its words that are not the rental («аренда авто»)
+/**
+ * The other names of the thing the ads may use, without the broader ones («авто», «машина», «трансфер» for a minivan:
+ * «Аренда авто в Минске» passed, real-app runs 3-4); a name of several words is judged by its words that are not the
+ * rental («аренда авто»). As the model wrote them.
+ */
+export function thingNames(q: Pick<BoardQuery, 'product' | 'names'>): string[] {
+  const words = productWords(q.product)
   const broad = (n: string) => GENERIC.test(n) && !words.some((w) => GENERIC.test(w))
-  const names = q.names
-    .map(low)
-    .map((n) => n.split(/\s+/).filter((w) => w && !NOT_THING.test(w)).join(' '))
-    .filter((n) => n && !n.split(' ').every(broad))
+  return q.names.filter((n) => {
+    const kept = low(n).split(/\s+/).filter((w) => w && !NOT_THING.test(w))
+    return kept.length > 0 && !kept.every(broad)
+  })
+}
+
+export function thingStems(q: Pick<BoardQuery, 'product' | 'names'>): string[] {
+  const words = productWords(q.product)
+  const names = thingNames(q).map((n) => low(n).split(/\s+/).filter((w) => w && !NOT_THING.test(w)).join(' '))
   const out = new Set<string>()
   for (const w of [...words, ...names]) {
     // a name of two words is matched whole ("7 мест"); one word by its stem

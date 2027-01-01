@@ -12,7 +12,7 @@ import { RASP, searchRasp } from './recipes/rasp'
 import { buyPrompt, homeCountry, maxPriceOf, productOf, shopCountry } from './intent'
 import { askedCurrency, money, searchShops, type BuyQuery, type BuyResult } from './recipes/shops'
 import { SHOPS, type Shop } from './recipes/shops.data'
-import { boardAsk, boardLanguage, boardPrompt, boardResults, boardsFor, searchBoards, type BoardAsk, type BoardQuery, type BoardResult } from './recipes/boards'
+import { boardAsk, boardLanguage, boardPrompt, boardResults, boardsFor, searchBoards, thingNames, type BoardAsk, type BoardQuery, type BoardResult } from './recipes/boards'
 import { BY_CITIES, cityOf, RU_CITIES } from './recipes/tutors'
 import { wantsToBuy } from '../agents/find/prompts'
 
@@ -400,7 +400,9 @@ export function taskBrowse(o: TaskBrowseOptions): { browse: TaskBrowse; book: Pa
       const r = await (o.boards ?? searchBoards)(deps, q, boards)
       const kept = await keepResults(store, run.id, boardResults(r, lang), query, 'boards', (o.now ?? Date.now)())
       const blocked = r.reads.filter((x) => x.status === 'blocked').map((x) => `${x.shop.host}: ${x.why ?? x.status}`)
-      const also = names.length ? `, also ${names.map((n) => `«${n}»`).join(', ')}` : ''
+      // the other names the ads were matched by (the broader ones the model gave are not)
+      const used = thingNames(q)
+      const also = used.length ? `, also ${used.map((n) => `«${n}»`).join(', ')}` : ''
       log(`boards of ${country}: ${kept} ads kept («${query}»${also})${blocked.length ? `; not read: ${blocked.join('; ')}` : ''}`)
       return { queries: r.reads.length, pages: r.reads.filter((x) => x.status === 'ok').length }
     } catch (e) {
