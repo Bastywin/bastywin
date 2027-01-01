@@ -99,6 +99,33 @@ const ru = (s: string) => /[А-Яа-яЁё]/.test(s)
  * is kept here by its id (the answer holds only ```bastywin-amend <id>```), so the button works after a restart.
  */
 export type AmendOffer = { threadId: string; runId: string; request: string; used?: boolean }
+
+/**
+ * Minutes a task's search has left, for "start over or keep the time left" (owner 2027-01-01: "ask the user if the
+ * task needs to be restarted"): a paused one keeps what it had when it paused; undefined when it ended, has not
+ * started, or runs every day (a daily task keeps its days).
+ */
+export function minutesLeftOf(run: { status: string; deadline?: number; pausedAt?: number; schedule?: unknown }, now = Date.now()): number | undefined {
+  if (run.schedule || !run.deadline || !['running', 'paused'].includes(run.status)) return undefined
+  const from = run.status === 'paused' && run.pausedAt ? Math.min(run.pausedAt, now) : now
+  const m = Math.round((run.deadline - from) / 60_000)
+  return m >= 1 ? m : undefined
+}
+
+// the answer to "start over or continue?" on the phone: short, in either language
+const NO_CHANGE = /^(?:нет|не надо|не нужно|не меняй\p{L}*|отмена|отмени\p{L}*|оставь\p{L}*(?: как (?:есть|было))?|no|nope|cancel|leave it|keep it as it is)(?![\p{L}])/iu
+const KEEP_TIME = /(?<![\p{L}])(?:продолж\p{L}*|оставш\p{L}*|continue|keep (?:the )?time|time left|remaining)(?![\p{L}])/iu
+const START_OVER = /(?<![\p{L}])(?:заново|сначала|с начала|снова|начни\p{L}*|начать|restart|start over|again|from scratch|да|давай|ок|ok|okay|yes|sure)(?![\p{L}])/iu
+
+/** What the person answered to "start over or keep the time left?": undefined when the message is about something else. */
+export function restartAnswer(text: string): 'restart' | 'keep' | 'no' | undefined {
+  const t = text.replace(/[«»"'.!?,]+/g, ' ').replace(/\s+/g, ' ').trim()
+  if (!t || t.length > 60) return undefined
+  if (NO_CHANGE.test(t)) return 'no'
+  if (KEEP_TIME.test(t)) return 'keep'
+  if (START_OVER.test(t)) return 'restart'
+  return undefined
+}
 const OFFER_KEY = (id: string) => `bw-amend-${id}`
 
 export function saveOffer(offer: AmendOffer, id = `a${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`): string {
@@ -124,32 +151,43 @@ export function markOfferUsed(id: string) {
   if (o) saveOffer({ ...o, used: true }, id)
 }
 
-/** The answer to a message that would change the task: the request in full, what pressing the button does, the button. */
+/** The answer to a message that would change the task: the request in full, what changing does, the buttons. */
 export function offerReply(request: string, message: string, id: string): string {
   const text = ru(message || request)
-    ? `Могу изменить задачу так: «${request}». Текущий поиск остановится (найденное им останется в его карточке) и начнётся новый.`
-    : `I can change the task to: "${request}". The current search stops (what it found stays in its card) and a new one starts.`
+    ? `Могу изменить задачу так: «${request}». Текущий поиск остановится (найденное им останется в его карточке) и начнётся новый — заново или на оставшееся время, как выберете.`
+    : `I can change the task to: "${request}". The current search stops (what it found stays in its card) and a new one starts, over again or for the time left, as you choose.`
   return `${text}\n\n\`\`\`bastywin-amend\n${id}\n\`\`\``
 }
 
 /** The change the person's message carries (sent by the "Update the task with this" button), if any. */
-export function amendOf(metadata: unknown): { runId: string; request: string; offer?: string } | undefined {
-  const a = (metadata as { bastywinAmend?: { runId?: unknown; request?: unknown; offer?: unknown } } | undefined)?.bastywinAmend
+export function amendOf(metadata: unknown): { runId: string; request: string; offer?: string; keepTime?: boolean } | undefined {
+  const a = (metadata as { bastywinAmend?: { runId?: unknown; request?: unknown; offer?: unknown; keepTime?: unknown } } | undefined)?.bastywinAmend
   return a && typeof a.runId === 'string' && typeof a.request === 'string' && a.request.trim()
-    ? { runId: a.runId, request: a.request.trim(), offer: typeof a.offer === 'string' ? a.offer : undefined }
+    ? { runId: a.runId, request: a.request.trim(), offer: typeof a.offer === 'string' ? a.offer : undefined, ...(a.keepTime === true ? { keepTime: true } : {}) }
     : undefined
 }
 
-/** The person's message the button sends, as the chat shows it. */
-export function amendMessage(request: string): string {
-  return ru(request) ? `Обновить задачу: «${request}»` : `Update the task: "${request}"`
+/** The person's message a button sends, as the chat shows it (with the choice, when there was one). */
+export function amendMessage(request: string, how?: 'restart' | 'keep'): string {
+  const r = ru(request)
+  const tail = how === 'keep' ? (r ? ' · на оставшееся время' : ' · for the time left') : how === 'restart' ? (r ? ' · заново' : ' · start over') : ''
+  return (r ? `Обновить задачу: «${request}»` : `Update the task: "${request}"`) + tail
 }
 
 /** The reply when the task was changed: the request in full, and that the old search stopped with its results kept. */
-export function changedReply(request: string, message: string): string {
-  return ru(message || request)
-    ? `Изменил задачу: теперь ищу «${request}». Прежний поиск остановлен, найденное им осталось в его карточке выше.`
-    : `Task changed: I'm now looking for "${request}". The earlier search is stopped; what it found stays in its card above.`
+export function changedReply(request: string, message: string, minutes?: number): string {
+  const r = ru(message || request)
+  const time = minutes ? (r ? `, до ${timeText(minutes, 'ru')}` : `, for up to ${timeText(minutes, 'en')}`) : ''
+  return r
+    ? `Изменил задачу: теперь ищу «${request}»${time}. Прежний поиск остановлен, найденное им осталось в его карточке выше.`
+    : `Task changed: I'm now looking for "${request}"${time}. The earlier search is stopped; what it found stays in its card above.`
+}
+
+/** 15 min, 1 h, 1.5 h. */
+export function timeText(minutes: number, lang: 'en' | 'ru'): string {
+  if (minutes < 60) return lang === 'ru' ? `${Math.round(minutes)} мин` : `${Math.round(minutes)} min`
+  const h = Math.round(minutes / 30) / 2
+  return lang === 'ru' ? `${h} ч` : `${h} h`
 }
 
 /** The answer's instructions for a question about the task: from its status and results only, nothing invented. */

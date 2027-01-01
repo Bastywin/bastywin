@@ -579,7 +579,9 @@
     "autostart": "Start Bastywin with the computer, so no daily run is missed (it opens minimized)",
     "update": "Update the task with this",
     "updated": "The task was updated.",
-    "updateOld": "The task has changed since."
+    "updateOld": "The task has changed since.",
+    "updateRestart": "Update and start over ({{time}})",
+    "updateKeep": "Update, keep the time left (~{{time}})"
   },
   "tour": {
     "skip": "Skip the tour",

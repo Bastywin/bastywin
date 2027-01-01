@@ -18,7 +18,7 @@
 import { create } from 'zustand'
 import { tauriEngine } from '../browse/tauriEngine'
 import { amendTask, askModel, leadStore, localModelId, startRun, stopRun, taskFacts } from '../agents/leads/runtime'
-import { askSystem, taskTurn } from '../taskAmend'
+import { askSystem, minutesLeftOf, restartAnswer, taskTurn } from '../taskAmend'
 import { draftStore, stopDrafts } from '../sales/runtime'
 import type { Draft } from '../sales/types'
 import { resample, transcribe, voiceModelInstalled } from '../dictation'
@@ -66,7 +66,9 @@ type RemoteRun = { runId: string; text: string; ru: boolean; kind?: 'search' | '
 /** The messenger the computer's account is signed in to: Forta Chat (preferred) or Bastyon web; same network. */
 export type RemoteService = 'forta' | 'bastyon'
 /** pairedCode: the QR code the person's phone was connected with (pairing.ts); the same text again is answered "ok". */
-type Saved = { enabled: boolean; owner: string; since: number; runs: RemoteRun[]; threadId?: string; route?: Route; service: RemoteService; pairedCode?: string }
+/** A change to a phone search that waits for "start over" or "continue" (asked when the search still had time). */
+type PendingChange = { runId: string; request: string; at: number; hours: number; left: number }
+type Saved = { enabled: boolean; owner: string; since: number; runs: RemoteRun[]; threadId?: string; route?: Route; service: RemoteService; pairedCode?: string; change?: PendingChange }
 
 const SERVICE: Record<RemoteService, { url: string; poll: typeof fortaPollScript; send: typeof fortaSendScript; typing?: typeof fortaTypingScript; title: string }> = {
   forta: { url: FORTA_URL, poll: fortaPollScript, send: fortaSendScript, typing: fortaTypingScript, title: 'Forta Chat' },
@@ -79,7 +81,7 @@ export function loadRemote(): Saved {
     const s = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Saved>
     return {
       enabled: !!s.enabled, owner: s.owner ?? '', since: s.since ?? 0, runs: s.runs ?? [], threadId: s.threadId, route: s.route,
-      service: s.service === 'bastyon' ? 'bastyon' : 'forta', pairedCode: s.pairedCode,
+      service: s.service === 'bastyon' ? 'bastyon' : 'forta', pairedCode: s.pairedCode, change: s.change,
     }
   } catch {
     return { enabled: false, owner: '', since: 0, runs: [], service: 'forta' }
@@ -390,6 +392,7 @@ async function converse(said: string, ru: boolean) {
     const lines = transcript(threadId)
     // a search from the phone that is going or ended in the last hour: a message that changes it starts it again with
     // the request in full, a question about it is answered from what it found (owner 2027-01-01: "through the audio")
+    if (await changeAnswered(said, threadId, ru)) return
     if (await aboutSearch(said, threadId, lines, model, ru)) return
     // a long conversation: earlier turns the message is about go with it (memory.ts)
     const earlier = recall(lines)
@@ -425,14 +428,45 @@ async function converse(said: string, ru: boolean) {
 }
 
 /** The last search from the phone, while it goes or in the hour after it ended. */
-async function recentSearch(): Promise<{ r: RemoteRun; text: string; hours: number; shops: boolean } | undefined> {
+async function recentSearch(): Promise<{ r: RemoteRun; text: string; hours: number; shops: boolean; left?: number } | undefined> {
   const r = [...loadRemote().runs].reverse().find((x) => x.kind === 'search')
   if (!r) return undefined
   const run = await leadStore.getRun(r.runId).catch(() => undefined)
   if (!run) return undefined
   const ended = ['done', 'stopped', 'failed'].includes(run.status)
   if (ended && Date.now() - (r.endedSeenAt ?? run.deadline ?? run.createdAt) > 3600_000) return undefined
-  return { r, text: run.brief.description, hours: run.brief.hours, shops: Boolean(run.brief.shops) }
+  return { r, text: run.brief.description, hours: run.brief.hours, shops: Boolean(run.brief.shops), left: minutesLeftOf(run) }
+}
+
+/** The search changed: the old one stops (its results are not sent), the new one starts and is said back in full. */
+async function changeSearch(runId: string, request: string, keepTime: boolean, threadId: string, ru: boolean) {
+  const next = await amendTask(runId, request, keepTime)
+  const hours = next.brief.hours
+  const reply = newAssistantThreadContent(threadId, `${say.changed(request, hours, ru)}\n\n\`\`\`bastywin-leads\n${next.id}\n\`\`\``)
+  addToChat({ ...reply, metadata: { ...(reply.metadata ?? {}), bastywinRemoteRoute: 'search' } })
+  const runs = loadRemote().runs.map((x) => (x.runId === runId ? { ...x, reported: true } : x))
+  save({ route: 'search', change: undefined, runs: [...runs, { runId: next.id, text: request.slice(0, 200), ru, kind: 'search' as const }].slice(-30) })
+  await send(say.changed(request.slice(0, 160), hours, ru))
+}
+
+/**
+ * The answer to "start over or continue?": the change is made as chosen, or left. Any other message (or one more than
+ * 15 minutes later) drops the question and is handled as usual.
+ */
+async function changeAnswered(said: string, threadId: string, ru: boolean): Promise<boolean> {
+  const c = loadRemote().change
+  if (!c) return false
+  save({ change: undefined })
+  const how = Date.now() - c.at < 15 * 60_000 ? restartAnswer(said) : undefined
+  if (!how) return false
+  if (how === 'no') {
+    const text = say.changeKept(ru)
+    addToChat(newAssistantThreadContent(threadId, text))
+    await send(text)
+    return true
+  }
+  await changeSearch(c.runId, c.request, how === 'keep', threadId, ru)
+  return true
 }
 
 /**
@@ -446,12 +480,15 @@ async function aboutSearch(said: string, threadId: string, lines: ChatLine[], mo
   if (!recent) return false
   const turn = await taskTurn(recent.text, said, (p) => askModel(p, model))
   if (turn.kind === 'change' && !recent.shops) {
-    const next = await amendTask(recent.r.runId, turn.request)
-    const reply = newAssistantThreadContent(threadId, `${say.changed(turn.request, recent.hours, ru)}\n\n\`\`\`bastywin-leads\n${next.id}\n\`\`\``)
-    addToChat({ ...reply, metadata: { ...(reply.metadata ?? {}), bastywinRemoteRoute: 'search' } })
-    const runs = loadRemote().runs.map((x) => (x.runId === recent.r.runId ? { ...x, reported: true } : x))
-    save({ route: 'search', runs: [...runs, { runId: next.id, text: turn.request.slice(0, 200), ru, kind: 'search' as const }].slice(-30) })
-    await send(say.changed(turn.request.slice(0, 160), recent.hours, ru))
+    // the search still has time: asked first, start over or keep the time left; an ended one starts again
+    if (recent.left) {
+      save({ change: { runId: recent.r.runId, request: turn.request, at: Date.now(), hours: recent.hours, left: recent.left } })
+      const text = say.askRestart(turn.request.slice(0, 160), recent.hours, recent.left, ru)
+      addToChat(newAssistantThreadContent(threadId, text))
+      await send(text)
+      return true
+    }
+    await changeSearch(recent.r.runId, turn.request, false, threadId, ru)
     return true
   }
   if (turn.kind !== 'ask') return false

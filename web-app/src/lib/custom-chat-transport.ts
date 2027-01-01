@@ -1489,11 +1489,16 @@ export class CustomChatTransport implements ChatTransport<UIMessage> {
       // "Update the task with this" pressed in a task's chat: the old search stops, the new one starts with its card
       const amend = options.trigger === 'submit-message' ? amendOf(options.messages[options.messages.length - 1]?.metadata) : undefined
       if (amend) {
-        const next = await amendTask(amend.runId, amend.request).catch((e) => {
+        const next = await amendTask(amend.runId, amend.request, amend.keepTime).catch((e) => {
           console.warn('[bastywin] the task could not be changed', e)
           return undefined
         })
-        if (next) return this.textOnlyStream(`${changedReply(amend.request, amend.request)}\n\n\`\`\`bastywin-leads\n${next.id}\n\`\`\``, threadId, myGeneration)
+        if (next)
+          return this.textOnlyStream(
+            `${changedReply(amend.request, amend.request, next.schedule ? undefined : next.brief.hours * 60)}\n\n\`\`\`bastywin-leads\n${next.id}\n\`\`\``,
+            threadId,
+            myGeneration
+          )
       }
       if (task) {
         const reply = await this.taskReply(options, task).catch((e) => {

@@ -174,6 +174,13 @@ export const say = {
     ru
       ? `Принято: «${text}». Ищу до ${durationText(hours, 'ru')}${shorter ? ' (короче поиск не бывает)' : ''} и пришлю лучшее сюда. «статус» — что сейчас идёт, «стоп» — остановить.`
       : `Got it: "${text}". Searching for up to ${durationText(hours, 'en')}${shorter ? ' (the shortest a search can be)' : ''}; I'll send the best results here. "status" shows what is running, "stop" stops it.`,
+  // a change to a search that still has time: start over or keep the time left (owner 2027-01-01: "ask the user if
+  // the task needs to be restarted")
+  askRestart: (text: string, hours: number, left: number, ru: boolean) =>
+    ru
+      ? `Изменить поиск на «${text}»? Скажите «заново» — начну заново на ${durationText(hours, 'ru')}, или «продолжить» — на оставшиеся ~${left} мин. «Нет» — оставлю как есть.`
+      : `Change the search to "${text}"? Say "start over" to search again for ${durationText(hours, 'en')}, or "continue" for the ~${left} min left. "No" leaves it as it is.`,
+  changeKept: (ru: boolean) => (ru ? 'Хорошо, поиск идёт как был.' : 'OK, the search goes on as it was.'),
   // a search changed by a message about it (owner 2027-01-01: amended "through the audio"): the request in full
   changed: (text: string, hours: number, ru: boolean) =>
     ru

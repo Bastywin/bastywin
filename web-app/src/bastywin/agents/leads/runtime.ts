@@ -13,6 +13,7 @@ import { IdbStore } from './idbStore'
 import { LeadRunner, newRun, type Deps } from './pipeline'
 import { leadsDigest } from './digest'
 import { FindRunner, resultsSoFar } from '../find/pipeline'
+import { minutesLeftOf } from '../../taskAmend'
 import type { Prompt } from './prompts'
 import type { Brief, Hit, Profile, Run } from './types'
 import { readPage } from '../../pageRead'
@@ -427,18 +428,21 @@ const GOING = ['profiling', 'running', 'paused', 'scheduled', 'review']
 /**
  * A task changed in its own chat (owner 2027-01-01: "one separate chat for the task where it can be amended"): the old
  * search stops, what it found stays in its card, and a new search starts in the same chat with the request written in
- * full and the same time, limit, days and price alert.
+ * full and the same limit, days and price alert; over again (its whole time) or for the time the old one had left,
+ * as the person chose ("ask the user if the task needs to be restarted").
  */
-export async function amendTask(runId: string, request: string): Promise<Run> {
+export async function amendTask(runId: string, request: string, keepTime = false): Promise<Run> {
   const old = await leadStore.getRun(runId)
   if (!old) throw new Error('the task is gone')
+  // "keep the time left": the new search gets what the old one had left (a paused one: what it had when it paused)
+  const left = keepTime ? minutesLeftOf(old) : undefined
   if (GOING.includes(old.status)) await stopRun(runId)
   const s = old.schedule
   return addTask(
     {
       text: request,
       context: old.brief.context,
-      hours: old.brief.hours,
+      hours: left ? left / 60 : old.brief.hours,
       stopAt: old.brief.maxLeads,
       daily: s ? { at: s.at, days: Math.max(1, s.days - s.done), sessionHours: s.sessionHours } : undefined,
       watch: old.brief.watch,

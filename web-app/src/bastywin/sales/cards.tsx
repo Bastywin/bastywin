@@ -18,7 +18,7 @@ import { DidCard } from '../browse/DidCard'
 import { draftStore, loadDrafts, pauseDrafts, setDraftSignature, startDrafts, stopDrafts, useDrafts } from './runtime'
 import type { Draft, DraftJob } from './types'
 import { withSignature } from './writer'
-import { loadOffer, markOfferUsed } from '../taskAmend'
+import { loadOffer, markOfferUsed, minutesLeftOf, timeText } from '../taskAmend'
 
 /**
  * The cards a Sales chat shows inside an answer: the lead search, and the messages written to its leads. The
@@ -41,25 +41,43 @@ function AmendButton({ id }: { id: string }) {
   const { t } = useTranslation()
   const [offer, setOffer] = useState(() => loadOffer(id))
   const latest = useLeadAgent((s) => (offer ? latestOf(s.runs, offer.threadId) : undefined))
+  const run = useLeadAgent((s) => (offer ? s.runs.find((r) => r.id === offer.runId) : undefined))
+  // redrawn each minute while it waits: the time left on its button goes down
+  const [, setTick] = useState(0)
+  useEffect(() => {
+    const t = setInterval(() => setTick((n) => n + 1), 60_000)
+    return () => clearInterval(t)
+  }, [])
   if (!offer) return null
   const stale = latest !== undefined && latest !== offer.runId
+  const lang = /[А-Яа-яЁё]/.test(offer.request) ? 'ru' : 'en'
+  const left = run ? minutesLeftOf(run) : undefined
+  const press = (how?: 'restart' | 'keep') => {
+    markOfferUsed(id)
+    setOffer({ ...offer, used: true })
+    window.dispatchEvent(
+      new CustomEvent('bw-amend', { detail: { threadId: offer.threadId, runId: offer.runId, request: offer.request, offer: id, how } })
+    )
+  }
   return (
     <div className="not-prose my-2" data-testid="bw-task-amend">
       {offer.used || stale ? (
         <span className="text-xs text-muted-foreground" data-testid="bw-task-amend-done">
           {offer.used ? t('bastywin:task.updated') : t('bastywin:task.updateOld')}
         </span>
+      ) : left && run ? (
+        // the search still has time: start over (its whole time) or keep the time left (owner 2027-01-01: "ask the
+        // user if the task needs to be restarted")
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="outline" data-testid="bw-task-amend-restart" onClick={() => press('restart')}>
+            {t('bastywin:task.updateRestart', { time: timeText(run.brief.hours * 60, lang) })}
+          </Button>
+          <Button size="sm" variant="outline" data-testid="bw-task-amend-keep" onClick={() => press('keep')}>
+            {t('bastywin:task.updateKeep', { time: timeText(left, lang) })}
+          </Button>
+        </div>
       ) : (
-        <Button
-          size="sm"
-          variant="outline"
-          data-testid="bw-task-amend-button"
-          onClick={() => {
-            markOfferUsed(id)
-            setOffer({ ...offer, used: true })
-            window.dispatchEvent(new CustomEvent('bw-amend', { detail: { threadId: offer.threadId, runId: offer.runId, request: offer.request, offer: id } }))
-          }}
-        >
+        <Button size="sm" variant="outline" data-testid="bw-task-amend-button" onClick={() => press()}>
           {t('bastywin:task.update')}
         </Button>
       )}

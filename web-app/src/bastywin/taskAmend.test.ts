@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { amendMessage, amendOf, askSystem, changedReply, followUpOf, loadOffer, markOfferUsed, offerReply, plainRepeat, saveOffer, taskTurn, taskTurnOf, taskTurnPrompt } from './taskAmend'
+import { amendMessage, amendOf, askSystem, changedReply, followUpOf, loadOffer, markOfferUsed, minutesLeftOf, offerReply, plainRepeat, restartAnswer, saveOffer, taskTurn, taskTurnOf, taskTurnPrompt, timeText } from './taskAmend'
 import { splitBastywinCards } from './sales/cardBlocks'
 
 const TUTOR = 'Найди репетитора по математике в Казани'
@@ -110,5 +110,42 @@ describe('"Update the task with this" (offered, not done at once)', () => {
     expect(amendOf({ bastywinAmend: { runId: 'r1', request: '  ' } })).toBeUndefined()
     expect(amendOf({})).toBeUndefined()
     expect(amendOf(undefined)).toBeUndefined()
+  })
+})
+
+describe('start over or keep the time left (owner: "ask the user if the task needs to be restarted")', () => {
+  const now = 1_000_000_000
+  it('the time a search has left: a paused one keeps what it had when it paused', () => {
+    expect(minutesLeftOf({ status: 'running', deadline: now + 7 * 60_000 }, now)).toBe(7)
+    expect(minutesLeftOf({ status: 'paused', deadline: now + 7 * 60_000, pausedAt: now - 3 * 60_000 }, now)).toBe(10)
+  })
+  it('nothing to keep: ended, not started, under a minute, or a daily task (it keeps its days)', () => {
+    expect(minutesLeftOf({ status: 'done', deadline: now + 7 * 60_000 }, now)).toBeUndefined()
+    expect(minutesLeftOf({ status: 'profiling' }, now)).toBeUndefined()
+    expect(minutesLeftOf({ status: 'running', deadline: now + 20_000 }, now)).toBeUndefined()
+    expect(minutesLeftOf({ status: 'running', deadline: now + 7 * 60_000, schedule: { at: '09:00' } }, now)).toBeUndefined()
+  })
+  it('the spoken answer, in either language; anything else is no answer', () => {
+    expect(restartAnswer('Заново.')).toBe('restart')
+    expect(restartAnswer('давай сначала')).toBe('restart')
+    expect(restartAnswer('Да')).toBe('restart')
+    expect(restartAnswer('start over')).toBe('restart')
+    expect(restartAnswer('Продолжить.')).toBe('keep')
+    expect(restartAnswer('на оставшееся время')).toBe('keep')
+    expect(restartAnswer('continue')).toBe('keep')
+    expect(restartAnswer('Нет.')).toBe('no')
+    expect(restartAnswer('не надо, оставь как есть')).toBe('no')
+    expect(restartAnswer('no')).toBe('no')
+    expect(restartAnswer('какой билет самый дешёвый?')).toBeUndefined()
+    expect(restartAnswer('Найди мне ещё и гостиницу в Туле на субботу, недорогую, рядом с вокзалом, пожалуйста')).toBeUndefined()
+  })
+  it('the button message says the choice; the change reply says the time', () => {
+    expect(amendMessage('Найди репетитора онлайн', 'keep')).toBe('Обновить задачу: «Найди репетитора онлайн» · на оставшееся время')
+    expect(amendMessage('find a flat', 'restart')).toBe('Update the task: "find a flat" · start over')
+    expect(amendOf({ bastywinAmend: { runId: 'r1', request: 'x', keepTime: true } })).toEqual({ runId: 'r1', request: 'x', offer: undefined, keepTime: true })
+    expect(changedReply('Найди репетитора онлайн', 'Найди репетитора онлайн', 7)).toContain('теперь ищу «Найди репетитора онлайн», до 7 мин.')
+    expect(changedReply('find a flat', 'x', 90)).toContain('"find a flat", for up to 1.5 h.')
+    expect(timeText(15, 'ru')).toBe('15 мин')
+    expect(timeText(60, 'en')).toBe('1 h')
   })
 })

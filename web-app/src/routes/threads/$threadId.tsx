@@ -2073,12 +2073,15 @@ function ThreadDetail() {
     window.addEventListener('bw-task', onTask)
     // "Update the task with this" in a task's chat: the change goes out as the person's message, carrying it
     const onAmend = (e: Event) => {
-      const d = (e as CustomEvent<{ threadId: string; runId: string; request: string; offer?: string }>).detail
+      const d = (e as CustomEvent<{ threadId: string; runId: string; request: string; offer?: string; how?: 'restart' | 'keep' }>).detail
       if (d?.threadId !== threadId || !d.request?.trim()) return
-      const text = amendMessage(d.request)
+      const text = amendMessage(d.request, d.how)
       const messageId = generateId()
       const userMessage = newUserThreadContent(threadId, text, [], messageId)
-      const metadata = { ...(userMessage.metadata ?? {}), bastywinAmend: { runId: d.runId, request: d.request, offer: d.offer } }
+      const metadata = {
+        ...(userMessage.metadata ?? {}),
+        bastywinAmend: { runId: d.runId, request: d.request, offer: d.offer, ...(d.how === 'keep' ? { keepTime: true } : {}) },
+      }
       addMessage({ ...userMessage, metadata })
       sendMessage({ parts: [{ type: 'text', text }], id: messageId, metadata })
     }
