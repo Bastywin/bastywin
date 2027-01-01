@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { firmsDigest, listLink, offerDigest, sameOffer, shownUrl, tidyFact, unnamedPart } from './digest'
+import { firmsDigest, listLink, offerDigest, sameOffer, shownUrl, tidyFact, unnamedPart, withoutClocks } from './digest'
 import { requestChecks } from './conditions'
 import { ownPrice, priceOf } from './prompts'
 import type { Lead, Profile } from '../leads/types'
@@ -838,5 +838,24 @@ describe('clock times are no price (12-31 phone run 24: 082И «— 16:38 12 ч 
     expect(priceOf([{ label: 'цена', value: '20:40–08:00 от 8 590 ₽' }])?.price).toBe(8590)
     expect(priceOf([{ label: 'price', value: '06:03 EWR – 13:38 MIA, 109 EUR' }])?.price).toBe(109)
     expect(priceOf([{ label: 'цена', value: '1 780' }])?.price).toBe(1780)
+  })
+})
+
+describe('times that contradict the time on the way are not shown (12-31 phone run 32: rasp.ru 130Х «Отправление 13:00, прибытие 13:27. Время в пути 11 ч 10 мин»)', () => {
+  it('drops the clock times and the words naming them', () => {
+    expect(withoutClocks('Отправление 13:00, прибытие 13:27. Время в пути 11 ч 10 мин.')).toBe('Время в пути 11 ч 10 мин.')
+    expect(withoutClocks('Рейс 9:40–18:00, 3 ч 25 мин')).toBe('Рейс 3 ч 25 мин')
+  })
+  it('in the list: the warning stays, the wrong hours go', () => {
+    const trip = { must: ['поездом', '1 января'], checks: requestChecks('Найди билеты на поезд из Москвы в Казань на 1 января подешевле', ['поездом', '1 января']) } as Profile
+    const what = 'Отправление 13:00, прибытие 13:27. Время в пути 11 ч 10 мин. Для Купе от 1 810 ₽.'
+    const text = offerDigest(
+      trip,
+      [lead('Поезд 130Х', 'от 1 810 ₽ (Купе)', 64, 'https://rasp.ru/moskva_kazanskaya_stantsiya/kazan/train', { what, meets: ['поездом', '1 января'], facts: [{ label: 'цена', value: 'от 1 810 ₽ (Купе)' }, { label: 'расписание', value: 'Отправление 13:00, прибытие 13:27. Время в пути 11 ч 10 мин.' }] })],
+      { ru: true, good: 60, queries: 1, pages: 3 }
+    )
+    expect(text).toContain('часы отправления и прибытия не сходятся со временем в пути — проверьте их на странице')
+    expect(text).not.toContain('13:00')
+    expect(text).toContain('11 ч 10 мин')
   })
 })

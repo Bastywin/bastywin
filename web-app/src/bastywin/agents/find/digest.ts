@@ -233,6 +233,14 @@ const DATE_WORDS =
 const SOLD_OUT = /мест\s+нет|нет\s+мест|билетов\s+нет|нет\s+билетов|распродан\p{L}*|sold\s*out|no\s+(?:seats|tickets)/iu
 const SEATS_LEFT = /\d+\s*(?:мест\p{L}*|seats?|tickets?)|(?:есть|available)\s+(?:мест\p{L}*|seats)/iu
 
+/** A text without its clock times and the words that name them («Отправление 13:00, прибытие 13:27.», "departs 9:40"). */
+export function withoutClocks(text: string): string {
+  return text
+    .replace(/(?:(?:отправлени\p{L}*|прибыти\p{L}*|вылет\p{L}*|отправ\p{L}*|прибыва\p{L}*|departs?|departure|arrives?|arrival)\s*:?\s*(?:в\s+|at\s+)?)?\d{1,2}:\d{2}(?:\s*[–—-]\s*\d{1,2}:\d{2})?\s*[,.;]?/giu, ' ')
+    .replace(/\s{2,}/g, ' ')
+    .replace(/^[\s,.;·]+|[\s,;·]+$/g, '')
+}
+
 /** A train's or a flight's number in a name («130Х», «SU 1282» as «SU1282»). */
 export function transportCode(name: string): string | undefined {
   return name.match(/(?<![\p{L}\p{N}])(?:\d{2,4}\p{Lu}|[A-Z]{2}\s?\d{2,4})(?![\p{L}\p{N}])/u)?.[0].replace(/\s+/g, '')
@@ -397,18 +405,23 @@ export function offerDigest(
     // a departure time that is the row's arrival (12-31 phone run 21: onetwotrip «1 янв 23:23 11 ч 26 мин 2 янв 10:49»
     // shown as «· 10:49»): both times, as the row has them
     const row = depArrTimes(l.what ?? '')
+    // times that are not this flight's (a1 12-25: "9:40 Внуково - 18:00 Казань" for a 3 h 25 m flight): not shown at
+    // all (12-31 phone run 32: rasp.ru's 130Х read as «Отправление 13:00, прибытие 13:27. Время в пути 11 ч 10 мин», and
+    // the phone's answer gave 13:00 as its departure; it leaves at 00:20)
+    const clashes = clockClash(`${l.name} ${l.what ?? ''} ${(l.facts ?? []).filter((f) => !GROUND_FACT.test(f.label)).map((f) => f.value).join(' ')}`)
+    const untimed = (t: string) => (clashes ? withoutClocks(t) : t)
     const facts = (l.facts ?? [])
       .map((f) => (row && /отправ|depart/i.test(f.label) && f.value.trim() === row.arr ? { ...f, value: `${row.dep}–${row.arr}` } : f))
       // a field the model answered with a bare "yes" or "unknown" says nothing to the reader (it6: "· yes")
       .filter((f) => f.value && !BARE.test(f.value.trim()) && f.value !== priceOf(l.facts)?.value && !/price|cost|fare|цен|стоим|тариф/i.test(f.label) && !GROUND_FACT.test(f.label))
       // a field that mostly says the name again keeps only what is new (12-31 phone run 16: «130Х Казанский вокзал
       // Казань Пасс 00:20–13:27 — 1 716 ₽ · 130Х Казанский вокзал Казань Пасс 01.01 00:20–13:27»)
-      .map((f) => unnamedPart(tidyFact(f.value, shown), l.name).slice(0, 60))
+      .map((f) => unnamedPart(tidyFact(untimed(f.value), shown), l.name).slice(0, 60))
       .filter((f) => f && !inName(f, l.name))
       .slice(0, 2)
     if (!facts.length && l.what) {
       // the conditions read back by the model are not shown as the offer's words
-      const own = unnamedPart(tidyFact(ownWords(unechoed(l.what, p.must ?? [], p.checks), l.name), shown), l.name)
+      const own = unnamedPart(tidyFact(untimed(ownWords(unechoed(l.what, p.must ?? [], p.checks), l.name)), shown), l.name)
       if (own && !inName(own, l.name)) facts.push(own)
     }
     const was0 = l.history?.length ? priceOf(l.history[l.history.length - 1].facts)?.value : undefined
@@ -427,11 +440,10 @@ export function offerDigest(
               : ' · found on an earlier day, not rechecked today'
             : ''
     const nameless = shown && main && !money(shown) ? (ru ? ' (валюта не указана)' : ' (currency not shown)') : ''
-    // times that are not this flight's (a1 12-25: "9:40 Внуково - 18:00 Казань" for a 3 h 25 m flight)
-    const clash = clockClash(`${l.name} ${l.what ?? ''} ${(l.facts ?? []).filter((f) => !GROUND_FACT.test(f.label)).map((f) => f.value).join(' ')}`)
+    const clash = clashes
       ? ru
-        ? ' · время в пути не сходится с часами отправления и прибытия — проверьте на странице'
-        : ' · the times shown do not match the time on the way, check the page'
+        ? ' · часы отправления и прибытия не сходятся со временем в пути — проверьте их на странице'
+        : ' · the departure and arrival times do not match the time on the way, check the page for them'
       : ''
     const cheap = low.has(l)
       ? ru

@@ -170,8 +170,9 @@ export function datesIn(text: string): string[] {
     }
   }
   for (const m of t.matchAll(/(?<!\d)(20\d\d)-(\d{1,2})-(\d{1,2})(?!\d)/g)) add(md(+m[2], +m[3]))
-  // "27.12" but not a price ("€12.05", "12.05 EUR") or a time ("at 10.30" has no month 30)
-  for (const m of t.matchAll(/(?<![\d.,$€£])(\d{1,2})\.(\d{1,2})(?:\.(?:20)?\d\d)?(?![\d.,])(?!\s?(?:€|\$|£|eur|usd|gbp|руб|₽|р\.))/gi)) add(md(+m[2], +m[1]))
+  // "27.12" but not a price ("€12.05", "12.05 EUR") or a time ("at 10.30" has no month 30); a sentence's full stop may
+  // follow (12-31 phone run 32: aviakassa «Прямой рейс на 20.01.2027.» had no date, so it stayed a close fare for 2 January)
+  for (const m of t.matchAll(/(?<![\d.,$€£])(\d{1,2})\.(\d{1,2})(?:\.(?:20)?\d\d)?(?!\d|[.,]\d)(?!\s?(?:€|\$|£|eur|usd|gbp|руб|₽|р\.))/gi)) add(md(+m[2], +m[1]))
   for (const m of t.matchAll(/(?<![\d/])(\d{1,2})\/(\d{1,2})(?:\/(?:20)?\d\d)?(?![\d/])/g)) {
     // 12/27 (US) or 27/12: the number above 12 is the day
     const a = +m[1]
@@ -1151,7 +1152,7 @@ const BUS_ASK = /(?<![\p{L}])(?:автобус\p{L}*|bus(?:es)?)(?![\p{L}])/iu
 // (12-31 phone run 17: aviasales' rows through chipfly.ru, «с багажом 23 кг Ручная кладь 10 кг Москва SVO 1 ч 40 м прямой
 // KZN Казань 10:40–12:20», no word above, were "by train"): hand luggage, the flight sites by name
 const AIR_SAYS =
-  /(?<![\p{L}])(?:ручн\p{L}*\s+клад\p{L}*|carry-?on|hand\s+luggage|aviasales\p{L}*|skyscanner|kayak|momondo|chipfly|чипфлай|самол[её]т\p{L}*|авиа\p{L}*|аэропорт\p{L}*|аэрофлот\p{L}*|boeing|airbus|суперджет\p{L}*|superjet|sukhoi|сухой|embraer|bombardier|flights?|airlines?|airways|airports?|planes?|шереметьев\p{L}*|домодедов\p{L}*|внуков\p{L}*|пулков\p{L}*)(?![\p{L}])/iu
+  /(?<![\p{L}])(?:ручн\p{L}*\s+клад\p{L}*|carry-?on|hand\s+luggage|aviasales\p{L}*|skyscanner|kayak|momondo|chipfly|чипфлай|самол[её]т\p{L}*|авиа\p{L}*|аэропорт\p{L}*|аэрофлот\p{L}*|aeroflot|aviakassa|авиакасс\p{L}*|boeing|airbus|суперджет\p{L}*|superjet|sukhoi|сухой|embraer|bombardier|flights?|airlines?|airways|airports?|planes?|шереметьев\p{L}*|домодедов\p{L}*|внуков\p{L}*|пулков\p{L}*)(?![\p{L}])/iu
 // an airline by its name (it12 12-27 ru-tickets-watch: airports.ru's «Победа», «Nordwind», «Smartavia» rows were "not
 // by plane", the small model's word); names that are also places or words («Россия», «Сибирь», «Ямал») are left out
 const AIR_CARRIER =

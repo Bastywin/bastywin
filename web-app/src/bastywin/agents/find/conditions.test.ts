@@ -1087,3 +1087,18 @@ describe("a fare's own day, not the days its train runs (12-30 phone run 11: ras
     expect(codeVerdict('2 января', checks, isDateCond, ['', line.replace(/от 1 810 ₽ /, '')], [''], line.replace(/от 1 810 ₽ /, ''))).toBe('yes')
   })
 })
+
+describe('a flight for the asked train, on another date (12-31 phone run 32: aviakassa «Aeroflot — Прямой рейс на 20.01.2027.»)', () => {
+  const checks = requestChecks('Найди билеты на поезд 130Х из Москвы в Казань на субботу подешевле.', ['поезд 130Х', '2 января'], 'билеты', ['Москва', 'Казань'], undefined, new Date('2026-12-31T23:40:00Z'))
+  const text = 'Прямой рейс на 20.01.2027. От 6 280 ₽.'
+  it('a date before a full stop is a date', () => {
+    expect(datesIn(text)).toEqual(['01-20'])
+    expect(datesIn('Поезд уходит 27.12.')).toEqual(['12-27'])
+    expect(datesIn('версия 1.5.2 и цена 12.05 €')).toEqual([])
+    expect(codeVerdict('2 января', checks, isDateCond, ['цена: от 6 280 ₽', text], ['от 6 280 ₽', text], `Aeroflot ${text}`)).toBe('no')
+  })
+  it('Aeroflot in Latin letters is a flight, no train', () => {
+    expect(checks.vehicle?.code).toBe('130Х')
+    expect(codeVerdict('поезд 130Х', checks, isDateCond, ['цена: от 6 280 ₽', text], ['от 6 280 ₽', text], `Aeroflot ${text}`)).toBe('no')
+  })
+})
