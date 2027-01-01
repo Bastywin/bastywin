@@ -1652,7 +1652,7 @@ export function checkSeason(cond: string, own: string): Verdict | undefined {
 export const PRIVATE_COND = /частн|из\s+рук\s+в\s+руки|без\s+посредник|собственник|хозя|владельц|private|by\s+(?:the\s+)?owner|peer|p2p|individual/iu
 /** An ad's own words that its seller is a private person (boards write «Частное лицо»; "private seller", "by owner"). */
 const PRIVATE_SAYS =
-  /частн(?:ое|ого|ым)\s+лиц|частник|от\s+собственник|(?<![\p{L}])собственник(?![\p{L}])|без\s+посредник|из\s+рук\s+в\s+руки|private\s+(?:seller|person|individual|party|owner|sale)|by\s+(?:the\s+)?owner|privately\s+(?:owned|sold)|privatverkauf|privatanbieter|von\s+privat|osoba\s+prywatna|od\s+osoby\s+prywatnej/iu
+  /частн(?:ое|ого|ым)\s+лиц|частник|от\s+собственник|(?<![\p{L}])собственник(?![\p{L}])|без\s+посредник|из\s+рук\s+в\s+руки|private\s+(?:seller|person|individual|party|owner|sale)|by\s+(?:the\s+)?owner|privately\s+(?:owned|sold)|privatverkauf|privatanbieter|privater\s+(?:nutzer|anbieter|verkäufer)|von\s+privat|osoba\s+prywatna|od\s+osoby\s+prywatnej/iu
 /** A business's own words: its legal form, "our fleet", a rental company or a dealer. */
 const COMPANY_SAYS =
   /(?<![\p{L}])(?:ИП|ООО|ОДО|ЗАО|ОАО|ЧУП|ЧТУП|УП|LLC|Ltd|Inc|GmbH|sp\.\s*z\s*o\.\s*o\.)(?![\p{L}])|компани[яи]|организаци[яи]|автопрокат|прокат\s+(?:авто|автомобил|машин|микроавтобус)|наш\p{L}*\s+(?:автопарк|парк|компани|сервис|клиент)|автопарк|агентств|автосалон|дилер|rental\s+(?:company|agency|fleet)|car\s+rental\s+(?:company|service)|our\s+fleet|dealer(?:ship)?|gewerblich|händler|autovermietung|wypożyczalnia/iu

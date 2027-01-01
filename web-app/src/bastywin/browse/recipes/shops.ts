@@ -653,6 +653,7 @@ export function titleSaysUsed(title: string): boolean {
 
 export function toListings(raw: RawListing[], shop: Shop): Listing[] {
   return raw.map((r) => {
+    const business = r.business ?? sellerOfUrl(r.link)
     const p = r.priceText ? parsePrice(r.priceText, shop.currency) : undefined
     const s = r.shippingText ? (r.shippingText === '0' ? { value: 0 } : parsePrice(r.shippingText, shop.currency)) : undefined
     // refurbished is neither new nor plainly used: the title says it, no label added
@@ -670,10 +671,19 @@ export function toListings(raw: RawListing[], shop: Shop): Listing[] {
       seller: r.seller || undefined,
       date: r.date || undefined,
       filed: r.filed || undefined,
-      ...(r.business === undefined ? {} : { business: r.business }),
+      ...(business === undefined ? {} : { business }),
       url: cleanLink(r.link),
     }
   })
+}
+
+/**
+ * Who placed an ad, by its own address where the board files owners and dealers apart: Craigslist's "by owner" parts
+ * end in o (cars+trucks /cto/, motorcycles /mco/, boats /boo/, furniture /fuo/), its dealers' in d.
+ */
+export function sellerOfUrl(url: string): boolean | undefined {
+  const m = /^https?:\/\/[a-z]+\.craigslist\.org\/(?:[a-z]{3}\/)?(ct|mc|bo|fu|rv|pt|wt|hv)([od])\/d?\/?/i.exec(url)
+  return m ? m[2].toLowerCase() === 'd' : undefined
 }
 
 export type ShopRead = { shop: Shop; url: string; listings: Listing[]; status: 'ok' | 'none' | 'blocked'; why?: string }

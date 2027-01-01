@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { kufarExtract, toListings, type ShopRead } from './shops'
+import { kufarExtract, sellerOfUrl, toListings, type ShopRead } from './shops'
 import { SHOPS } from './shops.data'
 import { boardAsk, boardLanguage, boardResults, boardsFor, boardUrl, notTheAd, sortAds, thingStems, type BoardQuery } from './boards'
 import { shopsNotRead } from '../../agents/find/pipeline'
@@ -172,6 +172,14 @@ describe('board helpers', () => {
     expect(boardUrl(ka, { product: 'Kinderwagen gebraucht', text: 'x' })).toBe('https://www.kleinanzeigen.de/s-kinderwagen-gebraucht/k0')
     // Kufar keeps the town in its address
     expect(boardUrl(kufar, { product: 'аренда минивэна', city: 'minsk', text: 'x' })).toBe('https://www.kufar.by/l/r~minsk?query=%D0%B0%D1%80%D0%B5%D0%BD%D0%B4%D0%B0%20%D0%BC%D0%B8%D0%BD%D0%B8%D0%B2%D1%8D%D0%BD%D0%B0')
+  })
+
+  it('Craigslist files owners and dealers apart by address', () => {
+    expect(sellerOfUrl('https://denver.craigslist.org/cto/d/denver-2019-toyota-rav4-xle/7801234567.html')).toBe(false)
+    expect(sellerOfUrl('https://denver.craigslist.org/ctd/d/aurora-2020-toyota-rav4/7801234568.html')).toBe(true)
+    expect(sellerOfUrl('https://sfbay.craigslist.org/sfc/fuo/d/san-francisco-oak-table/7809999999.html')).toBe(false)
+    expect(sellerOfUrl('https://denver.craigslist.org/bbb/d/denver-house-cleaning/7800000000.html')).toBeUndefined()
+    expect(sellerOfUrl('https://www.kufar.by/item/5')).toBeUndefined()
   })
 
   it('German and Polish rentals and wanted ads are read as such', () => {
