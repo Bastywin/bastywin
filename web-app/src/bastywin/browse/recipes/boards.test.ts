@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { kufarExtract, toListings, type ShopRead } from './shops'
 import { SHOPS } from './shops.data'
-import { boardAsk, boardResults, boardsFor, notTheAd, sortAds, thingStems, type BoardQuery } from './boards'
+import { boardAsk, boardLanguage, boardResults, boardsFor, boardUrl, notTheAd, sortAds, thingStems, type BoardQuery } from './boards'
 import { shopsNotRead } from '../../agents/find/pipeline'
 
 /**
@@ -145,7 +145,43 @@ describe('board helpers', () => {
   it('the boards of each country', () => {
     expect(boardsFor('BY').map((s) => s.id)).toEqual(['kufar', 'baraholka'])
     expect(boardsFor('RU').map((s) => s.id)).toEqual(['avito'])
-    expect(boardsFor('US')).toEqual([])
+    // owner 01-01 22:29: peer-to-peer boards in general, not only Kufar
+    expect(boardsFor('US').map((s) => s.id)).toEqual(['craigslist'])
+    expect(boardsFor('GB').map((s) => s.id)).toEqual(['gumtree'])
+    // the EU list: the country the request names, else the one the computer is in; none for elsewhere
+    expect(boardsFor('EU', 'wynajem busa Kraków', 'UTC').map((s) => s.id)).toEqual(['olx-pl'])
+    expect(boardsFor('EU', 'Kinderwagen gebraucht in München', 'UTC').map((s) => s.id)).toEqual(['kleinanzeigen'])
+    expect(boardsFor('EU', 'a used pram', 'Europe/Berlin').map((s) => s.id)).toEqual(['kleinanzeigen'])
+    expect(boardsFor('EU', 'a used pram', 'Europe/Podgorica')).toEqual([])
+  })
+
+  it('each board is searched in its own language, town and part', () => {
+    expect(boardLanguage('BY', boardsFor('BY'))).toBe('Russian')
+    expect(boardLanguage('EU', boardsFor('EU', 'Berlin', 'UTC'))).toBe('German')
+    expect(boardLanguage('EU', boardsFor('EU', 'Warszawa', 'UTC'))).toBe('Polish')
+    expect(boardLanguage('US', boardsFor('US'))).toBe('English')
+    const cl = SHOPS.find((s) => s.id === 'craigslist')!
+    const q = { product: 'minivan rental', city: undefined, text: 'rent a minivan in Denver this weekend, by owner' }
+    expect(boardUrl(cl, q)).toBe('https://denver.craigslist.org/search/sss?query=minivan+rental')
+    // someone to do a job: the services part
+    expect(boardUrl(cl, { ...q, product: 'house cleaning', text: 'find a house cleaner in Seattle', service: true })).toBe('https://seattle.craigslist.org/search/bbb?query=house+cleaning')
+    expect(boardUrl(cl, { ...q, text: 'a used pram' })).toMatch(/^https:\/\/www\.craigslist\.org\/search\/sss\?query=/)
+    const gt = SHOPS.find((s) => s.id === 'gumtree')!
+    expect(boardUrl(gt, { product: 'pram', text: 'a second-hand pram in Manchester' })).toBe('https://www.gumtree.com/search?q=pram&search_location=Manchester')
+    const ka = SHOPS.find((s) => s.id === 'kleinanzeigen')!
+    expect(boardUrl(ka, { product: 'Kinderwagen gebraucht', text: 'x' })).toBe('https://www.kleinanzeigen.de/s-kinderwagen-gebraucht/k0')
+    // Kufar keeps the town in its address
+    expect(boardUrl(kufar, { product: 'аренда минивэна', city: 'minsk', text: 'x' })).toBe('https://www.kufar.by/l/r~minsk?query=%D0%B0%D1%80%D0%B5%D0%BD%D0%B4%D0%B0%20%D0%BC%D0%B8%D0%BD%D0%B8%D0%B2%D1%8D%D0%BD%D0%B0')
+  })
+
+  it('German and Polish rentals and wanted ads are read as such', () => {
+    expect(boardAsk('Transporter mieten in Berlin am Wochenende')).toEqual({ rent: true, privateOnly: false })
+    expect(boardAsk('wypożyczalnia busów Kraków, od osoby prywatnej')?.rent).toBe(true)
+    const de: BoardQuery = { product: 'Transporter mieten', country: 'EU', text: 'Transporter mieten in Berlin', names: [], ask: { rent: true, privateOnly: false } }
+    const ad = (title: string) => ({ site: 'kleinanzeigen.de', title, price: 50, currency: 'EUR', url: 'https://www.kleinanzeigen.de/s-anzeige/x/1' })
+    expect(notTheAd(ad('Suche Transporter zum Mieten'), de)).toMatch(/wanted|спрос/i)
+    expect(notTheAd(ad('Verkaufe Transporter VW T5'), de)).toBeDefined()
+    expect(notTheAd(ad('VW T6 Transporter zu vermieten, 9 Sitze'), de)).toBeUndefined()
   })
 
   it('the sites the boards could not read are named in the answer', () => {

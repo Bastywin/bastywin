@@ -1,6 +1,6 @@
 import { Blocked, blockedLines, withSite, type BrowseDeps } from '../engine'
 import type { Listing } from '../types'
-import { shopsFor, type Shop, type ShopCountry } from './shops.data'
+import { placeFits, shopsFor, type Shop, type ShopCountry } from './shops.data'
 import { BY_CITIES, RU_CITIES } from './tutors'
 
 /**
@@ -690,7 +690,7 @@ export type BuyResult = {
 }
 
 /** Reads one shop's results page. */
-export async function readShop(deps: BrowseDeps, shop: Shop, q: BuyQuery, url = shop.search(q.product, q.city)): Promise<ShopRead> {
+export async function readShop(deps: BrowseDeps, shop: Shop, q: BuyQuery, url = shop.search(q.product, shop.cityOf ? shop.cityOf(q.text) : q.city)): Promise<ShopRead> {
   deps.trace.sent(shop.host, q.product, url)
   try {
     return await withSite(deps, url, { waitFor: shop.waitFor, waitMs: 15_000, refused: (title, text) => refusal(text, title) }, async (w) => {
@@ -782,7 +782,7 @@ export function sortOut(reads: ShopRead[], q: BuyQuery, shops: Shop[]): { offers
 }
 
 /** Every shop on the country's list, two at a time; the offers that are the thing, cheapest first. */
-export async function searchShops(deps: BrowseDeps, q: BuyQuery, parallel = 2, shops: Shop[] = shopsFor(q.country)): Promise<BuyResult> {
+export async function searchShops(deps: BrowseDeps, q: BuyQuery, parallel = 2, shops: Shop[] = shopsFor(q.country).filter((s) => placeFits(s, q.text))): Promise<BuyResult> {
   const reads: ShopRead[] = []
   const queue = [...shops]
   await Promise.all(

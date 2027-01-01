@@ -11,7 +11,7 @@ import { departureResults, keepResults, raspPlan, raspResults, TRIP_WORDS, tripF
 import { RASP, searchRasp } from './recipes/rasp'
 import { buyPrompt, homeCountry, maxPriceOf, productOf, shopCountry } from './intent'
 import { askedCurrency, money, searchShops, type BuyQuery, type BuyResult } from './recipes/shops'
-import { SHOPS } from './recipes/shops.data'
+import { SHOPS, type Shop } from './recipes/shops.data'
 import { boardAsk, boardLanguage, boardPrompt, boardResults, boardsFor, searchBoards, type BoardAsk, type BoardQuery, type BoardResult } from './recipes/boards'
 import { BY_CITIES, cityOf, RU_CITIES } from './recipes/tutors'
 import { wantsToBuy } from '../agents/find/prompts'
@@ -56,7 +56,7 @@ export type TaskBrowseOptions = {
   /** The shop visits for a purchase (default: the country's shop list); tests pass their own. */
   shops?: (deps: BrowseDeps, q: BuyQuery) => Promise<BuyResult>
   /** The ad boards for a rental or private people's ads (default: the country's boards); tests pass their own. */
-  boards?: (deps: BrowseDeps, q: BoardQuery) => Promise<BoardResult>
+  boards?: (deps: BrowseDeps, q: BoardQuery, boards?: Shop[]) => Promise<BoardResult>
 }
 
 export type BeginCount = { queries: number; pages: number }
@@ -272,8 +272,12 @@ export function taskBrowse(o: TaskBrowseOptions): { browse: TaskBrowse; book: Pa
       // a rental or private people's ads: the ad boards (owner 01-01: a minivan rental in Minsk never reached Kufar);
       // by the request's own words, not the chat before it
       const board = boardAsk(run.brief.description)
+      // any search a person makes for themselves (to buy, to rent, someone to do a job) reads the peer-to-peer boards
+      // too (owner 01-01 22:29: "not an ad hoc question, a general question of looking through peer-to-peer
+      // marketplaces"); suppliers, wholesale and clients for a business do not
+      const consumer = !B2B.test(`${run.brief.description} ${run.profile?.item ?? ''}`)
       // a trip is tickets or fares: not a search for people (people's own ads on a board are)
-      if (kind === 'person' && !board) return
+      if (kind === 'person' && !board && !consumer) return
       const text = [run.brief.context ?? '', run.brief.description].join('\n').trim()
       // the request's own words first: the chat before it only when they are no trip ("search again, cheaper") (phone
       // runs 9-10 12-30: «… на субботу» was searched on Friday 1 January, the day of «на эту пятницу» in its context)
@@ -286,7 +290,7 @@ export function taskBrowse(o: TaskBrowseOptions): { browse: TaskBrowse; book: Pa
       if (!trip && board?.rent) return boardStep(run, text, board, store, signal, log, lang)
       // buying something: the shops of the person's country are visited too, each offer with its own price and link
       if (!trip && kind === 'offer' && (run.brief.watch || wantsToBuy(run.brief.description))) return shopStep(run, text, store, signal, log, lang)
-      if (!trip && board) return boardStep(run, text, board, store, signal, log, lang)
+      if (!trip && (board || consumer)) return boardStep(run, text, board ?? { rent: false, privateOnly: false }, store, signal, log, lang)
       if (!trip) return
       ctx.trip = trip
       const count: BeginCount = { queries: 0, pages: 0 }
@@ -370,15 +374,18 @@ export function taskBrowse(o: TaskBrowseOptions): { browse: TaskBrowse; book: Pa
   /** A rental or private people's ads in any task: the country's ad boards (browse/recipes/boards.ts), ads kept as results. */
   async function boardStep(run: Run, text: string, ask: BoardAsk, store: LeadStore, signal: AbortSignal, log: (line: string) => void, lang: 'en' | 'ru'): Promise<BeginCount | void> {
     const country = shopCountry(text, homeCountry())
-    if (!boardsFor(country).length) return
-    const language = boardLanguage(country)
+    const boards = boardsFor(country, run.brief.description)
+    if (!boards.length) return
+    const language = boardLanguage(country, boards)
     let query = ''
     let names: string[] = []
+    let service = false
     if (o.llm) {
       try {
-        const a = (await o.llm(boardPrompt(run.brief.description, language))) as { query?: string; names?: unknown }
+        const a = (await o.llm(boardPrompt(run.brief.description, language))) as { query?: string; names?: unknown; service?: unknown }
         query = (a.query ?? '').trim().slice(0, 60)
         names = Array.isArray(a.names) ? a.names.map(String).map((x) => x.trim()).filter((x) => x && x.length <= 40).slice(0, 5) : []
+        service = a.service === true
       } catch {
         // no model answer: the plan's words
       }
@@ -387,10 +394,10 @@ export function taskBrowse(o: TaskBrowseOptions): { browse: TaskBrowse; book: Pa
     const city = cityOf(text)?.key
     query = withoutTown(query, city)
     if (!query) return
-    const q: BoardQuery = { product: query, country, city, maxPrice: maxPriceOf(run.brief.description)?.value, currency: askedCurrency(run.brief.description, country), text: run.brief.description, names, ask }
+    const q: BoardQuery = { product: query, country, city, maxPrice: maxPriceOf(run.brief.description)?.value, currency: askedCurrency(run.brief.description, country), text: run.brief.description, names, ask, service }
     try {
       const deps = await o.deps(trace, lang, signal)
-      const r = await (o.boards ?? searchBoards)(deps, q)
+      const r = await (o.boards ?? searchBoards)(deps, q, boards)
       const kept = await keepResults(store, run.id, boardResults(r, lang), query, 'boards', (o.now ?? Date.now)())
       const blocked = r.reads.filter((x) => x.status === 'blocked').map((x) => `${x.shop.host}: ${x.why ?? x.status}`)
       const also = names.length ? `, also ${names.map((n) => `«${n}»`).join(', ')}` : ''
@@ -403,6 +410,13 @@ export function taskBrowse(o: TaskBrowseOptions): { browse: TaskBrowse; book: Pa
 
   return { browse, book, store: (inner) => withEvidence(inner, book) }
 }
+
+/**
+ * A search for a business, not for oneself: suppliers, wholesale, makers, clients or partners. The peer-to-peer boards
+ * are people's own ads, so these do not read them.
+ */
+export const B2B =
+  /(?<!\p{L})(?:поставщик\p{L}*|опт(?:ом|ов\p{L}*)|производител\p{L}*|экспорт\p{L}*|импорт\p{L}*|дистрибьют\p{L}*|дистрибут\p{L}*|завод\p{L}*|фабрик\p{L}*|клиент\p{L}*|тендер\p{L}*|suppliers?|wholesale\p{L}*|bulk|manufacturers?|exporters?|importers?|distributors?|factor(?:y|ies)|b2b|clients?|customers?|tenders?|vendors?|oem)(?!\p{L})/iu
 
 /** Without a model answer: the plan's search words in the board's own script (Cyrillic for Belarus and Russia), else its item. */
 export function boardFallback(run: Pick<Run, 'profile'>, country: string): string {

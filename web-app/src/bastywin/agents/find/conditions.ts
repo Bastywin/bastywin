@@ -33,7 +33,9 @@ export type Mode = { cond: string; want: 'air' | 'rail' | 'bus' }
 /** The one train or flight a request names («на поезд 130Х», "flight DP 6843"), its number as code compares it. */
 export type Vehicle = { cond: string; code: string }
 export type Near = { cond: string; place: string; metro?: number; states?: string[] }
-export type Checks = { price?: PriceLimit; dates?: DateRange; back?: DateRange; trip?: Trip; yearMin?: number; named?: Named[]; specs?: Spec[]; audience?: Audience; state?: State; quantity?: Quantity; duration?: Duration; mode?: Mode; vehicle?: Vehicle; near?: Near }
+/** Private people asked for («от частных лиц», "by owner"): who offers it, by the ad's own mark or words. */
+export type Seller = { cond: string }
+export type Checks = { price?: PriceLimit; dates?: DateRange; back?: DateRange; trip?: Trip; yearMin?: number; named?: Named[]; specs?: Spec[]; audience?: Audience; state?: State; quantity?: Quantity; duration?: Duration; mode?: Mode; vehicle?: Vehicle; near?: Near; seller?: Seller }
 export type Verdict = 'yes' | 'no' | 'unknown'
 
 const MONTHS: Array<[number, RegExp]> = [
@@ -1491,6 +1493,7 @@ export function requestChecks(description: string, must: string[], item = '', pl
   const vehicle = trip ? requestVehicle(description) : undefined
   // the place the plan asks the offer to be in ("near Denver"); a trip's places are its ends, checked apart
   const near = trip ? undefined : must.map(requestNear).find(Boolean)
+  const seller = must.find((m) => PRIVATE_COND.test(m))
   const named = [item, ...must]
     .filter(
       (m) =>
@@ -1502,7 +1505,8 @@ export function requestChecks(description: string, must: string[], item = '', pl
         !(duration && isDurationCond(m, duration)) &&
         !(mode && isModeCond(m, mode)) &&
         !(vehicle && isVehicleCond(m, vehicle)) &&
-        m !== near?.cond
+        m !== near?.cond &&
+        m !== seller
     )
     // a size and a make in one condition ("посудомоечная машина Bosch 45 см"): the make is still checked, the size
     // by its own check (it8 12-25: Korting, Haier and Candy machines "met" it on the model's word)
@@ -1527,6 +1531,7 @@ export function requestChecks(description: string, must: string[], item = '', pl
     ...(mode ? { mode } : {}),
     ...(vehicle ? { vehicle } : {}),
     ...(near ? { near } : {}),
+    ...(seller ? { seller: { cond: seller } } : {}),
   }
 }
 
@@ -1643,6 +1648,27 @@ export function checkSeason(cond: string, own: string): Verdict | undefined {
   return s.yes.test(own) ? 'yes' : undefined
 }
 
+/** A condition asking for private people («от частных лиц», «из рук в руки», "from private people"). */
+export const PRIVATE_COND = /частн|из\s+рук\s+в\s+руки|без\s+посредник|собственник|хозя|владельц|private|by\s+(?:the\s+)?owner|peer|p2p|individual/iu
+/** An ad's own words that its seller is a private person (boards write «Частное лицо»; "private seller", "by owner"). */
+const PRIVATE_SAYS =
+  /частн(?:ое|ого|ым)\s+лиц|частник|от\s+собственник|(?<![\p{L}])собственник(?![\p{L}])|без\s+посредник|из\s+рук\s+в\s+руки|private\s+(?:seller|person|individual|party|owner|sale)|by\s+(?:the\s+)?owner|privately\s+(?:owned|sold)|privatverkauf|privatanbieter|von\s+privat|osoba\s+prywatna|od\s+osoby\s+prywatnej/iu
+/** A business's own words: its legal form, "our fleet", a rental company or a dealer. */
+const COMPANY_SAYS =
+  /(?<![\p{L}])(?:ИП|ООО|ОДО|ЗАО|ОАО|ЧУП|ЧТУП|УП|LLC|Ltd|Inc|GmbH|sp\.\s*z\s*o\.\s*o\.)(?![\p{L}])|компани[яи]|организаци[яи]|автопрокат|прокат\s+(?:авто|автомобил|машин|микроавтобус)|наш\p{L}*\s+(?:автопарк|парк|компани|сервис|клиент)|автопарк|агентств|автосалон|дилер|rental\s+(?:company|agency|fleet)|car\s+rental\s+(?:company|service)|our\s+fleet|dealer(?:ship)?|gewerblich|händler|autovermietung|wypożyczalnia/iu
+/**
+ * Who offers it, when private people are asked for: the board's own mark, else the ad's own words; the model's word
+ * never (real-app run 6, 01-01: autorenta.by's fleet pages were «от частных лиц — да (судя по наличию в списке)» and
+ * the answer listed six of them as meeting every condition). The condition with the model's yes after it is no evidence.
+ */
+export function checkSeller(cond: string, text: string, seller?: 'private' | 'business'): Verdict {
+  if (seller) return seller === 'private' ? 'yes' : 'no'
+  // (the model's verdict on it: the condition with a yes after it; the ad's own "by owner" stays)
+  const own = text.replace(new RegExp(`${reEscape(cond)}\\s*(?:\\((?:yes|no|unknown|да|нет)\\)|[-–—:]\\s*(?:yes|no|unknown|да|нет)(?![\\p{L}])(?:\\s*\\([^)]*\\))?)`, 'giu'), ' ')
+  if (COMPANY_SAYS.test(own)) return 'no'
+  return PRIVATE_SAYS.test(own) ? 'yes' : 'unknown'
+}
+
 export function codeVerdict(
   cond: string,
   checks: Checks | undefined,
@@ -1657,6 +1683,7 @@ export function codeVerdict(
   const season = checkSeason(cond, own)
   if (season) return season
   if (!checks) return undefined
+  if (checks.seller && cond === checks.seller.cond) return checkSeller(cond, `${own} ${page}`)
   if (checks.price && isPriceCond(cond)) return checkPrice(checks.price, ...priceTexts)
   if (checks.dates && isDate(cond)) {
     // the facts and notes the model wrote (the first two texts) lose its guesses and the request written back; the page
@@ -1768,7 +1795,8 @@ export function codeChecked(cond: string, checks: Checks | undefined, isDate: (c
       checks.specs?.some((sp) => sp.cond === cond) ||
       checks.named?.some((n) => n.cond === cond) ||
       (checks.near?.cond === cond && placed(checks.near)) ||
-      (checks.vehicle && isVehicleCond(cond, checks.vehicle))
+      (checks.vehicle && isVehicleCond(cond, checks.vehicle)) ||
+      checks.seller?.cond === cond
   )
 }
 
@@ -1800,7 +1828,8 @@ export function unechoed(note: string, conds: string[], checks?: Checks): string
     // iPhones left "not confirmed: б/у"): taken out only with the model's verdict after it
     t = own.has(c.trim().toLowerCase())
       ? t.replace(new RegExp(`${esc}\\s*(?:\\((?:yes|no|unknown|да|нет)\\)|:\\s*(?:yes|no|unknown|да|нет)(?![\\p{L}]))`, 'giu'), ' ')
-      : t.replace(new RegExp(`${esc}\\s*(?:\\((?:yes|no|unknown|да|нет)\\))?`, 'giu'), ' ')
+      : // its verdict after it too, with the model's reason («от частных лиц - да (судя по наличию в списке)», run 6 01-01)
+        t.replace(new RegExp(`${esc}\\s*(?:\\((?:yes|no|unknown|да|нет)\\)|[-–—:]\\s*(?:yes|no|unknown|да|нет)(?![\\p{L}])(?:\\s*\\([^)]*\\))?)?`, 'giu'), ' ')
   }
   return t.replace(/\s+/g, ' ').trim()
 }

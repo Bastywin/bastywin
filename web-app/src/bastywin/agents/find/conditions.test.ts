@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { serviceOffer, pickupNear, checkDates, checkNamed, partName, echoes, unechoed, checkPrice, checkTrip, checkYear, codeVerdict, datesIn, isTripCond, namedTokens, priceLimit, requestChecks, requestDates, requestTrip, routeInUrl, withChecks, yearMin, requestSpecs, checkSpec, requestAudience, checkAudience, requestState, checkState, isStateCond, headingSays, requestQuantity, checkQuantity, requestDuration, checkDuration, durationsIn, requestMode, checkMode, isModeCond, requestVehicle, checkVehicle, isVehicleCond, requestNear, checkNear, requestBack, isBack, backChecks, dateEvidence, otherCabin, siblingKind, dateInUrl, averagePrice, clockClash, checkSeason, ownSays, runsOnlyOn } from './conditions'
+import { serviceOffer, pickupNear, checkDates, checkNamed, partName, echoes, unechoed, checkPrice, checkTrip, checkYear, codeVerdict, datesIn, isTripCond, namedTokens, priceLimit, requestChecks, requestDates, requestTrip, routeInUrl, withChecks, yearMin, requestSpecs, checkSpec, requestAudience, checkAudience, requestState, checkState, isStateCond, headingSays, requestQuantity, checkQuantity, requestDuration, checkDuration, durationsIn, requestMode, checkMode, isModeCond, requestVehicle, checkVehicle, isVehicleCond, requestNear, checkNear, requestBack, isBack, backChecks, dateEvidence, otherCabin, siblingKind, dateInUrl, averagePrice, clockClash, checkSeason, ownSays, runsOnlyOn, checkSeller, codeChecked } from './conditions'
 import { asPlan, isDateCond, offerMust, requestQuery, seedQueries, specificItem, withSort } from './prompts'
 
 const OWNER = 'Find me tickets from Dubrovnik or Tivat on days December 26th through December 30th to any European city that are under 100 euro.'
@@ -1100,5 +1100,32 @@ describe('a flight for the asked train, on another date (12-31 phone run 32: avi
   it('Aeroflot in Latin letters is a flight, no train', () => {
     expect(checks.vehicle?.code).toBe('130Х')
     expect(codeVerdict('поезд 130Х', checks, isDateCond, ['цена: от 6 280 ₽', text], ['от 6 280 ₽', text], `Aeroflot ${text}`)).toBe('no')
+  })
+})
+
+// real-app run 6 (01-01): a rental company's fleet pages were «от частных лиц — да (судя по наличию в списке)» on the
+// model's word, and the answer listed six of them as meeting every condition
+describe('private people asked for: the ad says who offers it, never the model', () => {
+  const must = ['выходные', 'от частных лиц']
+  const checks = requestChecks('Найди аренду минивэна в Минске на выходные от частных лиц, из рук в руки', must, 'аренда минивэна')
+  it('the condition is checked by code, and not as a named thing', () => {
+    expect(checks.seller).toEqual({ cond: 'от частных лиц' })
+    expect(checks.named?.some((n) => n.cond === 'от частных лиц')).toBeFalsy()
+    expect(codeChecked('от частных лиц', checks, isDateCond)).toBe(true)
+  })
+  it('a company page, the model\'s yes and the condition written back are no private seller', () => {
+    const what = 'Механика, Дизель, 180 BYN / сутки, Залог 300. Доступность: выходные - да, от частных лиц - да (судя по наличию в списке)'
+    expect(codeVerdict('от частных лиц', checks, isDateCond, [], [], `Минивэны [Ford Tourneo Connect] ${what}`, 'Аренда минивэнов в Минске. Весь наш автопарк застрахован.')).toBe('no')
+    expect(codeVerdict('от частных лиц', checks, isDateCond, [], [], `Минивэны [Ford Tourneo Connect] ${what}`, '')).toBe('unknown')
+    expect(checkSeller('от частных лиц', 'Сдам минивэн на выходные. Частное лицо, без посредников')).toBe('yes')
+    expect(checkSeller('от частных лиц', 'Аренда микроавтобуса, ИП Петров')).toBe('no')
+    expect(checkSeller('by owner', 'Dodge Grand Caravan for rent - by owner')).toBe('yes')
+    expect(checkSeller('by owner', 'Enterprise car rental company, our fleet of minivans')).toBe('no')
+    // the board's own mark decides
+    expect(checkSeller('от частных лиц', 'Аренда минивэна', 'business')).toBe('no')
+    expect(checkSeller('от частных лиц', 'Аренда минивэна ООО', 'private')).toBe('yes')
+  })
+  it('the model\'s verdict after a condition is taken out with its reason', () => {
+    expect(unechoed('180 BYN / сутки. Доступность: выходные - да, от частных лиц - да (судя по наличию в списке)', must)).toBe('180 BYN / сутки. Доступность: ,')
   })
 })

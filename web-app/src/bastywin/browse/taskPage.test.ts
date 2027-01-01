@@ -370,6 +370,29 @@ describe('a page a task found, read in a site window', () => {
     expect(b.asked).toEqual([])
     expect(b.shops).toHaveLength(1)
   })
+
+  // owner 01-01 22:29: "not an ad hoc question, a general question of looking through peer-to-peer marketplaces"
+  it('any search for oneself reads the boards (a tutor, a vet, a thing to find); a business\'s suppliers or clients do not', async () => {
+    for (const [description, kind] of [
+      ['найди репетитора по математике в Минске', 'person'],
+      ['найди ветеринара в Минске, чтобы приехал на дом', 'business'],
+      ['найди коляску для двойни в Минске', 'offer'],
+    ] as const) {
+      const t = boardTask(description, kind)
+      await t.store.putRun(t.run)
+      await t.tb.browse.begin(t.run, t.tb.store(t.store), new AbortController().signal, () => undefined)
+      expect(t.asked.map((a) => a.ask), description).toEqual([{ rent: false, privateOnly: false }])
+    }
+    for (const [description, kind] of [
+      ['найди поставщика пластиковой тары оптом в Минске', 'business'],
+      ['найди клиентов для моей пекарни в Минске', 'person'],
+    ] as const) {
+      const t = boardTask(description, kind)
+      await t.store.putRun(t.run)
+      await t.tb.browse.begin(t.run, t.tb.store(t.store), new AbortController().signal, () => undefined)
+      expect(t.asked, description).toEqual([])
+    }
+  })
 })
 
 describe('a page\'s own links: one per address (it6 12-24)', () => {

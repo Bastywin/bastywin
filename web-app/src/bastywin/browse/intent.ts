@@ -3,7 +3,7 @@ import { parseDates } from './dates'
 import { KIWI_PLACES, kiwiPlace, type KiwiPlace, type Trip } from './recipes/kiwi'
 import { cityOf, subjectOf, wantsExam, type TutorQuery } from './recipes/tutors'
 import type { BuyQuery } from './recipes/shops'
-import type { ShopCountry } from './recipes/shops.data'
+import { SHOPS, type ShopCountry } from './recipes/shops.data'
 
 /**
  * What a request asks the browsing agent to do, read mostly by code. The small local model is asked only one short
@@ -125,6 +125,8 @@ export function shopCountry(text: string, home?: ShopCountry): ShopCountry {
   // (it7 12-25 en-bike-week: «in Manchester, under £80» got the US list) a British place or a price in pounds
   if (GB_PLACE.test(text) || /£|(?<!\p{L})(gbp|pounds?)(?!\p{L})/iu.test(text)) return 'GB'
   if (/€|(?<!\p{L})(eur|euros?)(?!\p{L})/iu.test(text)) return 'EU'
+  // a German or Polish place or word: the EU list, whose boards are gated by it (Kleinanzeigen, OLX)
+  if (SHOPS.some((s) => s.country === 'EU' && s.where?.text.test(text))) return 'EU'
   if (home) return home
   return langOf(text) === 'ru' ? 'RU' : 'US'
 }

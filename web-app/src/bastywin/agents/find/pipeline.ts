@@ -1071,6 +1071,11 @@ export class FindRunner {
       const said: Record<string, Verdict | undefined> = {}
       for (const m of p.must ?? []) {
         if (isPriceCond(m) || (c.dates && isDateCond(m))) continue
+        // a board's own mark of the seller: a company's ad stays, listed apart as one, never meeting «от частных лиц»
+        if (c.seller?.cond === m && l.seller) {
+          said[m] = l.seller === 'private' ? 'yes' : 'unknown'
+          continue
+        }
         said[m] = codeVerdict(m, c, isDateCond, [facts, own], [price, own], `${l.name} ${own}`)
         // how the trip is made, when the row does not say: the results page's address (aviasales.ru/search/…), else
         // open. No model reads a site window's rows, so "not said" was neither met nor open, and the answer listed

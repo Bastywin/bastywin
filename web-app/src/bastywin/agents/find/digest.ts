@@ -2,7 +2,7 @@ import type { Lead, Profile } from '../leads/types'
 import { stationCities } from '../../browse/stations'
 import { namesPlace } from './place'
 import { isDateCond, priceOf } from './prompts'
-import { GROUND_FACT, clockClash, depArrTimes, durationsIn, moneyTotal, namesTripEnd, namesTripPlace, routeInUrl, unechoed } from './conditions'
+import { GROUND_FACT, PRIVATE_COND, clockClash, depArrTimes, durationsIn, moneyTotal, namesTripEnd, namesTripPlace, routeInUrl, unechoed } from './conditions'
 
 // «50 778 р.» is roubles (it10 12-25: shown as "currency not shown")
 const money = (v: string) =>
@@ -294,8 +294,7 @@ export function listLink(l: Lead, all: Lead[]): boolean {
   return AD_SITES.test(host) && !/\d{5,}|[A-Za-z0-9]{16,}/.test(u.pathname)
 }
 
-/** A condition asking for private people («от частных лиц», «из рук в руки», "from private people"). */
-export const PRIVATE_COND = /частн|из\s+рук\s+в\s+руки|без\s+посредник|собственник|хозя|владельц|private|by\s+(?:the\s+)?owner|peer|p2p|individual/iu
+export { PRIVATE_COND }
 
 /**
  * Ads a board marks as a company's or a sole trader's where private people were asked for (real-app run 01-01: every

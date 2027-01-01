@@ -2,7 +2,7 @@ import type { Prompt } from '../../agents/leads/prompts'
 import type { BrowseDeps } from '../engine'
 import type { Listing } from '../types'
 import { money, readShop, ROUGH_USD, usd, type BuyQuery, type ShopRead } from './shops'
-import { SHOPS, type Shop, type ShopCountry } from './shops.data'
+import { placeFits, SHOPS, type Shop, type ShopCountry } from './shops.data'
 import { BY_CITIES, RU_CITIES } from './tutors'
 
 /**
@@ -16,9 +16,11 @@ import { BY_CITIES, RU_CITIES } from './tutors'
  * board marks as a company's or a sole trader's are said so and, when private people were asked for, come after.
  */
 
-/** The boards: sites of people's ads (a rental is listed there, not in a shop). */
-const BOARD_IDS = new Set(['kufar', 'baraholka', 'avito', 'olx-pl'])
-export const boardsFor = (country: ShopCountry): Shop[] => SHOPS.filter((s) => s.country === country && BOARD_IDS.has(s.id))
+/** The boards: sites of people's own ads (owner 01-01 22:29: "a general question of looking through peer-to-peer marketplaces"). */
+const BOARD_IDS = new Set(['kufar', 'baraholka', 'avito', 'olx-pl', 'kleinanzeigen', 'gumtree', 'craigslist'])
+/** The boards of a country; of a list of several (EU), those of the country the request names or the computer is in. */
+export const boardsFor = (country: ShopCountry, text = '', tz?: string): Shop[] =>
+  SHOPS.filter((s) => s.country === country && BOARD_IDS.has(s.id) && placeFits(s, text, tz))
 
 /** The request asks for ads of private people: "из рук в руки", "от частных лиц", "без посредников", a board by name. */
 const PRIVATE =
@@ -29,7 +31,7 @@ const PRIVATE =
  * («снять видео» is filming): only with a home or a room after it.
  */
 const RENT =
-  /(?<!\p{L})(?:аренд\p{L}*|арендова\p{L}*|прокат\p{L}*|напрокат|посуточн\p{L}*|сниму|снять\s+(?:\p{L}+\s+)?(?:квартир|комнат|дом|жиль|офис|помещен|дач|апартамент|гараж|коттедж|студи)\p{L}*|rent(?:al|als|ing|s)?|(?:car|van|bike|minivan|minibus|boat|camper|equipment|tool)\s+hire|hire\s+(?:a\s+)?(?:car|van|bike|minivan|minibus|boat|camper)|to\s+let|leas(?:e|ing)|wynaj\p{L}*)(?!\p{L})/iu
+  /(?<!\p{L})(?:аренд\p{L}*|арендова\p{L}*|прокат\p{L}*|напрокат|посуточн\p{L}*|сниму|снять\s+(?:\p{L}+\s+)?(?:квартир|комнат|дом|жиль|офис|помещен|дач|апартамент|гараж|коттедж|студи)\p{L}*|rent(?:al|als|ing|s)?|(?:car|van|bike|minivan|minibus|boat|camper|equipment|tool)\s+hire|hire\s+(?:a\s+)?(?:car|van|bike|minivan|minibus|boat|camper)|to\s+let|leas(?:e|ing)|wynaj\p{L}*|wypo[zż]ycz\p{L}*|miete\p{L}*|mieten|vermiet\p{L}*|verleih\p{L}*)(?!\p{L})/iu
 
 export type BoardAsk = { rent: boolean; privateOnly: boolean }
 
@@ -42,8 +44,8 @@ export function boardAsk(text: string): BoardAsk | undefined {
 
 const BOARD_SCHEMA = {
   type: 'object',
-  properties: { query: { type: 'string' }, names: { type: 'array', items: { type: 'string' }, maxItems: 5 } },
-  required: ['query', 'names'],
+  properties: { query: { type: 'string' }, names: { type: 'array', items: { type: 'string' }, maxItems: 5 }, service: { type: 'boolean' } },
+  required: ['query', 'names', 'service'],
 }
 
 /** What to type into a board's search box, and the other names the thing goes by in its ads. */
@@ -53,7 +55,8 @@ export function boardPrompt(text: string, language: string): Prompt {
       'You read a request to find ads on a classifieds site (like Kufar, Avito or OLX). ' +
       `"query": what to type into the site's search box, 1-3 words in ${language}: the thing, and for a rental the rental word ` +
       '(for example "аренда минивэна", "прокат велосипеда", "аренда квартиры", "репетитор английского"); no city, no dates, no prices. ' +
-      `"names": 1-5 other words for the same thing that ads use, in ${language} (for "минивэн": "микроавтобус", "минивен").`,
+      `"names": 1-5 other words for the same thing that ads use, in ${language} (for "минивэн": "микроавтобус", "минивен"). ` +
+      '"service": true if the person wants someone to do something for them (a tutor, a plumber, cleaning, moving), false for a thing to buy or rent.',
     user: text.slice(0, 600),
     schema: BOARD_SCHEMA,
     maxTokens: 120,
@@ -65,6 +68,8 @@ export type BoardQuery = BuyQuery & {
   /** The other names of the thing (the query's own words count too). */
   names: string[]
   ask: BoardAsk
+  /** Someone to do something (the boards that keep services apart are searched there). */
+  service?: boolean
 }
 
 const low = (s: string) => s.toLowerCase().replace(/ё/g, 'е')
@@ -73,7 +78,7 @@ const stem = (w: string) => (/[а-я]/.test(w) && w.length > 5 ? w.slice(0, Math
 
 // words of the query that are the rental or the asking, not the thing
 const NOT_THING =
-  /^(?:аренд\p{L}*|арендова\p{L}*|прокат\p{L}*|напрокат|посуточн\p{L}*|почасов\p{L}*|сниму|снять|сдам|сдаю|сдается|сдаётся|rent\p{L}*|hire|lease|leasing|wynaj\p{L}*|от|из|рук|руки|частн\p{L}*|лиц|без|посредник\p{L}*|для|на|в|с|со|и|или|the|a|an|for|of|from|to|with|and|or|private|owner|owners|by)$/iu
+  /^(?:аренд\p{L}*|арендова\p{L}*|прокат\p{L}*|напрокат|посуточн\p{L}*|почасов\p{L}*|сниму|снять|сдам|сдаю|сдается|сдаётся|rent\p{L}*|hire|lease|leasing|wynaj\p{L}*|wypo[zż]ycz\p{L}*|miete\p{L}*|mieten|vermiet\p{L}*|verleih\p{L}*|zur|zum|von|privat|od|от|из|рук|руки|частн\p{L}*|лиц|без|посредник\p{L}*|для|на|в|с|со|и|или|the|a|an|for|of|from|to|with|and|or|private|owner|owners|by)$/iu
 
 /** Words for any vehicle, thing or service: never another name of a particular one. */
 const GENERIC = /^(?:авто|автомобил\p{L}*|машин\p{L}*|транспорт\p{L}*|тачк\p{L}*|средств\p{L}*|услуг\p{L}*|вещ\p{L}*|товар\p{L}*|трансфер\p{L}*|перевоз\p{L}*|перевозк\p{L}*|доставк\p{L}*|такси|car|cars|auto|vehicles?|transport|transfers?|taxi|service|thing|item)$/iu
@@ -117,12 +122,12 @@ function hasStem(text: string, s: string): boolean {
 }
 
 /** A "wanted" ad: someone looking for the thing, not offering it. */
-const WANTED = /^(?:куплю|покупаю|ищу|сниму|арендую|возьму|buying|wanted|wtb|looking\s+for|szukam|kupię)(?!\p{L})/iu
+const WANTED = /^(?:куплю|покупаю|ищу|сниму|арендую|возьму|buying|wanted|wtb|iso|looking\s+for|szukam|kupię|suche|gesucht)(?!\p{L})/iu
 /** A sale ad, where a rental is asked. */
-const SALE = /^(?:продам|продаю|продается|продаётся|продажа|for\s+sale|sprzedam)(?!\p{L})/iu
+const SALE = /^(?:продам|продаю|продается|продаётся|продажа|for\s+sale|sprzedam|verkaufe)(?!\p{L})/iu
 /** An ad that is for rent: its title or the board's heading says so. */
 const FOR_RENT =
-  /аренд|прокат|напрокат|сда[юёе]|сдам|посуточн|почасов|на\s+час|на\s+сутк|с\s+водител|без\s+водител|трансфер|перевоз|(?<!\p{L})(?:rent|rental|hire|to\s+let|wynaj)/iu
+  /аренд|прокат|напрокат|сда[юёе]|сдам|посуточн|почасов|на\s+час|на\s+сутк|с\s+водител|без\s+водител|трансфер|перевоз|(?<!\p{L})(?:rent|rental|hire|to\s+let|wynaj|wypo[zż]ycz|vermiet|verleih)|miet/iu
 /** A cargo vehicle: not what a person asking for a minivan or a car wants, unless they named goods or a move. */
 // an extra-long van and a body length («экстралонг», «4.7м») are a cargo van's
 const CARGO = /грузов|фургон|рефрижератор|самосвал|экстралонг|(?<![\p{L}])\d+\s?куб|(?<!\p{L})куб\.|(?<![\p{L}\d])\d[.,]\d\s?м(?![\p{L}\d])|(?<!\p{L})(?:cargo|freight|lorry|truck|extra\s?long)(?!\p{L})/iu
@@ -197,14 +202,20 @@ export function titleNames(l: Listing, q: Pick<BoardQuery, 'product' | 'names'>)
 }
 
 /** Every board of the country, two at a time, with the query typed into its own search. */
-export async function searchBoards(deps: BrowseDeps, q: BoardQuery, boards: Shop[] = boardsFor(q.country), parallel = 2): Promise<BoardResult> {
+/** A board's search page for the query: its town from the request where it has its own (Craigslist), its services part for a job. */
+export function boardUrl(s: Shop, q: Pick<BoardQuery, 'product' | 'city' | 'text' | 'service'>): string {
+  const city = s.cityOf ? s.cityOf(q.text) : q.city
+  return q.service && s.services ? s.services(q.product, city) : s.search(q.product, city)
+}
+
+export async function searchBoards(deps: BrowseDeps, q: BoardQuery, boards: Shop[] = boardsFor(q.country, q.text), parallel = 2): Promise<BoardResult> {
   const reads: ShopRead[] = []
   const queue = [...boards]
   await Promise.all(
     Array.from({ length: Math.min(parallel, queue.length) }, async () => {
       for (let s = queue.shift(); s; s = queue.shift()) {
         if (deps.signal?.aborted) return
-        reads.push(await readShop(deps, s, q))
+        reads.push(await readShop(deps, s, q, boardUrl(s, q)))
       }
     })
   )
@@ -240,7 +251,7 @@ export function boardResults(r: BoardResult, lang: 'en' | 'ru') {
   })
 }
 
-/** The board's language for its search box. */
-export function boardLanguage(country: ShopCountry): string {
-  return country === 'BY' || country === 'RU' ? 'Russian' : country === 'EU' ? 'Polish' : 'English'
+/** The language the boards' search boxes take. */
+export function boardLanguage(country: ShopCountry, boards: Shop[] = []): string {
+  return boards.find((b) => b.lang)?.lang ?? (country === 'BY' || country === 'RU' ? 'Russian' : 'English')
 }
