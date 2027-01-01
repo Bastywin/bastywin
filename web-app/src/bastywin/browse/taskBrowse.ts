@@ -477,23 +477,34 @@ export function shopResults(r: BuyResult, lang: 'en' | 'ru') {
   const sure = r.offers.slice(0, 40).map((x, i) => ({
     key: `shop:${x.url}`,
     name: x.title,
-    what: [x.site, x.condition === 'used' ? (ru ? 'б/у' : 'used') : x.condition === 'new' ? (ru ? 'новое' : 'new') : ''].filter(Boolean).join(' · '),
+    what: [x.site, x.condition === 'used' ? (ru ? 'б/у' : 'used') : x.condition === 'new' ? (ru ? 'новое' : 'new') : '', x.business === true ? (ru ? 'компания или ИП' : 'a company or dealer') : x.business === false ? (ru ? 'частное лицо' : 'a private person') : ''].filter(Boolean).join(' · '),
     location: x.location ?? '',
     fit: Math.max(60, 85 - i),
     why: '',
     url: x.url,
     facts: [{ label: ru ? 'цена' : 'price', value: money(x.price!, x.currency) }],
+    ...sellerOf(x),
   }))
   // (it6 12-24) maybe the thing: the title does not state the size asked; ranked after, and said so
   const maybe = (r.unconfirmed ?? []).slice(0, Math.max(0, 40 - sure.length)).map((x, i) => ({
     key: `shop:${x.url}`,
     name: x.title,
-    what: [x.site, x.condition === 'used' ? (ru ? 'б/у' : 'used') : x.condition === 'new' ? (ru ? 'новое' : 'new') : ''].filter(Boolean).join(' · '),
+    what: [x.site, x.condition === 'used' ? (ru ? 'б/у' : 'used') : x.condition === 'new' ? (ru ? 'новое' : 'new') : '', x.business === true ? (ru ? 'компания или ИП' : 'a company or dealer') : x.business === false ? (ru ? 'частное лицо' : 'a private person') : ''].filter(Boolean).join(' · '),
     location: x.location ?? '',
     fit: Math.max(40, 58 - i),
     why: ru ? 'размер в названии не указан — проверить на странице' : 'the size is not in the title — check it on the page',
     url: x.url,
     facts: [{ label: ru ? 'цена' : 'price', value: money(x.price!, x.currency) }],
+    ...sellerOf(x),
   }))
   return [...sure, ...maybe]
+}
+
+/**
+ * Who placed a used thing's ad, where its board says (Kufar's company mark, Craigslist's by-owner and dealer parts):
+ * "by owner" asked for is then met or not by the ad itself, and the answer says which.
+ */
+function sellerOf(x: { business?: boolean }): { seller?: 'private' | 'business' } {
+  if (x.business === undefined) return {}
+  return { seller: x.business ? 'business' : 'private' }
 }

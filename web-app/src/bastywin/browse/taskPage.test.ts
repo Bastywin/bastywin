@@ -388,6 +388,27 @@ describe('a page a task found, read in a site window', () => {
     expect(many[0].unknown).toBeUndefined()
   })
 
+  it('a purchase\'s ads say who placed them where the board does (Craigslist by owner / dealer)', async () => {
+    const { shopResults } = await import('./taskBrowse')
+    const cl = { id: 'craigslist', name: 'Craigslist', host: 'craigslist.org', country: 'US' as const, kind: 'used' as const, currency: 'USD', live: 'ok' as const, search: () => '' }
+    const offer = (title: string, url: string, business?: boolean) => ({ site: 'craigslist.org', title, price: 7500, currency: 'USD', condition: 'used' as const, url, ...(business === undefined ? {} : { business }) })
+    const res = shopResults(
+      {
+        query: { product: 'used minivan', country: 'US', text: 'used minivan by owner in Denver' },
+        reads: [{ shop: cl, url: 'https://denver.craigslist.org/search/sss?query=minivan', listings: [], status: 'ok' }],
+        offers: [offer('2012 Honda Odyssey EX', 'https://denver.craigslist.org/cto/d/denver-honda/1.html', false), offer('2014 Toyota Sienna', 'https://denver.craigslist.org/ctd/d/aurora-sienna/2.html', true), offer('Mazda5', 'https://x.example/3')],
+        rejected: [],
+        checkedAt: 0,
+      } as never,
+      'en'
+    )
+    expect(res.map((l) => [l.seller, l.what])).toEqual([
+      ['private', 'craigslist.org · used · a private person'],
+      ['business', 'craigslist.org · used · a company or dealer'],
+      [undefined, 'craigslist.org · used'],
+    ])
+  })
+
   // owner 01-01 22:29: "not an ad hoc question, a general question of looking through peer-to-peer marketplaces"
   it('any search for oneself reads the boards (a tutor, a vet, a thing to find); a business\'s suppliers or clients do not', async () => {
     for (const [description, kind] of [
