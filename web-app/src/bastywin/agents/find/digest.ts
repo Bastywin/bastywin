@@ -306,8 +306,15 @@ export function companyAds(p: Pick<Profile, 'must'>, results: Lead[]): { cond?: 
   return cond ? { cond, companies: results.filter((l) => l.seller === 'business' && l.leg !== 'back') } : { companies: [] }
 }
 
-function companySection(co: { cond?: string; companies: Lead[] }, privates: number, ru: boolean, line: (l: Lead, i: number) => string): string[] {
+/**
+ * The companies' ads, after the other results. Private people count only where the ad itself says so (its board's
+ * mark or its own words): a page left to check is none (real-app run 7, 01-01: belcar.by «уточнить: от частных лиц»
+ * made the answer skip «Объявлений частных лиц не нашлось»).
+ */
+function companySection(co: { cond?: string; companies: Lead[] }, shown: Lead[], ru: boolean, line: (l: Lead, i: number) => string): string[] {
   if (!co.cond || !co.companies.length) return []
+  const cond = co.cond
+  const privates = shown.filter((l) => l.seller === 'private' || (l.meets ?? []).includes(cond)).length
   const price = (l: Lead) => {
     const v = priceOf(l.facts)?.value
     return v && /^\D{0,6}\d/.test(v.trim()) ? Number(firstNumber(v)) : Infinity
@@ -317,9 +324,13 @@ function companySection(co: { cond?: string; companies: Lead[] }, privates: numb
     ? ru
       ? `Ещё объявления компаний и ИП, не частных лиц (${co.companies.length}):`
       : `Also ads by companies or sole traders, not private people (${co.companies.length}):`
-    : ru
-      ? `Объявлений частных лиц не нашлось: здесь это предлагают только компании и ИП. Их объявления (${co.companies.length}), сначала дешёвые:`
-      : `No ads by private people were found: only companies or sole traders offer it here. Their ads (${co.companies.length}), cheapest first:`
+    : shown.length
+      ? ru
+        ? `Объявлений частных лиц не нашлось. Объявления компаний и ИП (${co.companies.length}), сначала дешёвые:`
+        : `No ads by private people were found. Ads by companies or sole traders (${co.companies.length}), cheapest first:`
+      : ru
+        ? `Объявлений частных лиц не нашлось: здесь это предлагают только компании и ИП. Их объявления (${co.companies.length}), сначала дешёвые:`
+        : `No ads by private people were found: only companies or sole traders offer it here. Their ads (${co.companies.length}), cheapest first:`
   return [head, ...list.map(line)]
 }
 
@@ -648,7 +659,7 @@ export function offerDigest(
       }
     }
   }
-  out.push(...companySection(co, fits.length + probable.length, ru, line))
+  out.push(...companySection(co, results, ru, line))
   // the sites that showed a block page are not covered: the answer says so (it5 12-24: Avito refused the visit and the
   // answer read as if the whole market had been searched)
   const blocked = [...new Set(o.blocked ?? [])].slice(0, 6)
@@ -841,7 +852,7 @@ export function firmsDigest(p: Profile, results: Lead[], o: { ru: boolean; good:
     out.push(ru ? 'Похоже, подходят — уточните у них:' : 'Likely fits; confirm with them:')
     out.push(...rest.slice(0, Math.max(3, 5 - fits.length - sure.length)).map(line))
   }
-  out.push(...companySection(co, fits.length + sure.length + rest.length, ru, line))
+  out.push(...companySection(co, results.filter((l) => !co.companies.includes(l)), ru, line))
   const blocked = [...new Set(o.blocked ?? [])].slice(0, 6)
   if (blocked.length) out.push(ru ? `Не прочитаны (сайт не пустил): ${blocked.join(', ')}.` : `Not read (the site refused the visit): ${blocked.join(', ')}.`)
   out.push(ru ? `Запросов: ${o.queries}, прочитано страниц: ${o.pages}.` : `Searches: ${o.queries}, pages read: ${o.pages}.`)

@@ -931,6 +931,16 @@ describe('private people asked for, a board marks the ads as companies\' (real-a
     expect(lines[2]).toBe('Ещё объявления компаний и ИП, не частных лиц (2):')
   })
 
+  // real-app run 7: belcar.by «уточнить: от частных лиц» kept the answer from saying no private ad was found
+  it('a page left to check is no private person\'s ad: none found is still said', () => {
+    const web = lead('Renault Dokker', '', 58, 'https://belcar.by/arenda-minivena', { what: 'Минивен среднего класса, подойдет для 5 человек', location: 'Минск', unknown: ['от частных лиц'], evidence: 'page' })
+    for (const digest of [firmsDigest, offerDigest]) {
+      const text = digest({ ...pr, resultKind: 'offer' } as Profile, [...companies, web], { ru: true, good: 60, queries: 3, pages: 5 })
+      expect(text).toContain('Объявлений частных лиц не нашлось. Объявления компаний и ИП (2), сначала дешёвые:')
+      expect(text).not.toContain('Ещё объявления компаний')
+    }
+  })
+
   it('the offers\' answer too (a rental with a price limit is planned as offers)', () => {
     const text = offerDigest({ ...pr, resultKind: 'offer' } as Profile, companies, { ru: true, good: 60, queries: 3, pages: 5 })
     expect(text).not.toContain('Подходят по всем условиям')
