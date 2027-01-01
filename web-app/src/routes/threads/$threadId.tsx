@@ -2,6 +2,7 @@ import { notifyRun } from '@/lib/runNotifications'
 import { isCpuOnly } from '@/bastywin/recommend'
 import { MORE_DETAIL } from '@/bastywin/chat'
 import { isTaskRequest, taskContext, taskHint, taskMessage, type TaskRequest } from '@/bastywin/tasks'
+import { amendMessage } from '@/bastywin/taskAmend'
 import { isSalesThread } from '@/bastywin/sales/runtime'
 import { isTranslateThread } from '@/bastywin/translate/runtime'
 import { useHardware } from '@/hooks/useHardware'
@@ -2070,12 +2071,25 @@ function ThreadDetail() {
     window.addEventListener('bw-more-detail', onMore)
     window.addEventListener('bw-followup', onFollowup)
     window.addEventListener('bw-task', onTask)
+    // "Update the task with this" in a task's chat: the change goes out as the person's message, carrying it
+    const onAmend = (e: Event) => {
+      const d = (e as CustomEvent<{ threadId: string; runId: string; request: string; offer?: string }>).detail
+      if (d?.threadId !== threadId || !d.request?.trim()) return
+      const text = amendMessage(d.request)
+      const messageId = generateId()
+      const userMessage = newUserThreadContent(threadId, text, [], messageId)
+      const metadata = { ...(userMessage.metadata ?? {}), bastywinAmend: { runId: d.runId, request: d.request, offer: d.offer } }
+      addMessage({ ...userMessage, metadata })
+      sendMessage({ parts: [{ type: 'text', text }], id: messageId, metadata })
+    }
+    window.addEventListener('bw-amend', onAmend)
     return () => {
+      window.removeEventListener('bw-amend', onAmend)
       window.removeEventListener('bw-more-detail', onMore)
       window.removeEventListener('bw-followup', onFollowup)
       window.removeEventListener('bw-task', onTask)
     }
-  }, [threadId, sendQueuedMessage, sendTask, openTaskChat])
+  }, [threadId, sendQueuedMessage, sendTask, openTaskChat, addMessage, sendMessage])
 
   // Check for and send initial message from sessionStorage
   const initialMessageSentRef = useRef(false)
@@ -2719,7 +2733,7 @@ function ThreadDetail() {
                   message.role === 'assistant' &&
                   !isSalesThread(threadId) &&
                   !isTranslateThread(threadId) &&
-                  !message.parts.some((p) => p.type === 'text' && p.text.includes('```bastywin-leads'))
+                  !message.parts.some((p) => p.type === 'text' && /```bastywin-(leads|amend)/.test(p.text))
                     ? (() => {
                         const q = chatMessages[index - 1]
                         const text = q?.role === 'user' ? q.parts.map((p) => (p.type === 'text' ? p.text : '')).join(' ').trim() : ''

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
-import { askSystem, changedReply, followUpOf, plainRepeat, taskTurn, taskTurnOf, taskTurnPrompt } from './taskAmend'
+import { amendMessage, amendOf, askSystem, changedReply, followUpOf, loadOffer, markOfferUsed, offerReply, plainRepeat, saveOffer, taskTurn, taskTurnOf, taskTurnPrompt } from './taskAmend'
+import { splitBastywinCards } from './sales/cardBlocks'
 
 const TUTOR = 'Найди репетитора по математике в Казани'
 const FLAT = 'find a used 2-bedroom flat to rent in Leeds under £900'
@@ -81,5 +82,33 @@ describe('what the person reads', () => {
     expect(s).toContain('Never invent results')
     expect(s.endsWith('Answer in Russian.')).toBe(true)
     expect(askSystem('facts', 'which is cheapest?')).not.toContain('Russian')
+  })
+})
+
+describe('"Update the task with this" (offered, not done at once)', () => {
+  it('the offer says the request in full and holds the button', () => {
+    const id = saveOffer({ threadId: 't1', runId: 'r1', request: 'Найди репетитора онлайн' })
+    const text = offerReply('Найди репетитора онлайн', 'только онлайн', id)
+    expect(text.startsWith('Могу изменить задачу так: «Найди репетитора онлайн».')).toBe(true)
+    expect(splitBastywinCards(text)).toEqual([
+      { type: 'md', content: expect.stringContaining('начнётся новый') },
+      { type: 'card', kind: 'amend', id },
+    ])
+    expect(offerReply('find a flat in York', 'in York this time', 'abcd')).toContain('I can change the task to: "find a flat in York".')
+  })
+  it('the offer is kept by its id, and once used it is marked so', () => {
+    const id = saveOffer({ threadId: 't1', runId: 'r1', request: 'x y z' })
+    expect(loadOffer(id)).toEqual({ threadId: 't1', runId: 'r1', request: 'x y z' })
+    markOfferUsed(id)
+    expect(loadOffer(id)?.used).toBe(true)
+    expect(loadOffer('nothing-here')).toBeUndefined()
+  })
+  it('the message the button sends carries the change', () => {
+    expect(amendMessage('Найди репетитора онлайн')).toBe('Обновить задачу: «Найди репетитора онлайн»')
+    expect(amendMessage('find a flat')).toBe('Update the task: "find a flat"')
+    expect(amendOf({ bastywinAmend: { runId: 'r1', request: ' find a flat ', offer: 'a1' } })).toEqual({ runId: 'r1', request: 'find a flat', offer: 'a1' })
+    expect(amendOf({ bastywinAmend: { runId: 'r1', request: '  ' } })).toBeUndefined()
+    expect(amendOf({})).toBeUndefined()
+    expect(amendOf(undefined)).toBeUndefined()
   })
 })

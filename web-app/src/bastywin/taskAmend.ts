@@ -93,6 +93,58 @@ export async function taskTurn(task: string, message: string, ask: (p: Prompt) =
 
 const ru = (s: string) => /[А-Яа-яЁё]/.test(s)
 
+/**
+ * A change read from a message in the task's chat is offered first (owner 2027-01-01: yes to "Update the task with this"
+ * under the answer): the answer says the request in full and holds a button; pressing it changes the task. The offer
+ * is kept here by its id (the answer holds only ```bastywin-amend <id>```), so the button works after a restart.
+ */
+export type AmendOffer = { threadId: string; runId: string; request: string; used?: boolean }
+const OFFER_KEY = (id: string) => `bw-amend-${id}`
+
+export function saveOffer(offer: AmendOffer, id = `a${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`): string {
+  try {
+    localStorage.setItem(OFFER_KEY(id), JSON.stringify(offer))
+  } catch {
+    /* storage full or off: the button then says the offer is gone */
+  }
+  return id
+}
+
+export function loadOffer(id: string): AmendOffer | undefined {
+  try {
+    const o = JSON.parse(localStorage.getItem(OFFER_KEY(id)) ?? 'null') as AmendOffer | null
+    return o && typeof o.runId === 'string' && typeof o.request === 'string' && typeof o.threadId === 'string' ? o : undefined
+  } catch {
+    return undefined
+  }
+}
+
+export function markOfferUsed(id: string) {
+  const o = loadOffer(id)
+  if (o) saveOffer({ ...o, used: true }, id)
+}
+
+/** The answer to a message that would change the task: the request in full, what pressing the button does, the button. */
+export function offerReply(request: string, message: string, id: string): string {
+  const text = ru(message || request)
+    ? `Могу изменить задачу так: «${request}». Текущий поиск остановится (найденное им останется в его карточке) и начнётся новый.`
+    : `I can change the task to: "${request}". The current search stops (what it found stays in its card) and a new one starts.`
+  return `${text}\n\n\`\`\`bastywin-amend\n${id}\n\`\`\``
+}
+
+/** The change the person's message carries (sent by the "Update the task with this" button), if any. */
+export function amendOf(metadata: unknown): { runId: string; request: string; offer?: string } | undefined {
+  const a = (metadata as { bastywinAmend?: { runId?: unknown; request?: unknown; offer?: unknown } } | undefined)?.bastywinAmend
+  return a && typeof a.runId === 'string' && typeof a.request === 'string' && a.request.trim()
+    ? { runId: a.runId, request: a.request.trim(), offer: typeof a.offer === 'string' ? a.offer : undefined }
+    : undefined
+}
+
+/** The person's message the button sends, as the chat shows it. */
+export function amendMessage(request: string): string {
+  return ru(request) ? `Обновить задачу: «${request}»` : `Update the task: "${request}"`
+}
+
 /** The reply when the task was changed: the request in full, and that the old search stopped with its results kept. */
 export function changedReply(request: string, message: string): string {
   return ru(message || request)

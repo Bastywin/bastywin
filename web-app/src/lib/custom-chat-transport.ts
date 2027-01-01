@@ -93,7 +93,7 @@ import { dropAppLabels } from '@/bastywin/appLabels'
 import { useGeneralSetting } from '@/hooks/useGeneralSetting'
 import { leadsTaskReply, taskContext, taskOf, taskReply } from '@/bastywin/tasks'
 import { addRun, addTask, amendTask, askModel, latestTaskIn, profileRun, taskFacts } from '@/bastywin/agents/leads/runtime'
-import { askSystem, changedReply, taskTurn } from '@/bastywin/taskAmend'
+import { amendOf, askSystem, changedReply, offerReply, saveOffer, taskTurn } from '@/bastywin/taskAmend'
 import { chatAnswer } from '@/bastywin/remote/converse'
 import { browseReply } from '@/bastywin/browse/app'
 import { linksIn } from '@/bastywin/siteReader'
@@ -1486,6 +1486,15 @@ export class CustomChatTransport implements ChatTransport<UIMessage> {
       // Bastywin Long search: "Create a task" under an answer sends the person's request with the task's time; it
       // starts in the background and is answered with a short line and a live card, without a model answer.
       const task = options.trigger === 'submit-message' ? taskOf(options.messages[options.messages.length - 1]?.metadata) : undefined
+      // "Update the task with this" pressed in a task's chat: the old search stops, the new one starts with its card
+      const amend = options.trigger === 'submit-message' ? amendOf(options.messages[options.messages.length - 1]?.metadata) : undefined
+      if (amend) {
+        const next = await amendTask(amend.runId, amend.request).catch((e) => {
+          console.warn('[bastywin] the task could not be changed', e)
+          return undefined
+        })
+        if (next) return this.textOnlyStream(`${changedReply(amend.request, amend.request)}\n\n\`\`\`bastywin-leads\n${next.id}\n\`\`\``, threadId, myGeneration)
+      }
       if (task) {
         const reply = await this.taskReply(options, task).catch((e) => {
           console.warn('[bastywin] task failed to start', e)
@@ -1496,7 +1505,7 @@ export class CustomChatTransport implements ChatTransport<UIMessage> {
       // Bastywin: a task's own chat (owner 2027-01-01): a message that changes the task starts its search again with the
       // request in full (the old one stops, its results stay in its card); a question about it is answered from what it
       // found; anything else is answered as always
-      if (options.trigger === 'submit-message' && !task && !isSalesThread(threadId) && !isTranslateThread(threadId) && latestTaskIn(threadId)) {
+      if (options.trigger === 'submit-message' && !task && !amend && !isSalesThread(threadId) && !isTranslateThread(threadId) && latestTaskIn(threadId)) {
         const reply = await this.taskChatReply(options).catch((e) => {
           console.warn('[bastywin] task chat turn failed, answering normally', e)
           return undefined
@@ -1577,11 +1586,9 @@ export class CustomChatTransport implements ChatTransport<UIMessage> {
     const { selectedModel, selectedProvider } = this.resolveTurnModelSelection(options.messages, options.trigger)
     const model = selectedProvider === 'llamacpp' ? selectedModel?.id : undefined
     const turn = await taskTurn(run.brief.description, text, (p) => askModel(p, model))
-    // a purchase from the shop list keeps its product in its brief: a change is a new request, answered as always
-    if (turn.kind === 'change' && !run.brief.shops) {
-      const next = await amendTask(run.id, turn.request)
-      return `${changedReply(turn.request, text)}\n\n\`\`\`bastywin-leads\n${next.id}\n\`\`\``
-    }
+    // a purchase from the shop list keeps its product in its brief: a change is a new request, answered as always.
+    // A change is offered with "Update the task with this" under the answer (owner 2027-01-01); the button changes it.
+    if (turn.kind === 'change' && !run.brief.shops) return offerReply(turn.request, text, saveOffer({ threadId, runId: run.id, request: turn.request }))
     if (turn.kind !== 'ask') return undefined
     const facts = await taskFacts(run.id)
     if (!facts) return undefined

@@ -18,6 +18,7 @@ import { DidCard } from '../browse/DidCard'
 import { draftStore, loadDrafts, pauseDrafts, setDraftSignature, startDrafts, stopDrafts, useDrafts } from './runtime'
 import type { Draft, DraftJob } from './types'
 import { withSignature } from './writer'
+import { loadOffer, markOfferUsed } from '../taskAmend'
 
 /**
  * The cards a Sales chat shows inside an answer: the lead search, and the messages written to its leads. The
@@ -27,11 +28,48 @@ import { withSignature } from './writer'
 
 export function BastywinCard({ kind, id }: { kind: CardKind; id: string }) {
   if (kind === 'did') return <DidCard id={id} />
+  if (kind === 'amend') return <AmendButton id={id} />
   return (
     <div className="not-prose my-3 rounded-xl border bg-card p-4" data-testid={`bw-card-${kind}`}>
       {kind === 'leads' ? <LeadCard runId={id} /> : kind === 'drafts' ? <DraftsCard jobId={id} /> : <MediaCard jobId={id} />}
     </div>
   )
+}
+
+/** "Update the task with this": sends the change as the person's message; an offer the task moved past is shown so. */
+function AmendButton({ id }: { id: string }) {
+  const { t } = useTranslation()
+  const [offer, setOffer] = useState(() => loadOffer(id))
+  const latest = useLeadAgent((s) => (offer ? latestOf(s.runs, offer.threadId) : undefined))
+  if (!offer) return null
+  const stale = latest !== undefined && latest !== offer.runId
+  return (
+    <div className="not-prose my-2" data-testid="bw-task-amend">
+      {offer.used || stale ? (
+        <span className="text-xs text-muted-foreground" data-testid="bw-task-amend-done">
+          {offer.used ? t('bastywin:task.updated') : t('bastywin:task.updateOld')}
+        </span>
+      ) : (
+        <Button
+          size="sm"
+          variant="outline"
+          data-testid="bw-task-amend-button"
+          onClick={() => {
+            markOfferUsed(id)
+            setOffer({ ...offer, used: true })
+            window.dispatchEvent(new CustomEvent('bw-amend', { detail: { threadId: offer.threadId, runId: offer.runId, request: offer.request, offer: id } }))
+          }}
+        >
+          {t('bastywin:task.update')}
+        </Button>
+      )}
+    </div>
+  )
+}
+
+/** The latest Long search task of a chat (runtime latestTaskIn, on the store's runs). */
+function latestOf(runs: Array<{ id: string; threadId?: string; createdAt: number; brief: { mode?: string } }>, threadId: string): string | undefined {
+  return runs.filter((r) => r.threadId === threadId && r.brief.mode === 'find').sort((a, b) => b.createdAt - a.createdAt)[0]?.id
 }
 
 function LeadCard({ runId }: { runId: string }) {

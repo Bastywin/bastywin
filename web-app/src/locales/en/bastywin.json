@@ -576,7 +576,10 @@
         "placeholder": "e.g. we make staff uniforms for hotels in Denver, or your website"
       }
     },
-    "autostart": "Start Bastywin with the computer, so no daily run is missed (it opens minimized)"
+    "autostart": "Start Bastywin with the computer, so no daily run is missed (it opens minimized)",
+    "update": "Update the task with this",
+    "updated": "The task was updated.",
+    "updateOld": "The task has changed since."
   },
   "tour": {
     "skip": "Skip the tour",
