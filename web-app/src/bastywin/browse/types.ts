@@ -140,5 +140,7 @@ export type Listing = {
   date?: string
   /** The shop's own heading for it («Велоспорт / Велозапчасти»). */
   filed?: string
+  /** Placed by a company or a sole trader (true) or a private person (false), when the board says. */
+  business?: boolean
   url: string
 }

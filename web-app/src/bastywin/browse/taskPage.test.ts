@@ -312,6 +312,64 @@ describe('a page a task found, read in a site window', () => {
     ])
     expect(lines.at(-1)).toMatch(/: 2 offers kept$/)
   })
+
+  // owner 01-01 20:42 CET: a minivan rental in Minsk, from private people, never reached Kufar
+  const boardTask = (description: string, resultKind: 'offer' | 'person' | 'business') => {
+    const store = new MemoryStore()
+    const asked: Array<{ product: string; country: string; city?: string; maxPrice?: number; names: string[]; ask: unknown }> = []
+    const shops: string[] = []
+    const tb = taskBrowse({
+      deps: (trace) => deps(new FixtureEngine([]), trace),
+      now: () => Date.UTC(2027, 0, 1, 18),
+      llm: async (p) => (/classifieds/.test(p.system) ? { query: 'аренда минивэна в Минске', names: ['микроавтобус'] } : {}),
+      shops: async (_d, q) => (shops.push(q.product), { query: q, reads: [], offers: [], rejected: [], checkedAt: 0 }),
+      boards: async (_d, q) => {
+        asked.push({ product: q.product, country: q.country, city: q.city, maxPrice: q.maxPrice, names: q.names, ask: q.ask })
+        const kufar = { id: 'kufar', name: 'Kufar', host: 'kufar.by', country: 'BY' as const, kind: 'used' as const, currency: 'BYN', live: 'ok' as const, search: () => '' }
+        return {
+          query: q,
+          reads: [{ shop: kufar, url: 'https://www.kufar.by/l/r~minsk?query=x', listings: [], status: 'ok' as const }],
+          ads: [
+            { site: 'kufar.by', title: 'Аренда минивэна 8 мест', price: 40, currency: 'BYN', filed: 'Пассажирские перевозки', business: true, location: 'Минск, Фрунзенский', url: 'https://www.kufar.by/item/1002623849' },
+            { site: 'kufar.by', title: 'Минивэн напрокат, 7 мест', price: 90, currency: 'BYN', filed: 'Аренда и прокат', business: false, location: 'Минск, Центральный', url: 'https://www.kufar.by/item/5' },
+          ],
+          rejected: [],
+          checkedAt: 0,
+        }
+      },
+    })
+    const run = newRun({ description, hours: 0.5, maxLeads: 0, mode: 'find' }, Date.UTC(2027, 0, 1, 18))
+    run.profile = { offer: '', sellerWords: [], summary: '', buyerKind: 'both', segments: ['аренда минивэнов'], roles: [], triggers: [], areas: ['Минск'], languages: [], keywords: [], exclude: [], item: 'аренда минивэна', must: [], fields: ['цена'], resultKind }
+    return { store, asked, shops, tb, run }
+  }
+
+  it('a rental, even with a price limit, reads the ad boards, not the shops: each ad kept with its price, who placed it and link', async () => {
+    const { store, asked, shops, tb, run } = boardTask('аренда минивэна в Минске до 100 р в сутки, от частных лиц', 'offer')
+    await store.putRun(run)
+    const lines: string[] = []
+    await tb.browse.begin(run, tb.store(store), new AbortController().signal, (l) => lines.push(l))
+    expect(shops).toEqual([])
+    expect(asked).toEqual([{ product: 'аренда минивэна', country: 'BY', city: 'minsk', maxPrice: 100, names: ['микроавтобус'], ask: { rent: true, privateOnly: true } }])
+    const leads = (await store.leads(run.id)).sort((a, b) => b.fit - a.fit)
+    expect(leads.map((l) => [l.name, l.facts?.[0]?.value, l.what, l.url])).toEqual([
+      // private people were asked for: theirs first, the sole trader's after (and said so)
+      ['Минивэн напрокат, 7 мест', '90 р.', 'kufar.by · Аренда и прокат · частное лицо', 'https://www.kufar.by/item/5'],
+      ['Аренда минивэна 8 мест', '40 р.', 'kufar.by · Пассажирские перевозки · компания или ИП', 'https://www.kufar.by/item/1002623849'],
+    ])
+    expect(lines.at(-1)).toBe('boards of BY: 2 ads kept («аренда минивэна»)')
+  })
+
+  it('private people\'s ads for a person (a tutor) read the boards too; a plain purchase still goes to the shops', async () => {
+    const a = boardTask('репетитор по математике в Минске, объявления от частных лиц', 'person')
+    await a.store.putRun(a.run)
+    await a.tb.browse.begin(a.run, a.tb.store(a.store), new AbortController().signal, () => undefined)
+    expect(a.asked).toHaveLength(1)
+    const b = boardTask('хочу купить минивэн в Минске подешевле', 'offer')
+    await b.store.putRun(b.run)
+    await b.tb.browse.begin(b.run, b.tb.store(b.store), new AbortController().signal, () => undefined)
+    expect(b.asked).toEqual([])
+    expect(b.shops).toHaveLength(1)
+  })
 })
 
 describe('a page\'s own links: one per address (it6 12-24)', () => {

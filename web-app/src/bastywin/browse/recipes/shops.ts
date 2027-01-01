@@ -21,6 +21,8 @@ type RawListing = {
   seller: string
   /** The shop's own heading for it, when it has one (Kufar: «Велозапчасти», «Спрос» = someone wants to buy). */
   filed?: string
+  /** The board says who placed it: a company (or a sole trader) = true, a private person = false; unknown = undefined. */
+  business?: boolean
 }
 
 /**
@@ -222,6 +224,8 @@ export function kufarExtract(doc: Document): RawListing[] {
         location: [param(o.ad_parameters, 'region'), param(o.ad_parameters, 'area')].filter(Boolean).join(', '),
         date: typeof o.list_time === 'string' ? o.list_time.slice(0, 10) : '',
         seller: param(o.account_parameters, 'name'),
+        // Kufar marks the ads of companies and sole traders; the rest are private people's
+        business: typeof o.company_ad === 'boolean' ? o.company_ad : undefined,
         filed: [param(o.ad_parameters, 'category'), ...Object.values(o.ad_parameters ?? []).map((x) => (x && typeof x === 'object' && /_type$/.test(String((x as { p?: string }).p)) && (x as { p?: string }).p !== 'remuneration_type' ? String((x as { vl?: string }).vl ?? '') : ''))].filter(Boolean).join(' / '),
       })
       return
@@ -608,8 +612,8 @@ function middleOf(offers: Listing[]): { value: number; currency: string } | unde
  * Rough dollar values, only to tell "under a third of the usual price" across currencies (an error of a quarter
  * changes nothing there). Never shown as a price.
  */
-const ROUGH_USD: Record<string, number> = { USD: 1, EUR: 1.1, GBP: 1.27, PLN: 0.25, BYN: 0.31, RUB: 0.011 }
-const usd = (v: number, c?: string) => v * (ROUGH_USD[c ?? ''] ?? 1)
+export const ROUGH_USD: Record<string, number> = { USD: 1, EUR: 1.1, GBP: 1.27, PLN: 0.25, BYN: 0.31, RUB: 0.011 }
+export const usd = (v: number, c?: string) => v * (ROUGH_USD[c ?? ''] ?? 1)
 
 /** An error page instead of results (CloudFront 403, Amazon's "Tut uns Leid", "Доступ ограничен"). */
 export function refusal(pageText: string, title: string): string | undefined {
@@ -666,6 +670,7 @@ export function toListings(raw: RawListing[], shop: Shop): Listing[] {
       seller: r.seller || undefined,
       date: r.date || undefined,
       filed: r.filed || undefined,
+      ...(r.business === undefined ? {} : { business: r.business }),
       url: cleanLink(r.link),
     }
   })

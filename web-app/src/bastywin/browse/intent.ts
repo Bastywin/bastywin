@@ -199,10 +199,10 @@ export function maxFlightMinutes(text: string): number | undefined {
   return undefined
 }
 
-/** "under 200 €", "до 200 евро", "budget $300", "не дороже 150 eur" -> { value, currency }. */
+/** "under 200 €", "до 200 евро", "budget $300", "не дороже 150 eur", «до 100 р в сутки» -> { value, currency }. */
 export function maxPriceOf(text: string): { value: number; currency: string } | undefined {
   const t = norm(text)
-  const cur = String.raw`(€|eur\p{L}*|euro\p{L}*|евро|\$|usd|dollars?|доллар\p{L}*|byn|br(?!\p{L})|руб\p{L}*|₽|rub)`
+  const cur = String.raw`(€|eur\p{L}*|euro\p{L}*|евро|\$|usd|dollars?|доллар\p{L}*|byn|br(?!\p{L})|руб\p{L}*|₽|rub|р(?!\p{L})\.?)`
   const n = String.raw`(\d[\d\s]{0,6}(?:[.,]\d+)?)`
   const lead = String.raw`(?:under|below|less than|max(?:imum)?|up to|no more than|at most|budget(?: of| is)?|до|не\s+дороже|дешевле|бюджет\p{L}*|максимум|в пределах)\s*`
   const m = new RegExp(lead + n + String.raw`\s*` + cur, 'u').exec(t) ?? new RegExp(lead + cur + String.raw`\s*` + n, 'u').exec(t)

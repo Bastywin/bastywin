@@ -38,6 +38,9 @@ describe('reading a browsing request', () => {
     expect(maxFlightMinutes('Dubrovnik to Milan')).toBeUndefined()
     expect(maxPriceOf('under 200 €')).toEqual({ value: 200, currency: 'eur' })
     expect(maxPriceOf('до 200 евро')).toEqual({ value: 200, currency: 'eur' })
+    // a bare «р» is the local rouble (01-01: «аренда минивэна до 100 р в сутки»); «2 раза» is no price
+    expect(maxPriceOf('аренда минивэна до 100 р в сутки')?.value).toBe(100)
+    expect(maxPriceOf('до 2 раз в неделю')).toBeUndefined()
     expect(maxPriceOf('budget $300')).toEqual({ value: 300, currency: 'usd' })
     expect(maxPriceOf('не дороже 1 500 руб')).toEqual({ value: 1500, currency: 'rub' })
     expect(maxPriceOf('max 5 h each way')).toBeUndefined()

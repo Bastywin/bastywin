@@ -1,0 +1,120 @@
+import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { kufarExtract, toListings, type ShopRead } from './shops'
+import { SHOPS } from './shops.data'
+import { boardAsk, boardResults, boardsFor, notTheAd, sortAds, thingStems, type BoardQuery } from './boards'
+import { shopsNotRead } from '../../agents/find/pipeline'
+
+/**
+ * Kufar's ads for «аренда минивэна» and «минивэн» in Minsk, read 2027-01-01 (titles, prices, headings, town and the
+ * company mark only; no sellers' names or phones). Owner 01-01 20:42 CET: a minivan rental search in Minsk never
+ * reached Kufar.
+ */
+const page = (name: string) => new DOMParser().parseFromString(readFileSync(join(__dirname, '..', 'fixtures', name), 'utf8'), 'text/html')
+const kufar = SHOPS.find((s) => s.id === 'kufar')!
+const listings = () => toListings(kufarExtract(page('kufar-arenda-miniven.html')), kufar)
+const read = (): ShopRead => ({ shop: kufar, url: 'https://www.kufar.by/l/r~minsk?query=x', listings: listings(), status: 'ok' })
+const rent: BoardQuery = {
+  product: 'аренда минивэна',
+  country: 'BY',
+  city: 'minsk',
+  text: 'Найди аренду минивэна в Минске от частных лиц, из рук в руки',
+  names: ['микроавтобус', 'минивен'],
+  ask: { rent: true, privateOnly: true },
+}
+
+describe('which requests read the ad boards', () => {
+  it('a rental or private ads do; filming, a plumber to hire or a plain purchase do not', () => {
+    expect(boardAsk('аренда минивэна в Минске')).toEqual({ rent: true, privateOnly: false })
+    expect(boardAsk('минивэн напрокат на выходные')?.rent).toBe(true)
+    expect(boardAsk('снять квартиру на сутки в Гомеле')?.rent).toBe(true)
+    expect(boardAsk('minivan rental in Minsk from private people')).toEqual({ rent: true, privateOnly: true })
+    expect(boardAsk('van hire in Warsaw')?.rent).toBe(true)
+    expect(boardAsk('велосипед из рук в руки')).toEqual({ rent: false, privateOnly: true })
+    expect(boardAsk('peer-to-peer ads for a stroller')?.privateOnly).toBe(true)
+    expect(boardAsk('найди на куфаре детскую коляску')?.privateOnly).toBe(true)
+    expect(boardAsk('снять видео для свадьбы')).toBeUndefined()
+    expect(boardAsk('hire a plumber in Denver')).toBeUndefined()
+    expect(boardAsk('купить зимние шины 205/55 R16')).toBeUndefined()
+    expect(boardAsk('металлопрокат оптом')).toBeUndefined()
+  })
+})
+
+describe('Kufar ads for a minivan rental', () => {
+  it('reads who placed each ad', () => {
+    const l = listings()
+    expect(l.length).toBe(80)
+    expect(l.find((x) => x.title.startsWith('Аренда минивэна 6 пассажирских'))?.business).toBe(true)
+    expect(l.find((x) => x.title.startsWith('Минивэн 6 мест'))?.business).toBe(false)
+  })
+
+  it('keeps the minivans and minibuses for rent in Minsk; sales, cargo vans, limousines and other cars are put aside', () => {
+    const { ads, rejected } = sortAds([read()], rent)
+    const titles = ads.map((a) => a.title)
+    expect(titles).toEqual(expect.arrayContaining([expect.stringMatching(/^Аренда минивэна 6 пассажирских/), expect.stringMatching(/^Аренда микроавтобуса 7\+1 мест/), expect.stringMatching(/^Аренда Микроавтобусов , Прокат/)]))
+    expect(ads.length).toBeGreaterThanOrEqual(10)
+    const why = (t: RegExp) => rejected.find((r) => t.test(r.title))?.why
+    expect(why(/^Прокат грузового микроавтобуса/)).toMatch(/cargo/)
+    expect(why(/^Лимузин с КАРАОКЕ/)).toMatch(/not the thing/)
+    expect(why(/^Опель Зафира 2011г 7 мест минивэн/)).toMatch(/not for rent/)
+    expect(why(/^Продам Мазда мпв/)).toMatch(/for sale/)
+    expect(why(/^масштабная модель/)).toBeTruthy()
+    // every kept one is a rental of the thing
+    for (const a of ads) expect(a.title.toLowerCase()).toMatch(/минив|микроавтоб|бус|7\+1|8 мест|перевоз|трансфер/)
+    for (const a of ads) expect(`${a.title} ${a.filed}`.toLowerCase()).toMatch(/аренд|прокат|перевоз|трансфер|с водител|сутк/)
+  })
+
+  it('each ad is a result with its board, heading, who placed it, price and own link', () => {
+    const { ads, rejected } = sortAds([read()], rent)
+    const kept = boardResults({ query: rent, reads: [read()], ads, rejected, checkedAt: 0 }, 'ru')
+    const caravelle = kept.find((k) => k.name.startsWith('Аренда микроавтобуса 7+1 мест'))!
+    expect(caravelle.url).toMatch(/^https:\/\/www\.kufar\.by\/item\/\d+$/)
+    expect(caravelle.what).toBe('kufar.by · Аренда и прокат · компания или ИП')
+    expect(caravelle.facts).toEqual([{ label: 'цена', value: '250 р.' }])
+    expect(caravelle.key).toBe(`board:${caravelle.url}`)
+    // private people asked for, the board lists only companies' rentals: still shown, ranked lower
+    expect(caravelle.fit).toBeGreaterThanOrEqual(60)
+    expect(caravelle.fit).toBeLessThanOrEqual(72)
+  })
+
+  it('private people first when they were asked for', () => {
+    const sale: BoardQuery = { ...rent, product: 'минивэн', names: [], text: 'минивэн из рук в руки в Минске', ask: { rent: false, privateOnly: true } }
+    const { ads } = sortAds([read()], sale)
+    const firstCompany = ads.findIndex((a) => a.business === true)
+    expect(firstCompany).toBeGreaterThan(0)
+    expect(ads.slice(0, firstCompany).every((a) => a.business === false)).toBe(true)
+    const kept = boardResults({ query: sale, reads: [], ads, rejected: [], checkedAt: 0 }, 'ru')
+    expect(kept[0].what).toMatch(/частное лицо$/)
+    // a scale model or a toy is no minivan for sale either
+    expect(ads.some((a) => /модель|машинка/i.test(a.title))).toBe(false)
+  })
+
+  it('a price limit and another town', () => {
+    const cheap: BoardQuery = { ...rent, maxPrice: 100, currency: 'BYN' }
+    const { rejected } = sortAds([read()], cheap)
+    expect(rejected.find((r) => r.title.startsWith('Аренда микроавтобуса 7+1 мест'))?.why).toMatch(/over your 100/)
+    const gomel = notTheAd({ site: 'kufar.by', title: 'Аренда минивэна с водителем', filed: 'Пассажирские перевозки', location: 'Гомельская область, Гомель', url: 'https://www.kufar.by/item/1' }, rent)
+    expect(gomel).toMatch(/another town/)
+  })
+})
+
+describe('board helpers', () => {
+  it('the thing stems: the query without the rental words, its names and known other names', () => {
+    const s = thingStems({ product: 'аренда минивэна', names: ['микроавтобус'] })
+    expect(s).toContain('минивэ')
+    expect(s).toContain('микроавтоб')
+    expect(s).toContain('бус')
+    expect(s.some((x) => x.startsWith('аренд'))).toBe(false)
+  })
+
+  it('the boards of each country', () => {
+    expect(boardsFor('BY').map((s) => s.id)).toEqual(['kufar', 'baraholka'])
+    expect(boardsFor('RU').map((s) => s.id)).toEqual(['avito'])
+    expect(boardsFor('US')).toEqual([])
+  })
+
+  it('the sites the boards could not read are named in the answer', () => {
+    expect(shopsNotRead('boards of BY: 0 ads kept («аренда минивэна»); not read: kufar.by: refused; baraholka.onliner.by: timeout')).toEqual(['kufar.by', 'baraholka.onliner.by'])
+  })
+})

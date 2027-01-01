@@ -12,7 +12,8 @@ import { RASP, searchRasp } from './recipes/rasp'
 import { buyPrompt, homeCountry, maxPriceOf, productOf, shopCountry } from './intent'
 import { askedCurrency, money, searchShops, type BuyQuery, type BuyResult } from './recipes/shops'
 import { SHOPS } from './recipes/shops.data'
-import { cityOf } from './recipes/tutors'
+import { boardAsk, boardLanguage, boardPrompt, boardResults, boardsFor, searchBoards, type BoardAsk, type BoardQuery, type BoardResult } from './recipes/boards'
+import { BY_CITIES, cityOf, RU_CITIES } from './recipes/tutors'
 import { wantsToBuy } from '../agents/find/prompts'
 
 /**
@@ -25,7 +26,8 @@ import { wantsToBuy } from '../agents/find/prompts'
  *   follow-up the read page lacks. Human checks and refusals are never got around: the site is skipped for the
  *   rest of the run and the log says it is blocked, once.
  * - begin(run): a trip's own date-entry searches (flights on Kiwi, any two places), each fare its own result;
- *   a purchase visits the shops of the person's country (the buying recipe), each offer its own result.
+ *   a purchase visits the shops of the person's country (the buying recipe), each offer its own result; a rental
+ *   or a request for private people's ads reads the country's ad boards (Kufar, Avito…), each ad its own result.
  * - end(run): the messages or posts the request asked for, each written from what was read on that page.
  * - store(): results are marked by what their opened page shows; snippet-only ones rank below (evidence.ts).
  *
@@ -53,6 +55,8 @@ export type TaskBrowseOptions = {
   defaults?: Partial<TaskPageOptions>
   /** The shop visits for a purchase (default: the country's shop list); tests pass their own. */
   shops?: (deps: BrowseDeps, q: BuyQuery) => Promise<BuyResult>
+  /** The ad boards for a rental or private people's ads (default: the country's boards); tests pass their own. */
+  boards?: (deps: BrowseDeps, q: BoardQuery) => Promise<BoardResult>
 }
 
 export type BeginCount = { queries: number; pages: number }
@@ -264,8 +268,12 @@ export function taskBrowse(o: TaskBrowseOptions): { browse: TaskBrowse; book: Pa
         // offers rest on their price; businesses and people on their contacts (and, for a service, its reviews)
         opts: { contacts: !(find && kind === 'offer'), reviews: find && (kind === 'business' || kind === 'person'), lang },
       }
-      // a trip is tickets or fares: not a search for people
-      if (!find || run.brief.shops || kind === 'person') return
+      if (!find || run.brief.shops) return
+      // a rental or private people's ads: the ad boards (owner 01-01: a minivan rental in Minsk never reached Kufar);
+      // by the request's own words, not the chat before it
+      const board = boardAsk(run.brief.description)
+      // a trip is tickets or fares: not a search for people (people's own ads on a board are)
+      if (kind === 'person' && !board) return
       const text = [run.brief.context ?? '', run.brief.description].join('\n').trim()
       // the request's own words first: the chat before it only when they are no trip ("search again, cheaper") (phone
       // runs 9-10 12-30: «… на субботу» was searched on Friday 1 January, the day of «на эту пятницу» in its context)
@@ -274,8 +282,11 @@ export function taskBrowse(o: TaskBrowseOptions): { browse: TaskBrowse; book: Pa
         (await tripOf(run.brief.description, run.profile?.areas ?? [], today, o.llm).catch(() => undefined)) ??
         (run.brief.context?.trim() ? await tripOf(text, run.profile?.areas ?? [], today, o.llm).catch(() => undefined) : undefined)
       if (signal.aborted) return
+      // a rental is no purchase even with a price limit («до 100 р в сутки»): the shop filter puts rentals aside
+      if (!trip && board?.rent) return boardStep(run, text, board, store, signal, log, lang)
       // buying something: the shops of the person's country are visited too, each offer with its own price and link
       if (!trip && kind === 'offer' && (run.brief.watch || wantsToBuy(run.brief.description))) return shopStep(run, text, store, signal, log, lang)
+      if (!trip && board) return boardStep(run, text, board, store, signal, log, lang)
       if (!trip) return
       ctx.trip = trip
       const count: BeginCount = { queries: 0, pages: 0 }
@@ -356,7 +367,56 @@ export function taskBrowse(o: TaskBrowseOptions): { browse: TaskBrowse; book: Pa
     }
   }
 
+  /** A rental or private people's ads in any task: the country's ad boards (browse/recipes/boards.ts), ads kept as results. */
+  async function boardStep(run: Run, text: string, ask: BoardAsk, store: LeadStore, signal: AbortSignal, log: (line: string) => void, lang: 'en' | 'ru'): Promise<BeginCount | void> {
+    const country = shopCountry(text, homeCountry())
+    if (!boardsFor(country).length) return
+    const language = boardLanguage(country)
+    let query = ''
+    let names: string[] = []
+    if (o.llm) {
+      try {
+        const a = (await o.llm(boardPrompt(run.brief.description, language))) as { query?: string; names?: unknown }
+        query = (a.query ?? '').trim().slice(0, 60)
+        names = Array.isArray(a.names) ? a.names.map(String).map((x) => x.trim()).filter((x) => x && x.length <= 40).slice(0, 5) : []
+      } catch {
+        // no model answer: the plan's words
+      }
+    }
+    if (!query) query = boardFallback(run, country) || productOf(run.brief.description)
+    const city = cityOf(text)?.key
+    query = withoutTown(query, city)
+    if (!query) return
+    const q: BoardQuery = { product: query, country, city, maxPrice: maxPriceOf(run.brief.description)?.value, currency: askedCurrency(run.brief.description, country), text: run.brief.description, names, ask }
+    try {
+      const deps = await o.deps(trace, lang, signal)
+      const r = await (o.boards ?? searchBoards)(deps, q)
+      const kept = await keepResults(store, run.id, boardResults(r, lang), query, 'boards', (o.now ?? Date.now)())
+      const blocked = r.reads.filter((x) => x.status === 'blocked').map((x) => `${x.shop.host}: ${x.why ?? x.status}`)
+      log(`boards of ${country}: ${kept} ads kept («${query}»)${blocked.length ? `; not read: ${blocked.join('; ')}` : ''}`)
+      return { queries: r.reads.length, pages: r.reads.filter((x) => x.status === 'ok').length }
+    } catch (e) {
+      log(`boards not read: ${String((e as Error)?.message ?? e).slice(0, 120)}`)
+    }
+  }
+
   return { browse, book, store: (inner) => withEvidence(inner, book) }
+}
+
+/** Without a model answer: the plan's search words in the board's own script (Cyrillic for Belarus and Russia), else its item. */
+export function boardFallback(run: Pick<Run, 'profile'>, country: string): string {
+  const cyr = country === 'BY' || country === 'RU'
+  const fits = (w: string) => (cyr ? /[а-яё]/i.test(w) : !/[а-яё]/i.test(w))
+  const words = [...(run.profile?.keywords ?? []), run.profile?.item ?? '', ...(run.profile?.segments ?? [])].map((w) => w.trim()).filter(Boolean)
+  return (words.find(fits) ?? '').split(/\s+/).slice(0, 4).join(' ')
+}
+
+/** The query without the town (the board's address carries it): «аренда минивэна Минск» -> «аренда минивэна». */
+export function withoutTown(query: string, city?: string): string {
+  const names = [city ? BY_CITIES[city]?.ru ?? RU_CITIES[city]?.ru : undefined, city].filter(Boolean) as string[]
+  let out = query
+  for (const n of names) out = out.replace(new RegExp(`(?<!\\p{L})(?:в\\s+)?${n.slice(0, 4)}\\p{L}*`, 'giu'), ' ')
+  return out.replace(/\s+/g, ' ').trim()
 }
 
 /** Shop offers as results: cheapest first, each with its price and the listing's own link. */

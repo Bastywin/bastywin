@@ -181,7 +181,8 @@ export function shopsNotRead(line: string): string[] {
   // «rasp.yandex.ru: 0 trips kept (blocked: …)», «kiwi.com: 0 fares kept (blocked: …)»
   const one = line.match(/^blocked: ([a-z0-9-]+(?:\.[a-z0-9-]+)+) \(/i) ?? line.match(/^([a-z0-9-]+(?:\.[a-z0-9-]+)+): \d+ (?:trips|fares) kept\b.*\(blocked: /i)
   if (one) return [one[1].toLowerCase()]
-  const m = line.match(/^shops of [^:]+: [^;]*; not read: ([\s\S]+)$/)
+  // the ad boards' line too: «boards of BY: 12 ads kept («аренда минивэна»); not read: kufar.by: …»
+  const m = line.match(/^(?:shops|boards) of [^:]+: [^;]*; not read: ([\s\S]+)$/)
   if (!m) return []
   return [...m[1].matchAll(/(?:^|;\s*)([a-z0-9-]+(?:\.[a-z0-9-]+)+)(?=:)/gi)].map((x) => x[1].toLowerCase())
 }
