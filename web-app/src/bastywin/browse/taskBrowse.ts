@@ -404,7 +404,10 @@ export function taskBrowse(o: TaskBrowseOptions): { browse: TaskBrowse; book: Pa
       // the other names the ads were matched by (the broader ones the model gave are not)
       const used = thingNames(q)
       const also = used.length ? `, also ${used.map((n) => `«${n}»`).join(', ')}` : ''
-      log(`boards of ${country}: ${kept} ads kept («${query}»${also})${blocked.length ? `; not read: ${blocked.join('; ')}` : ''}`)
+      // the boards read that had no such ad are said too (real-app run 9: Craigslist had no «rent minivan» in Denver,
+      // and the answer never said it was looked at)
+      const empty = r.reads.filter((x) => x.status !== 'blocked' && !r.ads.some((a) => a.site === x.shop.host)).map((x) => x.shop.host)
+      log(`boards of ${country}: ${kept} ads kept («${query}»${also})${empty.length ? `; nothing fitting on: ${empty.join(', ')}` : ''}${blocked.length ? `; not read: ${blocked.join('; ')}` : ''}`)
       return { queries: r.reads.length, pages: r.reads.filter((x) => x.status === 'ok').length }
     } catch (e) {
       log(`boards not read: ${String((e as Error)?.message ?? e).slice(0, 120)}`)

@@ -941,6 +941,12 @@ describe('private people asked for, a board marks the ads as companies\' (real-a
     }
   })
 
+  it('the boards with no such ad are said', () => {
+    const text = offerDigest({ ...pr, resultKind: 'offer' } as Profile, companies, { ru: true, good: 60, queries: 3, pages: 5, empty: ['baraholka.onliner.by'] })
+    expect(text).toContain('Объявлений по запросу нет на: baraholka.onliner.by.')
+    expect(firmsDigest(pr, companies, { ru: false, good: 60, queries: 3, pages: 5, empty: ['craigslist.org'] })).toContain('No such ads on: craigslist.org.')
+  })
+
   it('the offers\' answer too (a rental with a price limit is planned as offers)', () => {
     const text = offerDigest({ ...pr, resultKind: 'offer' } as Profile, companies, { ru: true, good: 60, queries: 3, pages: 5 })
     expect(text).not.toContain('Подходят по всем условиям')

@@ -77,6 +77,21 @@ export function otherRouteLink(link: string, checks: Checks | undefined, planChe
  * (real-app run 8, 01-01: four avtoportal.by rental pages «уточнить: от частных лиц» counted as 4 good results on the
  * card while the answer said none confirmed every condition).
  */
+/**
+ * Private people's ads asked for («из рук в руки», "from private owners"): the condition among the plan's, whatever
+ * the model wrote (real-app run 4), and checked by code (real-app run 9, 01-01: added after the plan's checks were
+ * made, it was left to the model, and a van fleet's pages counted as 2 good results).
+ */
+export function privateAsked(plan: { must?: string[]; checks?: Checks }, description: string, ru: boolean): { must?: string[]; checks?: Checks } {
+  const must0 = plan.must ?? []
+  const must = boardAsk(description)?.privateOnly && !must0.some((m) => PRIVATE_COND.test(m)) ? [...must0.slice(0, 4), ru ? 'от частных лиц' : 'from private people'] : must0
+  const cond = must.find((m) => PRIVATE_COND.test(m))
+  if (!cond || plan.checks?.seller?.cond === cond) return must === must0 ? {} : { must }
+  const checks: Checks = { ...(plan.checks ?? {}), seller: { cond } }
+  if (checks.named) checks.named = checks.named.filter((n) => n.cond !== cond)
+  return { must, checks }
+}
+
 export function sellerOpen(unknown: string[], checks: Checks | undefined): boolean {
   return Boolean(checks?.seller && unknown.includes(checks.seller.cond))
 }
@@ -185,6 +200,12 @@ export function offerName(name: string, note: string, p: Profile): string {
  * limited access (…); ozon.ru: asks to confirm …"): the answer names them (it6 12-24: Avito, Ozon and DNS were not
  * read and the answer did not say).
  */
+/** The boards read that had no such ad: «boards of US: 0 ads kept («rent minivan»); nothing fitting on: craigslist.org». */
+export function boardsEmpty(line: string): string[] {
+  const m = line.match(/^boards of [^:]+: [^;]*; nothing fitting on: ([^;]+)/)
+  return m ? m[1].split(/,\s*/).map((h) => h.trim().toLowerCase()).filter(Boolean) : []
+}
+
 export function shopsNotRead(line: string): string[] {
   // a site the trip step could not read (phone run 9 12-30: Yandex Schedules shows a human check; the Saturday train
   // answer said «Ничего не выполняет все условия» and never named it): «blocked: host (why), skipped for this run»,
@@ -192,7 +213,7 @@ export function shopsNotRead(line: string): string[] {
   const one = line.match(/^blocked: ([a-z0-9-]+(?:\.[a-z0-9-]+)+) \(/i) ?? line.match(/^([a-z0-9-]+(?:\.[a-z0-9-]+)+): \d+ (?:trips|fares) kept\b.*\(blocked: /i)
   if (one) return [one[1].toLowerCase()]
   // the ad boards' line too: «boards of BY: 12 ads kept («аренда минивэна»); not read: kufar.by: …»
-  const m = line.match(/^(?:shops|boards) of [^:]+: [^;]*; not read: ([\s\S]+)$/)
+  const m = line.match(/^(?:shops|boards) of [^:]+: [^;]*(?:; (?!not read: )[^;]*)*; not read: ([\s\S]+)$/)
   if (!m) return []
   return [...m[1].matchAll(/(?:^|;\s*)([a-z0-9-]+(?:\.[a-z0-9-]+)+)(?=:)/gi)].map((x) => x[1].toLowerCase())
 }
@@ -327,6 +348,7 @@ export class FindRunner {
   private blockedHosts = new Set<string>()
   /** Sites the browse layer's shop step could not read (named in the answer, never skipped by the page reader). */
   private notRead = new Set<string>()
+  private emptyBoards = new Set<string>()
   private engineFails: Record<string, number> = {}
   private engineRestUntil: Record<string, number> = {}
   private searchCount = 0
@@ -382,9 +404,7 @@ export class FindRunner {
     }
     // private people's ads asked for («из рук в руки», "peer-to-peer"): a condition of every result, whatever the plan
     // wrote (real-app run 4 01-01: the model left «от частных лиц» out, and companies' ads were listed as the closest)
-    const must0 = plan.must ?? []
-    if (boardAsk(run.brief.description)?.privateOnly && !must0.some((m) => PRIVATE_COND.test(m)))
-      plan.must = [...must0.slice(0, 4), this.ru(run) ? 'от частных лиц' : 'from private people']
+    Object.assign(plan, privateAsked(plan, run.brief.description, this.ru(run)))
     // a sort the request names and the searches drop is a condition of an offer ("зимние" of winter tyres)
     if (plan.resultKind === 'offer') plan.must = withSort(plan.item ?? '', plan.must ?? [], [...plan.segments, ...(plan.keywords ?? [])], run.brief.description)
     run.profile = plan
@@ -445,6 +465,7 @@ export class FindRunner {
         began = true
         const did = await this.deps.browse.begin(run, this.gated(run), signal, (t) => {
           for (const h of shopsNotRead(t)) this.notRead.add(h)
+          for (const h of boardsEmpty(t)) this.emptyBoards.add(h)
           void this.log('read', t)
         })
         if (did) {
@@ -634,9 +655,10 @@ export class FindRunner {
       const ru = this.ru(run)
       const must = (run.profile.must ?? []).join(', ')
       const blocked = [...new Set([...this.blockedHosts, ...this.notRead])].slice(0, 6).join(', ')
+      const empty = [...this.emptyBoards].slice(0, 6).join(', ')
       const text = ru
-        ? `Ничего подходящего не нашлось${must ? ` (${must})` : ''}.${blocked ? ` Не прочитаны (сайт не пустил): ${blocked}.` : ''} Запросов: ${run.stats.queries}, прочитано страниц: ${run.stats.pages}.`
-        : `Nothing found that fits${must ? ` (${must})` : ''}.${blocked ? ` Not read (the site refused the visit): ${blocked}.` : ''} Searches: ${run.stats.queries}, pages read: ${run.stats.pages}.`
+        ? `Ничего подходящего не нашлось${must ? ` (${must})` : ''}.${empty ? ` Объявлений по запросу нет на: ${empty}.` : ''}${blocked ? ` Не прочитаны (сайт не пустил): ${blocked}.` : ''} Запросов: ${run.stats.queries}, прочитано страниц: ${run.stats.pages}.`
+        : `Nothing found that fits${must ? ` (${must})` : ''}.${empty ? ` No such ads on: ${empty}.` : ''}${blocked ? ` Not read (the site refused the visit): ${blocked}.` : ''} Searches: ${run.stats.queries}, pages read: ${run.stats.pages}.`
       const fresh = await this.run()
       fresh.summary = text
       if (fresh.schedule) fresh.summaries = [...(fresh.summaries ?? []), { at: this.deps.now(), text }]
@@ -646,7 +668,7 @@ export class FindRunner {
     // a purchase: the offers with their prices and links; firms and people: each with its place, price, contact and
     // link. Written by code (nothing to invent). The model's "3 best" named a parent three maths tutors with no price,
     // phone or link and closed with "choose what fits your needs" (it12 12-27 Minsk, resultKind 'any')
-    const o = { ru: this.ru(run), good: GOOD_FIT, since: run.schedule ? since : undefined, queries: run.stats.queries, pages: run.stats.pages, blocked: [...this.blockedHosts, ...this.notRead] }
+    const o = { ru: this.ru(run), good: GOOD_FIT, since: run.schedule ? since : undefined, queries: run.stats.queries, pages: run.stats.pages, blocked: [...this.blockedHosts, ...this.notRead], empty: [...this.emptyBoards] }
     const text = run.profile.resultKind === 'offer' ? offerDigest(run.profile, pool, o) : firmsDigest(run.profile, pool, o)
     const fresh = await this.run()
     fresh.summary = text

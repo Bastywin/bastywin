@@ -306,6 +306,13 @@ export function companyAds(p: Pick<Profile, 'must'>, results: Lead[]): { cond?: 
   return cond ? { cond, companies: results.filter((l) => l.seller === 'business' && l.leg !== 'back') } : { companies: [] }
 }
 
+/** The ad boards looked at that had no such ad (real-app run 9: Craigslist's silence was never said). */
+function emptyLine(empty: string[] | undefined, ru: boolean): string[] {
+  const hosts = [...new Set(empty ?? [])].slice(0, 6)
+  if (!hosts.length) return []
+  return [ru ? `Объявлений по запросу нет на: ${hosts.join(', ')}.` : `No such ads on: ${hosts.join(', ')}.`]
+}
+
 /**
  * The companies' ads, after the other results. Private people count only where the ad itself says so (its board's
  * mark or its own words): a page left to check is none (real-app run 7, 01-01: belcar.by «уточнить: от частных лиц»
@@ -337,7 +344,7 @@ function companySection(co: { cond?: string; companies: Lead[] }, shown: Lead[],
 export function offerDigest(
   p: Profile,
   all: Lead[],
-  o: { ru: boolean; good: number; since?: number; queries: number; pages: number; blocked?: string[] }
+  o: { ru: boolean; good: number; since?: number; queries: number; pages: number; blocked?: string[]; empty?: string[] }
 ): string {
   const ru = o.ru
   // a return trip's fares home are answered apart, after the way there
@@ -664,6 +671,7 @@ export function offerDigest(
   // answer read as if the whole market had been searched)
   const blocked = [...new Set(o.blocked ?? [])].slice(0, 6)
   if (blocked.length) out.push(ru ? `Не прочитаны (сайт не пустил): ${blocked.join(', ')}.` : `Not read (the site refused the visit): ${blocked.join(', ')}.`)
+  out.push(...emptyLine(o.empty, ru))
   out.push(ru ? `Запросов: ${o.queries}, прочитано страниц: ${o.pages}.` : `Searches: ${o.queries}, pages read: ${o.pages}.`)
   return out.join('\n')
 }
@@ -735,7 +743,7 @@ export function oneFirm(leads: Lead[]): { kept: Lead[]; also: Map<Lead, string[]
   return { kept: leads.filter((l) => !dropped.has(l)), also }
 }
 
-export function firmsDigest(p: Profile, results: Lead[], o: { ru: boolean; good: number; since?: number; queries: number; pages: number; blocked?: string[] }): string {
+export function firmsDigest(p: Profile, results: Lead[], o: { ru: boolean; good: number; since?: number; queries: number; pages: number; blocked?: string[]; empty?: string[] }): string {
   const ru = o.ru
   const where = (p.areas ?? []).join(' ')
   const exams = (l: Lead) => otherExams(l, where)
@@ -855,6 +863,7 @@ export function firmsDigest(p: Profile, results: Lead[], o: { ru: boolean; good:
   out.push(...companySection(co, results.filter((l) => !co.companies.includes(l)), ru, line))
   const blocked = [...new Set(o.blocked ?? [])].slice(0, 6)
   if (blocked.length) out.push(ru ? `Не прочитаны (сайт не пустил): ${blocked.join(', ')}.` : `Not read (the site refused the visit): ${blocked.join(', ')}.`)
+  out.push(...emptyLine(o.empty, ru))
   out.push(ru ? `Запросов: ${o.queries}, прочитано страниц: ${o.pages}.` : `Searches: ${o.queries}, pages read: ${o.pages}.`)
   return out.join('\n')
 }

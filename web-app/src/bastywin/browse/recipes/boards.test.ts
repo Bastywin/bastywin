@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { kufarExtract, sellerOfUrl, toListings, type ShopRead } from './shops'
 import { SHOPS } from './shops.data'
 import { boardAsk, boardLanguage, boardResults, boardsFor, boardUrl, notTheAd, sortAds, thingNames, thingStems, type BoardQuery } from './boards'
-import { shopsNotRead } from '../../agents/find/pipeline'
+import { boardsEmpty, shopsNotRead } from '../../agents/find/pipeline'
 
 /**
  * Kufar's ads for «аренда минивэна» and «минивэн» in Minsk, read 2027-01-01 (titles, prices, headings, town and the
@@ -196,6 +196,13 @@ describe('board helpers', () => {
     expect(notTheAd(ad('Suche Transporter zum Mieten'), de)).toMatch(/wanted|спрос/i)
     expect(notTheAd(ad('Verkaufe Transporter VW T5'), de)).toBeDefined()
     expect(notTheAd(ad('VW T6 Transporter zu vermieten, 9 Sitze'), de)).toBeUndefined()
+  })
+
+  it('the boards read with no such ad are named in the answer too (real-app run 9: Craigslist\'s silence)', () => {
+    const line = 'boards of US: 0 ads kept («rent minivan», also «minivan»); nothing fitting on: craigslist.org; not read: gumtree.com: refused'
+    expect(boardsEmpty(line)).toEqual(['craigslist.org'])
+    expect(shopsNotRead(line)).toEqual(['gumtree.com'])
+    expect(boardsEmpty('boards of BY: 17 ads kept («аренда минивэна»)')).toEqual([])
   })
 
   it('the sites the boards could not read are named in the answer', () => {

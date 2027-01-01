@@ -512,6 +512,23 @@ describe('private people\'s ads asked for (owner 01-01: a minivan rental in Mins
 })
 
 describe('private people asked for, left open by a page (real-app run 8: 4 «good» results the answer did not confirm)', () => {
+  it('the condition the code adds is checked by code too (real-app run 9: a van fleet counted as 2 good results)', async () => {
+    const { privateAsked } = await import('./pipeline')
+    const en = { description: 'Find a minivan to rent in Denver this weekend from private owners, not rental companies', hours: 0.25, maxLeads: 25 }
+    const p = asPlan({ item: 'minivan rental', kinds: ['minivan rental'], places: ['Denver'], must: ['this weekend'], resultKind: 'offer' }, en)
+    expect(p.checks?.seller).toBeUndefined()
+    const q = privateAsked(p, en.description, false)
+    expect(q.must).toEqual(['this weekend', 'from private people'])
+    expect(q.checks?.seller).toEqual({ cond: 'from private people' })
+    // the model wrote it: checked as it wrote it, no second one
+    const ru = { description: 'Найди аренду минивэна в Минске от частных лиц', hours: 0.25, maxLeads: 25 }
+    const r = asPlan({ item: 'аренда минивэна', places: ['Минск'], must: ['от частных лиц'], resultKind: 'offer' }, ru)
+    expect(privateAsked(r, ru.description, true)).toEqual({})
+    expect(r.checks?.seller).toEqual({ cond: 'от частных лиц' })
+    // not asked: nothing
+    expect(privateAsked(asPlan({ item: 'аренда минивэна', places: ['Минск'], must: ['на выходные'], resultKind: 'offer' }, { ...ru, description: 'аренда минивэна в Минске' }), 'аренда минивэна в Минске', true)).toEqual({})
+  })
+
   it('is never a good result, whatever the kind', async () => {
     const { sellerOpen } = await import('./pipeline')
     const checks = requestChecks('аренда минивэна в Минске от частных лиц', ['на выходные', 'от частных лиц'], 'аренда минивэна')
