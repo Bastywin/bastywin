@@ -264,6 +264,9 @@ function ConnectPanel({ connected }: { connected: boolean }) {
           <Button size="sm" type="button" variant="outline" onClick={() => void newCaptcha()} data-testid="bw-remote-captcha-new">
             {t('bastywin:remote.connect.newPicture')}
           </Button>
+          <Button size="sm" type="button" variant="ghost" onClick={() => cancelConnect()} data-testid="bw-remote-connect-cancel">
+            {t('bastywin:remote.pair.cancel')}
+          </Button>
         </form>
         <div className="text-xs text-muted-foreground">
           {t('bastywin:remote.connect.terms')}{' '}

@@ -682,7 +682,7 @@
     "close": "Close"
   },
   "remote": {
-    "title": "Control from your phone: Forta Chat or Bastyon",
+    "title": "Control from your phone",
     "subtitle": "Talk to this computer from your phone in Forta Chat (or Bastyon), by text or voice. One assistant answers: it replies at once, asks a specialist, translates, or starts a long search here and sends the results back to the chat. Works while this computer is on and Bastywin is open.",
     "guide": "Step by step",
     "service": "Messenger:",
@@ -701,8 +701,8 @@
       "off": "off",
       "opening": "opening {{app}}…",
       "loading": "{{app}} is loading…",
-      "signed_out": "not signed in: press Open {{app}} and sign in with the computer's account",
-      "no_profile": "this account has no profile yet: finish creating it in the {{app}} window",
+      "signed_out": "this computer has no chat account yet: press “Connect my phone”",
+      "no_profile": "this computer's chat account is not finished: press “Connect my phone”",
       "chat_starting": "{{app}} chat is starting…",
       "ready": "ready",
       "listening": "listening to your messages",
@@ -711,7 +711,7 @@
     },
     "handled_one": "{{count}} message handled",
     "handled_other": "{{count}} messages handled",
-    "privacy": "Bastywin never sees the account's key: you sign in on {{app}}'s own page, and Bastywin only reads your chat with this account on this computer. Voice messages are heard by the speech model on this computer. Nothing goes through our servers.",
+    "privacy": "Bastywin never sees the computer account's key: the account is made and kept in {{app}}'s own page on this computer, and Bastywin only reads your chat with it. Your phone's account and keys stay on your phone. Voice messages are heard by the speech model on this computer. Nothing goes through our servers.",
     "pair": {
       "start": "Connect my phone with a QR code",
       "startHint": "Instead of typing your address: scan a code with Forta on your phone.",
