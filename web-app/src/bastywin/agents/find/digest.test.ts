@@ -342,6 +342,33 @@ describe('a daily answer keeps the good offers of earlier days (it6 12-24: a CAP
     expect(text).not.toContain('Prices for other dates')
     expect(text).not.toContain('cargurus')
   })
+  it('a fare of a class with no seats left is not listed (12-31 phone run 31: «130Х — 1 763 ₽ · Сидячий Мест нет»)', () => {
+    const train = { must: ['поезд 130Х', '2 января'] } as Profile
+    const facts = (price: string, seats: string) => [{ label: 'цена', value: price }, { label: 'доступность', value: seats }]
+    const text = offerDigest(
+      train,
+      [
+        lead('130Х', '1 763 ₽', 70, 'https://www.tutu.ru/poezda/Kazanskiy_vokzal/', { facts: facts('1 763 ₽', 'Сидячий Мест нет') }),
+        lead('128М', '15 268 ₽', 64, 'https://www.tutu.ru/poezda/Moskva/Kazan/', { facts: facts('15 268 ₽', 'осталось 6 мест') }),
+      ],
+      { ru: true, good: 60, queries: 1, pages: 3 }
+    )
+    expect(text).not.toContain('1 763')
+    expect(text).toContain('15 268 ₽')
+  })
+  it('a trip\'s offer named only by dates is no offer (12-31 phone run 31: «Отправление 31 декабря, 1 января, 2 января»)', () => {
+    const trip = { must: ['поездом', '1 января'], checks: requestChecks('Найди билеты на поезд из Москвы в Казань на 1 января подешевле', ['поездом', '1 января']) } as Profile
+    const text = offerDigest(
+      trip,
+      [
+        lead('Отправление 31 декабря, 1 января, 2 января', 'от 1 574 ₽', 70, 'https://www.tutu.ru/poezda/Moskva/Kazan/'),
+        lead('tutu.ru: 128М Казанский вокзал Казань Пасс 19:16–07:50', '2 871 ₽', 66, 'https://www.tutu.ru/poezda/Moskva/Kazan/?date=01.01.2027'),
+      ],
+      { ru: true, good: 60, queries: 1, pages: 3 }
+    )
+    expect(text).not.toContain('Отправление 31 декабря')
+    expect(text).toContain('128М')
+  })
   it('a fare for another date meets every other condition (12-31 phone run 30: a flat ad on a station page)', () => {
     const train = { must: ['поезд 128М', '2 января'] } as Profile
     const text = offerDigest(

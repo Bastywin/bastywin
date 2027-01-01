@@ -228,6 +228,11 @@ const offerWords = (s: string) =>
       .filter((w) => w.length > 1)
   )
 
+const DATE_WORDS =
+  /(?<![\p{L}])(?:январ\p{L}*|феврал\p{L}*|март\p{L}*|апрел\p{L}*|ма[йяе]|июн\p{L}*|июл\p{L}*|август\p{L}*|сентябр\p{L}*|октябр\p{L}*|ноябр\p{L}*|декабр\p{L}*|янв|фев|мар|апр|авг|сен|окт|ноя|дек|пн|вт|ср|чт|пт|сб|вс|понедельник\p{L}*|вторник\p{L}*|сред\p{L}*|четверг\p{L}*|пятниц\p{L}*|суббот\p{L}*|воскресень\p{L}*|отправлени\p{L}*|прибыти\p{L}*|вылет\p{L}*|рейсы|даты|дни|и|в|с|по|ежедневно|january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec|mon|tue|wed|thu|fri|sat|sun|monday|tuesday|wednesday|thursday|friday|saturday|sunday|departures?|arrivals?|dates?|days?|daily|and|on|from|to)(?![\p{L}])/giu
+const SOLD_OUT = /мест\s+нет|нет\s+мест|билетов\s+нет|нет\s+билетов|распродан\p{L}*|sold\s*out|no\s+(?:seats|tickets)/iu
+const SEATS_LEFT = /\d+\s*(?:мест\p{L}*|seats?|tickets?)|(?:есть|available)\s+(?:мест\p{L}*|seats)/iu
+
 /** A train's or a flight's number in a name («130Х», «SU 1282» as «SU1282»). */
 export function transportCode(name: string): string | undefined {
   return name.match(/(?<![\p{L}\p{N}])(?:\d{2,4}\p{Lu}|[A-Z]{2}\s?\d{2,4})(?![\p{L}\p{N}])/u)?.[0].replace(/\s+/g, '')
@@ -333,6 +338,12 @@ export function offerDigest(
   // a departures board's flight that already left is no way to make the trip (it12/it13 12-27: "OU 661 · Landed,
   // departed 06:37" on the 26th, asked on the 27th): in no list
   const gone = (l: Lead) => Boolean(p.checks?.trip) && /\b(?:landed|departed|arrived|cancell?ed)\b|вылетел|прибыл|приземлил|отмен[её]н/iu.test(`${l.name} ${l.what ?? ''}`)
+  // a fare of a class with no seats left (12-31 phone run 31: «130Х — 1 763 ₽ · Сидячий Мест нет», read off tutu.ru's
+  // station page, listed as fitting): that price cannot be bought; a count of seats («осталось 6 мест») is no such fare
+  // a trip's "offer" whose name is only dates and schedule words names no train, flight or route (12-31 phone run 31:
+  // «Отправление 31 декабря, 1 января, 2 января — от 1 574 ₽», a line of tutu.ru's route page, among the fits)
+  const nameless = (l: Lead) => Boolean(p.checks?.trip) && !transportCode(l.name) && l.name.search(DATE_WORDS) >= 0 && !l.name.replace(DATE_WORDS, ' ').replace(/[\d\s.,:;·()–—\-/]+/g, '')
+  const soldOut = (l: Lead) => (l.facts ?? []).some((f) => !/цен|стоим|тариф|price|fare|cost/i.test(f.label) && SOLD_OUT.test(f.value) && !SEATS_LEFT.test(f.value))
   // a trip's ways on the asked days with no fare on the page (a schedule's itineraries): how the trip can be made,
   // shortest first, apart from the offers (it6 12-24)
   const dates = p.checks?.dates?.text
@@ -345,7 +356,7 @@ export function offerDigest(
   const good = results
     // a way with no fare is listed once, among the ways (12-30 phone run 11: three schedule trains «цена не указана»
     // under «Подходят по всем условиям» and again under «Как можно добраться»)
-    .filter((l) => l.fit >= o.good && !l.differs?.length && !odd.has(l) && !gone(l) && !ways.includes(l))
+    .filter((l) => l.fit >= o.good && !l.differs?.length && !odd.has(l) && !gone(l) && !soldOut(l) && !nameless(l) && !ways.includes(l))
     .sort((a, b) => apart(a) - apart(b) || doubt(a) - doubt(b) || Number(listed.has(a)) - Number(listed.has(b)) || worth(a) - worth(b) || b.fit - a.fit)
   // "meets every condition" is said only of what the page confirms (it7 12-25: listings "not confirmed: adult bike" were
   // listed under it); the rest that look good follow apart
@@ -356,7 +367,7 @@ export function offerDigest(
   // fares of the trip on other days; an offer that differs otherwise (another place, a train) is no answer at all
   // a fare for another date meets every other condition (12-31 phone run 30: «2-х комнатная квартира … 16 671 ₽», an ad on
   // tutu.ru's station page, its train unknown, was a price of the route for another date)
-  const other = results.filter((l) => l.differs?.length && l.differs.every(isDateCond) && !l.unknown?.length && priceOf(l.facts) && !odd.has(l)).sort((a, b) => apart(a) - apart(b) || worth(a) - worth(b))
+  const other = results.filter((l) => l.differs?.length && l.differs.every(isDateCond) && !l.unknown?.length && priceOf(l.facts) && !odd.has(l) && !soldOut(l) && !nameless(l)).sort((a, b) => apart(a) - apart(b) || worth(a) - worth(b))
   // the closest ones are offers: a price when a price is asked, a thing's name, not a site's (it8 12-25: "Trip.com — до
   // 200 евро", "edreams.it — цена не указана" were the closest tickets)
   const siteOnly = (l: Lead) => /^[\p{L}\p{N}-]+\.[a-z]{2,6}(?:\.[a-z]{2})?$/iu.test(l.name.trim())
