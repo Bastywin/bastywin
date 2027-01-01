@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { kufarExtract, sellerOfUrl, toListings, type ShopRead } from './shops'
+import { craigslistExtract, kufarExtract, sellerOfUrl, shopUrl, toListings, type ShopRead } from './shops'
 import { SHOPS } from './shops.data'
 import { boardAsk, boardLanguage, boardResults, boardsFor, boardUrl, notTheAd, sortAds, thingNames, thingStems, type BoardQuery } from './boards'
 import { boardsEmpty, shopsNotRead } from '../../agents/find/pipeline'
@@ -162,9 +162,11 @@ describe('board helpers', () => {
     expect(boardLanguage('US', boardsFor('US'))).toBe('English')
     const cl = SHOPS.find((s) => s.id === 'craigslist')!
     const q = { product: 'minivan rental', city: undefined, text: 'rent a minivan in Denver this weekend, by owner' }
-    expect(boardUrl(cl, q)).toBe('https://denver.craigslist.org/search/sss?query=minivan+rental')
+    expect(boardUrl(cl, q)).toBe('https://www.craigslist.org/search/area/denver?cat=sss&query=minivan+rental')
+    // by owner asked: Craigslist's owners' page
+    expect(boardUrl(cl, { ...q, ask: { rent: true, privateOnly: true } })).toBe('https://www.craigslist.org/search/area/denver?cat=sss&purveyor=owner&query=minivan+rental')
     // someone to do a job: the services part
-    expect(boardUrl(cl, { ...q, product: 'house cleaning', text: 'find a house cleaner in Seattle', service: true })).toBe('https://seattle.craigslist.org/search/bbb?query=house+cleaning')
+    expect(boardUrl(cl, { ...q, product: 'house cleaning', text: 'find a house cleaner in Seattle', service: true })).toBe('https://www.craigslist.org/search/area/seattle?cat=bbb&query=house+cleaning')
     expect(boardUrl(cl, { ...q, text: 'a used pram' })).toMatch(/^https:\/\/www\.craigslist\.org\/search\/sss\?query=/)
     const gt = SHOPS.find((s) => s.id === 'gumtree')!
     expect(boardUrl(gt, { product: 'pram', text: 'a second-hand pram in Manchester' })).toBe('https://www.gumtree.com/search?q=pram&search_location=Manchester')
@@ -178,6 +180,26 @@ describe('board helpers', () => {
     expect(thingNames({ product: 'аренда минивэна', names: ['минивэн', 'микроавтобус', 'трансфер', 'минивэны', 'аренда авто'] })).toEqual(['минивэн', 'микроавтобус', 'минивэны'])
     // a car asked for: «авто» is its own word
     expect(thingNames({ product: 'аренда авто', names: ['автомобиль', 'машина'] })).toEqual(['автомобиль', 'машина'])
+  })
+
+  // run 11 (01-01): the generic reader found no Craigslist result; its script draws them as cards
+  it('Craigslist\'s cards and its plain list are read', () => {
+    const card = (pid: number, title: string, price: string, where: string) =>
+      `<div data-pid="${pid}" class="cl-search-result cl-search-view-mode-gallery" title="${title}"><div class="gallery-card"><div class="cl-gallery"><a class="main" href="https://www.craigslist.org/view/d/x/${pid}"><img alt="${title} 1"></a></div>` +
+      `<a href="https://www.craigslist.org/view/d/x/${pid}" class="cl-app-anchor cl-search-anchor text-only posting-title"><span class="label">${title}</span></a>` +
+      `<div class="meta-line"><div class="meta"><span class="result-posted-date">12/31</span><span class="separator"></span>134k mi<span class="separator"></span><span class="result-location">${where}</span></div></div><span class="priceinfo">${price}</span></div></div>`
+    const doc = new DOMParser().parseFromString(`<body><div class="results">${card(1, '2008 Honda Odyssey', '$3,000', 'Centennial')}${card(2, '2015 Chrysler Town and Country', '$5,700', 'Brighton')}</div><ol class="cl-static-search-results"><li class="cl-static-search-result" title="x"><a href="https://www.craigslist.org/view/d/x/9"><div class="title">other</div></a></li></ol></body>`, 'text/html')
+    expect(craigslistExtract(doc).map((x) => [x.title, x.priceText, x.location, x.link])).toEqual([
+      ['2008 Honda Odyssey', '$3,000', 'Centennial', 'https://www.craigslist.org/view/d/x/1'],
+      ['2015 Chrysler Town and Country', '$5,700', 'Brighton', 'https://www.craigslist.org/view/d/x/2'],
+    ])
+    // without its script: the plain list
+    const plain = new DOMParser().parseFromString('<body><ol class="cl-static-search-results"><li class="cl-static-search-result" title="2008 Honda Odyssey"><a href="https://www.craigslist.org/view/d/littleton-2008-honda-odyssey/cF2"><div class="title">2008 Honda Odyssey</div><div class="details"><div class="price">$3,000</div><div class="location"> Centennial </div></div></a></li></ol></body>', 'text/html')
+    expect(craigslistExtract(plain).map((x) => [x.title, x.priceText, x.location])).toEqual([['2008 Honda Odyssey', '$3,000', 'Centennial']])
+    // a purchase "by owner": the owners' page
+    const cl = SHOPS.find((s) => s.id === 'craigslist')!
+    expect(shopUrl(cl, { product: 'used minivan', text: 'a used minivan for sale by owner in Denver' })).toBe('https://www.craigslist.org/search/area/denver?cat=sss&purveyor=owner&query=used+minivan')
+    expect(shopUrl(cl, { product: 'used minivan', text: 'a used minivan in Denver' })).toBe('https://www.craigslist.org/search/area/denver?cat=sss&query=used+minivan')
   })
 
   it('Craigslist files owners and dealers apart by address', () => {
@@ -203,6 +225,8 @@ describe('board helpers', () => {
     expect(boardsEmpty(line)).toEqual(['craigslist.org'])
     expect(shopsNotRead(line)).toEqual(['gumtree.com'])
     expect(boardsEmpty('boards of BY: 17 ads kept («аренда минивэна»)')).toEqual([])
+    expect(boardsEmpty('shops of US: 0 offers kept; nothing fitting on: craigslist.org, amazon.com')).toEqual(['craigslist.org', 'amazon.com'])
+    expect(shopsNotRead('shops of US: 0 offers kept; nothing fitting on: craigslist.org, amazon.com')).toEqual([])
   })
 
   it('the sites the boards could not read are named in the answer', () => {

@@ -37,7 +37,13 @@ export type Shop = {
   lang?: string
   /** The search page for a service (someone to do something), where the site keeps services apart. */
   services?: (q: string, city?: string) => string
+  /** The search page of private owners' ads only (Craigslist's "by owner"): its ads are then private people's. */
+  owners?: (q: string, city?: string) => string
 }
+
+/** The request asks for private people's ads: "из рук в руки", "от частных лиц", "by owner", a board by name. */
+export const OWNER_ASK =
+  /(?<!\p{L})(?:из\s+рук\s+в\s+руки|от\s+частн\p{L}*|частн\p{L}*\s+(?:лиц\p{L}*|объявлен\p{L}*|предложен\p{L}*|владел\p{L}*|продав\p{L}*|арендодат\p{L}*)|частник\p{L}*|от\s+(?:собственник\p{L}*|хозя\p{L}*|владельц\p{L}*)|без\s+посредник\p{L}*|объявлени\p{L}*|барахолк\p{L}*|peer[\s-]?to[\s-]?peer|p2p|private\s+(?:sellers?|owners?|persons?|people|individuals?|listings?|ads?|landlords?)|by\s+(?:the\s+)?owners?|from\s+(?:private\s+)?(?:people|individuals|owners|locals)|classifieds?|kufar|куфар\p{L}*|avito|авито|olx|baraholka)(?!\p{L})/iu
 
 const enc = encodeURIComponent
 
@@ -55,6 +61,8 @@ const CRAIGSLIST: Array<[RegExp, string]> = [
   [/cleveland/i, 'cleveland'], [/cincinnati/i, 'cincinnati'], [/new\s*orleans/i, 'neworleans'], [/honolulu|hawaii/i, 'honolulu'],
 ]
 const craigslistCity = (text: string) => CRAIGSLIST.find(([re]) => re.test(text))?.[1]
+const craigslistUrl = (cat: string, q: string, city?: string, owners = false) =>
+  `https://www.craigslist.org/search/${city ? `area/${city}?cat=${cat}&` : `${cat}?`}${owners ? 'purveyor=owner&' : ''}query=${enc(q).replace(/%20/g, '+')}`
 
 /** Gumtree takes the town as typed: the British town the request names. */
 const GB_TOWNS =
@@ -97,8 +105,11 @@ export const SHOPS: Shop[] = [
   // USA and elsewhere
   // Craigslist: the city's own site; services are kept apart from things for sale
   { id: 'craigslist', name: 'Craigslist', host: 'craigslist.org', country: 'US', kind: 'used', currency: 'USD', live: 'ok', lang: 'English', cityOf: craigslistCity,
-    search: (q, city) => `https://${city ?? 'www'}.craigslist.org/search/sss?query=${enc(q).replace(/%20/g, '+')}`,
-    services: (q, city) => `https://${city ?? 'www'}.craigslist.org/search/bbb?query=${enc(q).replace(/%20/g, '+')}` },
+    // its own address form (the town's subdomain redirects there); the results are drawn by its script
+    search: (q, city) => craigslistUrl('sss', q, city),
+    services: (q, city) => craigslistUrl('bbb', q, city),
+    owners: (q, city) => craigslistUrl('sss', q, city, true),
+    waitFor: 'div.cl-search-result, li.cl-search-result, li.cl-static-search-result' },
   { id: 'ebay', name: 'eBay', host: 'ebay.com', country: 'US', kind: 'used', currency: 'USD', live: 'ok', search: (q) => `https://www.ebay.com/sch/i.html?_nkw=${enc(q).replace(/%20/g, '+')}&_sop=15`, more: (q) => `https://www.ebay.com/sch/i.html?_nkw=${enc(q).replace(/%20/g, '+')}&_sop=12`, waitFor: 'li.s-card, li.s-item' },
   { id: 'amazon', name: 'Amazon', host: 'amazon.com', country: 'US', kind: 'new', currency: 'USD', live: 'untested', search: (q) => `https://www.amazon.com/s?k=${enc(q).replace(/%20/g, '+')}&s=price-asc-rank` },
 ]

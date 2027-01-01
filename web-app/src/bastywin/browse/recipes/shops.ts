@@ -1,6 +1,6 @@
 import { Blocked, blockedLines, withSite, type BrowseDeps } from '../engine'
 import type { Listing } from '../types'
-import { placeFits, shopsFor, type Shop, type ShopCountry } from './shops.data'
+import { OWNER_ASK, placeFits, shopsFor, type Shop, type ShopCountry } from './shops.data'
 import { BY_CITIES, RU_CITIES } from './tutors'
 
 /**
@@ -188,6 +188,34 @@ export function dnsExtract(doc: Document): RawListing[] {
  * Kufar keeps its ads in the page's JSON (Next.js): read from there when present (title, price in BYN, place, date,
  * link), else the generic reader is used. Self-contained.
  */
+/**
+ * Craigslist's results (run 11, 01-01: the generic reader found none; the app read the page before its script drew
+ * them): its cards (gallery or list: title, price, place, date, the ad's link) or, without its script, its plain list.
+ * Self-contained.
+ */
+export function craigslistExtract(doc: Document): RawListing[] {
+  const clean = (s: unknown) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim()
+  const out: RawListing[] = []
+  const seen: Record<string, true> = {}
+  const add = (title: string, link: string, priceText: string, location: string, date: string) => {
+    if (!title || !link || seen[link]) return
+    seen[link] = true
+    out.push({ title, priceText, shippingText: '', link, condition: 'used', location, date, seller: '' })
+  }
+  for (const c of Array.from(doc.querySelectorAll('.cl-search-result'))) {
+    const a = c.querySelector('a.posting-title') || c.querySelector('a.main') || c.querySelector('a[href]')
+    const title = clean(c.querySelector('.posting-title .label')?.textContent) || clean(c.getAttribute('title')) || clean(a?.textContent)
+    add(title, a?.getAttribute('href') || '', clean(c.querySelector('.priceinfo')?.textContent), clean(c.querySelector('.result-location')?.textContent), clean(c.querySelector('.result-posted-date')?.textContent))
+  }
+  if (!out.length) {
+    for (const li of Array.from(doc.querySelectorAll('li.cl-static-search-result'))) {
+      const a = li.querySelector('a[href]')
+      add(clean(li.querySelector('.title')?.textContent) || clean(li.getAttribute('title')), a?.getAttribute('href') || '', clean(li.querySelector('.price')?.textContent), clean(li.querySelector('.location')?.textContent), '')
+    }
+  }
+  return out
+}
+
 export function kufarExtract(doc: Document): RawListing[] {
   const el = doc.getElementById('__NEXT_DATA__')
   if (!el) return []
@@ -686,6 +714,12 @@ export function sellerOfUrl(url: string): boolean | undefined {
   return m ? m[2].toLowerCase() === 'd' : undefined
 }
 
+/** The shop's search page for a purchase: its owners' page when private people are asked for ("by owner"). */
+export function shopUrl(shop: Shop, q: Pick<BuyQuery, 'product' | 'city' | 'text'>): string {
+  const city = shop.cityOf ? shop.cityOf(q.text) : q.city
+  return shop.owners && OWNER_ASK.test(q.text) ? shop.owners(q.product, city) : shop.search(q.product, city)
+}
+
 export type ShopRead = { shop: Shop; url: string; listings: Listing[]; status: 'ok' | 'none' | 'blocked'; why?: string }
 export type BuyResult = {
   query: BuyQuery
@@ -700,11 +734,12 @@ export type BuyResult = {
 }
 
 /** Reads one shop's results page. */
-export async function readShop(deps: BrowseDeps, shop: Shop, q: BuyQuery, url = shop.search(q.product, shop.cityOf ? shop.cityOf(q.text) : q.city)): Promise<ShopRead> {
+export async function readShop(deps: BrowseDeps, shop: Shop, q: BuyQuery, url = shopUrl(shop, q)): Promise<ShopRead> {
   deps.trace.sent(shop.host, q.product, url)
   try {
     return await withSite(deps, url, { waitFor: shop.waitFor, waitMs: 15_000, refused: (title, text) => refusal(text, title) }, async (w) => {
-      const fromJson = shop.id === 'kufar' ? await w.extract(kufarExtract).catch(() => []) : shop.id === 'dns' ? await w.extract(dnsExtract).catch(() => []) : []
+      const own = shop.id === 'kufar' ? kufarExtract : shop.id === 'dns' ? dnsExtract : shop.id === 'craigslist' ? craigslistExtract : undefined
+      const fromJson = own ? await w.extract(own).catch(() => []) : []
       const page = await w.extract(listingsExtract)
       const raw = fromJson.length ? fromJson : page.items
       if (!raw.length) {
@@ -713,7 +748,9 @@ export async function readShop(deps: BrowseDeps, shop: Shop, q: BuyQuery, url = 
         deps.trace.add('checked', 'no listings on the results page', shop.host, url)
         return { shop, url, listings: [], status: 'none' as const }
       }
-      const listings = toListings(raw, shop)
+      // the owners' own page: every ad on it is a private person's
+      const owners = Boolean(shop.owners) && url === shop.owners!(q.product, shop.cityOf ? shop.cityOf(q.text) : q.city)
+      const listings = toListings(owners ? raw.map((x) => ({ ...x, business: false })) : raw, shop)
       deps.trace.add('checked', `${listings.length} listings read`, shop.host, url)
       return { shop, url, listings, status: 'ok' as const }
     })

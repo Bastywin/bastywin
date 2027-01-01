@@ -202,7 +202,7 @@ export function offerName(name: string, note: string, p: Profile): string {
  */
 /** The boards read that had no such ad: «boards of US: 0 ads kept («rent minivan»); nothing fitting on: craigslist.org». */
 export function boardsEmpty(line: string): string[] {
-  const m = line.match(/^boards of [^:]+: [^;]*; nothing fitting on: ([^;]+)/)
+  const m = line.match(/^(?:boards|shops) of [^:]+: [^;]*; nothing fitting on: ([^;]+)/)
   return m ? m[1].split(/,\s*/).map((h) => h.trim().toLowerCase()).filter(Boolean) : []
 }
 

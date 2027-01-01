@@ -2,7 +2,7 @@ import type { Prompt } from '../../agents/leads/prompts'
 import type { BrowseDeps } from '../engine'
 import type { Listing } from '../types'
 import { money, readShop, ROUGH_USD, usd, type BuyQuery, type ShopRead } from './shops'
-import { placeFits, SHOPS, type Shop, type ShopCountry } from './shops.data'
+import { OWNER_ASK, placeFits, SHOPS, type Shop, type ShopCountry } from './shops.data'
 import { BY_CITIES, RU_CITIES } from './tutors'
 
 /**
@@ -23,8 +23,7 @@ export const boardsFor = (country: ShopCountry, text = '', tz?: string): Shop[] 
   SHOPS.filter((s) => s.country === country && BOARD_IDS.has(s.id) && placeFits(s, text, tz))
 
 /** The request asks for ads of private people: "из рук в руки", "от частных лиц", "без посредников", a board by name. */
-const PRIVATE =
-  /(?<!\p{L})(?:из\s+рук\s+в\s+руки|от\s+частн\p{L}*|частн\p{L}*\s+(?:лиц\p{L}*|объявлен\p{L}*|предложен\p{L}*|владел\p{L}*|продав\p{L}*|арендодат\p{L}*)|частник\p{L}*|от\s+(?:собственник\p{L}*|хозя\p{L}*|владельц\p{L}*)|без\s+посредник\p{L}*|объявлени\p{L}*|барахолк\p{L}*|peer[\s-]?to[\s-]?peer|p2p|private\s+(?:sellers?|owners?|persons?|people|individuals?|listings?|ads?|landlords?)|by\s+(?:the\s+)?owners?|from\s+(?:private\s+)?(?:people|individuals|owners|locals)|classifieds?|kufar|куфар\p{L}*|avito|авито|olx|baraholka)(?!\p{L})/iu
+const PRIVATE = OWNER_ASK
 
 /**
  * The request is a rental: «аренда», «прокат», «напрокат», «сниму квартиру», "rent", "car hire". «снять» alone is not
@@ -213,9 +212,9 @@ export function titleNames(l: Listing, q: Pick<BoardQuery, 'product' | 'names'>)
 
 /** Every board of the country, two at a time, with the query typed into its own search. */
 /** A board's search page for the query: its town from the request where it has its own (Craigslist), its services part for a job. */
-export function boardUrl(s: Shop, q: Pick<BoardQuery, 'product' | 'city' | 'text' | 'service'>): string {
+export function boardUrl(s: Shop, q: Pick<BoardQuery, 'product' | 'city' | 'text' | 'service'> & { ask?: BoardAsk }): string {
   const city = s.cityOf ? s.cityOf(q.text) : q.city
-  return q.service && s.services ? s.services(q.product, city) : s.search(q.product, city)
+  return q.service && s.services ? s.services(q.product, city) : q.ask?.privateOnly && s.owners ? s.owners(q.product, city) : s.search(q.product, city)
 }
 
 export async function searchBoards(deps: BrowseDeps, q: BoardQuery, boards: Shop[] = boardsFor(q.country, q.text), parallel = 2): Promise<BoardResult> {

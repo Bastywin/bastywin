@@ -363,8 +363,11 @@ export function taskBrowse(o: TaskBrowseOptions): { browse: TaskBrowse; book: Pa
       const deps = await o.deps(trace, lang, signal)
       const r = await (o.shops ?? searchShops)(deps, q)
       const kept = await keepResults(store, run.id, shopResults(r, lang), product, 'shops', (o.now ?? Date.now)())
-      const blocked = r.reads.filter((x) => x.status !== 'ok').map((x) => `${x.shop.host}: ${x.why ?? x.status}`)
-      log(`shops of ${q.country}: ${kept} offers kept${blocked.length ? `; not read: ${blocked.join('; ')}` : ''}`)
+      // a shop that opened and had nothing is no shop that refused (run 11: Craigslist was «not read (the site refused
+      // the visit)» when its page had no listing the reader saw)
+      const blocked = r.reads.filter((x) => x.status === 'blocked').map((x) => `${x.shop.host}: ${x.why ?? x.status}`)
+      const empty = r.reads.filter((x) => x.status !== 'blocked' && !r.offers.some((f) => f.site === x.shop.host)).map((x) => x.shop.host)
+      log(`shops of ${q.country}: ${kept} offers kept${empty.length ? `; nothing fitting on: ${empty.join(', ')}` : ''}${blocked.length ? `; not read: ${blocked.join('; ')}` : ''}`)
       // each shop is one search typed into its own box; the ones that answered are pages read
       return { queries: r.reads.length, pages: r.reads.filter((x) => x.status === 'ok').length }
     } catch (e) {
