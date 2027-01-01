@@ -386,6 +386,8 @@ describe('a page a task found, read in a site window', () => {
     for (const [description, kind] of [
       ['найди поставщика пластиковой тары оптом в Минске', 'business'],
       ['найди клиентов для моей пекарни в Минске', 'person'],
+      ['Я репетитор по математике в Минске. Найди мне учеников.', 'person'],
+      ['Я мастер на час в Минске: заменю смеситель, соберу мебель. Где найти заказчиков?', 'person'],
     ] as const) {
       const t = boardTask(description, kind)
       await t.store.putRun(t.run)

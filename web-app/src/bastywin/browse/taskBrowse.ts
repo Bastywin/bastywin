@@ -416,7 +416,7 @@ export function taskBrowse(o: TaskBrowseOptions): { browse: TaskBrowse; book: Pa
  * are people's own ads, so these do not read them.
  */
 export const B2B =
-  /(?<!\p{L})(?:поставщик\p{L}*|опт(?:ом|ов\p{L}*)|производител\p{L}*|экспорт\p{L}*|импорт\p{L}*|дистрибьют\p{L}*|дистрибут\p{L}*|завод\p{L}*|фабрик\p{L}*|клиент\p{L}*|тендер\p{L}*|suppliers?|wholesale\p{L}*|bulk|manufacturers?|exporters?|importers?|distributors?|factor(?:y|ies)|b2b|clients?|customers?|tenders?|vendors?|oem)(?!\p{L})/iu
+  /(?<!\p{L})(?:поставщик\p{L}*|опт(?:ом|ов\p{L}*)|производител\p{L}*|экспорт\p{L}*|импорт\p{L}*|дистрибьют\p{L}*|дистрибут\p{L}*|завод\p{L}*|фабрик\p{L}*|клиент\p{L}*|заказчик\p{L}*|покупател\p{L}*|ученик\p{L}*|учениц\p{L}*|тендер\p{L}*|suppliers?|wholesale\p{L}*|bulk|manufacturers?|exporters?|importers?|distributors?|factor(?:y|ies)|b2b|clients?|customers?|buyers?|students?|pupils?|tenders?|vendors?|oem)(?!\p{L})/iu
 
 /** Without a model answer: the plan's search words in the board's own script (Cyrillic for Belarus and Russia), else its item. */
 export function boardFallback(run: Pick<Run, 'profile'>, country: string): string {
