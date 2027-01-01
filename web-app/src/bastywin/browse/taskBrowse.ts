@@ -14,7 +14,8 @@ import { askedCurrency, money, searchShops, type BuyQuery, type BuyResult } from
 import { SHOPS, type Shop } from './recipes/shops.data'
 import { boardAsk, boardLanguage, boardPrompt, boardResults, boardsFor, searchBoards, thingNames, type BoardAsk, type BoardQuery, type BoardResult } from './recipes/boards'
 import { BY_CITIES, cityOf, RU_CITIES } from './recipes/tutors'
-import { wantsToBuy } from '../agents/find/prompts'
+import { priceOf, wantsToBuy } from '../agents/find/prompts'
+import { checkPrice, checkSeller, isPriceCond, ownSays, PRIVATE_COND } from '../agents/find/conditions'
 
 /**
  * Site browsing for every task kind (owner 12-24 11:18-11:20 "build it for everything"), joined to the lead and
@@ -398,7 +399,7 @@ export function taskBrowse(o: TaskBrowseOptions): { browse: TaskBrowse; book: Pa
     try {
       const deps = await o.deps(trace, lang, signal)
       const r = await (o.boards ?? searchBoards)(deps, q, boards)
-      const kept = await keepResults(store, run.id, boardResults(r, lang), query, 'boards', (o.now ?? Date.now)())
+      const kept = await keepResults(store, run.id, markBoardAds(boardResults(r, lang), run.profile), query, 'boards', (o.now ?? Date.now)())
       const blocked = r.reads.filter((x) => x.status === 'blocked').map((x) => `${x.shop.host}: ${x.why ?? x.status}`)
       // the other names the ads were matched by (the broader ones the model gave are not)
       const used = thingNames(q)
@@ -411,6 +412,37 @@ export function taskBrowse(o: TaskBrowseOptions): { browse: TaskBrowse; book: Pa
   }
 
   return { browse, book, store: (inner) => withEvidence(inner, book) }
+}
+
+/** Board ads that may count as good results at most: the rest are listed, and the web search goes on. */
+const BOARD_GOOD = 8
+/**
+ * The board's ads against the plan's conditions. An ad is no page the model read: what its own title and heading say
+ * is met, the rest left to check, and then it is no good result (a Craigslist plumber's ad is not "licensed, installs
+ * tankless heaters" because the plan asks it). Offers are checked again by the store's gate, with the same words.
+ * Only the first few count as good: 27 of them filled a task's limit and ended it in 2 minutes (real-app run 3).
+ */
+export function markBoardAds<T extends { name: string; what: string; fit: number; facts: Array<{ label: string; value: string }>; seller?: 'private' | 'business' }>(
+  ads: T[],
+  p: Pick<NonNullable<Run['profile']>, 'must' | 'checks' | 'resultKind'> | undefined
+): Array<T & { meets?: string[]; unknown?: string[] }> {
+  const must = p?.resultKind === 'offer' ? [] : p?.must ?? []
+  let good = 0
+  return ads.map((l) => {
+    const own = `${l.name} ${l.what}`
+    const price = priceOf(l.facts)?.value
+    const said = (m: string): boolean =>
+      PRIVATE_COND.test(m)
+        ? checkSeller(m, own, l.seller) === 'yes'
+        : isPriceCond(m) && p?.checks?.price
+          ? Boolean(price) && checkPrice(p.checks.price, price!) === 'yes'
+          : ownSays(m, own)
+    const meets = must.filter(said)
+    const unknown = must.filter((m) => !said(m))
+    let fit = unknown.length ? Math.min(l.fit, 58) : l.fit
+    if (fit >= 60 && ++good > BOARD_GOOD) fit = 58
+    return { ...l, fit, ...(must.length ? { meets, ...(unknown.length ? { unknown } : {}) } : {}) }
+  })
 }
 
 /**

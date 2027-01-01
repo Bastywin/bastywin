@@ -371,6 +371,23 @@ describe('a page a task found, read in a site window', () => {
     expect(b.shops).toHaveLength(1)
   })
 
+  it('a board ad meets only what its own words say; the rest is left to check and it is no good result; 8 good at most', async () => {
+    const { markBoardAds } = await import('./taskBrowse')
+    const ad = (name: string, fit = 80, seller?: 'private' | 'business') => ({ name, what: 'craigslist.org', fit, facts: [{ label: 'price', value: '$90' }], ...(seller ? { seller } : {}) })
+    const p = { must: ['licensed', 'tankless water heaters'], resultKind: 'business' as const, checks: {} }
+    const [a, b] = markBoardAds([ad('Licensed plumber - tankless water heaters installed'), ad('Handyman, plumbing, drywall')], p)
+    expect([a.fit, a.meets, a.unknown]).toEqual([80, ['licensed', 'tankless water heaters'], undefined])
+    expect([b.fit, b.meets, b.unknown]).toEqual([58, [], ['licensed', 'tankless water heaters']])
+    // private people asked: the board's mark
+    const [c, d] = markBoardAds([ad('Minivan for rent', 80, 'private'), ad('Minivan for rent', 58, 'business')], { must: ['from private people'], resultKind: 'person', checks: {} })
+    expect([c.fit, c.meets]).toEqual([80, ['from private people']])
+    expect([d.fit, d.unknown]).toEqual([58, ['from private people']])
+    // offers: the store's gate checks them; only the count of good ones is limited
+    const many = markBoardAds(Array.from({ length: 12 }, (_, i) => ad(`Minivan ${i}`, 85 - i)), { must: ['weekend'], resultKind: 'offer', checks: {} })
+    expect(many.filter((x) => x.fit >= 60)).toHaveLength(8)
+    expect(many[0].unknown).toBeUndefined()
+  })
+
   // owner 01-01 22:29: "not an ad hoc question, a general question of looking through peer-to-peer marketplaces"
   it('any search for oneself reads the boards (a tutor, a vet, a thing to find); a business\'s suppliers or clients do not', async () => {
     for (const [description, kind] of [
