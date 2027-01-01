@@ -216,7 +216,19 @@ export function TaskDialog({
   const { t } = useTranslation()
   return (
     <Dialog open={template !== null} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-sm" data-testid="bw-task-dialog">
+      <DialogContent
+        className="max-w-sm"
+        data-testid="bw-task-dialog"
+        // the cursor in the request box, after any text already there: keys typed right away go into it (real-app
+        // run 10, 01-01: the dialog took the focus after the first letter, and «Find a minivan…» became «F»)
+        onOpenAutoFocus={(e) => {
+          const box = (e.currentTarget as HTMLElement | null)?.querySelector<HTMLTextAreaElement>('[data-testid="bw-task-text"]')
+          if (!box) return
+          e.preventDefault()
+          box.focus()
+          box.setSelectionRange(box.value.length, box.value.length)
+        }}
+      >
         <DialogHeader>
           <DialogTitle>
             {template ? `${templateById(template).icon} ${t(`bastywin:task.tpl.${template}.title`)}` : ''}
