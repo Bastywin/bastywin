@@ -130,8 +130,10 @@ describe('board helpers', () => {
   })
 
   it('a broader word from the model is no other name of the thing; an extra-long van is cargo (real-app run 3)', () => {
-    const q = { ...rent, names: ['микроавтобус', 'авто', 'автомобиль'] }
-    expect(thingStems(q).some((x) => x.startsWith('авто'))).toBe(false)
+    // run 4's names: «минивэн», «микроавтобус», «трансфер», «минивэны», «аренда авто»
+    const q = { ...rent, names: ['микроавтобус', 'авто', 'автомобиль', 'трансфер', 'минивэны', 'аренда авто'] }
+    expect(thingStems(q).some((x) => x.startsWith('авто') || x.startsWith('трансф'))).toBe(false)
+    expect(notTheAd({ site: 'kufar.by', title: 'Аренда авто с водителем - Минск и вся Беларусь', filed: 'Пассажирские перевозки / Авто под заказ / Легковой', location: 'Минск', url: 'https://www.kufar.by/item/8' }, q)).toMatch(/not the thing|легковой/)
     const ad = (title: string) => ({ site: 'kufar.by', title, filed: 'Аренда и прокат', location: 'Минск, Центральный', url: 'https://www.kufar.by/item/9' })
     expect(notTheAd(ad('Аренда авто в Минске. Прокат авто в Минске.'), q)).toMatch(/not the thing/)
     expect(notTheAd(ad('Взять бус в аренду экстралонг. Категории В. Бесплатные дороги. 4.7м. 2015г.в.'), q)).toMatch(/cargo/)

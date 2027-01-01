@@ -295,7 +295,7 @@ export function listLink(l: Lead, all: Lead[]): boolean {
 }
 
 /** A condition asking for private people («от частных лиц», «из рук в руки», "from private people"). */
-const PRIVATE_COND = /частн|из\s+рук\s+в\s+руки|без\s+посредник|собственник|хозя|владельц|private|by\s+(?:the\s+)?owner|peer|p2p|individual/iu
+export const PRIVATE_COND = /частн|из\s+рук\s+в\s+руки|без\s+посредник|собственник|хозя|владельц|private|by\s+(?:the\s+)?owner|peer|p2p|individual/iu
 
 /**
  * Ads a board marks as a company's or a sole trader's where private people were asked for (real-app run 01-01: every

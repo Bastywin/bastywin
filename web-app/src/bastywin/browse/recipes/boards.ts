@@ -76,7 +76,7 @@ const NOT_THING =
   /^(?:аренд\p{L}*|арендова\p{L}*|прокат\p{L}*|напрокат|посуточн\p{L}*|почасов\p{L}*|сниму|снять|сдам|сдаю|сдается|сдаётся|rent\p{L}*|hire|lease|leasing|wynaj\p{L}*|от|из|рук|руки|частн\p{L}*|лиц|без|посредник\p{L}*|для|на|в|с|со|и|или|the|a|an|for|of|from|to|with|and|or|private|owner|owners|by)$/iu
 
 /** Words for any vehicle, thing or service: never another name of a particular one. */
-const GENERIC = /^(?:авто|автомобил\p{L}*|машин\p{L}*|транспорт\p{L}*|тачк\p{L}*|средств\p{L}*|услуг\p{L}*|вещ\p{L}*|товар\p{L}*|car|cars|auto|vehicles?|transport|service|thing|item)$/iu
+const GENERIC = /^(?:авто|автомобил\p{L}*|машин\p{L}*|транспорт\p{L}*|тачк\p{L}*|средств\p{L}*|услуг\p{L}*|вещ\p{L}*|товар\p{L}*|трансфер\p{L}*|перевоз\p{L}*|перевозк\p{L}*|доставк\p{L}*|такси|car|cars|auto|vehicles?|transport|transfers?|taxi|service|thing|item)$/iu
 
 // the same thing under other names in ads: a minivan is a «микроавтобус» or a «бус» there too
 const SAME: Array<[RegExp, string[]]> = [
@@ -92,9 +92,13 @@ export function thingStems(q: Pick<BoardQuery, 'product' | 'names'>): string[] {
   const words = low(`${q.product}`)
     .split(/[^\p{L}\p{N}+]+/u)
     .filter((w) => w && !NOT_THING.test(w) && !/^\d+$/.test(w))
-  // a broader word is no other name of the thing («авто», «машина» for a minivan: «Аренда авто в Минске» passed, run 3)
+  // a broader word is no other name of the thing («авто», «машина», «трансфер» for a minivan: «Аренда авто в Минске»
+  // passed, real-app runs 3-4); a name of several words is judged by its words that are not the rental («аренда авто»)
   const broad = (n: string) => GENERIC.test(n) && !words.some((w) => GENERIC.test(w))
-  const names = q.names.map(low).map((n) => n.trim()).filter((n) => n && !NOT_THING.test(n) && !broad(n))
+  const names = q.names
+    .map(low)
+    .map((n) => n.split(/\s+/).filter((w) => w && !NOT_THING.test(w)).join(' '))
+    .filter((n) => n && !n.split(' ').every(broad))
   const out = new Set<string>()
   for (const w of [...words, ...names]) {
     // a name of two words is matched whole ("7 мест"); one word by its stem

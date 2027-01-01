@@ -122,6 +122,18 @@ describe('site browsing in every task', () => {
     expect(done.note).toBe('leads')
   })
 
+  it('private people\'s ads asked for: a condition of every result even when the plan leaves it out (real-app run 4)', async () => {
+    const store = new MemoryStore()
+    const d = deps(undefined, store, [])
+    const run = newRun({ description: 'аренда минивэна в Минске на выходные, из рук в руки', hours: 0.5, maxLeads: 0, mode: 'find' }, d.now())
+    await store.putRun(run)
+    const planned = await new FindRunner(d, run.id).plan()
+    expect(planned.profile?.must).toContain('от частных лиц')
+    const other = newRun({ description: 'аренда минивэна в Минске на выходные', hours: 0.5, maxLeads: 0, mode: 'find' }, d.now())
+    await store.putRun(other)
+    expect((await new FindRunner(d, other.id).plan()).profile?.must ?? []).not.toContain('от частных лиц')
+  })
+
   it('both pipelines read pages through the hook, begin a session with it and end with it', async () => {
     const calls: string[] = []
     const browse: TaskBrowse = {

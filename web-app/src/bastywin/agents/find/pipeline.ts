@@ -24,9 +24,10 @@ import { aboutPlan, anglesPrompt, asPlan, coded, doubtfulNo, focusText, isRoute,
 import { nextDaily } from './schedule'
 import { GROUND_FACT, datesIn, inRange, type DateRange, averagePrice, backChecks, dateInUrl, otherCabin, serviceOffer, siblingKind, pickupNear, checkNear, limitEchoed, linkYearOff, otherTownInUrl, townInUrl as townInUrlOf, isUsed, checkAudience, checkDates, checkMode, checkPrice, checkTrip, codeChecked, isModeCond, isVehicleCond, codeVerdict, echoes, isBack, isPriceCond, partName, routeInUrl, unechoed, ownSays, type Checks, type Verdict } from './conditions'
 import { blockPage, botPageQuery, queryKey, uselessQuery } from './queries'
-import { firmsDigest, oddPrice, offerDigest } from './digest'
+import { firmsDigest, oddPrice, offerDigest, PRIVATE_COND } from './digest'
 import { entryLink } from './links'
 import { money, shopDigest } from '../../browse/recipes/shops'
+import { boardAsk } from '../../browse/recipes/boards'
 import { namesPlace } from './place'
 
 /**
@@ -370,6 +371,11 @@ export class FindRunner {
         plan.fields = [this.ru(run) ? 'цена' : 'price', ...(plan.fields ?? [])].slice(0, 4)
       }
     }
+    // private people's ads asked for («из рук в руки», "peer-to-peer"): a condition of every result, whatever the plan
+    // wrote (real-app run 4 01-01: the model left «от частных лиц» out, and companies' ads were listed as the closest)
+    const must0 = plan.must ?? []
+    if (boardAsk(run.brief.description)?.privateOnly && !must0.some((m) => PRIVATE_COND.test(m)))
+      plan.must = [...must0.slice(0, 4), this.ru(run) ? 'от частных лиц' : 'from private people']
     // a sort the request names and the searches drop is a condition of an offer ("зимние" of winter tyres)
     if (plan.resultKind === 'offer') plan.must = withSort(plan.item ?? '', plan.must ?? [], [...plan.segments, ...(plan.keywords ?? [])], run.brief.description)
     run.profile = plan
