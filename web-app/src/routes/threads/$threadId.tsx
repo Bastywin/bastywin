@@ -2091,12 +2091,14 @@ function ThreadDetail() {
     }
   }, [threadId, sendQueuedMessage, sendTask, openTaskChat, addMessage, sendMessage])
 
-  // Check for and send initial message from sessionStorage
-  const initialMessageSentRef = useRef(false)
+  // Check for and send initial message from sessionStorage. Kept per chat: the page stays mounted when it goes
+  // from one chat straight to another (Bastywin: a task opens a chat of its own), and the new chat's first message
+  // must still go out
+  const initialMessageSentRef = useRef<string | null>(null)
 
   useEffect(() => {
     // Prevent duplicate sends
-    if (initialMessageSentRef.current) return
+    if (initialMessageSentRef.current === threadId) return
 
     const initialMessageKey = `${SESSION_STORAGE_PREFIX.INITIAL_MESSAGE}${threadId}`
 
@@ -2107,7 +2109,7 @@ function ThreadDetail() {
     if (storedMessage && storedTask) {
       sessionStorage.removeItem(initialMessageKey)
       sessionStorage.removeItem(`bw-initial-task-${threadId}`)
-      initialMessageSentRef.current = true
+      initialMessageSentRef.current = threadId
       try {
         const task = JSON.parse(storedTask)
         if (isTaskRequest(task)) {
@@ -2124,7 +2126,7 @@ function ThreadDetail() {
     if (storedMessage) {
       // Mark as sent immediately to prevent duplicate sends
       sessionStorage.removeItem(initialMessageKey)
-      initialMessageSentRef.current = true
+      initialMessageSentRef.current = threadId
 
       // Process message asynchronously
       ;(async () => {
