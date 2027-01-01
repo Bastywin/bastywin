@@ -15,6 +15,7 @@ import {
   TASK_STOP_AT,
   durationText,
   type TaskRequest,
+  hasSubject,
 } from './tasks'
 import { suggestTemplate, templateById, type TaskTemplateId } from './taskTemplates'
 import { specialistIdsOfThread } from './retrieval'
@@ -146,7 +147,7 @@ export function TaskForm({ question, template = 'search', onStart }: { question:
           )}
         </>
       )}
-      <Button className="w-full" onClick={start} disabled={!text.trim()} data-testid="bw-task-start">
+      <Button className="w-full" onClick={start} disabled={!hasSubject(text)} data-testid="bw-task-start">
         {t('bastywin:task.start')}
       </Button>
     </div>

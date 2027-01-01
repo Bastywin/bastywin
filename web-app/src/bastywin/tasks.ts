@@ -136,6 +136,18 @@ export function taskContext(lines: Array<{ role: 'user' | 'assistant'; text: str
     .slice(-1500)
 }
 
+// the words of asking, not of what is asked («найди», "please find")
+const ASKING = /^(?:найди|найти|найдите|ищи|ищите|поищи|поищите|подбери|подберите|пожалуйста|мне|нам|please|find|search|look|for|me|us|i|need|want|a|an|the)$/iu
+
+/**
+ * A request with something to look for: a word of at least three letters beyond the asking words (real-app run 01-01:
+ * «Найди ар», a text cut short, was planned as "art supplies"). "Find a vet" is one.
+ */
+export function hasSubject(text: string): boolean {
+  const words = text.split(/[^\p{L}\p{N}]+/u).filter((w) => w && !ASKING.test(w))
+  return words.some((w) => w.length >= 3)
+}
+
 export function isTaskRequest(x: unknown): x is TaskRequest {
   const t = x as TaskRequest | undefined
   if (t?.kind !== undefined && t.kind !== 'find' && t.kind !== 'leads') return false

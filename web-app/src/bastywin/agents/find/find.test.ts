@@ -8,7 +8,7 @@ import { placeOf } from '../leads/pipeline'
 import { requestChecks } from './conditions'
 import { aboutPlan, asPlan, firmMust, marketOf, namedMarkets, otherMarket, doubtfulNo, focusText, isDateCond, isRoute, isPreference, latinNames, priceNumber, priceOf, seedQueries, wantsToBuy, allowedOnly } from './prompts'
 import { nextDaily, parseAt } from './schedule'
-import { durationText, isTaskRequest, taskContext, taskHint, taskMessage, taskOf, taskReply } from '../../tasks'
+import { durationText, hasSubject, isTaskRequest, taskContext, taskHint, taskMessage, taskOf, taskReply } from '../../tasks'
 import { templateById, templatesFor } from '../../taskTemplates'
 
 /** A fake web: a "top tutors" list, a tutor's own site, a tutor who is too expensive, an encyclopedia. */
@@ -486,6 +486,13 @@ describe('a name a list gives without a site (12-23 soak: "Essity N/A", "Аме�
     expect(lookupQuery('Essity', 'профессиональная косметика для салонов', 'N/A')).toBe('Essity профессиональная косметика для')
     expect(lookupQuery('Проф Косметикс', 'профессиональная косметика', 'Москва')).toBe('Проф Косметикс Москва')
     expect(lookupQuery('Победа DP 6841', undefined, 'Москва')).toBe('Победа DP 6841 Москва')
+  })
+})
+
+describe('a task request with something to look for (real-app run 01-01: «Найди ар» was planned as "art supplies")', () => {
+  it('needs words beyond the asking ones', () => {
+    for (const t of ['Найди ар', 'найди', 'find', 'please find me a', '  ', 'ищи 12']) expect(hasSubject(t), t).toBe(false)
+    for (const t of ['Find a vet', 'найди iPhone 15', 'аренда минивэна в Минске', 'Найди репетитора по математике', 'bulk olive oil', 'ЖК']) expect(hasSubject(t), t).toBe(t !== 'ЖК')
   })
 })
 
