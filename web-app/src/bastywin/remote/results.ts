@@ -122,6 +122,22 @@ export function cheapestHint(lines: ChatLine[], question: string): string {
   return `CHECKED BY CODE in the results above: the lowest price is entry ${low.n} of the first list: ${cut}\nName this one as the cheapest, by its own name or number (a train, a flight, a shop), with its price, date and time as written${warn}.${others}${none}`
 }
 
+// a price as an entry writes it: «от 1302 ₽», "from $129", «1 683 ₽»
+const PRICE_WRITTEN = /(?:(?:от|from)\s+)?(?:[$€£]\s?\d[\d\s.,]*\d|[$€£]\s?\d|\d(?:[\d\s.,]*\d)?\s?(?:₽|руб\p{L}*\.?|€|\$|£|₸|евро|euros?\b))/iu
+
+/**
+ * The price to add when the answer named the cheapest entry the code found without any price (12-31 phone run 31: «Самый
+ * дешевый билет — Поезд 130Х. Отправляется в 00:20.» for «Поезд 130Х — от 1302 ₽ (Купе), …»).
+ */
+export function cheapestPrice(hint: string, answer: string, ru: boolean): string {
+  if (priceIn(answer)) return ''
+  const entry = hint.match(/the lowest price is entry \d+ of the first list: (.+)/)?.[1] ?? hint.match(/^entry \d+: (.+)$/m)?.[1]
+  const price = entry?.match(PRICE_WRITTEN)?.[0].replace(/\s+/g, ' ').trim()
+  if (!price) return ''
+  const tie = /share the lowest price/.test(hint)
+  return ru ? `${tie ? 'Цена у них одна' : 'Цена'}: ${price}.` : `${tie ? 'They cost the same' : 'Price'}: ${price}.`
+}
+
 /** The warnings the results put on a price or an offer (agents/find/digest.ts): the answer must not leave them out. */
 const WARNING = /цена не похожа на настоящую|намного новее других за те же деньги|the price looks wrong|far newer than others at the same price/i
 

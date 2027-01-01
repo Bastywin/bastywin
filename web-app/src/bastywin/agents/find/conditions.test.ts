@@ -1079,4 +1079,11 @@ describe("a fare's own day, not the days its train runs (12-30 phone run 11: ras
     const list = 'Москва — Казань 00:20 Отправление 31 декабря, 1, 2, 3, 4 января · от 1 574 ₽'
     expect(codeVerdict('2 января', checks, isDateCond, ['цена: от 1 574 ₽', list], ['от 1 574 ₽', list], list)).toBe('yes')
   })
+  it("a priced line with the run days and no day of its own (12-31 phone run 31, rasp.ru's undated route page)", () => {
+    const line = 'Поезд 130Х — от 1 810 ₽ (Купе) · Отправление 31 декабря, 1, 2, 3, 4 января и в др. дни · 11 ч 10 мин'
+    expect(runsOnlyOn(line, checks.dates)).toBe(true)
+    expect(codeVerdict('2 января', checks, isDateCond, ['цена: от 1 810 ₽', line], ['от 1 810 ₽', line], line)).toBe('unknown')
+    // no price: the days it runs are the answer
+    expect(codeVerdict('2 января', checks, isDateCond, ['', line.replace(/от 1 810 ₽ /, '')], [''], line.replace(/от 1 810 ₽ /, ''))).toBe('yes')
+  })
 })

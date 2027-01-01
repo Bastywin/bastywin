@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cheapestCaveat, cheapestHint } from './results'
+import { cheapestCaveat, cheapestHint, cheapestPrice } from './results'
 import { forPhone, type ChatLine } from './router'
 
 const rav4: ChatLine = {
@@ -171,5 +171,24 @@ describe('the warning on the cheapest entry', () => {
     )
     expect(cheapestCaveat(hint, 'Самый дешёвый — 232М за 221 ₽, но проверьте цену на странице.', true)).toBe('')
     expect(cheapestCaveat('CHECKED BY CODE …: entry 1: 024Г 22:10 — от 1 980 ₽', 'Самый дешёвый — 024Г.', true)).toBe('')
+  })
+})
+
+describe('the price of the cheapest entry', () => {
+  const report = {
+    role: 'assistant' as const,
+    text: 'Готово: «Найди билеты на поезд из Москвы в Казань на эту пятницу подешевле. Ищи 15 минут.»\n\nПодходят по всем условиям (поездом, 1 января): 3. Сначала самые дешёвые:\n1. Поезд 130Х — от 1302 ₽ (Купе), от 1887 ₽ (Плацкарт) · 11 ч 10 мин — https://rasp.ru/moskva_kazanskaya_stantsiya/kazan/train\n2. Поезд 112М — от 2 702 ₽ (Плацкарт), от 3 171 ₽ (Купе) · 12 ч 37 м — https://rasp.ru/moskva_kazanskaya_stantsiya/kazan/train\n3. tutu.ru: 128М Казанский вокзал Казань Пасс 19:16 — 3 100 ₽ — https://www.tutu.ru/poezda/Moskva/Kazan/',
+  }
+  const q = 'Какой из найденных билетов самый дешёвый, и во сколько отправляется поезд?'
+  it('is added when the answer named the train without it (12-31 phone run 31)', () => {
+    const hint = cheapestHint([report, { role: 'user', text: q }], q)
+    expect(hint).toContain('entry 1')
+    expect(cheapestPrice(hint, 'Самый дешевый билет — Поезд 130Х. Отправляется в 00:20.', true)).toBe('Цена: от 1302 ₽.')
+    expect(cheapestPrice(hint, 'Самый дешевый — поезд 130Х, от 1302 ₽, отправление в 00:20.', true)).toBe('')
+    expect(cheapestPrice(hint, 'The cheapest is train 130Х, leaving at 00:20.', false)).toBe('Price: от 1302 ₽.')
+  })
+  it('one price for several: said once', () => {
+    const hint = 'CHECKED BY CODE in the results above: 2 entries of the first list share the lowest price:\nentry 1: 130Х 00:20 — 1 683 ₽\nentry 2: 112М 16:15 — 1 683 ₽\nSay that these cost the same'
+    expect(cheapestPrice(hint, 'Одинаково стоят 130Х (00:20) и 112М (16:15).', true)).toBe('Цена у них одна: 1 683 ₽.')
   })
 })

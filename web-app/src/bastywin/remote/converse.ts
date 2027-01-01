@@ -19,7 +19,7 @@ import type { Specialist } from '../types'
 import { durationOf } from './commands'
 import type { Prompt } from '../agents/leads/prompts'
 import { recallBlock } from './memory'
-import { cheapestCaveat, cheapestHint } from './results'
+import { cheapestCaveat, cheapestHint, cheapestPrice } from './results'
 import { cardIds, decideRoute, recentLines, type ChatLine, type Route, type SpecRoute } from './router'
 
 /**
@@ -397,5 +397,6 @@ export async function respond(
   const checked = cheapestHint(lines, last) || undefined
   const text = dropRepeats(await safeAnswer(withJobs(PHONE_RULES, jobs), lines, model, checked, earlier))
   const caveat = checked ? cheapestCaveat(checked, text, ru) : ''
-  return { text: caveat ? `${text}\n\n${caveat}` : text, runs: [] }
+  const price = checked ? cheapestPrice(checked, text, ru) : ''
+  return { text: [text, [price, caveat].filter(Boolean).join(' ')].filter(Boolean).join('\n\n'), runs: [] }
 }

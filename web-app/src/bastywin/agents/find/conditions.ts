@@ -185,7 +185,9 @@ export function datesIn(text: string): string[] {
 const RUNS_TAIL = /\s*,?\s*(?:и|and)\s+(?:в\s+|on\s+)?(?:др\.?|други[ех]|other)\s+(?:дн\p{L}*|days?)/iu
 /**
  * The asked days are only among the days a train runs ("… и в др. дни"), and the text's own day, the one its price is
- * for, is another (rasp.ru: «31 дек, чт … 31 декабря, 1, 2, 3, 4 января и в др. дни»).
+ * for, is another (rasp.ru: «31 дек, чт … 31 декабря, 1, 2, 3, 4 января и в др. дни») or none at all (12-31 phone run 31:
+ * rasp.ru's undated route page, «Поезд 130Х — от 1 810 ₽ (Купе) · Отправление 31 декабря, 1, 2, 3, 4 января и в др. дни»,
+ * was listed as the Friday fare).
  */
 export function runsOnlyOn(text: string, r: DateRange): boolean {
   const tail = RUNS_TAIL.exec(text)
@@ -195,7 +197,7 @@ export function runsOnlyOn(text: string, r: DateRange): boolean {
   if (!list) return false
   const runs = datesIn(list[0])
   const own = datesIn(before.slice(0, before.length - list[0].length) + text.slice(tail.index + tail[0].length))
-  return runs.some((d) => inRange(d, r)) && own.length > 0 && !own.some((d) => inRange(d, r))
+  return runs.some((d) => inRange(d, r)) && !own.some((d) => inRange(d, r))
 }
 
 export function inRange(mmdd: string, r: DateRange): boolean {
