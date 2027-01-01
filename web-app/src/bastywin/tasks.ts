@@ -60,6 +60,8 @@ export type TaskRequest = {
   alertBelow?: number
   /** Typed whole in the "+" form: the chat before it is about something else, so it is not used. */
   fromMenu?: boolean
+  /** What the chat it came from said before it (place, budget, dates): a task runs in a chat of its own. */
+  context?: string
 }
 
 const ru = (s: string) => /[А-Яа-яЁё]/.test(s)
@@ -138,6 +140,7 @@ export function isTaskRequest(x: unknown): x is TaskRequest {
   const t = x as TaskRequest | undefined
   if (t?.kind !== undefined && t.kind !== 'find' && t.kind !== 'leads') return false
   if (t?.alertBelow !== undefined && !(typeof t.alertBelow === 'number' && t.alertBelow > 0)) return false
+  if (t?.context !== undefined && typeof t.context !== 'string') return false
   const d = t?.daily
   const dailyOk = d === undefined || (/^\d{1,2}:\d{2}$/.test(String(d.at)) && d.days >= 1 && d.days <= 60 && d.sessionHours > 0 && d.sessionHours <= 24)
   return Boolean(t && typeof t.text === 'string' && t.text.trim() && typeof t.hours === 'number' && t.hours > 0 && typeof t.stopAt === 'number' && dailyOk)

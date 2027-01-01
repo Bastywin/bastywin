@@ -17,7 +17,8 @@
  */
 import { create } from 'zustand'
 import { tauriEngine } from '../browse/tauriEngine'
-import { leadStore, localModelId, startRun, stopRun } from '../agents/leads/runtime'
+import { amendTask, askModel, leadStore, localModelId, startRun, stopRun, taskFacts } from '../agents/leads/runtime'
+import { askSystem, taskTurn } from '../taskAmend'
 import { draftStore, stopDrafts } from '../sales/runtime'
 import type { Draft } from '../sales/types'
 import { resample, transcribe, voiceModelInstalled } from '../dictation'
@@ -31,7 +32,7 @@ import { useChatSessions } from '@/stores/chat-session-store'
 import { convertThreadMessagesToUIMessages } from '@/lib/messages'
 import { computeActivePath } from '@/lib/message-branching'
 import type { ThreadMessage } from '@janhq/core'
-import { chooseRoute, respond } from './converse'
+import { REFERS_BACK, chatAnswer, chooseRoute, respond } from './converse'
 import { recall } from './memory'
 import { forPhone, withoutAppLabels, type ChatLine, type Route } from './router'
 import {
@@ -387,6 +388,9 @@ async function converse(said: string, ru: boolean) {
     const model = localModelId()
     addToChat(newUserThreadContent(threadId, said.trim()))
     const lines = transcript(threadId)
+    // a search from the phone that is going or ended in the last hour: a message that changes it starts it again with
+    // the request in full, a question about it is answered from what it found (owner 2027-01-01: "through the audio")
+    if (await aboutSearch(said, threadId, lines, model, ru)) return
     // a long conversation: earlier turns the message is about go with it (memory.ts)
     const earlier = recall(lines)
     const previous = loadRemote().route
@@ -418,6 +422,47 @@ async function converse(said: string, ru: boolean) {
   } catch (e) {
     await send(say.failed(String((e as Error)?.message ?? e).slice(0, 200), ru))
   }
+}
+
+/** The last search from the phone, while it goes or in the hour after it ended. */
+async function recentSearch(): Promise<{ r: RemoteRun; text: string; hours: number; shops: boolean } | undefined> {
+  const r = [...loadRemote().runs].reverse().find((x) => x.kind === 'search')
+  if (!r) return undefined
+  const run = await leadStore.getRun(r.runId).catch(() => undefined)
+  if (!run) return undefined
+  const ended = ['done', 'stopped', 'failed'].includes(run.status)
+  if (ended && Date.now() - (r.endedSeenAt ?? run.deadline ?? run.createdAt) > 3600_000) return undefined
+  return { r, text: run.brief.description, hours: run.brief.hours, shops: Boolean(run.brief.shops) }
+}
+
+/**
+ * A message about the recent phone search: a change starts it again with the request in full (the old one stops,
+ * its results are not sent), a question is answered from what it found. false: the message is about something else.
+ */
+async function aboutSearch(said: string, threadId: string, lines: ChatLine[], model: string | undefined, ru: boolean): Promise<boolean> {
+  // «этот же поезд, но на субботу» is one more search, with the one train the answer named (converse.ts fullSearch)
+  if (REFERS_BACK.test(said)) return false
+  const recent = await recentSearch()
+  if (!recent) return false
+  const turn = await taskTurn(recent.text, said, (p) => askModel(p, model))
+  if (turn.kind === 'change' && !recent.shops) {
+    const next = await amendTask(recent.r.runId, turn.request)
+    const reply = newAssistantThreadContent(threadId, `${say.changed(turn.request, recent.hours, ru)}\n\n\`\`\`bastywin-leads\n${next.id}\n\`\`\``)
+    addToChat({ ...reply, metadata: { ...(reply.metadata ?? {}), bastywinRemoteRoute: 'search' } })
+    const runs = loadRemote().runs.map((x) => (x.runId === recent.r.runId ? { ...x, reported: true } : x))
+    save({ route: 'search', runs: [...runs, { runId: next.id, text: turn.request.slice(0, 200), ru, kind: 'search' as const }].slice(-30) })
+    await send(say.changed(turn.request.slice(0, 160), recent.hours, ru))
+    return true
+  }
+  if (turn.kind !== 'ask') return false
+  const facts = await taskFacts(recent.r.runId)
+  if (!facts) return false
+  const text = (await chatAnswer(askSystem(facts, said), lines.slice(-4), model, undefined, [], { languageLine: false })).trim()
+  if (!text) return false
+  const reply = newAssistantThreadContent(threadId, withoutAppLabels(text))
+  addToChat({ ...reply, metadata: { ...(reply.metadata ?? {}), bastywinRemoteRoute: 'search' } })
+  await send(forPhone(text) || say.noAnswer(ru))
+  return true
 }
 
 /** What the person asked for in the phone search working now (one search uses the model at a time), if any. */

@@ -12,7 +12,7 @@ import { torReady } from '../../tor'
 import { IdbStore } from './idbStore'
 import { LeadRunner, newRun, type Deps } from './pipeline'
 import { leadsDigest } from './digest'
-import { FindRunner } from '../find/pipeline'
+import { FindRunner, resultsSoFar } from '../find/pipeline'
 import type { Prompt } from './prompts'
 import type { Brief, Hit, Profile, Run } from './types'
 import { readPage } from '../../pageRead'
@@ -419,6 +419,57 @@ export async function addTask(
   watchSchedules()
   void planTask(run.id)
   return run
+}
+
+/** A task's search is still going (or waits its turn, or its plan is being written, or it runs every day). */
+const GOING = ['profiling', 'running', 'paused', 'scheduled', 'review']
+
+/**
+ * A task changed in its own chat (owner 2027-01-01: "one separate chat for the task where it can be amended"): the old
+ * search stops, what it found stays in its card, and a new search starts in the same chat with the request written in
+ * full and the same time, limit, days and price alert.
+ */
+export async function amendTask(runId: string, request: string): Promise<Run> {
+  const old = await leadStore.getRun(runId)
+  if (!old) throw new Error('the task is gone')
+  if (GOING.includes(old.status)) await stopRun(runId)
+  const s = old.schedule
+  return addTask(
+    {
+      text: request,
+      context: old.brief.context,
+      hours: old.brief.hours,
+      stopAt: old.brief.maxLeads,
+      daily: s ? { at: s.at, days: Math.max(1, s.days - s.done), sessionHours: s.sessionHours } : undefined,
+      watch: old.brief.watch,
+      alertBelow: old.brief.alertBelow,
+      shops: old.brief.shops,
+    },
+    { threadId: old.threadId, model: old.model }
+  )
+}
+
+/** What a task is doing and what it found so far, in English, for a question asked in its chat. */
+export async function taskFacts(runId: string): Promise<string | undefined> {
+  const run = await leadStore.getRun(runId)
+  if (!run) return undefined
+  const left = GOING.includes(run.status) && run.deadline ? Math.max(1, Math.round((run.deadline - Date.now()) / 60_000)) : undefined
+  const status =
+    `Task: "${run.brief.description.slice(0, 300)}". Status: ${run.status}` +
+    (run.status === 'paused' && run.waiting ? ' (waiting while another search runs; goes on by itself after it)' : '') +
+    (run.status === 'profiling' || run.status === 'review' ? ' (working out what to look for; starts by itself)' : '') +
+    `, ${run.stats.leads} found so far, ${run.stats.queries} searches made, ${run.stats.pages} pages read` +
+    (left ? `, about ${left} min left.` : '.')
+  const results = resultsSoFar(run, await leadStore.leads(runId))
+  return results ? `${status}\n\nBest results so far:\n${results}` : status
+}
+
+/** The latest Long search task started in this chat, if any (a task's own chat, or the phone's conversation). */
+export function latestTaskIn(threadId: string): Run | undefined {
+  return useLeadAgent
+    .getState()
+    .runs.filter((r) => r.threadId === threadId && r.brief.mode === 'find')
+    .sort((a, b) => b.createdAt - a.createdAt)[0]
 }
 
 async function planTask(runId: string): Promise<void> {

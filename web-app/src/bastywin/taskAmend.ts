@@ -1,0 +1,118 @@
+/**
+ * A task's own chat (owner 2027-01-01: "it should be done right in a chat that's created for the task or through the
+ * audio, so it's like one separate chat for the task where it can be amended or follow ups can be done"). A message
+ * written there, or said on the phone while a search from the phone is going, is one of three things:
+ * - change: it changes or adds to what the search looks for («только онлайн и до 1500 за час», "in York this time",
+ *   "search again"): the old search stops (what it found stays in its card) and the search starts again with the
+ *   request written in full;
+ * - ask: a question about the task or what it found ("which is cheapest so far?"): answered from its real results;
+ * - other: anything else (thanks, a question about something else, a search for something else): answered as always.
+ */
+import type { Prompt } from './agents/leads/prompts'
+import { durationOf } from './remote/commands'
+
+export type TaskTurn = { kind: 'change'; request: string } | { kind: 'ask' } | { kind: 'other' }
+
+const REPEAT = /(?<![\p{L}])(?:снова|опять|ещё раз|еще раз|повтори\p{L}*|again)(?![\p{L}])/iu
+// what a repeat may change: a day or a month, a number, a direction, a place or a name (a capital past the first word)
+const CHANGE =
+  /\d|(?<![\p{L}])(?:понедельник|вторник|сред[уа]|четверг|пятниц\p{L}*|суббот\p{L}*|воскресень\p{L}*|завтра|послезавтра|январ\p{L}*|феврал\p{L}*|март\p{L}*|апрел\p{L}*|ма[йя]|июн\p{L}*|июл\p{L}*|август\p{L}*|сентябр\p{L}*|октябр\p{L}*|ноябр\p{L}*|декабр\p{L}*|обратно|назад|дешевле|дороже|monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|january|february|march|april|may|june|july|august|september|october|november|december|back|return|cheaper)(?![\p{L}])/iu
+
+/**
+ * The search again, nothing changed («снова поищи, может появились новые», "search again, maybe there are new ones"):
+ * the previous request as it was. The local model, asked, wrote "find a new RAV4" for "a used RAV4" and added «новые»
+ * to a flat search (12-30 probe).
+ */
+export function plainRepeat(next: string): boolean {
+  const t = durationOf(next).rest
+  return REPEAT.test(t) && !CHANGE.test(t) && !/\s\p{Lu}/u.test(t.replace(/^\s*\S+/, ''))
+}
+
+// a used thing stays a used thing
+const USED = /(?<![\p{L}])(?:used|second-?hand|б\/у|бу|подержанн\p{L}*)(?![\p{L}])/iu
+
+/** The full request from the model's answer: '' when there is none, when it keeps nothing of the previous search, or drops "used". */
+export function followUpOf(answer: unknown, previous: string): string {
+  const r = typeof answer === 'object' && answer ? (answer as { request?: unknown }).request : undefined
+  if (typeof r !== 'string') return ''
+  const full = durationOf(r.replace(/\s+/g, ' ').trim()).rest
+  if (USED.test(previous) && !USED.test(full)) return ''
+  const stems = (x: string) => new Set((x.toLowerCase().match(/[\p{L}\d]{4,}/gu) ?? []).map((w) => w.slice(0, 5)))
+  const before = stems(previous)
+  return full.length >= 8 && full.length <= 300 && [...stems(full)].filter((w) => before.has(w)).length >= 2 ? full : ''
+}
+
+/** The local model's prompt: what the message is to the task, and the request written in full when it changes it. */
+export function taskTurnPrompt(task: string, message: string): Prompt {
+  return {
+    system: [
+      'A person gave their assistant a web search task. Now they wrote a message in the task\'s chat. Decide what the message is.',
+      '"change": it changes or adds to what the search should find: a condition, a day or date, a price limit, a place, a size, a kind, something to leave out, or it asks to search again. Then write the search as one full request that can be understood alone: what the message changes or adds, and everything else from the task word for word (what to find, used or new, from where to where).',
+      '"ask": it asks about the task or about what it found: how it is going, which is cheapest or best, whether there is one with something, to show or explain results.',
+      '"other": anything else: thanks, a question about something else, or a search for a different thing.',
+      'Examples: task «Найди репетитора по математике в Казани», message «только онлайн и до 1500 за час» is change, request «Найди репетитора по математике в Казани, только онлайн, до 1500 рублей за час». Task "find a 2-bedroom flat to rent in Leeds under £900", message "in York this time" is change, request "find a 2-bedroom flat to rent in York under £900". Task "cheapest train from Moscow to Tula on Friday", message "which one is cheapest so far?" is ask. Message «спасибо» is other. Message "also find me a hotel there" is other.',
+      'Keep the language of the message. Leave out how long to search. Answer only with JSON: {"kind": "change" or "ask" or "other", "request": "the full request when kind is change, else empty"}.',
+    ].join('\n'),
+    user: `TASK:\n${task.trim().slice(0, 400)}\n\nMESSAGE:\n${message.trim().slice(0, 400)}`,
+    schema: {
+      type: 'object',
+      properties: { kind: { type: 'string', enum: ['change', 'ask', 'other'] }, request: { type: 'string', maxLength: 300 } },
+      required: ['kind', 'request'],
+    },
+    maxTokens: 140,
+    temperature: 0,
+  }
+}
+
+/**
+ * The turn from the model's answer. A change whose request keeps nothing of the task (or drops "used") is the task
+ * with the message added, when the message is short enough to be one condition: the request is said back in full, so
+ * a wrong guess is seen at once.
+ */
+export function taskTurnOf(answer: unknown, task: string, message: string): TaskTurn {
+  const kind = typeof answer === 'object' && answer ? (answer as { kind?: unknown }).kind : undefined
+  if (kind === 'ask') return { kind: 'ask' }
+  if (kind !== 'change') return { kind: 'other' }
+  const before = durationOf(task).rest
+  const full = followUpOf(answer, before)
+  if (full) return { kind: 'change', request: full }
+  const said = durationOf(message).rest.replace(/\s+/g, ' ').trim()
+  if (!said || said.length > 120) return { kind: 'other' }
+  return { kind: 'change', request: `${before.replace(/[.!\s]+$/u, '')}, ${said.replace(/^[,;\s]+/u, '')}`.slice(0, 300) }
+}
+
+/** What the message is to the task: «снова поищи» is the task as it was; the rest is read by the local model. */
+export async function taskTurn(task: string, message: string, ask: (p: Prompt) => Promise<unknown>): Promise<TaskTurn> {
+  if (!task.trim() || !message.trim()) return { kind: 'other' }
+  if (plainRepeat(message)) return { kind: 'change', request: durationOf(task).rest }
+  const answer = await Promise.resolve()
+    .then(() => ask(taskTurnPrompt(durationOf(task).rest, durationOf(message).rest)))
+    .catch(() => undefined)
+  return taskTurnOf(answer, task, message)
+}
+
+const ru = (s: string) => /[А-Яа-яЁё]/.test(s)
+
+/** The reply when the task was changed: the request in full, and that the old search stopped with its results kept. */
+export function changedReply(request: string, message: string): string {
+  return ru(message || request)
+    ? `Изменил задачу: теперь ищу «${request}». Прежний поиск остановлен, найденное им осталось в его карточке выше.`
+    : `Task changed: I'm now looking for "${request}". The earlier search is stopped; what it found stays in its card above.`
+}
+
+/** The answer's instructions for a question about the task: from its status and results only, nothing invented. */
+export function askSystem(facts: string, message: string): string {
+  return [
+    'You are the assistant of a person who gave you a web search task. Answer their question about the task from the facts below only, in a few short sentences, in the language of the question.',
+    'Name offers or results with their price and link exactly as the facts give them. If the facts do not answer the question, say so plainly and say what the search is doing now. Never invent results, prices or links, and never promise to check later or to do something the task is not doing.',
+    `The person can change the task by writing what to change in this chat; the search then starts again.`,
+    '',
+    'FACTS ABOUT THE TASK:',
+    facts.trim().slice(0, 6000),
+    '',
+    ru(message) ? 'Answer in Russian.' : '',
+  ]
+    .filter((l, i, all) => l || all[i - 1])
+    .join('\n')
+    .trim()
+}

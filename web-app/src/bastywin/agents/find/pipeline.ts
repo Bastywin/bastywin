@@ -1510,3 +1510,17 @@ export class FindRunner {
     await this.save(run)
   }
 }
+
+/**
+ * A task's best results so far, written by code like its final answer (summarize), for a question asked in the task's
+ * chat while it works or after it ended ("which is cheapest so far?"). undefined before its plan is made.
+ */
+export function resultsSoFar(run: Run, leads: Lead[]): string | undefined {
+  if (!run.profile) return undefined
+  if (run.summary && ['done', 'stopped', 'failed'].includes(run.status)) return run.summary
+  const pool = [...leads].sort((a, b) => b.fit - a.fit)
+  const ru = isRu(`${run.brief.description} ${run.profile.item ?? ''}`)
+  if (!pool.length) return ru ? 'Пока ничего подходящего не найдено.' : 'Nothing that fits has been found yet.'
+  const o = { ru, good: GOOD_FIT, queries: run.stats.queries, pages: run.stats.pages, blocked: [] }
+  return run.profile.resultKind === 'offer' ? offerDigest(run.profile, pool, o) : firmsDigest(run.profile, pool, o)
+}

@@ -19,6 +19,7 @@ import type { Specialist } from '../types'
 import { durationOf } from './commands'
 import type { Prompt } from '../agents/leads/prompts'
 import { recallBlock } from './memory'
+import { followUpOf, plainRepeat } from '../taskAmend'
 import { cheapestCaveat, cheapestHint, cheapestPrice } from './results'
 import { cardIds, decideRoute, recentLines, type ChatLine, type Route, type SpecRoute } from './router'
 
@@ -49,34 +50,8 @@ export function followUpPrompt(previous: string, next: string): Prompt {
   }
 }
 
-const REPEAT = /(?<![\p{L}])(?:снова|опять|ещё раз|еще раз|повтори\p{L}*|again)(?![\p{L}])/iu
-// what a repeat may change: a day or a month, a number, a direction, a place or a name (a capital past the first word)
-const CHANGE =
-  /\d|(?<![\p{L}])(?:понедельник|вторник|сред[уа]|четверг|пятниц\p{L}*|суббот\p{L}*|воскресень\p{L}*|завтра|послезавтра|январ\p{L}*|феврал\p{L}*|март\p{L}*|апрел\p{L}*|ма[йя]|июн\p{L}*|июл\p{L}*|август\p{L}*|сентябр\p{L}*|октябр\p{L}*|ноябр\p{L}*|декабр\p{L}*|обратно|назад|дешевле|дороже|monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|january|february|march|april|may|june|july|august|september|october|november|december|back|return|cheaper)(?![\p{L}])/iu
-
-/**
- * The search again, nothing changed («снова поищи, может появились новые», "search again, maybe there are new ones"):
- * the previous request as it was. The local model, asked, wrote "find a new RAV4" for "a used RAV4" and added «новые»
- * to a flat search (12-30 probe).
- */
-export function plainRepeat(next: string): boolean {
-  const t = durationOf(next).rest
-  return REPEAT.test(t) && !CHANGE.test(t) && !/\s\p{Lu}/u.test(t.replace(/^\s*\S+/, ''))
-}
-
-// a used thing stays a used thing
-const USED = /(?<![\p{L}])(?:used|second-?hand|б\/у|бу|подержанн\p{L}*)(?![\p{L}])/iu
-
-/** The full request from the model's answer: '' when there is none, when it keeps nothing of the previous search, or drops "used". */
-export function followUpOf(answer: unknown, previous: string): string {
-  const r = typeof answer === 'object' && answer ? (answer as { request?: unknown }).request : undefined
-  if (typeof r !== 'string') return ''
-  const full = durationOf(r.replace(/\s+/g, ' ').trim()).rest
-  if (USED.test(previous) && !USED.test(full)) return ''
-  const stems = (x: string) => new Set((x.toLowerCase().match(/[\p{L}\d]{4,}/gu) ?? []).map((w) => w.slice(0, 5)))
-  const before = stems(previous)
-  return full.length >= 8 && full.length <= 300 && [...stems(full)].filter((w) => before.has(w)).length >= 2 ? full : ''
-}
+// the search again as it was, and a follow-up's full request: shared with a task's own chat (taskAmend.ts)
+export { followUpOf, plainRepeat }
 
 // «этот же поезд», "the same flight": one train or flight, not the route
 const SAME_ONE = /(?<![\p{L}])(?:(?:этот|тот|этого|того)\s+же\s+(?:поезд|рейс)\p{L}*|(?:the\s+)?same\s+(?:train|flight))(?![\p{L}])/iu

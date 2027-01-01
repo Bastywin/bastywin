@@ -1,7 +1,7 @@
 import { notifyRun } from '@/lib/runNotifications'
 import { isCpuOnly } from '@/bastywin/recommend'
 import { MORE_DETAIL } from '@/bastywin/chat'
-import { isTaskRequest, taskHint, taskMessage, type TaskRequest } from '@/bastywin/tasks'
+import { isTaskRequest, taskContext, taskHint, taskMessage, type TaskRequest } from '@/bastywin/tasks'
 import { isSalesThread } from '@/bastywin/sales/runtime'
 import { isTranslateThread } from '@/bastywin/translate/runtime'
 import { useHardware } from '@/hooks/useHardware'
@@ -2017,6 +2017,34 @@ function ThreadDetail() {
     [threadId, addMessage, sendMessage]
   )
 
+  // Bastywin: a task started from a chat that has other messages opens a chat of its own for the task, named after it;
+  // what the chat said before it (place, budget, dates) goes with it. The new chat sends it as its first message.
+  const openTaskChat = useCallback(
+    async (task: TaskRequest) => {
+      const here = useThreads.getState().threads[threadId]
+      if (!here?.model) return sendTask(task)
+      const lines = chatMessagesRef.current
+        .filter((m) => m.role === 'user' || m.role === 'assistant')
+        .map((m) => ({
+          role: m.role as 'user' | 'assistant',
+          text: m.parts.map((p) => (p.type === 'text' ? p.text : '')).join(' ').trim(),
+        }))
+        .filter((l) => l.text)
+      const context = task.fromMenu ? undefined : taskContext([...lines, { role: 'user', text: taskMessage(task) }]) || undefined
+      const carried: TaskRequest = { ...task, ...(context ? { context } : {}) }
+      try {
+        const created = await useThreads.getState().createThread(here.model, task.text.trim().slice(0, 80), undefined, here.metadata?.project)
+        sessionStorage.setItem(`${SESSION_STORAGE_PREFIX.INITIAL_MESSAGE}${created.id}`, JSON.stringify({ text: taskMessage(carried), draft: '', files: [] }))
+        sessionStorage.setItem(`bw-initial-task-${created.id}`, JSON.stringify(carried))
+        void taskRouter.navigate({ to: route.threadsDetail, params: { threadId: created.id } })
+      } catch (e) {
+        console.warn('[bastywin] a chat for the task could not be made; the task starts here', e)
+        sendTask(task)
+      }
+    },
+    [threadId, sendTask, taskRouter]
+  )
+
   // Bastywin: the "More detail" button under a short specialist answer
   useEffect(() => {
     const onMore = (e: Event) => {
@@ -2030,11 +2058,14 @@ function ThreadDetail() {
       if (d?.threadId !== threadId || !d.text) return
       void sendQueuedMessage(d.text)
     }
-    // "Create a task" under an answer or in "+": the request goes out as the person's message, carrying the task
+    // "Create a task" under an answer or in "+": the request goes out as the person's message, carrying the task. A
+    // task runs in a chat of its own, where it is changed and asked about (owner 2027-01-01); a chat that is still
+    // empty is that chat already
     const onTask = (e: Event) => {
       const d = (e as CustomEvent<{ threadId: string; task: TaskRequest }>).detail
       if (d?.threadId !== threadId || !d.task?.text?.trim()) return
-      sendTask(d.task)
+      if (chatMessagesRef.current.length) void openTaskChat(d.task)
+      else sendTask(d.task)
     }
     window.addEventListener('bw-more-detail', onMore)
     window.addEventListener('bw-followup', onFollowup)
@@ -2044,7 +2075,7 @@ function ThreadDetail() {
       window.removeEventListener('bw-followup', onFollowup)
       window.removeEventListener('bw-task', onTask)
     }
-  }, [threadId, sendQueuedMessage, sendTask])
+  }, [threadId, sendQueuedMessage, sendTask, openTaskChat])
 
   // Check for and send initial message from sessionStorage
   const initialMessageSentRef = useRef(false)
@@ -2682,8 +2713,13 @@ function ThreadDetail() {
                 const isLastMessage = index === chatMessages.length - 1
                 const isFirstMessage = index === 0
                 // Bastywin: the question under whose answer "Create a task" is offered (a long search for it)
+                // (not under a reply that started or changed a task: its card is there already)
                 const taskQuestion =
-                  isLastMessage && message.role === 'assistant' && !isSalesThread(threadId) && !isTranslateThread(threadId)
+                  isLastMessage &&
+                  message.role === 'assistant' &&
+                  !isSalesThread(threadId) &&
+                  !isTranslateThread(threadId) &&
+                  !message.parts.some((p) => p.type === 'text' && p.text.includes('```bastywin-leads'))
                     ? (() => {
                         const q = chatMessages[index - 1]
                         const text = q?.role === 'user' ? q.parts.map((p) => (p.type === 'text' ? p.text : '')).join(' ').trim() : ''

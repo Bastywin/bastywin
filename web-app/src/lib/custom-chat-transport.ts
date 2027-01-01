@@ -92,7 +92,9 @@ import { translateTargetLine } from '@/bastywin/translate/target'
 import { dropAppLabels } from '@/bastywin/appLabels'
 import { useGeneralSetting } from '@/hooks/useGeneralSetting'
 import { leadsTaskReply, taskContext, taskOf, taskReply } from '@/bastywin/tasks'
-import { addRun, addTask, askModel, profileRun } from '@/bastywin/agents/leads/runtime'
+import { addRun, addTask, amendTask, askModel, latestTaskIn, profileRun, taskFacts } from '@/bastywin/agents/leads/runtime'
+import { askSystem, changedReply, taskTurn } from '@/bastywin/taskAmend'
+import { chatAnswer } from '@/bastywin/remote/converse'
 import { browseReply } from '@/bastywin/browse/app'
 import { linksIn } from '@/bastywin/siteReader'
 import { bastywinGeneralInstruction, bastywinReasoning, type Reasoning } from '@/bastywin/thinking'
@@ -1491,6 +1493,16 @@ export class CustomChatTransport implements ChatTransport<UIMessage> {
         })
         if (reply) return this.textOnlyStream(reply, threadId, myGeneration)
       }
+      // Bastywin: a task's own chat (owner 2027-01-01): a message that changes the task starts its search again with the
+      // request in full (the old one stops, its results stay in its card); a question about it is answered from what it
+      // found; anything else is answered as always
+      if (options.trigger === 'submit-message' && !task && !isSalesThread(threadId) && !isTranslateThread(threadId) && latestTaskIn(threadId)) {
+        const reply = await this.taskChatReply(options).catch((e) => {
+          console.warn('[bastywin] task chat turn failed, answering normally', e)
+          return undefined
+        })
+        if (reply) return this.textOnlyStream(reply, threadId, myGeneration)
+      }
       if (options.trigger === 'submit-message' && (isSalesThread(threadId) || isTranslateThread(threadId))) {
         const reply = await this.specialistReply(options).catch((e) => {
           console.warn('[bastywin] specialist router failed, answering normally', e)
@@ -1551,11 +1563,42 @@ export class CustomChatTransport implements ChatTransport<UIMessage> {
       void profileRun(run.id)
       return `${leadsTaskReply(task)}\n\n\`\`\`bastywin-leads\n${run.id}\n\`\`\``
     }
-    const run = await addTask({ ...task, context: task.fromMenu ? undefined : taskContext(lines) }, { threadId, model })
+    const run = await addTask({ ...task, context: task.fromMenu ? undefined : (task.context ?? taskContext(lines)) }, { threadId, model })
     return `${taskReply(task)}\n\n\`\`\`bastywin-leads\n${run.id}\n\`\`\``
   }
 
   /** The Sales or Translation router's reply for this turn, or undefined when the chat model should answer. */
+  /** A message in a chat where a Long search task was started: change the task, answer about it, or undefined. */
+  private async taskChatReply(options: Parameters<CustomChatTransport['sendMessages']>[0]): Promise<string | undefined> {
+    const threadId = this.threadId ?? options.chatId
+    const run = latestTaskIn(threadId)
+    const text = extractLatestUserText(options.messages).trim()
+    if (!run || !text) return undefined
+    const { selectedModel, selectedProvider } = this.resolveTurnModelSelection(options.messages, options.trigger)
+    const model = selectedProvider === 'llamacpp' ? selectedModel?.id : undefined
+    const turn = await taskTurn(run.brief.description, text, (p) => askModel(p, model))
+    // a purchase from the shop list keeps its product in its brief: a change is a new request, answered as always
+    if (turn.kind === 'change' && !run.brief.shops) {
+      const next = await amendTask(run.id, turn.request)
+      return `${changedReply(turn.request, text)}\n\n\`\`\`bastywin-leads\n${next.id}\n\`\`\``
+    }
+    if (turn.kind !== 'ask') return undefined
+    const facts = await taskFacts(run.id)
+    if (!facts) return undefined
+    const lines = options.messages
+      .filter((m) => m.role === 'user' || m.role === 'assistant')
+      .map((m) => ({
+        role: m.role as 'user' | 'assistant',
+        text: m.parts
+          .map((p) => (p.type === 'text' ? (p as { text: string }).text : ''))
+          .join('')
+          .replace(/```[\s\S]*?```/g, '')
+          .trim(),
+      }))
+      .filter((l) => l.text)
+    return (await chatAnswer(askSystem(facts, text), lines.slice(-4), model, undefined, [], { languageLine: false })).trim() || undefined
+  }
+
   private async specialistReply(options: Parameters<CustomChatTransport['sendMessages']>[0]): Promise<string | undefined> {
     const threadId = this.threadId ?? options.chatId
     const { selectedModel, selectedProvider } = this.resolveTurnModelSelection(options.messages, options.trigger)

@@ -174,6 +174,11 @@ export const say = {
     ru
       ? `Принято: «${text}». Ищу до ${durationText(hours, 'ru')}${shorter ? ' (короче поиск не бывает)' : ''} и пришлю лучшее сюда. «статус» — что сейчас идёт, «стоп» — остановить.`
       : `Got it: "${text}". Searching for up to ${durationText(hours, 'en')}${shorter ? ' (the shortest a search can be)' : ''}; I'll send the best results here. "status" shows what is running, "stop" stops it.`,
+  // a search changed by a message about it (owner 2027-01-01: amended "through the audio"): the request in full
+  changed: (text: string, hours: number, ru: boolean) =>
+    ru
+      ? `Изменил поиск: теперь ищу «${text}», до ${durationText(hours, 'ru')}. Прежний поиск остановлен. Лучшее пришлю сюда.`
+      : `Search changed: now looking for "${text}", for up to ${durationText(hours, 'en')}. The earlier search is stopped. I'll send the best results here.`,
   // one search uses the model at a time: starting one pauses the one working (agents/leads/turns.ts); said, so the
   // person knows why the first one is quiet (12-30 phone test: train tickets, then clients)
   oneAtATime: (other: string, ru: boolean) =>
