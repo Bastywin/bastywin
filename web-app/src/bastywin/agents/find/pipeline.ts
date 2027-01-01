@@ -433,6 +433,8 @@ export class FindRunner {
           run.stats.pages += did.pages
         }
         await this.recount(run)
+        // stopped while the sites were read (a task changed in its chat): what they gave is kept, nothing more is done
+        if (signal.aborted) return this.run()
       }
       if (run.deadline && this.deps.now() >= run.deadline) return run.schedule ? this.endDay(run) : this.finish(run, 'time')
       if (!run.schedule && run.brief.maxLeads > 0 && (run.stats.good ?? 0) >= run.brief.maxLeads) return this.finish(run, 'leads')

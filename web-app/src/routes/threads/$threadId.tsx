@@ -3,6 +3,7 @@ import { isCpuOnly } from '@/bastywin/recommend'
 import { MORE_DETAIL } from '@/bastywin/chat'
 import { isTaskRequest, taskContext, taskHint, taskMessage, type TaskRequest } from '@/bastywin/tasks'
 import { amendMessage } from '@/bastywin/taskAmend'
+import { latestTaskIn } from '@/bastywin/agents/leads/runtime'
 import { isSalesThread } from '@/bastywin/sales/runtime'
 import { isTranslateThread } from '@/bastywin/translate/runtime'
 import { useHardware } from '@/hooks/useHardware'
@@ -2732,12 +2733,14 @@ function ThreadDetail() {
                 const isLastMessage = index === chatMessages.length - 1
                 const isFirstMessage = index === 0
                 // Bastywin: the question under whose answer "Create a task" is offered (a long search for it)
-                // (not under a reply that started or changed a task: its card is there already)
+                // (not under a reply that started or changed a task: its card is there already; not in a task's own
+                // chat: a message there is about that task, and "+" opens a chat for another one)
                 const taskQuestion =
                   isLastMessage &&
                   message.role === 'assistant' &&
                   !isSalesThread(threadId) &&
                   !isTranslateThread(threadId) &&
+                  !latestTaskIn(threadId) &&
                   !message.parts.some((p) => p.type === 'text' && /```bastywin-(leads|amend)/.test(p.text))
                     ? (() => {
                         const q = chatMessages[index - 1]

@@ -95,6 +95,7 @@ import { leadsTaskReply, taskContext, taskOf, taskReply } from '@/bastywin/tasks
 import { addRun, addTask, amendTask, askModel, latestTaskIn, profileRun, taskFacts } from '@/bastywin/agents/leads/runtime'
 import { amendOf, askSystem, changedReply, offerReply, saveOffer, taskTurn } from '@/bastywin/taskAmend'
 import { chatAnswer } from '@/bastywin/remote/converse'
+import { inForeground } from '@/bastywin/foreground'
 import { browseReply } from '@/bastywin/browse/app'
 import { linksIn } from '@/bastywin/siteReader'
 import { bastywinGeneralInstruction, bastywinReasoning, type Reasoning } from '@/bastywin/thinking'
@@ -1489,7 +1490,7 @@ export class CustomChatTransport implements ChatTransport<UIMessage> {
       // "Update the task with this" pressed in a task's chat: the old search stops, the new one starts with its card
       const amend = options.trigger === 'submit-message' ? amendOf(options.messages[options.messages.length - 1]?.metadata) : undefined
       if (amend) {
-        const next = await amendTask(amend.runId, amend.request, amend.keepTime).catch((e) => {
+        const next = await inForeground(() => amendTask(amend.runId, amend.request, amend.keepTime)).catch((e) => {
           console.warn('[bastywin] the task could not be changed', e)
           return undefined
         })
@@ -1511,7 +1512,9 @@ export class CustomChatTransport implements ChatTransport<UIMessage> {
       // request in full (the old one stops, its results stay in its card); a question about it is answered from what it
       // found; anything else is answered as always
       if (options.trigger === 'submit-message' && !task && !amend && !isSalesThread(threadId) && !isTranslateThread(threadId) && latestTaskIn(threadId)) {
-        const reply = await this.taskChatReply(options).catch((e) => {
+        // the person waits for this answer: background searches wait between their steps meanwhile (12-31/01-01
+        // real-app test: reading one message took 2 minutes while the task's search used the model)
+        const reply = await inForeground(() => this.taskChatReply(options)).catch((e) => {
           console.warn('[bastywin] task chat turn failed, answering normally', e)
           return undefined
         })
