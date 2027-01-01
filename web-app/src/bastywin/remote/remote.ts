@@ -44,7 +44,7 @@ import {
   type PageStatus,
   type PollResult,
 } from './bastyonScripts'
-import { FORTA_URL, fortaLeaveScript, fortaPairScript, fortaPollScript, fortaSendScript, fortaTypingScript } from './fortaScripts'
+import { FORTA_URL, fortaLeaveScript, fortaPairScript, fortaPollScript, fortaSendScript, fortaSignupScript, fortaTypingScript, type SignupAction } from './fortaScripts'
 import { PAIR_MS, PAIR_TRIES, addressOfMatrixId, checkPair, newPairCode, pairCodeIn, pairLink, pairReply, sameCode, type PairCode, type PairRefusal } from './pairing'
 import { PHONE_DRAFTS, draftText, durationOf, isRu, jobsAbout, leftText, minutesLeft, readCommand, say, shortText, skippedText, stopChoice, type RemoteCommand } from './commands'
 
@@ -105,6 +105,13 @@ export type RemoteState = {
   pair?: { link: string; until: number }
   /** A phone that sent the code on screen, waiting for Allow or Refuse; `replaces`: the address answered until now. */
   pairAsk?: { address: string; name: string; replaces?: string }
+  /**
+   * "Connect my phone" under way (connectPhone): Forta opening, the computer's account being made, its captcha
+   * (`img`, an SVG picture; `retry`: the last answer was wrong or the coins were refused), or the network registering it.
+   */
+  /** The phone answered from now on, as the last pairing set it (the card follows it). */
+  paired?: string
+  setup?: { step: 'opening' | 'working' | 'captcha' | 'registering' | 'error'; img?: string; retry?: 'wrong' | 'coins'; error?: string }
 }
 
 export const useRemote = create<RemoteState>(() => ({ status: 'off', handled: 0, windowShown: false }))
@@ -122,6 +129,9 @@ let asking: { address: string; name: string; sender: string; room: string; joine
 /** Pairing texts the chat's listener answered already: a QR opened within the minute it looks back does not answer
  * them again (12-31 joint test: the phone's repeat of its code, answered "ok", would have been read as a wrong code). */
 const pairAnswered = new Set<string>()
+/** "Connect my phone" is under way, and whether the account's creation was started in the window already. */
+let connecting = false
+let signupStarted = false
 const ruApp = () => useGeneralSetting.getState().currentLanguage === 'ru'
 /** The person's Matrix id (their chat with the computer is never left), or '' when no phone is connected. */
 const ownerId = () => {
@@ -151,7 +161,7 @@ export function startRemote() {
     await tick()
     // stopped meanwhile (disableRemote cleared the timer), or stopped and started again
     if (!timer || gen !== loopGen) return
-    timer = setTimeout(() => void loop(), pair || Date.now() - lastMessageAt < FAST_FOR_MS ? POLL_FAST_MS : POLL_MS)
+    timer = setTimeout(() => void loop(), pair || connecting || Date.now() - lastMessageAt < FAST_FOR_MS ? POLL_FAST_MS : POLL_MS)
   }
   timer = setTimeout(() => void loop(), 0)
 }
@@ -209,6 +219,7 @@ async function tick() {
       for (const item of r.out) await handle(item)
       await reportEnded()
     }
+    if (connecting && s.service === 'forta') await connectTick(id, r.status, r.me)
     if (pair && s.service === 'forta' && r.status === 'ready') await pairTick(id)
   } catch (e) {
     const msg = String((e as Error)?.message ?? e)
@@ -613,6 +624,86 @@ export function parts(text: string, size = PART): string[] {
   return out
 }
 
+/** Free names to try for the computer's account (Forta: latin letters, digits, dot, underscore; up to 20). */
+export function accountNames(random: () => number = Math.random): string[] {
+  const letters = 'abcdefghijkmnpqrstuvwxyz23456789'
+  const one = () => Array.from({ length: 6 }, () => letters[Math.floor(random() * letters.length)]).join('')
+  return [`bastywin_${one()}`, `bastywin_${one()}`, `bastywin_${one()}`]
+}
+
+/**
+ * "Connect my phone", the whole way in one press (owner 2027-01-01: "bastywin can create its own account, maybe user
+ * enter captcha, then scan qr to connect and that is it. need to radically simplify"): Forta opens in the background;
+ * a computer account signed in there is used, otherwise one is made (fortaSignupScript: the person only types the
+ * captcha here); once the network has registered it, the QR code goes on screen by itself.
+ */
+export async function connectPhone() {
+  if (loadRemote().service !== 'forta') await setRemoteService('forta')
+  connecting = true
+  signupStarted = false
+  useRemote.setState({ setup: { step: 'opening' } })
+  startRemote()
+}
+
+/** The captcha's answer, as the person typed it. */
+export async function answerCaptcha(text: string) {
+  const t = text.trim()
+  if (!t || !connecting) return
+  useRemote.setState({ setup: { step: 'working' } })
+  await signup({ do: 'answer', text: t.slice(0, 40) })
+}
+
+/** Another captcha picture. */
+export async function newCaptcha() {
+  if (!connecting) return
+  useRemote.setState({ setup: { step: 'working' } })
+  await signup({ do: 'captcha' })
+}
+
+/** The person closed it; an account half made stays in Forta's window and is finished next time. */
+export function cancelConnect() {
+  connecting = false
+  useRemote.setState({ setup: undefined })
+}
+
+type SignupState = { state: string; img: string; error: string; me: string; pending: boolean; nameTaken: boolean }
+
+async function signup(action: SignupAction): Promise<SignupState | undefined> {
+  const id = windowId
+  if (!id) return undefined
+  const r = parsePageResult<SignupState>(await tauriEngine().eval(id, fortaSignupScript(action), 15_000))
+  return r
+}
+
+/** One look while connecting: the QR code once the account is ready; otherwise the account's creation, step by step. */
+async function connectTick(id: string, status: string, me?: string) {
+  if (status === 'ready' && me) {
+    connecting = false
+    useRemote.setState({ setup: undefined })
+    startPairing()
+    return
+  }
+  if (status === 'loading' || status === 'opening' || !windowId || windowId !== id) return
+  let r: SignupState | undefined
+  if (!signupStarted && status !== 'chat_starting') {
+    signupStarted = true
+    r = await signup({ do: 'start', names: accountNames(), language: ruApp() ? 'ru' : 'en' })
+  } else r = await signup({ do: 'read' })
+  if (!r) return
+  const setup: RemoteState['setup'] =
+    r.state === 'captcha' || r.state === 'captcha_wrong' || r.state === 'funding_failed'
+      ? { step: 'captcha', img: r.img, retry: r.state === 'captcha_wrong' ? 'wrong' : r.state === 'funding_failed' ? 'coins' : undefined }
+      : r.state === 'registering' || r.state === 'signed_in' || status === 'chat_starting'
+        ? { step: 'registering', error: r.nameTaken ? 'name taken' : r.error || undefined }
+        : r.state === 'error'
+          ? { step: 'error', error: r.error }
+          : { step: 'working' }
+  // a look while the person types keeps the picture they are reading
+  const now = useRemote.getState().setup
+  if (now?.step === 'captcha' && setup.step === 'captcha' && now.img === setup.img && now.retry === setup.retry) return
+  useRemote.setState({ setup })
+}
+
 /**
  * Shows a QR code for "connect my phone" (Forta Chat, the computer's account signed in and its chat running); false
  * when it cannot be shown yet.
@@ -675,7 +766,13 @@ async function pairTick(id: string) {
       pair.used = true
       asking = { address, name: item.name, sender: item.sender, room: item.room, joined: item.joined, ts: item.ts, code: code }
       const owner = loadRemote().owner
-      useRemote.setState({ pairAsk: { address, name: item.name, replaces: owner && owner !== address ? owner : undefined } })
+      // the first phone: the code was on this screen only, just opened by the person, so scanning it is the yes
+      // (owner 2027-01-01: "scan qr to connect and that is it"); taking over from a connected phone still asks
+      if (!owner) {
+        await allowPairing()
+        return
+      }
+      useRemote.setState({ pairAsk: { address, name: item.name, replaces: owner !== address ? owner : undefined } })
       continue
     }
     if (verdict === 'none') continue
@@ -694,6 +791,7 @@ export async function allowPairing(): Promise<string | undefined> {
   if (!a) return undefined
   save({ owner: a.address, enabled: true, since: a.ts + 1, service: 'forta', pairedCode: a.code })
   stopPairing()
+  useRemote.setState({ paired: a.address })
   startRemote()
   await sendTo(a.sender, pairReply.ok(ruApp()))
   return a.address

@@ -247,3 +247,84 @@ export function fortaLeaveScript(roomId: string): string {
   return JSON.stringify({ ok: true })
 })()`
 }
+
+/** Forta's own terms and privacy pages, shown where the app makes the computer's account. */
+export const FORTA_TERMS = 'https://forta.chat/terms.html'
+export const FORTA_PRIVACY = 'https://forta.chat/privacy.html'
+
+/** What the computer's account creation is doing (fortaSignupScript). */
+export type SignupAction = { do: 'read' } | { do: 'start'; names: string[]; language: string } | { do: 'captcha' } | { do: 'answer'; text: string }
+
+/**
+ * Makes the computer's own Forta account, the way Forta's sign-up page does (owner 2027-01-01: "bastywin can create
+ * its own account, maybe user enter captcha, then scan qr to connect and that is it"): a free name, Forta's key
+ * generation, its registration server, its captcha (the picture goes to the app, the person types the answer there),
+ * the free coins for registering, then Forta's own register(). Only Forta's store functions are called; the account's
+ * words and key (`regMnemonic`, `privateKey`) stay in Forta's page and are never read here. The state waits in
+ * `window.__bwSignup` for the next look: 'working', 'captcha' (with the picture), 'registering', 'signed_in', or an
+ * error ('captcha_wrong' and 'funding_failed' come with a new picture).
+ */
+export function fortaSignupScript(action: SignupAction): string {
+  return `(() => {
+  const w = window
+  const OWNER = ''
+  const ACT = ${JSON.stringify(action)}
+  const st = w.__bwSignup || (w.__bwSignup = { state: 'idle', busy: false })
+  ${STORES}
+  ${PAGE_LIMITS}
+  if (!auth) return JSON.stringify({ state: 'loading' })
+  const msg = (e) => String((e && e.message) || e).slice(0, 300)
+  const picture = async () => {
+    const r = await within(auth.fetchCaptcha(), 'captcha')
+    const img = String((r && r.img) || '')
+    if (!img) throw new Error('no captcha picture')
+    st.img = img.slice(0, 200000)
+  }
+  const run = (f) => {
+    if (st.busy) return
+    st.busy = true
+    st.error = ''
+    f().catch((e) => { st.state = 'error'; st.error = msg(e) }).finally(() => { st.busy = false })
+  }
+  if (ACT.do === 'start' && !auth.address) {
+    st.state = 'working'
+    run(async () => {
+      let name = ''
+      for (const n of ACT.names) {
+        const taken = await within(auth.checkUsername(n), 'name check').catch(() => 'unknown')
+        if (!taken) { name = n; break }
+      }
+      if (!name) throw new Error('no free name')
+      st.name = name
+      st.language = ACT.language === 'ru' ? 'ru' : 'en'
+      auth.generateRegistrationKeys()
+      await within(auth.findRegistrationProxy(), 'registration server')
+      await picture()
+      st.state = 'captcha'
+    })
+  } else if (ACT.do === 'captcha' && st.name && !auth.address) {
+    st.state = 'working'
+    run(async () => { await picture(); st.state = 'captcha' })
+  } else if (ACT.do === 'answer' && st.name && !auth.address) {
+    st.state = 'working'
+    run(async () => {
+      try { await within(auth.submitCaptcha(ACT.text), 'captcha check') }
+      catch (e) { await picture().catch(() => undefined); st.state = 'captcha_wrong'; return }
+      try { await within(auth.requestRegistrationFunding(), 'registration coins') }
+      catch (e) { await picture().catch(() => undefined); st.state = 'funding_failed'; return }
+      await within(auth.register({ name: st.name, language: st.language || 'en', about: '', image: undefined }), 'register')
+      const router = vue && vue.config.globalProperties.$router
+      if (router) router.push({ name: 'ChatPage' }).catch(() => undefined)
+      st.img = ''
+      st.state = 'registering'
+    })
+  }
+  const pending = !!auth.registrationPending
+  const state = auth.address && !pending && (st.state === 'registering' || st.state === 'idle') ? 'signed_in' : st.state
+  return JSON.stringify({
+    state, busy: st.busy, name: st.name || '', img: state === 'captcha' || state === 'captcha_wrong' || state === 'funding_failed' ? st.img || '' : '',
+    error: st.error || (auth.registrationErrorMessage ? String(auth.registrationErrorMessage).slice(0, 300) : ''),
+    me: auth.address || '', pending, phase: String(auth.registrationPhase || ''), nameTaken: !!auth.registrationUsernameError,
+  })
+})()`
+}

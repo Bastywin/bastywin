@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import { matrixIdOf, PAGE_STEP_MS, parsePageResult, type PollResult } from './bastyonScripts'
-import { fortaLeaveScript, fortaPairScript, fortaPollScript, fortaSendScript, fortaTypingScript } from './fortaScripts'
+import { fortaLeaveScript, fortaPairScript, fortaPollScript, fortaSendScript, fortaSignupScript, fortaTypingScript } from './fortaScripts'
 
 const OWNER_ADDR = 'PHdW4pwWbFdoofVhSEfPSHgradmrvZdbE5'
 const OWNER = matrixIdOf(OWNER_ADDR)
@@ -233,5 +233,86 @@ describe('connect my phone: the pairing round while the QR code is shown (owner 
     expect(leave).toHaveBeenCalledTimes(1)
     expect(leave).toHaveBeenCalledWith('!new')
     expect(parsePageResult<{ ok: boolean }>(run(fortaLeaveScript('!new')))).toEqual({ ok: false })
+  })
+})
+
+/** Forta's auth store before sign-in, as the sign-up script uses it; reading the words or the key fails the test. */
+function signupPage(opts: { taken?: string[]; wrong?: number; fundingFails?: boolean } = {}) {
+  const calls: string[] = []
+  let wrong = opts.wrong ?? 0
+  let pending = false
+  const auth: Record<string, unknown> = {
+    address: '',
+    registrationPhase: 'init',
+    registrationErrorMessage: null,
+    registrationUsernameError: false,
+    checkUsername: vi.fn(async (n: string) => (opts.taken?.includes(n) ? 'PSomeoneElse' : null)),
+    generateRegistrationKeys: vi.fn(() => calls.push('keys')),
+    findRegistrationProxy: vi.fn(async () => calls.push('proxy')),
+    fetchCaptcha: vi.fn(async () => (calls.push('captcha'), { id: 'c1', img: `<svg>${calls.length}</svg>` })),
+    submitCaptcha: vi.fn(async (t: string) => {
+      calls.push(`answer:${t}`)
+      if (wrong-- > 0) throw new Error('Incorrect captcha solution')
+    }),
+    requestRegistrationFunding: vi.fn(async () => {
+      calls.push('coins')
+      if (opts.fundingFails) throw new Error('rate limited')
+    }),
+    register: vi.fn(async (profile: { name: string }) => {
+      calls.push(`register:${profile.name}`)
+      auth.address = 'PNewComputerAccountXXXXXXXXXXXXXXX'
+      pending = true
+    }),
+  }
+  Object.defineProperty(auth, 'registrationPending', { get: () => pending })
+  for (const secret of ['regMnemonic', 'privateKey', 'regPrivateKeyHex'])
+    Object.defineProperty(auth, secret, { get: () => { throw new Error(`read ${secret}`) } })
+  const push = vi.fn(async () => undefined)
+  const stores = new Map<string, unknown>([['auth', auth]])
+  const app = { __vue_app__: { config: { globalProperties: { $pinia: { _s: stores }, $router: { push } } } } }
+  const doc = { querySelector: (q: string) => (q === '#app' ? app : null) }
+  const win: Record<string, unknown> = {}
+  const run = (js: string) => JSON.parse(new Function('window', 'document', 'location', `return ${js}`)(win, doc, { hash: '#/welcome' }))
+  return { run, calls, auth, push, confirm: () => { pending = false } }
+}
+
+describe("the computer's own Forta account (owner 2027-01-01: the app makes it, the person only types the captcha)", () => {
+  it('a free name, Forta\'s keys and captcha; the answer registers; signed in once the network confirms', async () => {
+    const p = signupPage({ taken: ['bastywin_aaaaaa'] })
+    expect(p.run(fortaSignupScript({ do: 'start', names: ['bastywin_aaaaaa', 'bastywin_bbbbbb'], language: 'ru' }))).toMatchObject({ state: 'working' })
+    await settle()
+    const shown = p.run(fortaSignupScript({ do: 'read' }))
+    expect(shown).toMatchObject({ state: 'captcha', name: 'bastywin_bbbbbb', img: '<svg>3</svg>' })
+    expect(p.calls).toEqual(['keys', 'proxy', 'captcha'])
+    p.run(fortaSignupScript({ do: 'answer', text: 'x7k2' }))
+    await settle()
+    expect(p.run(fortaSignupScript({ do: 'read' }))).toMatchObject({ state: 'registering', pending: true, img: '' })
+    expect(p.calls.slice(3)).toEqual(['answer:x7k2', 'coins', 'register:bastywin_bbbbbb'])
+    expect((p.auth.register as ReturnType<typeof vi.fn>).mock.calls[0][0]).toMatchObject({ language: 'ru' })
+    expect(p.push).toHaveBeenCalledWith({ name: 'ChatPage' })
+    p.confirm()
+    expect(p.run(fortaSignupScript({ do: 'read' }))).toMatchObject({ state: 'signed_in', me: 'PNewComputerAccountXXXXXXXXXXXXXXX' })
+  })
+  it('a wrong answer or refused coins: a new picture, no registration', async () => {
+    const p = signupPage({ wrong: 1 })
+    p.run(fortaSignupScript({ do: 'start', names: ['bastywin_cccccc'], language: 'en' }))
+    await settle()
+    p.run(fortaSignupScript({ do: 'answer', text: 'nope' }))
+    await settle()
+    expect(p.run(fortaSignupScript({ do: 'read' }))).toMatchObject({ state: 'captcha_wrong', img: '<svg>5</svg>' })
+    const f = signupPage({ fundingFails: true })
+    f.run(fortaSignupScript({ do: 'start', names: ['bastywin_dddddd'], language: 'en' }))
+    await settle()
+    f.run(fortaSignupScript({ do: 'answer', text: 'ok' }))
+    await settle()
+    expect(f.run(fortaSignupScript({ do: 'read' }))).toMatchObject({ state: 'funding_failed' })
+    expect(f.calls.some((c) => c.startsWith('register'))).toBe(false)
+  })
+  it('an account already signed in is not made again', async () => {
+    const p = signupPage()
+    p.auth.address = 'PAlreadyHereXXXXXXXXXXXXXXXXXXXXXX'
+    expect(p.run(fortaSignupScript({ do: 'start', names: ['bastywin_eeeeee'], language: 'en' }))).toMatchObject({ state: 'signed_in' })
+    await settle()
+    expect(p.calls).toEqual([])
   })
 })

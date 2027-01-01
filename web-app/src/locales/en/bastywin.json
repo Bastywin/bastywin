@@ -634,26 +634,14 @@
     },
     "phoneApp": {
       "title": "1. Forta Chat on your phone",
-      "text": "On your phone open forta.chat in the browser, or install the Forta Chat app (Android). Sign in to your own account, or press Create Account.\nHere keep “Forta Chat (recommended)” selected. Bastyon accounts are the same accounts and work the same way."
+      "text": "On your phone open forta.chat in the browser, or install the Forta Chat app (Android), and sign in to your own account (no account yet? press Create Account there)."
     },
-    "phoneAccount": {
-      "title": "2. An account for this computer",
-      "text": "The computer needs its own account, so you can write to it. Press “Open Forta Chat”, then in its window:\n• Create Account\n• a name in Latin letters, for example home_pc\n• the text from the picture\n• write the 12 words on paper, tick “I have saved my recovery phrase”\nThe network confirms the account in a few minutes; then the window can be hidden. Bastywin never sees this account’s key or words."
-    },
-    "phoneOwner": {
-      "title": "3. Your own address",
-      "text": "On your phone, in Forta Chat open Settings: your address is the line under your name (34 characters, starts with P). Copy it, send it to yourself (by e-mail or any messenger) and paste it here, or type it carefully. If you signed in to Bastywin with Bastyon, it is already filled in.\nThe computer answers messages from this address only."
-    },
-    "phoneOn": {
-      "title": "4. Switch on",
-      "text": "Turn the switch on (it unlocks once the address is right). Phone control works while the computer is on and Bastywin is open; the next time you start Bastywin, it switches on by itself."
-    },
-    "phoneChat": {
-      "title": "5. Write to the computer",
-      "text": "On your phone, in Forta Chat: Contacts → Add contact → search for the computer’s name (home_pc) or its address shown above → tap it: the chat opens. Write “help”. The first answer comes in about half a minute."
+    "phoneConnect": {
+      "title": "2. Connect",
+      "text": "Press “Connect my phone”. If this computer has no chat account yet, Bastywin makes one by itself: you only type the text from a picture. After a minute or two a QR code appears: scan it with Forta on your phone. That is all: the chat with this computer opens and phone control is on."
     },
     "phoneTalk": {
-      "title": "6. Talk to it",
+      "title": "3. Talk to it",
       "text": "Write, or hold the microphone button and speak. Ask questions, ask for a translation, give a task with a time: “find …, search for 2 hours”. Go on as in any chat: “and which one is cheapest?”. “status” shows what is running, “stop” stops it. When a long search ends, its results come to the chat.\nVoice messages are recognized on this computer; nothing goes through our servers.",
       "example": "Translate into Spanish: the delivery comes on Monday."
     },
@@ -728,7 +716,7 @@
       "start": "Connect my phone with a QR code",
       "startHint": "Instead of typing your address: scan a code with Forta on your phone.",
       "needAccount": "First sign in the computer’s account (step 2), then the QR code can be shown.",
-      "scan": "On your phone, in Forta Chat: scan this code and confirm. The chat with this computer opens and phone control is on.",
+      "scan": "On your phone, in Forta Chat: scan this code. That is all: the chat with this computer opens and phone control is on.",
       "noKeys": "Bastywin gets no access to your account or its keys: your phone only sends this one-time code in your chat with this computer.",
       "left": "Valid for {{time}}",
       "renew": "New code",
@@ -740,6 +728,26 @@
       "allow": "Allow",
       "refuse": "Refuse",
       "disconnect": "Disconnect the phone"
+    },
+    "more": "Other ways to connect (Bastyon, your own computer account, typing your address)",
+    "connect": {
+      "start": "Connect my phone",
+      "another": "Connect another phone",
+      "hint": "Bastywin makes its own chat account on this computer (you may type one captcha), then shows a QR code: scan it with Forta Chat on your phone, and that is it.",
+      "opening": "Opening Forta Chat…",
+      "working": "Making this computer's chat account…",
+      "captcha": "Type the text from the picture: it shows the network a person makes this account.",
+      "captchaAlt": "Text to type",
+      "continue": "Continue",
+      "newPicture": "Another picture",
+      "retry_wrong": "That was not the text in the picture: try this one.",
+      "retry_coins": "The network did not accept it this time: type the text from this new picture.",
+      "terms": "Bastywin makes a Forta Chat account for this computer; its key stays on this computer. By continuing you accept Forta Chat's",
+      "termsLink": "terms",
+      "privacyLink": "privacy policy",
+      "registering": "The network is registering this computer's account: usually one to three minutes. The QR code appears here by itself.",
+      "error": "The account could not be made just now.",
+      "again": "Try again"
     }
   }
 }

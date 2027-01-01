@@ -22,7 +22,7 @@ describe('first-run tour (owner 12-27: arrows, click through, the interface lang
     // names (Bastywin, Tor, Forta Chat, Bastyon, forta.chat), the sample account name home_pc, {{count}} and the JSON keys
     const latin = (ruText.match(/[A-Za-z]{3,}/g) ?? []).filter(
       (w) =>
-        !/^(?:Bastywin|Tor|Forta|Chat|forta|chat|Bastyon|home|count|title|text|example|showMe|skip|back|next|done|againTitle|againText|againButton|welcome|model|ask|plus|sales|tasks|web|specialists|comms|phone|phoneApp|phoneAccount|phoneOwner|phoneOn|phoneChat|phoneTalk|models|feedback|again)$/.test(w)
+        !/^(?:Bastywin|Tor|Forta|Chat|forta|chat|Bastyon|home|count|title|text|example|showMe|skip|back|next|done|againTitle|againText|againButton|welcome|model|ask|plus|sales|tasks|web|specialists|comms|phone|phoneApp|phoneConnect|phoneTalk|models|feedback|again)$/.test(w)
     )
     expect(latin).toEqual([])
   })
@@ -33,13 +33,13 @@ describe('first-run tour (owner 12-27: arrows, click through, the interface lang
       for (let i = nextStep(-1, 1, () => true, TOUR_STEPS, mode); i < TOUR_STEPS.length; i = nextStep(i, 1, () => true, TOUR_STEPS, mode)) seen.push(TOUR_STEPS[i].id)
       return seen
     }
-    const guide = ['phoneApp', 'phoneAccount', 'phoneOwner', 'phoneOn', 'phoneChat', 'phoneTalk']
+    const guide = ['phoneApp', 'phoneConnect', 'phoneTalk']
     // the first-run tour: one card about the phone, the guide only after "Show me how"
     expect(walk('main')).toContain('phone')
     for (const id of guide) expect(walk('main')).not.toContain(id)
     // after "Show me how": the guide right after the phone card, then the rest of the tour
     const all = walk('all')
-    expect(all.slice(all.indexOf('phone'), all.indexOf('phone') + 7)).toEqual(['phone', ...guide])
+    expect(all.slice(all.indexOf('phone'), all.indexOf('phone') + 4)).toEqual(['phone', ...guide])
     expect(all.at(-1)).toBe('again')
     // "Step by step" on the card: the guide alone, from its first step
     expect(walk('phone')).toEqual(guide)
@@ -60,13 +60,12 @@ describe('first-run tour (owner 12-27: arrows, click through, the interface lang
       expect(loc.tour.phone.example).toBeTruthy()
       expect(loc.remote.guide).toBeTruthy()
     }
-    expect(en.tour.phoneAccount.text).toMatch(/Create Account/)
-    expect(en.tour.phoneAccount.text).toMatch(/I have saved my recovery phrase/)
-    expect(en.tour.phoneChat.text).toMatch(/Contacts → Add contact/)
-    expect(ru.tour.phoneAccount.text).toMatch(/Создать аккаунт/)
-    expect(ru.tour.phoneAccount.text).toMatch(/Я сохранил фразу восстановления/)
-    expect(ru.tour.phoneChat.text).toMatch(/«Контакты» → «Добавить контакт»/)
-    expect(ru.tour.phoneOwner.text).toMatch(/«Настройки»/)
+    // 2027-01-01 owner: "radically simplify": one button, a captcha at most, a QR code to scan
+    expect(en.tour.phoneConnect.text).toMatch(/Connect my phone/)
+    expect(en.tour.phoneConnect.text).toMatch(/QR code/)
+    expect(ru.tour.phoneConnect.text).toMatch(/«Подключить телефон»/)
+    expect(en.remote.connect.start).toBe('Connect my phone')
+    expect(ru.remote.connect.start).toBe('Подключить телефон')
   })
 
   it('skips an optional step whose control is not on screen, both ways', () => {
