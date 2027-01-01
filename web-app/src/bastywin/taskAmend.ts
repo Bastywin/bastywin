@@ -190,6 +190,20 @@ export function timeText(minutes: number, lang: 'en' | 'ru'): string {
   return lang === 'ru' ? `${h} ч` : `${h} h`
 }
 
+/**
+ * The line after an answer about a task whose search still goes: how long is left and how many it found, written by
+ * code (01-01 phone test: «Пока ничего подходящего не найдено.» alone, heard on a phone, sounds like the end).
+ * '' when the search ended or the answer already says the time.
+ */
+export function goingLine(run: { status: string; deadline?: number; pausedAt?: number; schedule?: unknown; stats: { leads: number } }, answer: string, lang: 'en' | 'ru', now = Date.now()): string {
+  const left = minutesLeftOf(run, now)
+  if (!left || /\d+\s*(?:мин|min)/i.test(answer)) return ''
+  const n = run.stats.leads
+  return lang === 'ru'
+    ? `Поиск ещё идёт: осталось ~${timeText(left, 'ru')}, найдено пока ${n}. Итог пришлю, когда закончу.`
+    : `The search is still going: about ${timeText(left, 'en')} left, ${n} found so far. I'll send the results when it ends.`
+}
+
 /** The answer's instructions for a question about the task: from its status and results only, nothing invented. */
 export function askSystem(facts: string, message: string): string {
   return [

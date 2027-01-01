@@ -92,8 +92,8 @@ import { translateTargetLine } from '@/bastywin/translate/target'
 import { dropAppLabels } from '@/bastywin/appLabels'
 import { useGeneralSetting } from '@/hooks/useGeneralSetting'
 import { leadsTaskReply, taskContext, taskOf, taskReply } from '@/bastywin/tasks'
-import { addRun, addTask, amendTask, askModel, latestTaskIn, profileRun, taskFacts } from '@/bastywin/agents/leads/runtime'
-import { amendOf, askSystem, changedReply, offerReply, saveOffer, taskTurn } from '@/bastywin/taskAmend'
+import { addRun, addTask, amendTask, askModel, latestTaskIn, profileRun, taskFacts, leadStore } from '@/bastywin/agents/leads/runtime'
+import { amendOf, askSystem, changedReply, goingLine, offerReply, saveOffer, taskTurn } from '@/bastywin/taskAmend'
 import { chatAnswer } from '@/bastywin/remote/converse'
 import { inForeground } from '@/bastywin/foreground'
 import { browseReply } from '@/bastywin/browse/app'
@@ -1611,7 +1611,11 @@ export class CustomChatTransport implements ChatTransport<UIMessage> {
           .trim(),
       }))
       .filter((l) => l.text)
-    return (await chatAnswer(askSystem(facts, text), lines.slice(-4), model, undefined, [], { languageLine: false })).trim() || undefined
+    const answer = (await chatAnswer(askSystem(facts, text), lines.slice(-4), model, undefined, [], { languageLine: false })).trim()
+    if (!answer) return undefined
+    const now = await leadStore.getRun(run.id)
+    const going = now ? goingLine(now, answer, /[А-Яа-яЁё]/.test(text) ? 'ru' : 'en') : ''
+    return going ? `${answer}\n\n${going}` : answer
   }
 
   private async specialistReply(options: Parameters<CustomChatTransport['sendMessages']>[0]): Promise<string | undefined> {

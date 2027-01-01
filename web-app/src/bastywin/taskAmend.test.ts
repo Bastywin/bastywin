@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { amendMessage, amendOf, askSystem, changedReply, followUpOf, loadOffer, markOfferUsed, minutesLeftOf, offerReply, plainRepeat, restartAnswer, saveOffer, taskTurn, taskTurnOf, taskTurnPrompt, timeText } from './taskAmend'
+import { amendMessage, amendOf, askSystem, changedReply, followUpOf, goingLine, loadOffer, markOfferUsed, minutesLeftOf, offerReply, plainRepeat, restartAnswer, saveOffer, taskTurn, taskTurnOf, taskTurnPrompt, timeText } from './taskAmend'
 import { splitBastywinCards } from './sales/cardBlocks'
 
 const TUTOR = 'Найди репетитора по математике в Казани'
@@ -147,5 +147,18 @@ describe('start over or keep the time left (owner: "ask the user if the task nee
     expect(changedReply('find a flat', 'x', 90)).toContain('"find a flat", for up to 1.5 h.')
     expect(timeText(15, 'ru')).toBe('15 мин')
     expect(timeText(60, 'en')).toBe('1 h')
+  })
+})
+
+describe('an answer about a task whose search still goes', () => {
+  const now = 1_000_000_000
+  const going = { status: 'running', deadline: now + 3 * 60_000, stats: { leads: 0 } }
+  it('says how long is left and how many it found, written by code', () => {
+    expect(goingLine(going, 'Пока ничего подходящего не найдено.', 'ru', now)).toBe('Поиск ещё идёт: осталось ~3 мин, найдено пока 0. Итог пришлю, когда закончу.')
+    expect(goingLine({ ...going, stats: { leads: 4 } }, 'Nothing fits yet.', 'en', now)).toBe("The search is still going: about 3 min left, 4 found so far. I'll send the results when it ends.")
+  })
+  it('nothing when the search ended or the answer already says the time', () => {
+    expect(goingLine({ ...going, status: 'done' }, 'x', 'ru', now)).toBe('')
+    expect(goingLine(going, 'Поиск идёт, осталось 3 мин.', 'ru', now)).toBe('')
   })
 })

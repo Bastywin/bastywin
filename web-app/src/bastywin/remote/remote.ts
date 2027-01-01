@@ -18,7 +18,7 @@
 import { create } from 'zustand'
 import { tauriEngine } from '../browse/tauriEngine'
 import { amendTask, askModel, leadStore, localModelId, startRun, stopRun, taskFacts } from '../agents/leads/runtime'
-import { askSystem, minutesLeftOf, restartAnswer, taskTurn } from '../taskAmend'
+import { askSystem, goingLine, minutesLeftOf, restartAnswer, taskTurn } from '../taskAmend'
 import { draftStore, stopDrafts } from '../sales/runtime'
 import type { Draft } from '../sales/types'
 import { resample, transcribe, voiceModelInstalled } from '../dictation'
@@ -494,8 +494,11 @@ async function aboutSearch(said: string, threadId: string, lines: ChatLine[], mo
   if (turn.kind !== 'ask') return false
   const facts = await taskFacts(recent.r.runId)
   if (!facts) return false
-  const text = (await chatAnswer(askSystem(facts, said), lines.slice(-4), model, undefined, [], { languageLine: false })).trim()
-  if (!text) return false
+  const answer = (await chatAnswer(askSystem(facts, said), lines.slice(-4), model, undefined, [], { languageLine: false })).trim()
+  if (!answer) return false
+  const run = await leadStore.getRun(recent.r.runId).catch(() => undefined)
+  const going = run ? goingLine(run, answer, ru ? 'ru' : 'en') : ''
+  const text = going ? `${answer}\n\n${going}` : answer
   const reply = newAssistantThreadContent(threadId, withoutAppLabels(text))
   addToChat({ ...reply, metadata: { ...(reply.metadata ?? {}), bastywinRemoteRoute: 'search' } })
   await send(forPhone(text) || say.noAnswer(ru))
