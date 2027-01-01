@@ -72,6 +72,15 @@ export function otherRouteLink(link: string, checks: Checks | undefined, planChe
 
 /** Never a single result: encyclopedias, video and search sites (forum threads are lists here, not skipped). */
 /** A search engine's own results page ("online.yandex.com/search?text=…", it8 12-25: kept as a fare): never a result. */
+/**
+ * Private people asked for and the page does not say it is one: never a good result, whatever the kind of result
+ * (real-app run 8, 01-01: four avtoportal.by rental pages «уточнить: от частных лиц» counted as 4 good results on the
+ * card while the answer said none confirmed every condition).
+ */
+export function sellerOpen(unknown: string[], checks: Checks | undefined): boolean {
+  return Boolean(checks?.seller && unknown.includes(checks.seller.cond))
+}
+
 export function searchPage(url: string): boolean {
   try {
     const u = new URL(url)
@@ -1026,6 +1035,7 @@ export class FindRunner {
    */
   private unsure(run: Run, unknown: string[], checks: Checks | undefined, ...texts: string[]): boolean {
     const p = run.profile!
+    if (sellerOpen(unknown, checks)) return true
     if (p.resultKind !== 'offer') return false
     if (unknown.some((m) => codeChecked(m, checks, isDateCond))) return true
     // its own words or its page, each read apart (a location "Казань" put before the page's "Москва — Казань" is no

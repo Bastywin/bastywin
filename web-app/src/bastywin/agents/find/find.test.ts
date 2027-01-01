@@ -511,6 +511,16 @@ describe('private people\'s ads asked for (owner 01-01: a minivan rental in Mins
   })
 })
 
+describe('private people asked for, left open by a page (real-app run 8: 4 «good» results the answer did not confirm)', () => {
+  it('is never a good result, whatever the kind', async () => {
+    const { sellerOpen } = await import('./pipeline')
+    const checks = requestChecks('аренда минивэна в Минске от частных лиц', ['на выходные', 'от частных лиц'], 'аренда минивэна')
+    expect(sellerOpen(['от частных лиц'], checks)).toBe(true)
+    expect(sellerOpen(['на выходные'], checks)).toBe(false)
+    expect(sellerOpen(['от частных лиц'], requestChecks('аренда минивэна в Минске', ['на выходные'], 'аренда минивэна'))).toBe(false)
+  })
+})
+
 describe('plans a small model gives with kinds that name nothing (12-23 full run)', () => {
   it('searches the thing, not "компании Москва", for cosmetics suppliers', () => {
     const brief = { description: 'Найди поставщиков профессиональной косметики для салонов красоты оптом по России', hours: 1, maxLeads: 0 }
