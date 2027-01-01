@@ -859,3 +859,23 @@ describe('times that contradict the time on the way are not shown (12-31 phone r
     expect(text).toContain('11 ч 10 мин')
   })
 })
+
+describe("a route's summary is no ticket (12-31 phone run 33: rome2rio «Поезда — 28 € · курсируют 5 раз(а) в день»)", () => {
+  it('is in no list; a named train stays, also one named in its text', () => {
+    const trip = { must: ['поездом', '1 января'], checks: requestChecks('Найди билеты на поезд из Москвы в Казань на 1 января подешевле', ['поездом', '1 января']) } as Profile
+    const text = offerDigest(
+      trip,
+      [
+        lead('Поезда', '28 €', 45, 'https://www.rome2rio.com/ru/x', { what: 'курсируют 5 раз(а) в день между Москва и Казань', unknown: ['1 января'] }),
+        lead('Ж/д билеты онлайн', 'от 2 566 ₽', 45, 'https://example.ru/', { unknown: ['1 января'] }),
+        lead('Поезд', 'от 1 898 ₽', 45, 'https://www.tbank.ru/travel/trains/', { what: '128М Москва — Казань 19:40 Сидячий', unknown: ['1 января'] }),
+        lead('tutu.ru: 128М Казанский вокзал Казань Пасс 19:16–07:50', '1 959 ₽', 66, 'https://www.tutu.ru/poezda/Moskva/Kazan/?date=01.01.2027'),
+      ],
+      { ru: true, good: 60, queries: 1, pages: 3 }
+    )
+    expect(text).not.toContain('28 €')
+    expect(text).not.toContain('2 566')
+    expect(text).toContain('1 898 ₽')
+    expect(text).toContain('1 959 ₽')
+  })
+})

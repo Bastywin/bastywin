@@ -230,6 +230,9 @@ const offerWords = (s: string) =>
 
 const DATE_WORDS =
   /(?<![\p{L}])(?:январ\p{L}*|феврал\p{L}*|март\p{L}*|апрел\p{L}*|ма[йяе]|июн\p{L}*|июл\p{L}*|август\p{L}*|сентябр\p{L}*|октябр\p{L}*|ноябр\p{L}*|декабр\p{L}*|янв|фев|мар|апр|авг|сен|окт|ноя|дек|пн|вт|ср|чт|пт|сб|вс|понедельник\p{L}*|вторник\p{L}*|сред\p{L}*|четверг\p{L}*|пятниц\p{L}*|суббот\p{L}*|воскресень\p{L}*|отправлени\p{L}*|прибыти\p{L}*|вылет\p{L}*|рейсы|даты|дни|и|в|с|по|ежедневно|january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec|mon|tue|wed|thu|fri|sat|sun|monday|tuesday|wednesday|thursday|friday|saturday|sunday|departures?|arrivals?|dates?|days?|daily|and|on|from|to)(?![\p{L}])/giu
+// words that name a kind of ticket, not one (rome2rio's «Поезда — 28 € · курсируют 5 раз(а) в день», «Ж/д билеты онлайн»)
+const KIND_WORDS =
+  /(?<![\p{L}])(?:поезд\p{L}*|электричк\p{L}*|автобус\p{L}*|рейс\p{L}*|билет\p{L}*|авиабилет\p{L}*|ж\/д|жд|онлайн|дешёв\p{L}*|дешев\p{L}*|trains?|flights?|buses|bus|tickets?|online|cheap)(?![\p{L}])/giu
 const SOLD_OUT = /мест\s+нет|нет\s+мест|билетов\s+нет|нет\s+билетов|распродан\p{L}*|sold\s*out|no\s+(?:seats|tickets)/iu
 const SEATS_LEFT = /\d+\s*(?:мест\p{L}*|seats?|tickets?)|(?:есть|available)\s+(?:мест\p{L}*|seats)/iu
 
@@ -348,9 +351,10 @@ export function offerDigest(
   const gone = (l: Lead) => Boolean(p.checks?.trip) && /\b(?:landed|departed|arrived|cancell?ed)\b|вылетел|прибыл|приземлил|отмен[её]н/iu.test(`${l.name} ${l.what ?? ''}`)
   // a fare of a class with no seats left (12-31 phone run 31: «130Х — 1 763 ₽ · Сидячий Мест нет», read off tutu.ru's
   // station page, listed as fitting): that price cannot be bought; a count of seats («осталось 6 мест») is no such fare
-  // a trip's "offer" whose name is only dates and schedule words names no train, flight or route (12-31 phone run 31:
+  // a trip's "offer" whose name is only dates, schedule words and kinds of ticket names no train, flight or route
+  // (12-31 phone run 33: rome2rio's «Поезда — 28 € · курсируют 5 раз(а) в день» among the close ones) (12-31 phone run 31:
   // «Отправление 31 декабря, 1 января, 2 января — от 1 574 ₽», a line of tutu.ru's route page, among the fits)
-  const nameless = (l: Lead) => Boolean(p.checks?.trip) && !transportCode(l.name) && l.name.search(DATE_WORDS) >= 0 && !l.name.replace(DATE_WORDS, ' ').replace(/[\d\s.,:;·()–—\-/]+/g, '')
+  const nameless = (l: Lead) => Boolean(p.checks?.trip) && !transportCode(l.name) && !transportCode(l.what ?? '') && !/(?<!\d[\s\u00a0]?)\d{3}(?![\s\u00a0]?\d)/u.test(l.name) && (l.name.search(DATE_WORDS) >= 0 || l.name.search(KIND_WORDS) >= 0) && !l.name.replace(DATE_WORDS, ' ').replace(KIND_WORDS, ' ').replace(/[\d\s.,:;·()–—\-/]+/g, '')
   const soldOut = (l: Lead) => (l.facts ?? []).some((f) => !/цен|стоим|тариф|price|fare|cost/i.test(f.label) && SOLD_OUT.test(f.value) && !SEATS_LEFT.test(f.value))
   // a trip's ways on the asked days with no fare on the page (a schedule's itineraries): how the trip can be made,
   // shortest first, apart from the offers (it6 12-24)
@@ -385,7 +389,7 @@ export function offerDigest(
   const nearby = results.filter((l) => ground(l) && priceOf(l.facts) && !l.differs?.length && l.fit < o.good).sort((a, b) => cost(a) - cost(b))
   const unsure = results
     .filter((l) => (l.fit < o.good || odd.has(l)) && !l.differs?.length && !ways.includes(l) && !nearby.includes(l) && !gone(l))
-    .filter((l) => !siteOnly(l) && (!p.checks?.price || priceOf(l.facts)))
+    .filter((l) => !siteOnly(l) && !nameless(l) && !soldOut(l) && (!p.checks?.price || priceOf(l.facts)))
     // a trip's closest fare goes where the trip goes
     .filter((l) => !p.checks?.trip || namesTripEnd(p.checks.trip, `${l.name} ${l.what ?? ''} ${(l.facts ?? []).map((f) => f.value).join(' ')} ${l.url} ${routeInUrl(l.url)}`))
     .sort((a, b) => apart(a) - apart(b) || b.fit - a.fit || cost(a) - cost(b))
