@@ -393,7 +393,8 @@ export function taskBrowse(o: TaskBrowseOptions): { browse: TaskBrowse; book: Pa
       const r = await (o.boards ?? searchBoards)(deps, q)
       const kept = await keepResults(store, run.id, boardResults(r, lang), query, 'boards', (o.now ?? Date.now)())
       const blocked = r.reads.filter((x) => x.status === 'blocked').map((x) => `${x.shop.host}: ${x.why ?? x.status}`)
-      log(`boards of ${country}: ${kept} ads kept («${query}»)${blocked.length ? `; not read: ${blocked.join('; ')}` : ''}`)
+      const also = names.length ? `, also ${names.map((n) => `«${n}»`).join(', ')}` : ''
+      log(`boards of ${country}: ${kept} ads kept («${query}»${also})${blocked.length ? `; not read: ${blocked.join('; ')}` : ''}`)
       return { queries: r.reads.length, pages: r.reads.filter((x) => x.status === 'ok').length }
     } catch (e) {
       log(`boards not read: ${String((e as Error)?.message ?? e).slice(0, 120)}`)

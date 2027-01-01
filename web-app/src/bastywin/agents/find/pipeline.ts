@@ -322,6 +322,8 @@ export class FindRunner {
   private searchCount = 0
   /** Searches in this session that brought anything back: none at all means the web is out of reach, not that nothing is left. */
   private answered = 0
+  /** The searches typed into sites the task reads itself (ad boards, shops, fare sites) in this run: no web search. */
+  private siteQueries = 0
   constructor(
     private deps: Deps,
     readonly runId: string
@@ -403,6 +405,7 @@ export class FindRunner {
     const run = await this.run()
     if (!run.schedule || !run.profile) return this.start()
     this.answered = 0
+    this.siteQueries = 0
     await this.deps.store.clearSeen(this.runId)
     for (const q of await this.deps.store.queries(this.runId)) {
       if (q.status !== 'pending') await this.deps.store.putQuery({ ...q, status: 'pending' })
@@ -431,6 +434,7 @@ export class FindRunner {
         })
         if (did) {
           run.stats.queries += did.queries
+          this.siteQueries += did.queries
           run.stats.pages += did.pages
         }
         await this.recount(run)
@@ -446,7 +450,7 @@ export class FindRunner {
         const added = await this.planRound(run)
         emptyRounds = added > 0 ? 0 : emptyRounds + 1
         if (emptyRounds >= FIND_LIMITS.emptyRounds) {
-          if (this.answered === 0 && run.stats.queries > 0) {
+          if (this.noSearchAnswered(run)) {
             // owner 12-23: a ticket task said "completed" at once; when no search answers, nothing was searched yet:
             // try the searches again until the time is up, and say so instead of "nothing left to search"
             await this.log('error', 'no search answered (no connection?): trying again in a minute')
@@ -469,10 +473,17 @@ export class FindRunner {
     }
   }
 
+  /** Web searches were made and none answered (the sites the task reads itself do not count). */
+  private noSearchAnswered(run: Run): boolean {
+    return this.answered === 0 && run.stats.queries - this.siteQueries > 0
+  }
+
   private async finish(run: Run, why: 'time' | 'leads' | 'exhausted'): Promise<Run> {
     run.status = 'done'
     // a buying task with every shop unreadable says so as well
-    run.note = (this.answered === 0 && run.stats.queries > 0) || (run.brief.shops && run.note === 'no_search') ? 'no_search' : why
+    // (real-app run 01-01) a task that had its results before any web search answered (27 Kufar ads for a limit of 25)
+    // is no "search did not answer: check your connection"
+    run.note = (why !== 'leads' && this.noSearchAnswered(run)) || (run.brief.shops && run.note === 'no_search') ? 'no_search' : why
     await this.save(run)
     await this.log('info', `finished: ${run.note}`)
     await this.checkAlert().catch(() => undefined)
@@ -517,7 +528,7 @@ export class FindRunner {
     const sch = fresh.schedule!
     sch.done = s.done + 1
     fresh.deadline = undefined
-    const offline = run.brief.shops ? fresh.note === 'no_search' : this.answered === 0 && run.stats.queries > 0
+    const offline = run.brief.shops ? fresh.note === 'no_search' : this.noSearchAnswered(run)
     if (sch.done >= sch.days) {
       fresh.status = 'done'
       fresh.note = offline ? 'no_search' : 'schedule'

@@ -75,6 +75,9 @@ const stem = (w: string) => (/[а-я]/.test(w) && w.length > 5 ? w.slice(0, Math
 const NOT_THING =
   /^(?:аренд\p{L}*|арендова\p{L}*|прокат\p{L}*|напрокат|посуточн\p{L}*|почасов\p{L}*|сниму|снять|сдам|сдаю|сдается|сдаётся|rent\p{L}*|hire|lease|leasing|wynaj\p{L}*|от|из|рук|руки|частн\p{L}*|лиц|без|посредник\p{L}*|для|на|в|с|со|и|или|the|a|an|for|of|from|to|with|and|or|private|owner|owners|by)$/iu
 
+/** Words for any vehicle, thing or service: never another name of a particular one. */
+const GENERIC = /^(?:авто|автомобил\p{L}*|машин\p{L}*|транспорт\p{L}*|тачк\p{L}*|средств\p{L}*|услуг\p{L}*|вещ\p{L}*|товар\p{L}*|car|cars|auto|vehicles?|transport|service|thing|item)$/iu
+
 // the same thing under other names in ads: a minivan is a «микроавтобус» or a «бус» there too
 const SAME: Array<[RegExp, string[]]> = [
   [/^минив|^minivan/, ['минивэн', 'минивен', 'микроавтобус', 'бус', 'minivan', 'minibus', '7 мест', '8 мест', '7+1', '8+1']],
@@ -89,7 +92,9 @@ export function thingStems(q: Pick<BoardQuery, 'product' | 'names'>): string[] {
   const words = low(`${q.product}`)
     .split(/[^\p{L}\p{N}+]+/u)
     .filter((w) => w && !NOT_THING.test(w) && !/^\d+$/.test(w))
-  const names = q.names.map(low).map((n) => n.trim()).filter((n) => n && !NOT_THING.test(n))
+  // a broader word is no other name of the thing («авто», «машина» for a minivan: «Аренда авто в Минске» passed, run 3)
+  const broad = (n: string) => GENERIC.test(n) && !words.some((w) => GENERIC.test(w))
+  const names = q.names.map(low).map((n) => n.trim()).filter((n) => n && !NOT_THING.test(n) && !broad(n))
   const out = new Set<string>()
   for (const w of [...words, ...names]) {
     // a name of two words is matched whole ("7 мест"); one word by its stem
@@ -115,7 +120,8 @@ const SALE = /^(?:продам|продаю|продается|продаётс�
 const FOR_RENT =
   /аренд|прокат|напрокат|сда[юёе]|сдам|посуточн|почасов|на\s+час|на\s+сутк|с\s+водител|без\s+водител|трансфер|перевоз|(?<!\p{L})(?:rent|rental|hire|to\s+let|wynaj)/iu
 /** A cargo vehicle: not what a person asking for a minivan or a car wants, unless they named goods or a move. */
-const CARGO = /грузов|фургон|рефрижератор|самосвал|(?<![\p{L}])\d+\s?куб|(?<!\p{L})куб\.|(?<!\p{L})(?:cargo|freight|lorry|truck)(?!\p{L})/iu
+// an extra-long van and a body length («экстралонг», «4.7м») are a cargo van's
+const CARGO = /грузов|фургон|рефрижератор|самосвал|экстралонг|(?<![\p{L}])\d+\s?куб|(?<!\p{L})куб\.|(?<![\p{L}\d])\d[.,]\d\s?м(?![\p{L}\d])|(?<!\p{L})(?:cargo|freight|lorry|truck|extra\s?long)(?!\p{L})/iu
 const CARGO_ASKED = /груз|переезд|вещ|мебел|фургон|cargo|moving|furniture|removal|truck|lorry/iu
 /** Headings of parts, accessories, toys and collections: what is around the thing, not the thing. */
 const AROUND = /запчаст|аксессуар|игрушк|коллекцион|сувенир|(?<!\p{L})(?:parts|accessor\p{L}*|toys?)(?!\p{L})/iu
@@ -210,10 +216,12 @@ export function boardResults(r: BoardResult, lang: 'en' | 'ru') {
   const priv = r.query.ask.privateOnly
   return r.ads.slice(0, 40).map((x, i) => {
     const who = x.business === true ? (ru ? 'компания или ИП' : 'a company or sole trader') : x.business === false ? (ru ? 'частное лицо' : 'a private person') : ''
-    // a company's ad where private people were asked for: still shown (on Kufar most rentals are sole traders'), ranked
-    // after theirs and said so
-    // only the heading names the thing: ranked after those whose title does
-    const fit = Math.max(60, (priv && x.business === true ? 72 : 85) - i - (titleNames(x, r.query) ? 0 : 8))
+    // a company's ad where private people were asked for: still shown (on Kufar every rental is a company's or a sole
+    // trader's), but below a good result: it does not meet «от частных лиц», and 27 of them filling a limit of 25 ended
+    // the search in 2 minutes before any web search for private ads (real-app run 01-01); only the heading naming the
+    // thing: ranked after those whose title does
+    const company = priv && x.business === true
+    const fit = company ? Math.max(40, 58 - Math.floor(i / 3)) : Math.max(60, 85 - i - (titleNames(x, r.query) ? 0 : 8))
     return {
       key: `board:${x.url}`,
       name: x.title,

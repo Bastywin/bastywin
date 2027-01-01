@@ -356,7 +356,7 @@ describe('a page a task found, read in a site window', () => {
       ['Минивэн напрокат, 7 мест', '90 р.', 'kufar.by · Аренда и прокат · частное лицо', 'https://www.kufar.by/item/5'],
       ['Аренда минивэна 8 мест', '40 р.', 'kufar.by · Пассажирские перевозки · компания или ИП', 'https://www.kufar.by/item/1002623849'],
     ])
-    expect(lines.at(-1)).toBe('boards of BY: 2 ads kept («аренда минивэна»)')
+    expect(lines.at(-1)).toBe('boards of BY: 2 ads kept («аренда минивэна», also «микроавтобус»)')
   })
 
   it('private people\'s ads for a person (a tutor) read the boards too; a plain purchase still goes to the shops', async () => {

@@ -73,9 +73,12 @@ describe('Kufar ads for a minivan rental', () => {
     expect(caravelle.what).toBe('kufar.by · Аренда и прокат · компания или ИП')
     expect(caravelle.facts).toEqual([{ label: 'цена', value: '250 р.' }])
     expect(caravelle.key).toBe(`board:${caravelle.url}`)
-    // private people asked for, the board lists only companies' rentals: still shown, ranked lower
-    expect(caravelle.fit).toBeGreaterThanOrEqual(60)
-    expect(caravelle.fit).toBeLessThanOrEqual(72)
+    // private people asked for, the board lists only companies' rentals: still shown, but no good result (it does not
+    // meet «от частных лиц»: 27 of them ended a search with a limit of 25 in 2 minutes, real-app run 3)
+    expect(caravelle.fit).toBeLessThan(60)
+    expect(caravelle.fit).toBeGreaterThanOrEqual(40)
+    const plain = boardResults({ query: { ...rent, ask: { rent: true, privateOnly: false } }, reads: [read()], ads, rejected, checkedAt: 0 }, 'ru')
+    expect(plain.find((k) => k.key === caravelle.key)!.fit).toBeGreaterThanOrEqual(60)
   })
 
   it('private people first when they were asked for', () => {
@@ -111,7 +114,7 @@ describe('Kufar\'s heading of kinds (real-app run 01-01)', () => {
     expect(notTheAd(anyCar, rent)).toBeUndefined()
     const { ads } = sortAds([{ ...read(), listings: [{ ...anyCar, price: 50, currency: 'BYN' }, { ...minibus, url: 'https://www.kufar.by/item/2', price: 60, currency: 'BYN' }] }], rent)
     expect(ads.map((a) => a.title[0])).toEqual(['П', 'А'])
-    const kept = boardResults({ query: rent, reads: [], ads, rejected: [], checkedAt: 0 }, 'ru')
+    const kept = boardResults({ query: { ...rent, ask: { rent: true, privateOnly: false } }, reads: [], ads, rejected: [], checkedAt: 0 }, 'ru')
     expect(kept[0].fit).toBeGreaterThan(kept[1].fit)
     expect(kept.map((k) => k.seller)).toEqual(['business', 'business'])
   })
@@ -124,6 +127,17 @@ describe('board helpers', () => {
     expect(s).toContain('микроавтоб')
     expect(s).toContain('бус')
     expect(s.some((x) => x.startsWith('аренд'))).toBe(false)
+  })
+
+  it('a broader word from the model is no other name of the thing; an extra-long van is cargo (real-app run 3)', () => {
+    const q = { ...rent, names: ['микроавтобус', 'авто', 'автомобиль'] }
+    expect(thingStems(q).some((x) => x.startsWith('авто'))).toBe(false)
+    const ad = (title: string) => ({ site: 'kufar.by', title, filed: 'Аренда и прокат', location: 'Минск, Центральный', url: 'https://www.kufar.by/item/9' })
+    expect(notTheAd(ad('Аренда авто в Минске. Прокат авто в Минске.'), q)).toMatch(/not the thing/)
+    expect(notTheAd(ad('Взять бус в аренду экстралонг. Категории В. Бесплатные дороги. 4.7м. 2015г.в.'), q)).toMatch(/cargo/)
+    expect(notTheAd(ad('Аренда микроавтобуса 7+1 мест Минск VW Caravelle'), q)).toBeUndefined()
+    // a car asked for: «авто» is its own word
+    expect(notTheAd(ad('Аренда авто в Минске. Прокат авто в Минске.'), { ...rent, product: 'аренда авто', names: ['автомобиль'] })).toBeUndefined()
   })
 
   it('the boards of each country', () => {

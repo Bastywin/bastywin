@@ -101,6 +101,27 @@ describe('site browsing in every task', () => {
     expect(events.some((t) => t.startsWith('Открыл — tuning.example'))).toBe(true)
   })
 
+  it('a task whose results came from the sites it read itself, before any web search, ends on its limit, not "no connection" (real-app run 01-01)', async () => {
+    const browse: TaskBrowse = {
+      open: async () => ({ title: 'page', content: '' }),
+      begin: async (run, store) => {
+        for (const id of [1, 2, 3])
+          await store.putLead({ key: `board:https://www.kufar.by/item/${id}`, runId: run.id, kind: 'business', name: `Аренда минивэна ${id}`, what: 'kufar.by', location: 'Минск', fit: 80, why: '', url: `https://www.kufar.by/item/${id}`, contacts: [], people: [], sources: [], query: 'аренда минивэна', engine: 'boards', foundAt: 0, facts: [{ label: 'цена', value: '90 р.' }] })
+        return { queries: 2, pages: 1 }
+      },
+      end: async () => undefined,
+    }
+    const store = new MemoryStore()
+    const d = deps(browse, store, [])
+    const run = newRun({ description: 'аренда минивэна в Минске', hours: 0.5, maxLeads: 2, mode: 'find' }, d.now())
+    await store.putRun(run)
+    const f = new FindRunner(d, run.id)
+    await f.plan()
+    const done = await f.loop(new AbortController().signal)
+    expect(done.status).toBe('done')
+    expect(done.note).toBe('leads')
+  })
+
   it('both pipelines read pages through the hook, begin a session with it and end with it', async () => {
     const calls: string[] = []
     const browse: TaskBrowse = {
