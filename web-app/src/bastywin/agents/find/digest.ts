@@ -681,7 +681,9 @@ export function offerDigest(
   out.push(...companySection(co, results, ru, line))
   // the sites that showed a block page are not covered: the answer says so (it5 12-24: Avito refused the visit and the
   // answer read as if the whole market had been searched)
-  const blocked = [...new Set(o.blocked ?? [])].slice(0, 6)
+  // a board its step read with nothing fitting is not also "not read" because a later page of it was refused (run 13
+  // 01-02: avito.ru was both)
+  const blocked = [...new Set(o.blocked ?? [])].filter((h) => !(o.empty ?? []).includes(h)).slice(0, 6)
   if (blocked.length) out.push(ru ? `Не прочитаны (сайт не пустил): ${blocked.join(', ')}.` : `Not read (the site refused the visit): ${blocked.join(', ')}.`)
   out.push(...emptyLine(o.empty, ru))
   out.push(ru ? `Запросов: ${o.queries}, прочитано страниц: ${o.pages}.` : `Searches: ${o.queries}, pages read: ${o.pages}.`)
@@ -874,7 +876,9 @@ export function firmsDigest(p: Profile, results: Lead[], o: { ru: boolean; good:
     out.push(...rest.slice(0, Math.max(3, 5 - fits.length - sure.length)).map(line))
   }
   out.push(...companySection(co, results.filter((l) => !co.companies.includes(l)), ru, line))
-  const blocked = [...new Set(o.blocked ?? [])].slice(0, 6)
+  // a board its step read with nothing fitting is not also "not read" because a later page of it was refused (run 13
+  // 01-02: avito.ru was both)
+  const blocked = [...new Set(o.blocked ?? [])].filter((h) => !(o.empty ?? []).includes(h)).slice(0, 6)
   if (blocked.length) out.push(ru ? `Не прочитаны (сайт не пустил): ${blocked.join(', ')}.` : `Not read (the site refused the visit): ${blocked.join(', ')}.`)
   out.push(...emptyLine(o.empty, ru))
   out.push(ru ? `Запросов: ${o.queries}, прочитано страниц: ${o.pages}.` : `Searches: ${o.queries}, pages read: ${o.pages}.`)

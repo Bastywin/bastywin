@@ -30,7 +30,7 @@ type RawListing = {
  * cards, and each card gives its title, price, delivery, link, condition, place and date. Runs inside the page
  * (self-contained). Also returns the start of the page text, to tell an error page from "no results".
  */
-export function listingsExtract(doc: Document, pageUrl?: string): { items: RawListing[]; pageText: string; title: string } {
+export function listingsExtract(doc: Document, pageUrl?: string): { items: RawListing[]; pageText: string; title: string; noneSaid?: boolean } {
   const clean = (s: unknown) =>
     String(s == null ? '' : s)
       .replace(/[\s   ]+/g, ' ')
@@ -153,7 +153,10 @@ export function listingsExtract(doc: Document, pageUrl?: string): { items: RawLi
       seller: '',
     })
   }
-  return { items, pageText: clean(body.textContent).slice(0, 400), title: clean(doc.title) }
+  // the page itself says nothing was found (else a page without ads may simply not have loaded)
+  const NONE_SAID = /ничего не (?:найдено|нашлось|нашли)|не найдено ни|объявлений не найдено|не нашлось|товаров сейчас нет|нет (?:объявлений|товаров|результатов)|(?<![\d\s])0 объявлений|no (?:exact )?(?:results|matches)|nothing (?:was )?found|no (?:items|listings|ads) (?:were )?found|keine (?:ergebnisse|treffer|anzeigen)|nichts gefunden|brak (?:wyników|ogłoszeń)|nie znaleźliśmy/i
+  const full = clean(body.textContent)
+  return { items, pageText: full.slice(0, 400), title: clean(doc.title), noneSaid: NONE_SAID.test(full) }
 }
 
 /**
@@ -422,6 +425,8 @@ const CONDITION =
 // A describing word is not asked of the title (sellers write "Велосипед Stels 26", not "взрослый горный велосипед"),
 // except who it is for when sellers do say it (kids' and teens' things); an opposite in the title still puts it aside.
 const SAID_ADJ = /^(детск|подростк|kids?|children|childrens|junior|baby)/
+/** Things only ever for a child: «детская» is then no word the seller writes («Коляска Tutis 2 в 1»; run 13 01-02). */
+const KIDS_ONLY = /(?<!\p{L})(?:коляск\p{L}*|автокресл\p{L}*|манеж\p{L}*|подгузник\p{L}*|слинг\p{L}*|эргорюкзак\p{L}*|ходунк\p{L}*|радионян\p{L}*|strollers?|prams?|pushchairs?|buggy|car seats?|playpens?|diapers?|nappies)(?!\p{L})/iu
 const SOFT_EN = new Set(['adult', 'adults', 'mens', 'men', 'womens', 'women', 'ladies', 'unisex', 'mountain', 'road', 'city', 'folding'])
 const OPPOSITE: Array<[RegExp, RegExp]> = [
   [/^(взросл|adult)/, /(?<!\p{L})(детск|подростк|kids?|children)/u],
@@ -462,7 +467,7 @@ function productWords(product: string): Array<{ w: string; soft: boolean }> {
     .replace(BARE_SET, ' ')
     .split(/[^\p{L}\p{N}]+/u)
     .filter((w) => w && !STOP.has(w))
-    .map((w) => ({ w: stem(w), soft: (isRuAdj(w) || SOFT_EN.has(w)) && !SAID_ADJ.test(w) }))
+    .map((w) => ({ w: stem(w), soft: (isRuAdj(w) || SOFT_EN.has(w)) && (!SAID_ADJ.test(w) || KIDS_ONLY.test(product)) }))
   // only describing words left (or nothing else): the title must have them
   return all.some((x) => !x.soft) ? all : all.map((x) => ({ ...x, soft: false }))
 }
@@ -661,6 +666,11 @@ export function notTheThing(l: Listing, q: BuyQuery): string | undefined {
   // (run 12 01-02: «Металлическая машинка-минивэн … с инерционным механизмом», 875 ₽, for a minivan) a «машинка» is a toy
   // when a vehicle was asked for (not a washing or sewing «машинка»)
   if (VEHICLE.test(asked) && !/машинк/.test(asked) && /(?<!\p{L})машинк\p{L}*/u.test(title)) return 'a toy car («машинка»), not the thing'
+  // a stroller asked for: not a wheelchair, a doll's one or a motorcycle's sidecar, all «коляска» too
+  if (/коляск|stroller|pram|pushchair/iu.test(q.product)) {
+    const other = /(?<!\p{L})(инвалидн\p{L}*|wheelchair|кукол|кукл\p{L}*|кукольн\p{L}*|dolls?|мотоцикл\p{L}*|sidecar)(?!\p{L})/iu.exec(title)
+    if (other && !asked.includes(other[1].toLowerCase().slice(0, 5))) return `not a child's stroller («${other[1]}»)`
+  }
   const service = NOT_GOODS.exec(title)
   if (service && !asked.includes(service[0].toLowerCase())) return `a service or a toy ("${service[0]}"), not the thing`
   // a listing in another town, when the person named theirs (Барахолка lists all of Belarus)
@@ -812,6 +822,9 @@ export async function readShop(deps: BrowseDeps, shop: Shop, q: BuyQuery, url = 
       if (!raw.length) {
         const why = refusal(page.pageText, page.title)
         if (why) throw new Blocked(shop.host, why, 'refused', url)
+        // (run 13 01-02: an Avito page without ads, and without its «ничего не найдено», was said as "no fitting ads"; a
+        // later page of it showed the block) a page that does not say it found nothing is not read, not empty
+        if (!page.noneSaid) throw new Blocked(shop.host, 'the results page showed no ads and did not say none were found (it may not have loaded)', 'refused', url)
         deps.trace.add('checked', 'no listings on the results page', shop.host, url)
         return { shop, url, listings: [], status: 'none' as const }
       }

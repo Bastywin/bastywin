@@ -3,7 +3,7 @@ import { MemoryStore } from '../leads/memoryStore'
 import { looksLikeList, newRun, urlKey, type Deps } from '../leads/pipeline'
 import type { Prompt } from '../leads/prompts'
 import type { Hit } from '../leads/types'
-import { FindRunner, GOOD_FIT, lookupQuery, offerName, shopsNotRead, townKey, samePlace, searchLike, sameFare, retailHost, productName, dayCell, cellInRange, askedDays, weekdaysRuleOut, sameUnit, originLabel, otherTrade, askedDayPrice, wordless, wordsWithin, fareLike, deniedDate } from './pipeline'
+import { FindRunner, GOOD_FIT, lookupQuery, offerName, shopsNotRead, townKey, samePlace, searchLike, sameFare, retailHost, productName, dayCell, cellInRange, askedDays, weekdaysRuleOut, sameUnit, originLabel, otherTrade, askedDayPrice, wordless, wordsWithin, fareLike, deniedDate, noVerdicts } from './pipeline'
 import { placeOf } from '../leads/pipeline'
 import { requestChecks } from './conditions'
 import { aboutPlan, asPlan, firmMust, marketOf, namedMarkets, otherMarket, doubtfulNo, focusText, isDateCond, isRoute, isPreference, latinNames, priceNumber, priceOf, seedQueries, wantsToBuy, allowedOnly } from './prompts'
@@ -929,5 +929,13 @@ describe("a site's ruble sign read as the letter R (01-01 phone run 34: ufs-onli
     ])
     expect(readFacts(['price'], { price: 'R 2,865' })).toEqual([{ label: 'price', value: 'R 2,865' }])
     expect(readFacts(['price'], { price: '1 200 RUB' })).toEqual([{ label: 'price', value: '1 200 RUB' }])
+  })
+})
+
+describe('run 13 01-02: the model\'s condition verdicts are no part of a result\'s description', () => {
+  it('«Условие \'…\' соблюдается» sentences are taken out; the offer\'s own words stay', () => {
+    expect(noVerdicts("Продаются б/у. Цена 2 500 ₽. Условие 'до 15 000 рублей' соблюдается. Условие 'от частных лиц' соблюдается по контексту объявления.")).toBe('Продаются б/у. Цена 2 500 ₽.')
+    expect(noVerdicts('Used, $4,250. Condition "from private people" is not stated.')).toBe('Used, $4,250.')
+    expect(noVerdicts('Коляска в хорошем состоянии, 9 800 ₽')).toBe('Коляска в хорошем состоянии, 9 800 ₽')
   })
 })

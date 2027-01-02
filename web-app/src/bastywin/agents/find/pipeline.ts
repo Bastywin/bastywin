@@ -257,6 +257,17 @@ export function sameUnit(a?: Lead['facts'], b?: Lead['facts']): boolean {
  * A geographical indication (a PDO, a PGI, a DOP) names a region's product, never a firm that sells it (it9 12-25
  * en-olive-oil-suppliers: "Aceite Campo de Calatrava PDO" and seven more denominations "met" export to the US).
  */
+/**
+ * The description shown on a result, without the model's own verdicts on the conditions («Условие 'от частных лиц'
+ * соблюдается по контексту», run 13 01-02): the conditions are checked by code, and its guess read as a fact.
+ */
+export function noVerdicts(what: string): string {
+  return what
+    .replace(/(?:^|(?<=[.;!]\s*))(?:услови[ея]|condition|criterion|requirement)\s*[«"'„“][^»"'“”]{1,80}[»"'“”][^.;!]*[.;!]?/giu, ' ')
+    .replace(/\s{2,}/g, ' ')
+    .trim()
+}
+
 export function originLabel(name: string, what: string): boolean {
   return (
     /(?<![\p{L}])(?:PDO|PGI|DOP|IGP|AOP|AOC|DOCG)(?![\p{L}])/u.test(name) ||
@@ -1019,7 +1030,7 @@ export class FindRunner {
     await this.keep(run, c, {
       key,
       name: answer.name.trim(),
-      what: (answer.what ?? '').trim(),
+      what: noVerdicts((answer.what ?? '').trim()),
       location: placeOf(answer.location),
       fit,
       why: (answer.why ?? '').trim() || p.segments[type - 1],

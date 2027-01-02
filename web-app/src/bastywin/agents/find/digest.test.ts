@@ -956,6 +956,10 @@ describe('private people asked for, a board marks the ads as companies\' (real-a
     const text = offerDigest({ ...pr, resultKind: 'offer' } as Profile, companies, { ru: true, good: 60, queries: 3, pages: 5, empty: ['baraholka.onliner.by'] })
     expect(text).toContain('Подходящих объявлений нет на: baraholka.onliner.by.')
     expect(firmsDigest(pr, companies, { ru: false, good: 60, queries: 3, pages: 5, empty: ['craigslist.org'] })).toContain('No fitting ads on: craigslist.org.')
+    // run 13 01-02: a board its step read is not also "not read" because a later page of it was refused
+    const both = offerDigest({ ...pr, resultKind: 'offer' } as Profile, companies, { ru: true, good: 60, queries: 3, pages: 5, empty: ['avito.ru'], blocked: ['ozon.ru', 'avito.ru'] })
+    expect(both).toContain('Не прочитаны (сайт не пустил): ozon.ru.')
+    expect(both).toContain('Подходящих объявлений нет на: avito.ru.')
   })
 
   it('the offers\' answer too (a rental with a price limit is planned as offers)', () => {

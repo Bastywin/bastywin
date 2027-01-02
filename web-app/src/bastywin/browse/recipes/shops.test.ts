@@ -232,6 +232,29 @@ describe('shops: Russia (pages saved 12-24 over Tor)', () => {
   })
 })
 
+describe('run 13 01-02: a used stroller in St Petersburg', () => {
+  const strollerQ: BuyQuery = { product: 'детская коляска', country: 'RU', maxPrice: 15000, currency: 'RUB', text: 'Ищу б/у детскую коляску в Санкт-Петербурге до 15 000 рублей, от частных лиц' }
+  const l = (title: string, price = 9000) => ({ site: 'youla.ru', title, price, currency: 'RUB', url: 'u' })
+  it('a stroller is a child\'s: «детская» is not asked of the title; wheelchairs and dolls\' strollers are put aside', () => {
+    expect(notTheThing(l('Коляска-трансформер MOMMER black 2 в 1'), strollerQ)).toBeUndefined()
+    expect(notTheThing(l('Коляска Tutis Zippy 3 в 1'), strollerQ)).toBeUndefined()
+    expect(notTheThing(l('Коляска инвалидная детская'), strollerQ)).toMatch(/not a child's stroller/)
+    expect(notTheThing(l('Коляска для кукол с люлькой', 900), strollerQ)).toMatch(/not a child's stroller/)
+    // a bike for a child: sellers do say «детский»
+    expect(wordsOf('детский велосипед')).toContain('детск')
+  })
+  it('a results page without ads is "none" only when it says so; else the site was not read', async () => {
+    const youla = SHOPS.find((s) => s.id === 'youla')!
+    const run = async (file: string) => {
+      const engine = new FixtureEngine([{ match: (u) => u.includes('youla.ru'), file }])
+      const deps: BrowseDeps = { engine, trace: new Trace(), interactive: true, routes: { first: async () => 'tor', afterTor: async () => false }, ...fixtureClock() }
+      return readShop(deps, youla, { ...strollerQ, product: 'детская коляска' })
+    }
+    expect(await run('board-none-found.html')).toMatchObject({ status: 'none' })
+    expect(await run('board-no-ads.html')).toMatchObject({ status: 'blocked', why: expect.stringMatching(/did not say none were found/) })
+  })
+})
+
 describe('shops: a whole search over the saved pages', () => {
   it('visits every shop, answers with the cheapest real offers and links, and says which shops refused', async () => {
     const engine = new FixtureEngine([
