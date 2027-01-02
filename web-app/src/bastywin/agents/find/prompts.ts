@@ -4,6 +4,7 @@ import type { Brief, Hit, Lead, Profile } from '../leads/types'
 import { dayText, namedTokens, requestChecks, requestTrip, serviceKind, withChecks } from './conditions'
 import type { Checks } from './conditions'
 import { boardAsk } from '../../browse/recipes/boards'
+import { KIDS_ONLY } from '../../browse/recipes/shops'
 
 /**
  * Long search ("Create a task" under a chat answer, owner 12-22): prompts for any kind of search, not only buyers:
@@ -125,6 +126,8 @@ export function withSort(item: string, must: string[], searches: string[], descr
     (w) =>
       ADJ_RU.test(w) &&
       !WISH_RU.test(w) &&
+      // a child's of a thing only ever a child's («детская коляска»: run 13b 01-02, every stroller "not детскую")
+      !(/^(?:детск|подростк)/u.test(w) && KIDS_ONLY.test(item)) &&
       desc.includes(w.slice(0, Math.max(4, w.length - 3))) &&
       !said.includes(stem5(w)) &&
       searches.some((q) => {

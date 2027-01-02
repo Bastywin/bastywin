@@ -1,7 +1,7 @@
 import type { Prompt } from '../../agents/leads/prompts'
 import type { BrowseDeps } from '../engine'
 import type { Listing } from '../types'
-import { MINIVANS, money, readShop, ROUGH_USD, usd, type BuyQuery, type ShopRead } from './shops'
+import { MINIVANS, money, namesNoTown, readShop, ROUGH_USD, usd, type BuyQuery, type ShopRead } from './shops'
 import { OWNER_ASK, placeFits, ruTown, SHOPS, type Shop, type ShopCountry } from './shops.data'
 import { BY_CITIES, RU_CITIES } from './tutors'
 
@@ -176,10 +176,7 @@ export function notTheAd(l: Listing, q: BoardQuery): string | undefined {
   const model = MODEL.exec(title)
   if (model && !MODEL.test(asked)) return `a model or a toy («${model[0]}»), not the thing`
   const town = (q.city ? BY_CITIES[q.city]?.ru ?? RU_CITIES[q.city]?.ru : undefined) ?? (q.country === 'RU' ? ruTown(q.text)?.name : undefined)
-  // a district, a metro station or a street names no town («р-н Октябрьский», «м. Беляево»): the board's town page holds it
-  const place = l.location ?? ''
-  const address = /^(?:р-н|район|мкр\.?|микрорайон|м\.|метро|ул\.|улица|пр-т|проспект|пер\.|остановка|округ)\s/iu.test(place) || (/(?<!\p{L})(?:р-н|район|округ)(?!\p{L})/u.test(place) && !place.includes(','))
-  if (town && l.location && !address && !low(l.location).includes(low(town).slice(0, 4))) return `in another town (${l.location})`
+  if (town && l.location && !namesNoTown(l.location) && !low(l.location).includes(low(town).slice(0, 4))) return `in another town (${l.location})`
   if (q.maxPrice && l.price !== undefined) {
     const cur = q.currency ?? l.currency ?? ''
     const conv = l.currency && l.currency !== cur && ROUGH_USD[l.currency] && ROUGH_USD[cur]

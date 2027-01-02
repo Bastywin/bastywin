@@ -1,6 +1,6 @@
 import { Blocked, blockedLines, withSite, type BrowseDeps } from '../engine'
 import type { Listing } from '../types'
-import { OWNER_ASK, placeFits, shopsFor, type Shop, type ShopCountry } from './shops.data'
+import { OWNER_ASK, placeFits, ruTown, shopsFor, type Shop, type ShopCountry } from './shops.data'
 import { BY_CITIES, RU_CITIES } from './tutors'
 
 /**
@@ -426,7 +426,7 @@ const CONDITION =
 // except who it is for when sellers do say it (kids' and teens' things); an opposite in the title still puts it aside.
 const SAID_ADJ = /^(детск|подростк|kids?|children|childrens|junior|baby)/
 /** Things only ever for a child: «детская» is then no word the seller writes («Коляска Tutis 2 в 1»; run 13 01-02). */
-const KIDS_ONLY = /(?<!\p{L})(?:коляск\p{L}*|автокресл\p{L}*|манеж\p{L}*|подгузник\p{L}*|слинг\p{L}*|эргорюкзак\p{L}*|ходунк\p{L}*|радионян\p{L}*|strollers?|prams?|pushchairs?|buggy|car seats?|playpens?|diapers?|nappies)(?!\p{L})/iu
+export const KIDS_ONLY = /(?<!\p{L})(?:коляск\p{L}*|автокресл\p{L}*|манеж\p{L}*|подгузник\p{L}*|слинг\p{L}*|эргорюкзак\p{L}*|ходунк\p{L}*|радионян\p{L}*|strollers?|prams?|pushchairs?|buggy|car seats?|playpens?|diapers?|nappies)(?!\p{L})/iu
 const SOFT_EN = new Set(['adult', 'adults', 'mens', 'men', 'womens', 'women', 'ladies', 'unisex', 'mountain', 'road', 'city', 'folding'])
 const OPPOSITE: Array<[RegExp, RegExp]> = [
   [/^(взросл|adult)/, /(?<!\p{L})(детск|подростк|kids?|children)/u],
@@ -607,6 +607,13 @@ const SIZE_UNIT = /^(см|мм|м|дюйм\p{L}*|cm|mm|inch|in|гб|тб|gb|tb|�
 /** The why of a listing that may be the thing but whose title does not state the size asked. */
 export const UNCONFIRMED = 'the size is not in the title'
 
+/**
+ * A place line that names no town: a district, a metro station or a street («р-н Красносельский», «м. Беляево»); the
+ * board's town page holds it (run 13b 01-02: a St Petersburg stroller put aside as "in another town (р-н Красносельский)").
+ */
+export const namesNoTown = (place: string): boolean =>
+  /^(?:р-н|район|мкр\.?|микрорайон|м\.|метро|ул\.|улица|пр-т|проспект|пер\.|остановка|округ)\s/iu.test(place) || (/(?<!\p{L})(?:р-н|район|округ)(?!\p{L})/u.test(place) && !place.includes(','))
+
 /** Why a listing is not the thing asked for, or undefined when it is. */
 export function notTheThing(l: Listing, q: BuyQuery): string | undefined {
   const title = l.title.toLowerCase().replace(/ё/g, 'е')
@@ -674,8 +681,8 @@ export function notTheThing(l: Listing, q: BuyQuery): string | undefined {
   const service = NOT_GOODS.exec(title)
   if (service && !asked.includes(service[0].toLowerCase())) return `a service or a toy ("${service[0]}"), not the thing`
   // a listing in another town, when the person named theirs (Барахолка lists all of Belarus)
-  const town = q.city ? BY_CITIES[q.city]?.ru ?? RU_CITIES[q.city]?.ru : undefined
-  if (town && l.location && !l.location.toLowerCase().includes(town.toLowerCase().slice(0, 4))) return `in another town (${l.location})`
+  const town = (q.city ? BY_CITIES[q.city]?.ru ?? RU_CITIES[q.city]?.ru : undefined) ?? (q.country === 'RU' ? ruTown(q.text)?.name : undefined)
+  if (town && l.location && !namesNoTown(l.location) && !l.location.toLowerCase().includes(town.toLowerCase().slice(0, 4))) return `in another town (${l.location})`
   if (!/case|кейс|чехол/.test(asked) && caseAlone(title, words)) return 'the case alone, not the thing'
   if (l.price === undefined) return 'no price shown'
   if (q.maxPrice) {

@@ -985,6 +985,10 @@ describe('it12 12-27: a sort the request names, a part for the thing', () => {
     // a wish is no condition; an English "used" neither
     expect(withSort('недорогой велосипед', ['взрослый'], ['велосипед б/у'], 'Ищу недорогой велосипед')).toEqual(['взрослый'])
     expect(withSort('used adult bicycle', ['under £80'], ['second hand bike'], 'used is fine')).toEqual(['under £80'])
+    // run 13b 01-02: a stroller is a child's; a bike for a child still is a sort
+    const kid = 'Ищу б/у детскую коляску в Санкт-Петербурге до 15 000 рублей, от частных лиц'
+    expect(withSort('детская коляска', ['б/у', 'до 15000 ₽'], ['покупка колясок', 'коляски СПб'], kid)).toEqual(['б/у', 'до 15000 ₽'])
+    expect(withSort('детский велосипед', ['б/у'], ['велосипед б/у'], 'Нужен детский велосипед б/у')).toEqual(['детский', 'б/у'])
   })
   it('reads a season off the offer: another season is a no', () => {
     expect(checkSeason('зимние', 'SAILUN/Шины всесезонные 205 55R16 94V XL ATREZZO 4SEASONS')).toBe('no')

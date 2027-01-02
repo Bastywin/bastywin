@@ -240,6 +240,10 @@ describe('run 13 01-02: a used stroller in St Petersburg', () => {
     expect(notTheThing(l('Коляска Tutis Zippy 3 в 1'), strollerQ)).toBeUndefined()
     expect(notTheThing(l('Коляска инвалидная детская'), strollerQ)).toMatch(/not a child's stroller/)
     expect(notTheThing(l('Коляска для кукол с люлькой', 900), strollerQ)).toMatch(/not a child's stroller/)
+    // run 13b: a St Petersburg district is no other town; another town is
+    const spb = (location: string) => ({ ...l('Коляска для двойни Valco Baby в идеале'), location })
+    expect(notTheThing(spb('р-н Красносельский'), strollerQ)).toBeUndefined()
+    expect(notTheThing(spb('Колпино'), strollerQ)).toMatch(/another town/)
     // a bike for a child: sellers do say «детский»
     expect(wordsOf('детский велосипед')).toContain('детск')
   })
