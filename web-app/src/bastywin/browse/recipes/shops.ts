@@ -323,7 +323,22 @@ export function askedCurrency(text: string, country: ShopCountry): string {
 
 /** Words that name the same thing in titles ("bicycle" for "bike"); the asked word's stem -> what also counts. */
 // (it12 12-27 en-bike-week: «Kona Lanai 26in Wheels Grey Hardtail Adult MTB» was "no bike in the title")
-const SAME_THING: Record<string, string[]> = { bike: ['bicycle', 'cycle', 'mtb', 'bmx'], bikes: ['bicycle', 'cycle', 'mtb', 'bmx'], bicycle: ['bike', 'mtb', 'bmx'], велосип: ['велик'] }
+// a minivan's ad names its model, not its kind (run 11b 01-01: «2007 Mazda 5» and a Chrysler «mobility van» were
+// "not the thing (no minivan in the title)"); each name as ads write it and no other thing is called (no bare
+// "caravan": a trailer in Britain; "kia sedona", not the town)
+const MINIVANS = ['mini van', 'mini-van', 'minivan', 'sienna', 'odyssey', 'grand caravan', 'dodge caravan', 'town & country', 'town and country', 'town&country', 'pacifica', 'kia sedona', 'kia carnival', 'nissan quest', 'mazda5', 'mazda 5', 'routan', 'chrysler voyager', 'grand voyager', 'plymouth voyager', 'previa', 'estima', 'alphard', 'touran', 'sharan', 'ford galaxy', 'zafira', 'renault scenic', 'grand scenic', 'renault espace', 'c-max', 's-max', 'seat alhambra', 'toyota verso', 'corolla verso', 'windstar', 'freestar', 'uplander', 'hyundai entourage', 'pontiac montana', 'staria', 'starex', 'hyundai h-1', 'vito tourer', 'v-class', 'caravelle', 'multivan', 'минивэн', 'минивен', 'микроавтобус']
+const SAME_THING: Record<string, string[]> = {
+  bike: ['bicycle', 'cycle', 'mtb', 'bmx'],
+  bikes: ['bicycle', 'cycle', 'mtb', 'bmx'],
+  bicycle: ['bike', 'mtb', 'bmx'],
+  велосип: ['велик'],
+  minivan: MINIVANS,
+  minivans: MINIVANS,
+  минивэн: MINIVANS,
+  минивен: MINIVANS,
+  миниве: MINIVANS,
+  минивэ: MINIVANS,
+}
 
 // (it7 12-25 en-bike-week: «Retrospec Remi Adult Bike Helmet» passed for "adult bike") an accessory named right after
 // the thing ("Bike Helmet", "bike lock") or before it in Russian («Шлем велосипедный»); the thing "with" one is kept

@@ -79,3 +79,16 @@ describe('reading a purchase', () => {
     expect(await readIntent('почему бензин такой дешёвый в этом году?', today, async () => ({ buying: false, product: '', maxPrice: null }))).toBeUndefined()
   })
 })
+
+describe('a price limit with thousands apart (run 11b 01-01: "under $9,000" was read as 9)', () => {
+  it('reads the thousands', async () => {
+    const { maxPriceOf } = await import('./intent')
+    expect(maxPriceOf('Find a used minivan for sale by owner in Denver, under $9,000')).toEqual({ value: 9000, currency: 'usd' })
+    expect(maxPriceOf('a bike under 1.500 €')).toEqual({ value: 1500, currency: 'eur' })
+    expect(maxPriceOf('велосипед до 1 500 руб')).toEqual({ value: 1500, currency: 'rub' })
+    expect(maxPriceOf('budget of $12,500.50')).toEqual({ value: 12500.5, currency: 'usd' })
+    expect(maxPriceOf('аренда до 100 р в сутки')).toEqual({ value: 100, currency: 'rub' })
+    expect(maxPriceOf('under 2,5 €')).toEqual({ value: 2.5, currency: 'eur' })
+  })
+})
+

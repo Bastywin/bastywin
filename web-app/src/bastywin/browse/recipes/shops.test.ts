@@ -504,3 +504,16 @@ describe('a count is how many to buy, not a word of the thing (it8 ru-winter-tyr
     expect(notTheThing(card('Шины зимние Triangle PL01 205/55 R16', 9000), { ...q, text: 'зимние шины 205/55 R16, 4 шт, до 30 000 за штуку' }) ?? '').not.toMatch(/over your/)
   })
 })
+
+describe('a minivan by its model (run 11b 01-01: «2007 Mazda 5» was "not the thing")', () => {
+  const cl = SHOPS.find((x) => x.id === 'craigslist')!
+  const q: BuyQuery = { product: 'used minivan', country: 'US', text: 'a used minivan by owner in Denver', currency: 'USD' }
+  const ad = (title: string, priceText = '$5,000') => toListings([{ title, priceText, shippingText: '', link: 'https://www.craigslist.org/view/d/x/1', condition: 'used', location: 'Denver', date: '', seller: '' }], cl)[0]
+  it('its model names it; another thing does not', () => {
+    for (const t of ['2007 Mazda 5', '2011 Toyota Sienna LE', '2014 Honda Odyssey EX-L', '2016 Dodge Grand Caravan SXT', '2008 Chrysler Town & Country', '2018 Chrysler Pacifica Touring']) expect(notTheThing(ad(t), q), t).toBeUndefined()
+    expect(notTheThing(ad('Napier Outdoors SUV tent'), q)).toMatch(/not the thing/)
+    expect(notTheThing(ad('Samsung Galaxy S21'), q)).toMatch(/not the thing/)
+    expect(notTheThing(ad('Sedona Arizona vacation rental'), q)).toMatch(/not the thing/)
+  })
+})
+

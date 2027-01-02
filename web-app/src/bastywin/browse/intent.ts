@@ -205,12 +205,16 @@ export function maxFlightMinutes(text: string): number | undefined {
 export function maxPriceOf(text: string): { value: number; currency: string } | undefined {
   const t = norm(text)
   const cur = String.raw`(€|eur\p{L}*|euro\p{L}*|евро|\$|usd|dollars?|доллар\p{L}*|byn|br(?!\p{L})|руб\p{L}*|₽|rub|р(?!\p{L})\.?)`
-  const n = String.raw`(\d[\d\s]{0,6}(?:[.,]\d+)?)`
+  // thousands apart by a comma, a dot or a space ("$9,000", "1.500 €", "1 500 р") before a plain number
+  const n = String.raw`(\d{1,3}(?:[.,\s]\d{3})+(?:[.,]\d{1,2})?(?!\d)|\d[\d\s]{0,6}(?:[.,]\d+)?)`
   const lead = String.raw`(?:under|below|less than|max(?:imum)?|up to|no more than|at most|budget(?: of| is)?|до|не\s+дороже|дешевле|бюджет\p{L}*|максимум|в пределах)\s*`
   const m = new RegExp(lead + n + String.raw`\s*` + cur, 'u').exec(t) ?? new RegExp(lead + cur + String.raw`\s*` + n, 'u').exec(t)
   if (!m) return undefined
   const [a, b] = /\d/.test(m[1]) ? [m[1], m[2]] : [m[2], m[1]]
-  const value = Number(a.replace(/\s/g, '').replace(',', '.'))
+  // (run 11b 01-01: "under $9,000" was 9, and an $850 camping kit was "over your 9")
+  const x = a.replace(/\s/g, '')
+  const th = /^(\d{1,3}(?:[.,]\d{3})+)(?:[.,](\d{1,2}))?$/.exec(x)
+  const value = th ? Number(th[1].replace(/[.,]/g, '') + (th[2] ? `.${th[2]}` : '')) : Number(x.replace(',', '.'))
   const c = /€|eur|евро/.test(b) ? 'eur' : /\$|usd|doll|долл/.test(b) ? 'usd' : /byn|br/.test(b) ? 'byn' : 'rub'
   return value > 0 ? { value, currency: c } : undefined
 }
