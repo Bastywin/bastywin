@@ -639,6 +639,14 @@ export function notTheThing(l: Listing, q: BuyQuery): string | undefined {
   const first = words.find((w) => !/^\d+$/.test(w))
   // the thing by another name too ("V-Brakes for MTB")
   if (first && [first, ...(SAME_THING[first] ?? [])].some((w) => forThe(title, w)) && !/(?<!\p{L})(for|для)\s/u.test(asked)) return 'an accessory for it, not the thing'
+  // (run 12b 01-02: «Накидки для Фольксваген Мультивэн (2019 - 2025) минивэн / Volkswagen Multivan на задние сиденья»,
+  // 2386 ₽, first among the nearest for a used minivan) a title that opens with what it is and «для»: the thing named
+  // only after «для», however far, is what it is for
+  const opener = /^(?:[\p{L}-]+[\s,]+){1,3}(?:для|for|für|pour)\s/iu.exec(title)
+  if (first && opener && !/(?<!\p{L})(for|для)\s/u.test(asked)) {
+    const names = [first, ...(SAME_THING[first] ?? [])]
+    if (!names.some((n) => title.slice(0, opener[0].length).includes(n)) && names.some((n) => title.includes(n, opener[0].length))) return 'an accessory for it, not the thing'
+  }
   const acc = first ? accessoryOf(title, first, asked) ?? (SAME_THING[first] ?? []).map((x) => accessoryOf(title, x, asked)).find(Boolean) : undefined
   if (acc) return `an accessory or part ("${acc}"), not the thing`
   const firstForm = first ? q.product.toLowerCase().replace(/ё/g, 'е').split(/[^\p{L}\p{N}]+/u).find((w) => w && stem(w) === first) : undefined

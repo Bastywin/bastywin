@@ -519,6 +519,11 @@ describe('run 12 01-02: a used minivan in Moscow on Юла and Яндекс Ма
     expect(notTheThing(l('Kia Sorento, 2012', 500000), q)).toMatch(/not the thing/)
     expect(notTheThing(l('Инерционная игрушечная машина минивэн белого цвета 12,5 см', 599, 'market.yandex.ru'), q)).toMatch(/toy/)
     expect(notTheThing(l('Металлическая машинка-минивэн чёрного цвета с открывающимися дверями', 875, 'market.yandex.ru'), q)).toMatch(/toy car/)
+    // run 12b: seat covers for a minivan, the minivan named far after «для»
+    expect(notTheThing(l('Накидки для Фольксваген Мультивэн (2019 - 2025) минивэн / Volkswagen Multivan на задние сиденья MONACO', 2386, 'market.yandex.ru'), q)).toMatch(/accessory/)
+    expect(notTheThing(l('Накидки для Ниссан Серена (1999 - 2005) минивэн / Nissan Serena на задние сиденья', 2386, 'market.yandex.ru'), q)).toMatch(/accessory/)
+    // the thing first, then «для»: the thing
+    expect(notTheThing(l('Минивэн для большой семьи Toyota Sienna 2008', 900000, 'avito.ru'), q)).toBeUndefined()
   })
   it('a «машинка» is a toy only when a vehicle was asked for', () => {
     const wash: BuyQuery = { product: 'стиральная машина', country: 'RU', text: 'стиральная машина б/у в Москве' }
