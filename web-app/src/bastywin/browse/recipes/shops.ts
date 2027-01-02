@@ -355,7 +355,14 @@ export function askedCurrency(text: string, country: ShopCountry): string {
 // a minivan's ad names its model, not its kind (run 11b 01-01: «2007 Mazda 5» and a Chrysler «mobility van» were
 // "not the thing (no minivan in the title)"); each name as ads write it and no other thing is called (no bare
 // "caravan": a trailer in Britain; "kia sedona", not the town)
-export const MINIVANS = ['mini van', 'mini-van', 'minivan', 'sienna', 'odyssey', 'grand caravan', 'dodge caravan', 'town & country', 'town and country', 'town&country', 'pacifica', 'kia sedona', 'kia carnival', 'nissan quest', 'mazda5', 'mazda 5', 'routan', 'chrysler voyager', 'grand voyager', 'plymouth voyager', 'previa', 'estima', 'alphard', 'touran', 'sharan', 'ford galaxy', 'zafira', 'renault scenic', 'grand scenic', 'renault espace', 'c-max', 's-max', 'seat alhambra', 'toyota verso', 'corolla verso', 'windstar', 'freestar', 'uplander', 'hyundai entourage', 'pontiac montana', 'staria', 'starex', 'hyundai h-1', 'vito tourer', 'v-class', 'caravelle', 'multivan', 'минивэн', 'минивен', 'микроавтобус']
+export const MINIVANS = ['mini van', 'mini-van', 'minivan', 'sienna', 'odyssey', 'grand caravan', 'dodge caravan', 'town & country', 'town and country', 'town&country', 'pacifica', 'kia sedona', 'kia carnival', 'nissan quest', 'mazda5', 'mazda 5', 'routan', 'chrysler voyager', 'grand voyager', 'plymouth voyager', 'previa', 'estima', 'alphard', 'touran', 'sharan', 'ford galaxy', 'zafira', 'renault scenic', 'grand scenic', 'renault espace', 'c-max', 's-max', 'seat alhambra', 'toyota verso', 'corolla verso', 'windstar', 'freestar', 'uplander', 'hyundai entourage', 'pontiac montana', 'staria', 'starex', 'hyundai h-1', 'vito tourer', 'v-class', 'caravelle', 'multivan', 'минивэн', 'минивен', 'микроавтобус',
+  // (run 12 01-02, Юла in Moscow: Mazda MPV and Mitsubishi Xpander put aside as "no «минив» in the title") the
+  // minivans Russian boards are full of. Avito keeps «Компактвэн» apart from «Минивэн»: the van-based five-seaters
+  // (Berlingo, Partner, Kangoo, Doblo, Caddy), often the cargo version, are not on the list
+  'mazda mpv', 'xpander', 'serena', 'stepwgn', 'step wgn', 'honda freed', 'toyota noah', 'voxy', 'sienta', 'elysion', 'elgrand',
+  'toyota wish', 'honda stream', 'delica', 'stavic', 'rodius', 'chevrolet orlando', 'carens', 'grand picasso', 'grand c4 picasso',
+  'spacetourer', 'tourneo custom', 'viano', 'premacy', 'vellfire', 'trajet', 'lodgy', 'ulysse', 'peugeot 807', 'citroen c8',
+  'lancia voyager', 'toyota isis', 'honda mobilio', 'mitsubishi grandis', 'nissan presage', 'nissan lafesta', 'toyota ipsum', 'toyota estima']
 const SAME_THING: Record<string, string[]> = {
   bike: ['bicycle', 'cycle', 'mtb', 'bmx'],
   bikes: ['bicycle', 'cycle', 'mtb', 'bmx'],
@@ -363,6 +370,8 @@ const SAME_THING: Record<string, string[]> = {
   велосип: ['велик'],
   minivan: MINIVANS,
   minivans: MINIVANS,
+  // the request's word is cut to its stem («минивэн» -> «минив»)
+  минив: MINIVANS,
   минивэн: MINIVANS,
   минивен: MINIVANS,
   миниве: MINIVANS,
@@ -486,8 +495,11 @@ export const kidsOne = (o: Listing, q: BuyQuery) =>
 /** Someone buying, not selling ("Куплю …", "WTB"). */
 const WANTED = /^(куплю|покупаю|ищу|buying|wtb|wanted|kaufe|suche|szukam|kupię)(?!\p{L})/iu
 
+/** The request is for a vehicle (a toy car, «машинка», is then not it). */
+const VEHICLE = /(?<!\p{L})(?:авто|автомобил\p{L}*|легков\p{L}*|минив\p{L}*|микроавтобус\p{L}*|внедорожник\p{L}*|кроссовер\p{L}*|седан\p{L}*|хэтчбек\p{L}*|пикап\p{L}*|cars?|minivans?|suvs?|pickups?|sedans?)(?!\p{L})/iu
+
 /** Services and toys named after the thing ("Ремонт велосипедов", "игрушка велосипед"). */
-const NOT_GOODS = /(?<!\p{L})(ремонт\p{L}*|прокат\p{L}*|аренд\p{L}*|услуг\p{L}*|игрушк\p{L}*|repair\p{L}*|rental|hire|toy|spielzeug|reparatur)(?!\p{L})/iu
+const NOT_GOODS = /(?<!\p{L})(ремонт\p{L}*|прокат\p{L}*|аренд\p{L}*|услуг\p{L}*|игрушк\p{L}*|игрушечн\p{L}*|repair\p{L}*|rental|hire|toy|spielzeug|reparatur)(?!\p{L})/iu
 
 // (it6 12-24 ru-bike-week: «Горный велосипед Downhill 1:8, оранжевый», 508 ₽, kept at fit 85 for "велосипед взрослый б/у")
 // a scale model, a miniature, a souvenir or a keychain shaped like the thing; the shop's link often says it when the
@@ -638,6 +650,9 @@ export function notTheThing(l: Listing, q: BuyQuery): string | undefined {
   if (filed && !/запчаст|аксессуар|част|деталь|part|accessor/i.test(asked)) return /спрос|wanted/i.test(filed[0]) ? 'someone wants to buy one (a "wanted" ad), not a sale' : `the shop files it under «${l.filed}», not the thing`
   const model = modelOf(l, asked)
   if (model) return `a model or souvenir ("${model}"), not the thing`
+  // (run 12 01-02: «Металлическая машинка-минивэн … с инерционным механизмом», 875 ₽, for a minivan) a «машинка» is a toy
+  // when a vehicle was asked for (not a washing or sewing «машинка»)
+  if (VEHICLE.test(asked) && !/машинк/.test(asked) && /(?<!\p{L})машинк\p{L}*/u.test(title)) return 'a toy car («машинка»), not the thing'
   const service = NOT_GOODS.exec(title)
   if (service && !asked.includes(service[0].toLowerCase())) return `a service or a toy ("${service[0]}"), not the thing`
   // a listing in another town, when the person named theirs (Барахолка lists all of Belarus)

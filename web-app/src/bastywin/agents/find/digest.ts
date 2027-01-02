@@ -321,7 +321,7 @@ function privateMark(l: Lead, p: Pick<Profile, 'must' | 'checks'>, ru: boolean, 
 function emptyLine(empty: string[] | undefined, ru: boolean): string[] {
   const hosts = [...new Set(empty ?? [])].slice(0, 6)
   if (!hosts.length) return []
-  return [ru ? `Объявлений по запросу нет на: ${hosts.join(', ')}.` : `No such ads on: ${hosts.join(', ')}.`]
+  return [ru ? `Подходящих объявлений нет на: ${hosts.join(', ')}.` : `No fitting ads on: ${hosts.join(', ')}.`]
 }
 
 /**

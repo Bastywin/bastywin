@@ -657,8 +657,8 @@ export class FindRunner {
       const blocked = [...new Set([...this.blockedHosts, ...this.notRead])].slice(0, 6).join(', ')
       const empty = [...this.emptyBoards].slice(0, 6).join(', ')
       const text = ru
-        ? `Ничего подходящего не нашлось${must ? ` (${must})` : ''}.${empty ? ` Объявлений по запросу нет на: ${empty}.` : ''}${blocked ? ` Не прочитаны (сайт не пустил): ${blocked}.` : ''} Запросов: ${run.stats.queries}, прочитано страниц: ${run.stats.pages}.`
-        : `Nothing found that fits${must ? ` (${must})` : ''}.${empty ? ` No such ads on: ${empty}.` : ''}${blocked ? ` Not read (the site refused the visit): ${blocked}.` : ''} Searches: ${run.stats.queries}, pages read: ${run.stats.pages}.`
+        ? `Ничего подходящего не нашлось${must ? ` (${must})` : ''}.${empty ? ` Подходящих объявлений нет на: ${empty}.` : ''}${blocked ? ` Не прочитаны (сайт не пустил): ${blocked}.` : ''} Запросов: ${run.stats.queries}, прочитано страниц: ${run.stats.pages}.`
+        : `Nothing found that fits${must ? ` (${must})` : ''}.${empty ? ` No fitting ads on: ${empty}.` : ''}${blocked ? ` Not read (the site refused the visit): ${blocked}.` : ''} Searches: ${run.stats.queries}, pages read: ${run.stats.pages}.`
       const fresh = await this.run()
       fresh.summary = text
       if (fresh.schedule) fresh.summaries = [...(fresh.summaries ?? []), { at: this.deps.now(), text }]

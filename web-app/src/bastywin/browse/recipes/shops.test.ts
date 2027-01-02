@@ -509,6 +509,23 @@ describe('a count is how many to buy, not a word of the thing (it8 ru-winter-tyr
   })
 })
 
+describe('run 12 01-02: a used minivan in Moscow on Юла and Яндекс Маркет', () => {
+  const q: BuyQuery = { product: 'минивэн', country: 'RU', city: 'msk', maxPrice: 1000000, currency: 'RUB', text: 'Найди б/у минивэн в Москве до 1 000 000 рублей, от частных лиц' }
+  const l = (title: string, price: number, site = 'youla.ru') => ({ site, title, price, currency: 'RUB', url: 'u', location: 'Москва' })
+  it('minivan models are minivans; toy cars are not', () => {
+    for (const t of ['Mazda MPV, 2003', 'Kia Carnival, 2021', 'Volkswagen Caravelle, 2013', 'Mitsubishi Xpander, 2023', 'Honda Stepwgn, 2010']) expect(notTheThing(l(t, 500000), q)).toBeUndefined()
+    // a compact van is not a minivan on Avito («Компактвэн»)
+    expect(notTheThing(l('Citroen Berlingo, 2002', 95000), q)).toMatch(/not the thing/)
+    expect(notTheThing(l('Kia Sorento, 2012', 500000), q)).toMatch(/not the thing/)
+    expect(notTheThing(l('Инерционная игрушечная машина минивэн белого цвета 12,5 см', 599, 'market.yandex.ru'), q)).toMatch(/toy/)
+    expect(notTheThing(l('Металлическая машинка-минивэн чёрного цвета с открывающимися дверями', 875, 'market.yandex.ru'), q)).toMatch(/toy car/)
+  })
+  it('a «машинка» is a toy only when a vehicle was asked for', () => {
+    const wash: BuyQuery = { product: 'стиральная машина', country: 'RU', text: 'стиральная машина б/у в Москве' }
+    expect(notTheThing(l('Стиральная машина-машинка Малютка', 3000), wash)).toBeUndefined()
+  })
+})
+
 describe('a minivan by its model (run 11b 01-01: «2007 Mazda 5» was "not the thing")', () => {
   const cl = SHOPS.find((x) => x.id === 'craigslist')!
   const q: BuyQuery = { product: 'used minivan', country: 'US', text: 'a used minivan by owner in Denver', currency: 'USD' }
