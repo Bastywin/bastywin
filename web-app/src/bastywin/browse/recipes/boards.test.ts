@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { craigslistExtract, kufarExtract, sellerOfUrl, shopUrl, toListings, type ShopRead } from './shops'
-import { SHOPS } from './shops.data'
+import { craigslistExtract, kufarExtract, listingsExtract, sellerOfUrl, shopUrl, toListings, youlaExtract, type ShopRead } from './shops'
+import { ruTown, SHOPS } from './shops.data'
 import { boardAsk, boardLanguage, boardResults, boardsFor, boardUrl, notTheAd, sortAds, thingNames, thingStems, type BoardQuery } from './boards'
 import { boardsEmpty, shopsNotRead } from '../../agents/find/pipeline'
 
@@ -144,7 +144,10 @@ describe('board helpers', () => {
 
   it('the boards of each country', () => {
     expect(boardsFor('BY').map((s) => s.id)).toEqual(['kufar', 'baraholka'])
-    expect(boardsFor('RU').map((s) => s.id)).toEqual(['avito'])
+    // owner 01-02 06:18 CET: «does this include avito and others similar in Russia?»: Avito and Юла; Фарпост where a
+    // Far East town is named
+    expect(boardsFor('RU').map((s) => s.id)).toEqual(['avito', 'youla'])
+    expect(boardsFor('RU', 'сниму квартиру во Владивостоке').map((s) => s.id)).toEqual(['avito', 'youla', 'farpost'])
     // owner 01-01 22:29: peer-to-peer boards in general, not only Kufar
     expect(boardsFor('US').map((s) => s.id)).toEqual(['craigslist'])
     expect(boardsFor('GB').map((s) => s.id)).toEqual(['gumtree'])
@@ -200,6 +203,64 @@ describe('board helpers', () => {
     const cl = SHOPS.find((s) => s.id === 'craigslist')!
     expect(shopUrl(cl, { product: 'used minivan', text: 'a used minivan for sale by owner in Denver' })).toBe('https://www.craigslist.org/search/area/denver?cat=sss&purveyor=owner&query=used+minivan')
     expect(shopUrl(cl, { product: 'used minivan', text: 'a used minivan in Denver' })).toBe('https://www.craigslist.org/search/area/denver?cat=sss&query=used+minivan')
+  })
+
+  it('Russian towns: Avito and Юла take the town from the request, Фарпост its own Far East pages', () => {
+    const shop = (id: string) => SHOPS.find((s) => s.id === id)!
+    const q = (text: string) => ({ product: 'минивэн', text })
+    expect(boardUrl(shop('avito'), q('купить минивэн в Самаре'))).toBe('https://www.avito.ru/samara?q=%D0%BC%D0%B8%D0%BD%D0%B8%D0%B2%D1%8D%D0%BD')
+    expect(boardUrl(shop('youla'), q('купить минивэн в Самаре'))).toBe('https://youla.ru/samara?q=%D0%BC%D0%B8%D0%BD%D0%B8%D0%B2%D1%8D%D0%BD')
+    // (AVITO_CITY had «nn» for the tutors' «nnov»: Nizhny Novgorod got all of Russia)
+    expect(boardUrl(shop('avito'), q('минивэн в Нижнем Новгороде'))).toMatch(/^https:\/\/www\.avito\.ru\/nizhniy_novgorod\?/)
+    expect(boardUrl(shop('avito'), q('минивэн от частных лиц'))).toMatch(/^https:\/\/www\.avito\.ru\/rossiya\?/)
+    expect(boardUrl(shop('youla'), q('минивэн от частных лиц'))).toMatch(/^https:\/\/youla\.ru\/all\?/)
+    expect(boardUrl(shop('farpost'), q('аренда минивэна в Хабаровске'))).toBe('https://www.farpost.ru/khabarovsk/?query=%D0%BC%D0%B8%D0%BD%D0%B8%D0%B2%D1%8D%D0%BD')
+    expect(boardUrl(shop('avito'), q('аренда минивэна в Хабаровске'))).toMatch(/\/habarovsk\?/)
+    // two towns share the name on Avito and Юла: all of Russia there, Фарпост's own page
+    expect(boardUrl(shop('avito'), q('велосипед в Благовещенске'))).toMatch(/\/rossiya\?/)
+    expect(boardUrl(shop('farpost'), q('велосипед в Благовещенске'))).toMatch(/farpost\.ru\/blagoveshchensk\//)
+    // words that are not towns
+    expect(ruTown('купить Москвич 412')).toBeUndefined()
+    expect(ruTown('ростовая кукла напрокат')).toBeUndefined()
+    expect(ruTown('казан для плова')).toBeUndefined()
+    expect(ruTown('отличная находка')).toBeUndefined()
+    expect(ruTown('снять квартиру в Санкт-Петербурге')?.slug).toBe('sankt-peterburg')
+    expect(ruTown('в Ростове-на-Дону')?.slug).toBe('rostov-na-donu')
+    expect(ruTown('in Kazan, under 50000 rub')?.slug).toBe('kazan')
+  })
+
+  it('Юла: the drawn cards, the first row too, not the ad cards', () => {
+    const card = (id: string, title: string, price: string) =>
+      `<div data-test-component="ProductOrAdCard"><div><span><a href="/moskva/auto/s-probegom/${id}?source_view=search" title="${title}"><figure data-test-component="ProductCard"><div data-test-component="Badges"><span>Москва</span></div><p data-test-block="ProductPrice"><span data-test-component="Price"><span>${price}</span>&nbsp;<span><span>₽</span><i>руб.</i></span></span></p><span data-test-block="ProductName">${title}</span></figure></a></span></div></div>`
+    const doc = new DOMParser().parseFromString(`<body><div class="row1">${card('citroen-berlingo-2002-1', 'Citroen Berlingo, 2002', '95 000')}</div><div class="rows">${card('kia-carnival-2021-2', 'Kia Carnival, 2021', '3 600 000')}<div data-test-component="ProductOrAdCard"><div data-test-component="html-ad">Реклама 1 080 000 ₽</div></div></div></body>`, 'text/html')
+    const raw = youlaExtract(doc)
+    expect(raw.map((x) => [x.title, x.priceText, x.location, x.link])).toEqual([
+      ['Citroen Berlingo, 2002', '95 000 ₽', 'Москва', 'https://youla.ru/moskva/auto/s-probegom/citroen-berlingo-2002-1?source_view=search'],
+      ['Kia Carnival, 2021', '3 600 000 ₽', 'Москва', 'https://youla.ru/moskva/auto/s-probegom/kia-carnival-2021-2?source_view=search'],
+    ])
+    const youla = SHOPS.find((s) => s.id === 'youla')!
+    const l = toListings(raw, youla)
+    expect(l.map((x) => [x.price, x.currency])).toEqual([[95000, 'RUB'], [3600000, 'RUB']])
+    expect(l[0].url).toMatch(/^https:\/\/youla\.ru\/moskva\/auto\//)
+  })
+
+  it('Фарпост: the general reader takes its rows; a price per day is the price', () => {
+    const row = (id: number, title: string, price: string) =>
+      `<div class="bull-item"><div class="bull-item__cell"><div class="price-block"><div class="price-block__price">${price}</div></div><div class="bull-item__description"><a class="bulletinLink bull-item__self-link" href="/vladivostok/service/auto/rent/x-${id}.html">${title}</a><div class="bull-item__annotation-row">Без водителя</div></div></div></div>`
+    const html = `<body><div class="bull-list">${row(1, 'Аренда минивэна Honda Freed 7 мест, 4WD, без водителя', 'от 1 500<i>₽</i>/сутки')}${row(2, 'Прокат аренда минивэн (микроавтобус) посуточно', 'от 3 500<i>₽</i>/сутки')}${row(3, 'Аренда Honda Stepwgn от 3000 р в сутки', 'от 3 000<i>₽</i>/сутки')}</div></body>`
+    const doc = new DOMParser().parseFromString(html, 'text/html')
+    const fp = SHOPS.find((s) => s.id === 'farpost')!
+    const l = toListings(listingsExtract(doc, 'https://www.farpost.ru/vladivostok/?query=x').items, fp)
+    expect(l.map((x) => [x.title.slice(0, 22), x.price])).toEqual([['Аренда минивэна Honda ', 1500], ['Прокат аренда минивэн ', 3500], ['Аренда Honda Stepwgn о', 3000]])
+    expect(l[0].url).toBe('https://www.farpost.ru/vladivostok/service/auto/rent/x-1.html')
+  })
+
+  it('a district, a metro station or a street is no other town', () => {
+    const q: BoardQuery = { ...rent, country: 'RU', city: undefined, text: 'аренда минивэна в Самаре', product: 'аренда минивэна' }
+    const ad = (location: string) => ({ site: 'avito.ru', title: 'Аренда минивэна посуточно', location, url: 'https://www.avito.ru/samara/x_1' })
+    expect(notTheAd(ad('р-н Октябрьский'), q)).toBeUndefined()
+    expect(notTheAd(ad('Самара, р-н Кировский'), q)).toBeUndefined()
+    expect(notTheAd(ad('Тольятти, р-н Автозаводский'), q)).toMatch(/another town/)
   })
 
   it('Craigslist files owners and dealers apart by address', () => {

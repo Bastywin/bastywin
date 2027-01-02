@@ -109,7 +109,7 @@ describe('shops: reading any results page', () => {
 
   it('every country has its shop list', () => {
     expect(shopsFor('BY').map((s) => s.host)).toEqual(['kufar.by', 'baraholka.onliner.by', '21vek.by'])
-    expect(shopsFor('RU').map((s) => s.host)).toEqual(['avito.ru', 'ozon.ru', 'market.yandex.ru', 'wildberries.ru', 'dns-shop.ru'])
+    expect(shopsFor('RU').map((s) => s.host)).toEqual(['avito.ru', 'youla.ru', 'farpost.ru', 'ozon.ru', 'market.yandex.ru', 'wildberries.ru', 'dns-shop.ru'])
     expect(shop('kufar').search('велосипед', 'minsk')).toBe('https://www.kufar.by/l/r~minsk?query=%D0%B2%D0%B5%D0%BB%D0%BE%D1%81%D0%B8%D0%BF%D0%B5%D0%B4')
   })
 })
@@ -396,6 +396,10 @@ describe('a British purchase (it7 12-25 en-bike-week: «an adult bike, used is f
     expect(shopCountry(ASK)).toBe('GB')
     expect(shopCountry('a used bike under £50')).toBe('GB')
     expect(shopCountry('a used bike in Berlin under 50 €')).toBe('EU')
+    // a Russian town beyond the tutors' six, on a computer in Minsk: Russia's lists
+    expect(shopCountry('купить велосипед в Самаре', 'BY')).toBe('RU')
+    expect(shopCountry('купить велосипед в Минске', 'RU')).toBe('BY')
+    expect(shopCountry('купить Москвич 412', 'BY')).toBe('BY')
     // a German or Polish place: the EU list (its boards are gated by it)
     expect(shopCountry('Kinderwagen gebraucht in München')).toBe('EU')
     expect(shopCountry('wynajem busa Kraków')).toBe('EU')

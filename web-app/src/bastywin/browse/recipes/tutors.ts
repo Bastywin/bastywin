@@ -47,7 +47,8 @@ export function cityOf(text: string): { country: 'BY' | 'RU'; key: string } | un
   ]
   for (const [re, k] of by) if (re.test(t)) return { country: 'BY', key: k }
   const ru: Array<[RegExp, string]> = [
-    [/москв|moscow/, 'msk'],
+    // («Москвич» is a car)
+    [/москв(?!ич)|moscow/, 'msk'],
     [/петербург|спб|saint petersburg|st\.? petersburg/, 'spb'],
     [/казан|kazan/, 'kazan'],
     [/екатеринбург|yekaterinburg/, 'ekb'],

@@ -69,8 +69,80 @@ const GB_TOWNS =
   /(?<!\p{L})(london|manchester|birmingham|leeds|glasgow|liverpool|edinburgh|bristol|sheffield|cardiff|belfast|newcastle|nottingham|leicester|southampton|brighton|coventry|hull|bradford|stoke|wolverhampton|plymouth|derby|swansea|reading|aberdeen|york|oxford|cambridge|milton keynes|portsmouth|norwich|luton|bolton|sunderland)(?!\p{L})/iu
 const gumtreeTown = (text: string) => GB_TOWNS.exec(text)?.[1]
 
-/** Avito's city part of the address. */
-const AVITO_CITY: Record<string, string> = { moskva: 'moskva', msk: 'moskva', spb: 'sankt-peterburg', kazan: 'kazan', ekb: 'ekaterinburg', nsk: 'novosibirsk', nn: 'nizhniy_novgorod' }
+/**
+ * Russian towns as a request names them (any case: «в Самаре», «Самара»), with their part of Avito's and Юла's
+ * addresses (the same on both, checked on Юла's town list 01-02) and Фарпост's for the Far East. Words that are also
+ * ordinary words or names are left out («находка», «Артём», «Владимир», «Орёл», «Чита», «Киров»).
+ */
+const RU_TOWNS: Array<[string, string, string, string?]> = [
+  // («Москвич» is a car)
+  [String.raw`москв(?:а|е|у|ы|ой)|moscow`, 'moskva', 'Москва'],
+  [String.raw`(?:санкт-)?петербург\p{L}{0,2}|питер\p{L}{0,2}|спб|saint petersburg|st\.? petersburg`, 'sankt-peterburg', 'Санкт-Петербург'],
+  [String.raw`новосибирск\p{L}{0,2}|novosibirsk`, 'novosibirsk', 'Новосибирск'],
+  [String.raw`екатеринбург\p{L}{0,2}|екб|yekaterinburg|ekaterinburg`, 'ekaterinburg', 'Екатеринбург'],
+  // «казан» alone is a cooking pot
+  [String.raw`казан(?:ь|и|ью)|kazan`, 'kazan', 'Казань'],
+  [String.raw`нижн\p{L}{0,3}\s+новгород\p{L}{0,2}|nizhn(?:y|iy|ij) novgorod`, 'nizhniy_novgorod', 'Нижний Новгород'],
+  [String.raw`челябинск\p{L}{0,2}|chelyabinsk`, 'chelyabinsk', 'Челябинск'],
+  [String.raw`самар(?:а|е|у|ы|ой)|samara`, 'samara', 'Самара'],
+  [String.raw`омск(?:е|а|у|ом)?|omsk`, 'omsk', 'Омск'],
+  // («ростовая кукла» is a costume)
+  [String.raw`ростов(?:а|е|у|ом)?(?:[-\s]на[-\s]дону)?|rostov(?:[-\s]on[-\s]don)?`, 'rostov-na-donu', 'Ростов-на-Дону'],
+  [String.raw`уф(?:а|е|у|ы|ой)|ufa`, 'ufa', 'Уфа'],
+  [String.raw`красноярск\p{L}{0,2}|krasnoyarsk`, 'krasnoyarsk', 'Красноярск'],
+  [String.raw`воронеж\p{L}{0,2}|voronezh`, 'voronezh', 'Воронеж'],
+  [String.raw`перм(?:ь|и|ью)`, 'perm', 'Пермь'],
+  [String.raw`волгоград\p{L}{0,2}|volgograd`, 'volgograd', 'Волгоград'],
+  [String.raw`краснодар\p{L}{0,2}|krasnodar`, 'krasnodar', 'Краснодар'],
+  [String.raw`саратов\p{L}{0,2}|saratov`, 'saratov', 'Саратов'],
+  [String.raw`тюмен(?:ь|и|ью)|tyumen`, 'tyumen', 'Тюмень'],
+  [String.raw`тольятти|togliatti|tolyatti`, 'tolyatti', 'Тольятти'],
+  [String.raw`ижевск\p{L}{0,2}|izhevsk`, 'izhevsk', 'Ижевск'],
+  [String.raw`барнаул\p{L}{0,2}|barnaul`, 'barnaul', 'Барнаул'],
+  [String.raw`ульяновск\p{L}{0,2}|ulyanovsk`, 'ulyanovsk', 'Ульяновск'],
+  [String.raw`иркутск\p{L}{0,2}|irkutsk`, 'irkutsk', 'Иркутск'],
+  [String.raw`хабаровск\p{L}{0,2}|khabarovsk`, 'habarovsk', 'Хабаровск', 'khabarovsk'],
+  [String.raw`ярославл(?:ь|е|я|ю|ем)|yaroslavl`, 'yaroslavl', 'Ярославль'],
+  [String.raw`владивосток\p{L}{0,2}|vladivostok`, 'vladivostok', 'Владивосток', 'vladivostok'],
+  [String.raw`махачкал\p{L}{0,2}|makhachkala`, 'mahachkala', 'Махачкала'],
+  [String.raw`томск\p{L}{0,2}|tomsk`, 'tomsk', 'Томск'],
+  [String.raw`оренбург\p{L}{0,2}|orenburg`, 'orenburg', 'Оренбург'],
+  [String.raw`кемерово|kemerovo`, 'kemerovo', 'Кемерово'],
+  [String.raw`новокузнецк\p{L}{0,2}|novokuznetsk`, 'novokuznetsk', 'Новокузнецк'],
+  [String.raw`рязан(?:ь|и|ью)|ryazan`, 'ryazan', 'Рязань'],
+  [String.raw`астрахан(?:ь|и|ью)|astrakhan`, 'astrahan', 'Астрахань'],
+  [String.raw`пенз(?:а|е|у|ы|ой)|penza`, 'penza', 'Пенза'],
+  [String.raw`липецк\p{L}{0,2}|lipetsk`, 'lipetsk', 'Липецк'],
+  [String.raw`тул(?:а|е|у|ы|ой)`, 'tula', 'Тула'],
+  [String.raw`калининград\p{L}{0,2}|kaliningrad`, 'kaliningrad', 'Калининград'],
+  [String.raw`курск(?:е|а|у|ом)?|kursk`, 'kursk', 'Курск'],
+  [String.raw`ставропол(?:ь|е|я|ю|ем)|stavropol`, 'stavropol', 'Ставрополь'],
+  [String.raw`сочи|sochi`, 'sochi', 'Сочи'],
+  [String.raw`калуг(?:а|е|у|и|ой)|kaluga`, 'kaluga', 'Калуга'],
+  [String.raw`твер(?:ь|и)|tver`, 'tver', 'Тверь'],
+  [String.raw`белгород\p{L}{0,2}|belgorod`, 'belgorod', 'Белгород'],
+  [String.raw`брянск\p{L}{0,2}|bryansk`, 'bryansk', 'Брянск'],
+  [String.raw`чебоксар(?:ы|ах)|cheboksary`, 'cheboksary', 'Чебоксары'],
+  [String.raw`сургут\p{L}{0,2}|surgut`, 'surgut', 'Сургут'],
+  [String.raw`мурманск\p{L}{0,2}|murmansk`, 'murmansk', 'Мурманск'],
+  [String.raw`архангельск\p{L}{0,2}|arkhangelsk`, 'arhangelsk', 'Архангельск'],
+  [String.raw`якутск\p{L}{0,2}|yakutsk`, 'yakutsk', 'Якутск'],
+  [String.raw`улан-удэ|ulan-ude`, 'ulan-ude', 'Улан-Удэ'],
+  [String.raw`петрозаводск\p{L}{0,2}|petrozavodsk`, 'petrozavodsk', 'Петрозаводск'],
+  [String.raw`южно-сахалинск\p{L}{0,2}|yuzhno-sakhalinsk`, 'yuzhno-sahalinsk', 'Южно-Сахалинск', 'yuzhno-sakhalinsk'],
+  [String.raw`комсомольск\p{L}{0,2}[-\s]на[-\s]амуре|komsomolsk-on-amur`, 'komsomolsk-na-amure', 'Комсомольск-на-Амуре', 'komsomolsk-na-amure'],
+  [String.raw`магадан\p{L}{0,2}|magadan`, 'magadan', 'Магадан', 'magadan'],
+  [String.raw`уссурийск\p{L}{0,2}|ussuriysk`, 'ussuriysk', 'Уссурийск', 'ussuriisk'],
+  // two towns have this name on Юла and Avito: Фарпост's only
+  [String.raw`благовещенск\p{L}{0,2}|blagoveshchensk`, '', 'Благовещенск', 'blagoveshchensk'],
+  [String.raw`биробиджан\p{L}{0,2}|birobidzhan`, 'birobidzhan', 'Биробиджан', 'birobidzhan'],
+]
+const townRe = (p: string) => new RegExp(String.raw`(?<![\p{L}-])(?:${p})(?![\p{L}-])`, 'iu')
+const RU_TOWN_RES = RU_TOWNS.map(([p, slug, name, farpost]) => ({ re: townRe(p), slug, name, farpost }))
+/** The Russian town a request names (the first on our list it names), with its board addresses. */
+export const ruTown = (text: string): { slug: string; name: string; farpost?: string } | undefined => RU_TOWN_RES.find((t) => t.re.test(text))
+/** A Far East town Фарпост has its own pages for. */
+const FAR_EAST = townRe(RU_TOWNS.filter((t) => t[3]).map((t) => t[0]).join('|'))
 
 export const SHOPS: Shop[] = [
   // Belarus
@@ -81,7 +153,15 @@ export const SHOPS: Shop[] = [
   { id: '21vek', name: '21vek.by', host: '21vek.by', country: 'BY', kind: 'new', currency: 'BYN', live: 'ok', search: (q) => `https://www.21vek.by/search/?term=${enc(q)}` },
   // Russia. The big marketplaces are read in their own order (sorted by price, their first page is all cases and
   // glass); we sort what matches ourselves.
-  { id: 'avito', name: 'Авито', host: 'avito.ru', country: 'RU', kind: 'used', currency: 'RUB', live: 'ok', search: (q, city) => `https://www.avito.ru/${AVITO_CITY[city ?? ''] ?? 'rossiya'}?q=${enc(q)}` },
+  { id: 'avito', name: 'Авито', host: 'avito.ru', country: 'RU', kind: 'used', currency: 'RUB', live: 'ok', cityOf: (t) => ruTown(t)?.slug || undefined,
+    search: (q, city) => `https://www.avito.ru/${city ?? 'rossiya'}?q=${enc(q)}` },
+  // people's ads like Avito's, all of Russia (VK); its cards are drawn by its script
+  { id: 'youla', name: 'Юла', host: 'youla.ru', country: 'RU', kind: 'used', currency: 'RUB', live: 'ok', cityOf: (t) => ruTown(t)?.slug || undefined,
+    search: (q, city) => `https://youla.ru/${city ?? 'all'}?q=${enc(q)}`, waitFor: 'figure[data-test-component="ProductCard"]' },
+  // the Far East's board, used where the request names one of its towns; it asks busy addresses to tick "I am not a
+  // robot" (the person ticks it; we never do)
+  { id: 'farpost', name: 'Фарпост', host: 'farpost.ru', country: 'RU', kind: 'used', currency: 'RUB', live: 'check', cityOf: (t) => ruTown(t)?.farpost,
+    where: { text: FAR_EAST, tz: /(?!)/ }, search: (q, city) => `https://www.farpost.ru/${city ?? 'vladivostok'}/?query=${enc(q)}` },
   { id: 'ozon', name: 'Ozon', host: 'ozon.ru', country: 'RU', kind: 'new', currency: 'RUB', live: 'refused', search: (q) => `https://www.ozon.ru/search/?text=${enc(q)}` },
   { id: 'ymarket', name: 'Яндекс Маркет', host: 'market.yandex.ru', country: 'RU', kind: 'compare', currency: 'RUB', live: 'check', search: (q) => `https://market.yandex.ru/search?text=${enc(q)}` },
   { id: 'wb', name: 'Wildberries', host: 'wildberries.ru', country: 'RU', kind: 'new', currency: 'RUB', live: 'ok', search: (q) => `https://www.wildberries.ru/catalog/0/search.aspx?search=${enc(q)}` },

@@ -216,6 +216,35 @@ export function craigslistExtract(doc: Document): RawListing[] {
   return out
 }
 
+/**
+ * Юла: its script draws the cards (a linked figure with the name, the price and the town); the general reader misses
+ * the first row, which is laid out apart (01-02: the cheapest minivan, a Citroen Berlingo, was in it). Ad cards
+ * between them have no figure and are not read.
+ */
+export function youlaExtract(doc: Document): RawListing[] {
+  const clean = (s: unknown) => String(s == null ? '' : s).replace(/[\s\u00a0]+/g, ' ').trim()
+  const out: RawListing[] = []
+  const seen: Record<string, true> = {}
+  for (const f of Array.from(doc.querySelectorAll('figure[data-test-component="ProductCard"]'))) {
+    const a = f.closest('a[href]')
+    let link = ''
+    try {
+      link = new URL(a?.getAttribute('href') || '', 'https://youla.ru/').href
+    } catch {
+      continue
+    }
+    if (!a?.getAttribute('href')) continue
+    const title = clean(a?.getAttribute('title')) || clean(f.querySelector('[data-test-block="ProductName"]')?.textContent)
+    if (!title || !link || seen[link]) continue
+    seen[link] = true
+    const price = f.querySelector('[data-test-component="Price"]') || f.querySelector('[data-test-block="ProductPrice"]')
+    // «95 000 ₽руб.»: the sign, not the word drawn under it
+    const priceText = clean(price?.textContent).replace(/\s*₽?\s*руб\.?$/, ' ₽')
+    out.push({ title, priceText, shippingText: '', link, condition: '', location: clean(f.querySelector('[data-test-component="Badges"]')?.textContent), date: '', seller: '' })
+  }
+  return out
+}
+
 export function kufarExtract(doc: Document): RawListing[] {
   const el = doc.getElementById('__NEXT_DATA__')
   if (!el) return []
@@ -753,7 +782,7 @@ export async function readShop(deps: BrowseDeps, shop: Shop, q: BuyQuery, url = 
   deps.trace.sent(shop.host, q.product, url)
   try {
     return await withSite(deps, url, { waitFor: shop.waitFor, waitMs: 15_000, refused: (title, text) => refusal(text, title) }, async (w) => {
-      const own = shop.id === 'kufar' ? kufarExtract : shop.id === 'dns' ? dnsExtract : shop.id === 'craigslist' ? craigslistExtract : undefined
+      const own = shop.id === 'kufar' ? kufarExtract : shop.id === 'dns' ? dnsExtract : shop.id === 'craigslist' ? craigslistExtract : shop.id === 'youla' ? youlaExtract : undefined
       const fromJson = own ? await w.extract(own).catch(() => []) : []
       const page = await w.extract(listingsExtract)
       const raw = fromJson.length ? fromJson : page.items
