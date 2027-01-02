@@ -306,6 +306,17 @@ export function companyAds(p: Pick<Profile, 'must'>, results: Lead[]): { cond?: 
   return cond ? { cond, companies: results.filter((l) => l.seller === 'business' && l.leg !== 'back') } : { companies: [] }
 }
 
+/**
+ * A result that meets «от частных лиц» says so on its line (real-app run 11c, 01-02: cars.com's "Private seller: D."
+ * was shown as «· D ·», and neither the reader nor the check could see why it met the condition).
+ */
+function privateMark(l: Lead, p: Pick<Profile, 'must' | 'checks'>, ru: boolean, shown: string): string {
+  const cond = p.checks?.seller?.cond ?? (p.must ?? []).find((m) => PRIVATE_COND.test(m))
+  if (!cond || !(l.seller === 'private' || (l.meets ?? []).includes(cond))) return ''
+  if (/частн\p{L}*\s+лиц|private\s+(?:seller|person)|by\s+owner/iu.test(shown)) return ''
+  return ru ? ' · частное лицо' : ' · private seller'
+}
+
 /** The ad boards looked at that had no such ad (real-app run 9: Craigslist's silence was never said). */
 function emptyLine(empty: string[] | undefined, ru: boolean): string[] {
   const hosts = [...new Set(empty ?? [])].slice(0, 6)
@@ -522,7 +533,8 @@ export function offerDigest(
           : ` · not confirmed: ${l.unknown.join(', ')}`
         : ''
     const list = listed.has(l) ? (ru ? ' · ссылка ведёт на список объявлений сайта: найдите там по названию' : " · the link opens the site's list: find it there by its name") : ''
-    return `${i + 1}. ${l.name.trim()} — ${price}${nameless}${clash}${was && was !== price ? (ru ? ` (было ${was})` : ` (was ${was})`) : ''}${facts.length ? ` · ${facts.join(' · ')}` : ''}${cheap}${note}${list}${fresh} — ${shownUrl(l.url)}`
+    const who = privateMark(l, p, ru, facts.join(' '))
+    return `${i + 1}. ${l.name.trim()} — ${price}${nameless}${clash}${was && was !== price ? (ru ? ` (было ${was})` : ` (was ${was})`) : ''}${facts.length ? ` · ${facts.join(' · ')}` : ''}${who}${cheap}${note}${list}${fresh} — ${shownUrl(l.url)}`
   }
   // a way of the trip that costs no less than another in the same money and takes far longer (a quarter and two hours
   // more): no one would pick it, so it is counted, not listed (it8 12-25 en-flight-watch: 150-161 € fares of 13-19 h
@@ -824,7 +836,8 @@ export function firmsDigest(p: Profile, results: Lead[], o: { ru: boolean; good:
     const open = exams(l) ? `${open0}${ru ? ' · готовит к ОГЭ/ЕГЭ — это экзамены России, про ЦЭ/ЦТ не сказано' : " · prepares for ОГЭ/ЕГЭ (Russia's exams), says nothing of ЦЭ/ЦТ"}` : open0
     // several names on one page's link (it15 12-30 ru-math-parent-minsk: three tutors linked to zoon.by's tutors list)
     const list = listLink(l, results) ? (ru ? ' · ссылка ведёт на список: найдите там по имени' : ' · the link opens a list: find them there by name') : ''
-    return `${i + 1}. ${l.name.trim()}${named}${l.location ? ` (${l.location.trim().slice(0, 50)})` : ''}${facts.length ? ` · ${facts.join(' · ')}` : ''}${contact ? ` · ${contact.value}` : ''}${open}${list}${fresh} — ${shownUrl(l.url)}`
+    const who = privateMark(l, p, ru, facts.join(' '))
+    return `${i + 1}. ${l.name.trim()}${named}${l.location ? ` (${l.location.trim().slice(0, 50)})` : ''}${facts.length ? ` · ${facts.join(' · ')}` : ''}${who}${contact ? ` · ${contact.value}` : ''}${open}${list}${fresh} — ${shownUrl(l.url)}`
   }
   const out: string[] = []
   if (fits.length) {

@@ -941,6 +941,17 @@ describe('private people asked for, a board marks the ads as companies\' (real-a
     }
   })
 
+  it('a result meeting «от частных лиц» says so on its line', () => {
+    const web = lead('2002 Chrysler Town & Country Limited', '$4,250', 64, 'https://www.cars.com/shopping/minivan/denver-co/', { what: 'Private seller: D. Price: $4,250', location: 'Denver', meets: ['from private people'], evidence: 'page' })
+    const en = { must: ['used', 'from private people'], fields: ['price'], resultKind: 'offer', item: 'used minivan', areas: ['Denver'] } as unknown as Profile
+    const text = offerDigest(en, [web], { ru: false, good: 60, queries: 3, pages: 5 })
+    expect(text).toMatch(/2002 Chrysler Town & Country Limited — \$4,250 .*private seller/)
+    // a board's own mark already shown: not twice
+    const priv = ad('Минивэн напрокат на выходные, 7 мест', '90 р.', 'private', 3)
+    const ru = firmsDigest(pr, [priv], { ru: true, good: 60, queries: 3, pages: 5 })
+    expect(ru.match(/частное лицо/g)).toHaveLength(1)
+  })
+
   it('the boards with no such ad are said', () => {
     const text = offerDigest({ ...pr, resultKind: 'offer' } as Profile, companies, { ru: true, good: 60, queries: 3, pages: 5, empty: ['baraholka.onliner.by'] })
     expect(text).toContain('Объявлений по запросу нет на: baraholka.onliner.by.')

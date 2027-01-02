@@ -109,7 +109,9 @@ export const SHOPS: Shop[] = [
     search: (q, city) => craigslistUrl('sss', q, city),
     services: (q, city) => craigslistUrl('bbb', q, city),
     owners: (q, city) => craigslistUrl('sss', q, city, true),
-    waitFor: 'div.cl-search-result, li.cl-search-result, li.cl-static-search-result' },
+    // its drawn cards only: its script takes the plain list away before it draws them (run 11c 01-02: the plain list
+    // ended the wait, and the page was read in between with nothing on it)
+    waitFor: 'div.cl-search-result, li.cl-search-result' },
   { id: 'ebay', name: 'eBay', host: 'ebay.com', country: 'US', kind: 'used', currency: 'USD', live: 'ok', search: (q) => `https://www.ebay.com/sch/i.html?_nkw=${enc(q).replace(/%20/g, '+')}&_sop=15`, more: (q) => `https://www.ebay.com/sch/i.html?_nkw=${enc(q).replace(/%20/g, '+')}&_sop=12`, waitFor: 'li.s-card, li.s-item' },
   { id: 'amazon', name: 'Amazon', host: 'amazon.com', country: 'US', kind: 'new', currency: 'USD', live: 'untested', search: (q) => `https://www.amazon.com/s?k=${enc(q).replace(/%20/g, '+')}&s=price-asc-rank` },
 ]
