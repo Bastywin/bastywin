@@ -450,6 +450,14 @@ const ChatInput = memo(function ChatInput({
   const [taskTemplate, setTaskTemplate] = useState<TaskTemplateId | null>(null)
   const [samplingOpen, setSamplingOpen] = useState(false)
   const optionsTriggerRef = useRef<HTMLButtonElement>(null)
+  // a task picked from the menu opens its dialog once the menu is gone: while the menu fades out it takes the focus back
+  // (to "+", then to itself), away from the dialog's request box
+  const taskPickedRef = useRef<TaskTemplateId | null>(null)
+  const openPickedTask = useCallback(() => {
+    const id = taskPickedRef.current
+    taskPickedRef.current = null
+    if (id) setTaskTemplate(id)
+  }, [])
   const assistantMenuOpen = useAssistantSwitcher((state) => state.open)
   const setAssistantMenuOpen = useAssistantSwitcher((state) => state.setOpen)
   const disabledTools = useToolAvailable((state) => state.disabledTools)
@@ -2482,6 +2490,14 @@ const ChatInput = memo(function ChatInput({
                       </DropdownMenuTrigger>
                       <DropdownMenuContent
                         align="start"
+                        // (real-app runs 10-12, 01-02: 160-290 ms after the task dialog put the cursor in its request box,
+                        // the closing menu moved it back to "+" behind the dialog, and the rest of what was typed was lost):
+                        // the picked task's dialog opens here, once the menu is done with the focus
+                        onCloseAutoFocus={(event) => {
+                          if (!taskPickedRef.current) return
+                          event.preventDefault()
+                          setTimeout(openPickedTask, 0)
+                        }}
                         onInteractOutside={(event) => {
                           const target = event.target as HTMLElement | null
                           if (
@@ -2619,7 +2635,11 @@ const ChatInput = memo(function ChatInput({
                               {templatesFor(shownSpecialistIds).map((tpl) => (
                                 <DropdownMenuItem
                                   key={tpl.id}
-                                  onClick={() => setTaskTemplate(tpl.id)}
+                                  onClick={() => {
+                                    taskPickedRef.current = tpl.id
+                                    // (when the menu closes without its focus hand-back, the dialog opens anyway)
+                                    setTimeout(openPickedTask, 700)
+                                  }}
                                   data-testid={`bw-task-tpl-${tpl.id}`}
                                 >
                                   <span className="w-[18px] text-center">{tpl.icon}</span>
