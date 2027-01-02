@@ -1,7 +1,7 @@
 import type { Prompt } from '../../agents/leads/prompts'
 import type { BrowseDeps } from '../engine'
 import type { Listing } from '../types'
-import { money, readShop, ROUGH_USD, usd, type BuyQuery, type ShopRead } from './shops'
+import { MINIVANS, money, readShop, ROUGH_USD, usd, type BuyQuery, type ShopRead } from './shops'
 import { OWNER_ASK, placeFits, SHOPS, type Shop, type ShopCountry } from './shops.data'
 import { BY_CITIES, RU_CITIES } from './tutors'
 
@@ -84,7 +84,8 @@ const GENERIC = /^(?:авто|автомобил\p{L}*|машин\p{L}*|тран
 
 // the same thing under other names in ads: a minivan is a «микроавтобус» or a «бус» there too
 const SAME: Array<[RegExp, string[]]> = [
-  [/^минив|^minivan/, ['минивэн', 'минивен', 'микроавтобус', 'бус', 'minivan', 'minibus', '7 мест', '8 мест', '7+1', '8+1']],
+  // (and its models, as ads name it: «Toyota Sienna for rent», «Аренда VW Caravelle»)
+  [/^минив|^minivan/, ['минивэн', 'минивен', 'микроавтобус', 'бус', 'minivan', 'minibus', '7 мест', '8 мест', '7+1', '8+1', ...MINIVANS]],
   [/^микроавтоб|^minibus/, ['микроавтобус', 'минивэн', 'минивен', 'бус', 'minibus', 'minivan']],
   [/^автомоб|^машин|^авто$|^car$/, ['автомобил', 'машин', 'car']],
   [/^велосип|^bike|^bicycl/, ['велосипед', 'велик', 'bike', 'bicycle']],

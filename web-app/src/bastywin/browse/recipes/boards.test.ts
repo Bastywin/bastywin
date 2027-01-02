@@ -210,6 +210,14 @@ describe('board helpers', () => {
     expect(sellerOfUrl('https://www.kufar.by/item/5')).toBeUndefined()
   })
 
+  it('a minivan rental by its model (Craigslist titles name the model)', () => {
+    const us: BoardQuery = { product: 'minivan rental', country: 'US', text: 'rent a minivan in Denver', names: [], ask: { rent: true, privateOnly: false } }
+    const ad = (title: string) => ({ site: 'craigslist.org', title, price: 60, currency: 'USD', url: 'https://www.craigslist.org/view/d/x/1' })
+    expect(notTheAd(ad('Toyota Sienna for rent, weekends'), us)).toBeUndefined()
+    expect(notTheAd(ad('Rent my 2019 Honda Odyssey - 8 seats'), us)).toBeUndefined()
+    expect(notTheAd(ad('Tent for rent'), us)).toMatch(/not the thing/)
+  })
+
   it('German and Polish rentals and wanted ads are read as such', () => {
     expect(boardAsk('Transporter mieten in Berlin am Wochenende')).toEqual({ rent: true, privateOnly: false })
     expect(boardAsk('wypożyczalnia busów Kraków, od osoby prywatnej')?.rent).toBe(true)
